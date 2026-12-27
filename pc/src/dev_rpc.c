@@ -189,6 +189,13 @@
  *                                binary file (pc/tools/anim_trace.py; `effects`: the
  *                                effects' world-space lists too); no count:
  *                                the images still to trace
+ *   end_screen_font {reload, save, on, <field>: value}  the end screen's font look
+ *                                (pc/assets/ui/end_screen_font.json, ui_traced.h):
+ *                                sets the fields given (clamped to their range),
+ *                                reload reads the file again (its font: at the
+ *                                next start if another is in use), save writes it;
+ *                                returns on, the font (font_in_use: false until a
+ *                                restart), every field and its range
  *   ui_bubbles {path}            vector talk bubbles (ui_bubbles.h): counters,
  *                                line segments drawn, recent bubbles (shape,
  *                                bounds drawn and the game's, outline);
@@ -543,6 +550,7 @@
 #include "dev_layout.h"
 #include <errno.h>
 #include <fcntl.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -569,6 +577,8 @@
 #include "probe_gi.h"
 #include "ui_upscale.h"
 #include "ui_text.h"
+#define ROOD_UI_TRACED_GAME_ONLY /* (the look: ui_traced.h's first part) */
+#include "ui_traced.h"
 #include "classic/classic_parity.h" /* RPC packets, classic */
 #include "ui_bubbles.h"
 #include "button_prompts.h"
@@ -985,24 +995,6 @@ static void reply(int peer, const char* id, const char* result)
     static char line[LINE_MAX_BYTES + 256];
     snprintf(line, sizeof line, "{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":%s}\n", id, result);
     send_line(peer, line);
-}
-/* A string as JSON string contents (quotes, backslashes - Windows paths -, control characters
- * escaped) into out (cut short to fit). Any thread. */
-static const char* json_escape(char* out, size_t size, const char* text)
-{
-    size_t used = 0;
-    for (; text && *text && used + 7 < size; text++) {
-        unsigned char c = (unsigned char)*text;
-        if (c == '"' || c == '\\') {
-            out[used++] = '\\';
-            out[used++] = (char)c;
-        } else if (c < 0x20)
-            used += (size_t)snprintf(out + used, 7, "\\u%04x", c);
-        else
-            out[used++] = (char)c;
-    }
-    out[used] = 0;
-    return out;
 }
 /* The same in one of a few rotating buffers so a reply can take two: the game thread's (host methods escape into their own). */
 static const char* json_str(const char* text)
@@ -1613,7 +1605,7 @@ static const struct rpc_method {
     CUT("digest"), CUT("editor_camera"), CUT("editor_command"), CUT("editor_handles"), CUT("editor_input"),
     CUT("editor_inspect"), CUT("editor_library"), CUT("editor_overlay"), CUT("editor_place"), CUT("editor_schema"),
     CUT("editor_select"), CUT("editor_shell"), CUT("editor_snap"), CUT("editor_transform"), CUT("editor_ui"),
-    CUT("editor_undo"), CUT("editor_view"), CUT("effect_sites"), CUT("emissive"), CUT("ending"), CUT("environment"),
+    CUT("editor_undo"), CUT("editor_view"), CUT("effect_sites"), CUT("emissive"), CUT("end_screen_font"), CUT("ending"), CUT("environment"),
     CUT("fast_travel"), CUT("field"), CUT("fixtures"), CUT("flames"), CUT("focus"), CUT("game_state"), CUT("gi_dump"), CUT("gi_probe"),
     CUT("gim_text"), CUT("glows"), CUT("gpu_draw"), CUT("gpu_dump"), CUT("graphics"), CUT("heap"), CUT("hud"), CUT("hw_calls"),
     CUT("hw_meter"), CUT("images"), CUT("input"), CUT("input_record"), CUT("item_census"), CUT("lighting"),
@@ -3462,6 +3454,51 @@ static void handle_method(int peer, const char* request)
             used += snprintf(result + used, sizeof result - used, "]");
         }
         snprintf(result + used, sizeof result - used, "}");
+        reply(peer, id, result);
+    } else if (!strcmp(method, "end_screen_font")) {
+        /* The end screen's font look (ui_traced.h): {reload, save, on, <field>: value}, then every field. */
+        char result[4096];
+        int flag;
+        double value;
+        if (params && bool_value(member(params, "reload"), &flag) && flag)
+            pc_ui_traced_look_reload();
+        if (params && bool_value(member(params, "on"), &flag))
+            pc_ui_traced_look_on(flag);
+        const char* keys[64];
+        float values[64];
+        int given = 0;
+        for (int i = 0; params && i < pc_ui_traced_look_count() && given < 64; i++) {
+            const char* key = pc_ui_traced_look_field(i, NULL, NULL, NULL, NULL, NULL);
+            if (real_value(member(params, key), &value)) {
+                if (!isfinite(value)) {
+                    fail(peer, id, -32602, "end_screen_font: the fields are finite numbers");
+                    return;
+                }
+                keys[given] = key, values[given++] = (float)value;
+            }
+        }
+        if (pc_ui_traced_look_set_many(given, keys, values) < 0) { /* (one change: the fields together) */
+            fail(peer, id, -32602, "end_screen_font: the fields are finite numbers");
+            return;
+        }
+        if (params && bool_value(member(params, "save"), &flag) && flag) {
+            char error[300] = "";
+            if (!pc_ui_traced_look_save(error, sizeof error)) {
+                fail(peer, id, -32000, *error ? error : "end_screen_font: not saved");
+                return;
+            }
+        }
+        char font[256], font_json[256 * 6 + 8];
+        const int font_in_use = pc_ui_traced_look_font(font, sizeof font);
+        size_t used = (size_t)snprintf(result, sizeof result, "{\"on\":%s,\"font\":\"%s\",\"font_in_use\":%s,\"fields\":{",
+            pc_ui_traced_look_on(-1) ? "true" : "false", json_escape(font_json, sizeof font_json, font), font_in_use ? "true" : "false");
+        for (int i = 0; i < pc_ui_traced_look_count() && used + 120 < sizeof result; i++) {
+            float v, lo, hi;
+            const char* key = pc_ui_traced_look_field(i, &v, &lo, &hi, NULL, NULL);
+            used += (size_t)snprintf(result + used, sizeof result - used, "%s\"%s\":{\"value\":%.6g,\"min\":%.6g,\"max\":%.6g}",
+                i ? "," : "", key, (double)v, (double)lo, (double)hi);
+        }
+        snprintf(result + used, sizeof result - used, "}}");
         reply(peer, id, result);
     } else if (!strcmp(method, "ui_text")) {
         /* ui_text.h: the option, its styles (font, placement), fonts loaded,

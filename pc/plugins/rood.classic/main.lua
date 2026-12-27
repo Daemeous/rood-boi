@@ -2059,6 +2059,7 @@ local function scaled(c, k, n) -- each channel * k // n (non-negative, C's divis
 end
 local mf_ops, mf_n = {}, 0
 local mf_edge = "game" -- (the edge of the call being replayed: menu_edges, a piece that holds a screen edge)
+local mf_call = 0 -- (the call being replayed, 1 + its index: its quads name it, so the end screen's font finds their pictures)
 local function mf_op(slot)
   mf_n = mf_n + 1
   local o = mf_ops[mf_n]
@@ -2076,6 +2077,7 @@ local function mf_quad(colours, x, y, w, h, u, v, uw, clut, tpage, shaded, raw)
     o.quad = quad
   end
   quad.shaded, quad.raw, quad.semi, quad.page, quad.clut = shaded, raw, not raw, tpage, clut
+  quad.call = mf_call
   local verts = quad.vertices
   local a, b, c, d = verts[1], verts[2], verts[3], verts[4]
   local right, bottom, u1, v1 = x + w, y + h, u + uw, v + h
@@ -2183,6 +2185,7 @@ local function mf_area(c)
   end
   area.vertices[1][1], area.vertices[1][2] = x, y
   area.w, area.h = ((c.x + c.a - 1) & 0x3FF) - x + 1, ((c.y + c.b - 1) & 0x3FF) - y + 1
+  area.call = mf_call -- (the end screen's font grows the wheel's window at rest: its own draw of it, never the game's)
   o.primitive = area
 end
 local mf_words = {}
@@ -2206,21 +2209,21 @@ local function mf_prompt(c, words)
     ((s.page_y & 0x100) >> 4) | ((s.page_x & 0x3FF) >> 6), false, true)
 end
 local mf_draws = { function(c) mf_fade(c, c.a, c.clut) end, function(c) mf_fade(c, c.a, c.b) end, mf_tint, mf_pop,
-  mf_wipe, mf_wheel, mf_area } -- (by the call's op: classic_parity.h PC_CLASSIC_MENUF_*; 8 the prompt)
+  mf_wipe, mf_wheel, mf_area } -- (by the call's op: classic_parity.h PC_CLASSIC_MENUF_*; 8 the prompt, 9 a line's start: nothing)
 M.draw.menuf = function(e, d)
   local r = e.menuf
   local ops = mf_draws
   mf_n = 0
   local have_prompt = false
-  for _, c in ipairs(r.calls) do
-    mf_edge = anch("edges", c.edge)
+  for i, c in ipairs(r.calls) do
+    mf_edge, mf_call = anch("edges", c.edge), i
     if c.op == 8 then
       if not have_prompt then
         mf_words[1], mf_words[2] = string.char(table.unpack(r.prompt[1])), string.char(table.unpack(r.prompt[2]))
         have_prompt = true
       end
       mf_prompt(c, mf_words)
-    else
+    elseif ops[c.op] then
       ops[c.op](c)
     end
   end
@@ -2240,7 +2243,7 @@ M.draw.menuf = function(e, d)
     else d.draw_run(nil, nil, o.primitive)
     end
   end
-  mf_n = 0
+  mf_n, mf_call = 0, 0
 end
 M.draw.menuf_load = function(e, d)
   for _, u in ipairs(e.load.uploads) do

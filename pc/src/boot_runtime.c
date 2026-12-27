@@ -2167,6 +2167,7 @@ extern int pc_frame_drawing_screen __attribute__((weak));
 extern const float* pc_frame_drawing_span __attribute__((weak));
 extern const float* pc_frame_drawing_wire __attribute__((weak));
 extern int pc_frame_drawing_sphere __attribute__((weak));
+extern int pc_frame_drawing_picture __attribute__((weak)); /* draw_items.c */
 extern const float* pc_frame_drawing_sub __attribute__((weak));
 /* Typed draw items (draw_items.c) placed in the ordering table by marker packets: drawn where the marker is. */
 extern int pc_frame_marker(const uint32_t*, int*, int*) __attribute__((weak));
@@ -2492,6 +2493,8 @@ static void draw_packet(void* data, int chain)
                 single.has_wire = 1, memcpy(single.wire, pc_frame_drawing_wire, sizeof single.wire);
             if (&pc_frame_drawing_sphere && pc_frame_drawing_sphere)
                 single.sphere = pc_frame_drawing_sphere;
+            if (&pc_frame_drawing_picture && pc_frame_drawing_picture)
+                single.picture = (short)pc_frame_drawing_picture;
             if (&pc_frame_drawing_sub && pc_frame_drawing_sub)
                 single.has_sub = 1, memcpy(single.sub, pc_frame_drawing_sub, sizeof single.sub);
         }

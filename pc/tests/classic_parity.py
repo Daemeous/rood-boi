@@ -3735,7 +3735,7 @@ def run_menus(out, card, env, check, waivers, kinds):
     Fullscreen mode's "Keep these settings?" (KEEP / REVERT: the test modes); the menu closed. Then the default and
     the fallback per kind, state parity from a mark as the list opens."""
     from menu_nav import top_command
-    env = dict(env, ROOD_TEST_FULLSCREEN_MODES="1920x1080@60,1280x720@60")
+    env = dict(env, ROOD_TEST_FULLSCREEN_MODES="1920x1080@60,1280x720@60", ROOD_UI_TRACED_DEBUG="1")
     g = launch_at("save_room", card=card, fast=True, log=out / "game-menus.log", extra_env=env)
     covered = []
     try:
@@ -4349,6 +4349,11 @@ def run(out, card, renderer, kinds, candidate=False, file_lists=False):
         run_ending(out, card, env, check, waivers)
     if any(k in MENUS for k in kinds):
         run_menus(out, card, env, check, waivers, [k for k in kinds if k in MENUS])
+        if "menuf" in kinds:  # (MENUF's tour with ui_text font: the end screen's words set in it, its items the game's places)
+            log = (out / "game-menus.log").read_text(errors="replace")
+            set_in_font = sum(1 for line in log.splitlines() if line.startswith("[ui_traced] line "))
+            check(set_in_font > 0, f"menuf: the congratulations screen toured with ui_text font, {set_in_font} lines laid out in it "
+                                   f"(its draws compared above at the game's places)")
         kinds = [k for k in kinds if k not in MENUS]
         if not kinds:
             print(f"{'PASS' if not failures else 'FAIL'}: classic parity ({len(failures)} failures)")

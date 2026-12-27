@@ -35,5 +35,6 @@ typedef struct {
     int sphere; /* a draw item that is a segment of the targeting sphere (draw_items.h pc_frame_drawing_sphere): 1 + (shape * 512 + point) | intensity << 16, 0 none */
     unsigned char has_sub; /* a draw item placed finer than whole pixels (draw_items.h pc_item sub): the offsets */
     float sub[3];
+    short picture; /* a draw item of a picture of words set in a font (ui_traced.c: 1 + its id, the atlas's region drawn for it), 0 none */
 } pc_hw_attr;
 #endif

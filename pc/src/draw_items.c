@@ -768,8 +768,11 @@ void pc_frame_restore_placement(void)
 
 /* The game's state was put back (a save state loaded, a rewind, an engine reload resumed): what the presenters kept from the game frame before is another
  * time's. The serial skips, so no record is the frame before's of this one. */
+extern void pc_ui_traced_restored(void) __attribute__((weak)); /* ui_traced.c */
 void pc_frame_restored(void)
 {
+    if (pc_ui_traced_restored)
+        pc_ui_traced_restored(); /* (the end screen's names and places: another time's) */
     pc_frame_restore_placement();
     frame_serial += 2;
     clear_frame_dialogue();
@@ -1650,6 +1653,7 @@ void pc_frame_run_append(pc_frame_run* run, const pc_item* primitive)
         memcpy(item->v, primitive->v, sizeof item->v);
         item->w = primitive->w;
         item->h = primitive->h;
+        item->call = primitive->call;
     }
 }
 
@@ -2099,10 +2103,43 @@ static uint32_t xy_word(const pc_item* it, int i)
     return (uint16_t)it->x[i] | (uint32_t)(uint16_t)it->y[i] << 16;
 }
 
-/* The words of `it` at `p` (after a tag word); returns how many. */
-static unsigned lower(const pc_item* it, uint32_t* p)
+/* ui_traced.c: where a textured quad of the end screen's pictures is drawn, as the font lays them out (1: box x, y, w, h, u, v,
+ * 0 x 0 not drawn; 0: as it is), the quad of the record's call its item names (`call`), and the picture it is set in the font for
+ * (lowered_picture: 1 + its id, 0 none; drawn with it: pc_frame_drawing_picture). Only as drawn (draw_one): the items, and their
+ * words as the parity walker, the packet capture and pc_frame_packet_words read them, keep the game's places. */
+extern int pc_ui_traced_place(int call, unsigned page_word, int x, int y, int w, int h, int u, int v, int box[6], int* picture)
+    __attribute__((weak));
+extern void pc_ui_traced_area(int call, int* top, int* bottom) __attribute__((weak));
+static int lowered_picture;
+int pc_frame_drawing_picture; /* the item being drawn's picture set in a font (ui_traced.c: 1 + its id, 0 none; boot_runtime.c) */
+static const pc_item* traced_place(const pc_item* it, pc_item* moved)
+{
+    lowered_picture = 0;
+    if (!pc_ui_traced_place || !it->call || it->kind != PC_ITEM_POLY || it->verts != 4 || !(it->flags & PC_ITEM_TEXTURED)
+        || it->x[2] != it->x[0] || it->x[3] != it->x[1] || it->y[1] != it->y[0] || it->y[3] != it->y[2])
+        return it;
+    const int w = it->x[1] - it->x[0], h = it->y[2] - it->y[0];
+    int box[6];
+    if (w <= 0 || h <= 0 || ((it->u[1] - it->u[0]) & 0xff) != (w & 0xff) || it->v[2] - it->v[0] != h
+        || !pc_ui_traced_place(it->call, it->mode, it->x[0], it->y[0], w, h, it->u[0], it->v[0], box, &lowered_picture))
+        return it;
+    *moved = *it;
+    for (int i = 0; i < 4; i++) {
+        const int right = i & 1, bottom = i >> 1;
+        moved->x[i] = (short)(box[0] + (right ? box[2] : 0)), moved->y[i] = (short)(box[1] + (bottom ? box[3] : 0));
+        moved->u[i] = (unsigned char)(box[4] + (right ? box[2] : 0)), moved->v[i] = (unsigned char)(box[5] + (bottom ? box[3] : 0));
+    }
+    return moved;
+}
+
+/* The words of `it` at `p` (after a tag word); returns how many. drawn: as draw_one draws it (the end screen's font places), else
+ * as the game placed it. */
+static unsigned lower(const pc_item* it, uint32_t* p, int drawn)
 {
     unsigned n = 0;
+    pc_item moved;
+    if (drawn)
+        it = traced_place(it, &moved);
     uint32_t semi = it->flags & PC_ITEM_SEMI ? 2u : 0u, raw = it->flags & PC_ITEM_RAW ? 1u : 0u;
     if (it->flags & PC_ITEM_BRACKET) /* (dither off: a textured polygon's page is in its own words) */
         p[n++] = 0xe1000000u | (it->kind == PC_ITEM_LINE ? it->mode & 0x1ffu : 0u);
@@ -2129,12 +2166,16 @@ static unsigned lower(const pc_item* it, uint32_t* p)
     case PC_ITEM_MASK:
         p[n++] = 0xe6000000u | (it->x[0] ? 1u : 0u);
         break;
-    case PC_ITEM_AREA:
-        p[n++] = 0xe3000000u | ((uint32_t)it->y[0] & 0x3ffu) << 10 | ((uint32_t)it->x[0] & 0x3ffu);
-        p[n++] = 0xe4000000u | ((uint32_t)(it->y[0] + it->h - 1) & 0x3ffu) << 10 | ((uint32_t)(it->x[0] + it->w - 1) & 0x3ffu);
+    case PC_ITEM_AREA: {
+        int top = it->y[0], bottom = it->y[0] + it->h - 1; /* (the end screen's wheel at rest: its window's lines and the font's margin) */
+        if (drawn && it->call && pc_ui_traced_area)
+            pc_ui_traced_area(it->call, &top, &bottom);
+        p[n++] = 0xe3000000u | ((uint32_t)top & 0x3ffu) << 10 | ((uint32_t)it->x[0] & 0x3ffu);
+        p[n++] = 0xe4000000u | ((uint32_t)bottom & 0x3ffu) << 10 | ((uint32_t)(it->x[0] + it->w - 1) & 0x3ffu);
         if (it->flags & PC_ITEM_OFFSET)
             p[n++] = 0xe5000000u | ((uint32_t)it->y[1] & 0x7ffu) << 11 | ((uint32_t)it->x[1] & 0x7ffu);
         break;
+    }
     case PC_ITEM_LINE:
         if (it->flags & PC_ITEM_SHADED) {
             p[n++] = rgb_word(it, 0) | (0x50u | semi) << 24;
@@ -2219,7 +2260,7 @@ static int lower_item(const pc_item* it, unsigned words[3][16], int lengths[3])
     unsigned n, packets = 0;
     if (it->kind == PC_ITEM_NONE)
         return 0;
-    n = lower(it, tmp);
+    n = lower(it, tmp, 0);
     if (it->flags & PC_ITEM_WINDOW) {
         words[packets][0] = 0xe2000000u | pc_tex_window_e2(it->tw); /* (the box as the PS1's E2 word: tex_window.h) */
         lengths[packets++] = 1;
@@ -2407,11 +2448,14 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
         pc_draw_item_packet(at);
     } else if (textured_poly && mode >= 0)
         mode = (mode & ~0x1ff) | (it->mode & 0x1ff);
-    unsigned words = lower(it, at + 3);
+    lowered_picture = 0;
+    unsigned words = lower(it, at + 3, 1);
+    pc_frame_drawing_picture = lowered_picture;
     at[2] = words << 24;
     pc_frame_drawing_hidden = (it->flags & PC_ITEM_HW_HIDDEN) != 0 || (index >= 0 && index == ui_published_item);
     pc_draw_item_packet(at + 2);
     pc_frame_drawing_hidden = 0;
+    pc_frame_drawing_picture = 0;
     pc_frame_drawing_placement.geometry = PC_VIEW_UNPLACED;
     pc_frame_drawing_opacity = -1;
     pc_frame_drawing_screen = 0;

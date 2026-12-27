@@ -43,6 +43,8 @@
 #include "../ui/vs_encode.h"
 #include "../classic/classic_parity.h"
 #include "../classic/classic_hook.h"
+#define ROOD_UI_TRACED_PRESENT_ONLY
+#include "../ui_traced.h"
 #include "../../../pc/src/game/include/gpu.h" /* (vs_mainmenu_renderButtonBackground's packets) */
 #include "hud.h"
 #include "ui_damage.h"
@@ -2098,6 +2100,7 @@ void pc_hud_menuf(void* record, void* first, void* end)
         || m->count > PC_CLASSIC_MENUF_CALLS)
         return;
     memcpy(pc_classic_menuf_calls(), m, sizeof *m);
+    pc_ui_traced_present(m); /* (the font's layout, drawn: the items keep the game's places) */
     f = (pc_hud_fields) { 0 };
     f.kind = PC_HUD_MENUF;
     f.key = &f;

@@ -1,5 +1,7 @@
 #include "pc/src/fixed_angle.h"
 #include "pc/src/snapshot.h"
+#define ROOD_UI_TRACED_GAME_ONLY
+#include "pc/src/ui_traced.h"
 #include "common.h"
 #include "pc/src/game/SLUS_010.40/main.h"
 #include "pc/src/game/SLUS_010.40/31724.h"
@@ -873,6 +875,40 @@ static void _pcMenuFCall(int op, int x, int y, int tex, int a, int b, P_CODE* co
 int _renderCongratulationsScreen(void)
 {
     static int _stateTimer;
+#ifdef ROOD_PC
+    /* The screen's pictures of words named with their words, for the font to set them (pc/src/ui_traced.h: host memory, only what is
+     * drawn changes; lower case: small capitals). The pictures a line lays out by their letters give their letters' rows and columns in
+     * their boxes (top, bottom, left, right: the sheet's lettering, the size the font sets them at). */
+    static const struct {
+        u_char index;
+        const char* text;
+        short body[4];
+    } words[] = { /* (leading marks, ui_traced.c: '<' set left, '>' set right, '#' a figure, '^' a sign at the figures' size, '_' a
+                   * comma) */
+        { 0, "#0" }, { 1, "#1" }, { 2, "#2" }, { 3, "#3" }, { 4, "#4" }, { 5, "#5" }, { 6, "#6" }, { 7, "#7" }, { 8, "#8" },
+        { 9, "#9" }, { disIndexRank0Comma, "_," }, { disIndexRank0Bonus, ">BONUS", { 1, 13, 2, 58 } },
+        { disIndexRank0RiskbreakerRank, "Riskbreaker Rank" }, { disIndexRank0Str, "STR", { 2, 14, 4, 36 } },
+        { disIndexRank0Agl, "AGL", { 2, 15, 2, 40 } }, { disIndexRank0Int, "INT", { 2, 14, 3, 35 } },
+        { disIndexRank0Hp, "HP", { 2, 14, 4, 28 } }, { disIndexRank0Mp, "MP", { 2, 14, 3, 31 } },
+        { disIndexRank0Score, ">Score", { 5, 20, 2, 63 } }, { disIndexRank0Percent, "<%", { 2, 11, 1, 10 } },
+        { disIndexRank0Pts, "<pts.", { 2, 11, 3, 27 } }, { disIndexRank0MapCompleted, ">Map Completed", { 5, 20, 1, 168 } },
+        { disIndexRank0Congratulations, ">CONGRAT" }, { disIndexRank0Congratulations + 1, "<ULATIONS" },
+        { disIndexRank0Plus, "^+" }, { disIndexRank0Minus, "^-" }, { disIndexRank0Colon, "<:", { 3, 10, 1, 3 } },
+        { disIndexRank1Grand, "GRAND" }, { disIndexRank1Master, "MASTER" }, { disIndexRank1Breaker, "BREAKER" },
+        { disIndexRank1Paladin, "PALADIN" }, { disIndexRank1Gladiator, "GLADIATOR" }, { disIndexRank1Raging, "RAGING" },
+        { disIndexRank1Berserker, "BERSERKER" }, { disIndexRank1Radiant, "RADIANT" },
+        { disIndexRank1Couragous, "COURAGEOUS" }, { disIndexRank1Adventurer, "ADVENTURER" },
+        { disIndexRank1Knight, "KNIGHT" }, { disIndexRank1DareDevil, "DAREDEVIL" }, { disIndexRank1Blade, "BLADE" },
+        { disIndexRank2Mystic, "MYSTIC" }, { disIndexRank2Wanderer, "WANDERER" }, { disIndexRank2Destroyer, "DESTROYER" },
+        { disIndexRank2Spectrebane, "SPECTREBANE" }, { disIndexRank2Normal, "NORMAL" }, { disIndexRank2Agent, "AGENT" },
+        { disIndexRank2Dragon, "DRAGON" }, { disIndexRank2Slayer, "SLAYER" } };
+    pc_ui_traced_plain_palette(_disColours(48)); /* (the stat wheel's faded rows: added, then subtracted) */
+    for (u_int i = 0; i < sizeof words / sizeof *words; ++i) {
+        const _disTexture_t* t = &_disMap[words[i].index];
+        pc_ui_traced_text(words[i].index, _disPage(words[i].index, 0), _disClut(words[i].index, 0), (u_char)t->x, (u_char)t->y,
+            (u_char)t->w, (u_char)t->h, words[i].text, words[i].body[1] ? words[i].body : NULL);
+    }
+#endif
 
     if (_screenState != 3) {
         if (_screenTimer == 208) {
@@ -1495,6 +1531,7 @@ void _renderScore(int x, int y, int timer, int arg3 __attribute__((unused)))
         colors[0].code = timer;
 
         sprintf(buf, "%09d", _score);
+        PC_MENUF_CALL(LINE, x, y, disIndexRank0Score, _score, 0, NULL);
 
         new_var = _disMap[disIndexRank0Score].w + _disMap[disIndexRank0Colon].w;
         x -= (((_disMap[disIndexRank0Comma].w * 2)
@@ -1575,6 +1612,7 @@ void _renderIncrementalScore(int x, int y, int timer, int arg3 __attribute__((un
     }
 
     sprintf(buf, "%09d", _onScreenScore);
+    PC_MENUF_CALL(LINE, x, y, disIndexRank0Score, _score, 0, NULL);
 
     v = _disMap[disIndexRank0Score].w + _disMap[disIndexRank0Colon].w
       + _disMap[disIndexRank0Pts].w;
@@ -1623,6 +1661,7 @@ void _renderMapCompletion(int x, int y, int timer, int arg3 __attribute__((unuse
         colors[0].code = timer;
 
         sprintf(buf, "%03d", _mapCompletion);
+        PC_MENUF_CALL(LINE, x, y, disIndexRank0MapCompleted, _mapCompletion, 0, NULL);
 
         x -= (_disMap[21].w + _disMap[26].w + _disMap[19].w + 0x26) >> 1;
         i = 2;
@@ -1694,6 +1733,7 @@ void _renderIncrementalMapCompletion(
     }
 
     sprintf(buf, "%03d", _onScreenMapCompletion);
+    PC_MENUF_CALL(LINE, arg0, arg1, disIndexRank0MapCompleted, _mapCompletion, 0, NULL);
 
     arg0 -= (_disMap[disIndexRank0MapCompleted].w + _disMap[disIndexRank0Colon].w
                 + _disMap[disIndexRank0Percent].w + 38)
@@ -2117,6 +2157,7 @@ void _renderStatWheel(int x, int y, int timer, int arg3)
     if (timer > 0) {
 
         colors[0].code = timer;
+        PC_MENUF_CALL(LINE, x, y, disIndexRank0Bonus, _elementAnimationState >> 3, disIndexRank0Agl, NULL);
         x -= (_disMap[11].w + _disMap[26].w + _disMap[14].w + _disMap[24].w + 0xE) >> 1;
 
         _renderTextureFadeInTint(x, y, disIndexRank0Bonus, colors);
@@ -3029,6 +3070,7 @@ int _pcInitMenu(void)
     int ret;
     load.screen = vs_main_stateFlags.menuFSubmenu;
     load.phase = 0;
+    pc_ui_traced_active(0); /* (the end screen's names: set again as it draws) */
     if (pc_classic_immediate_begin)
         pc_classic_immediate_begin(PC_CLASSIC_SITE_MENUF_LOAD);
     ret = _initMenu();
@@ -3048,8 +3090,11 @@ int _pcExecMenu(void)
     if (pc_classic_immediate_begin)
         pc_classic_immediate_begin(PC_CLASSIC_SITE_MENUF_LOAD);
     int first = pc_frame_count();
+    pc_ui_traced_active(vs_main_stateFlags.menuFSubmenu == 0); /* (its names are the boss-clear screen's pictures) */
     PC_CLASSIC(PC_CLASSIC_SITE_MENUF, &_pcMenuF, 0, 0, ret = _execMenu());
     _pcMenuFOn = 0;
+    if (ret)
+        pc_ui_traced_active(0);
     /* The end screens' pulse at the display's rate: the sprites that read the pulsed CLUTs as screen art, their palette made between the two
      * frames' weights (gpu_hw.c draw_screen_art); the game's upload stays for its own picture. */
     pc_frame_screen_art_ramp(first, pc_frame_count(), PC_UI_ART_MENUF_PULSE, _disColours(128));

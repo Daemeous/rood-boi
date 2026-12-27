@@ -219,7 +219,10 @@ const void* pc_classic_immediate_upload(int i, int* x, int* y, int* w, int* h);
  *   FADE (_renderTextureFadeIn) a the brightness; FADE_CLUT (_renderTextureFadeInClut) a the brightness, b the CLUT;
  *   TINT (_renderTextureFadeInTint), POP (_renderTexturePopIn) the colours; WIPE (_renderTextureWipe) the colours,
  *   a the wipe's edge; WHEEL (_renderAnimatedStatWheel) the entry's lines; AREA (the stat wheel's DR_AREA) x, y, a w,
- *   b h; PROMPT (_renderPressButtonPrompt) a its slide step, b the blink timer, its words (the game's) in prompt. */
+ *   b h; PROMPT (_renderPressButtonPrompt) a its slide step, b the blink timer, its words (the game's) in prompt; LINE (the rank
+ *   screen's score, map and bonus lines, before their calls: nothing drawn) tex the line's first picture, x its centre, a the value
+ *   it shows when done (the score, the map completion; the bonus: its wheel's speed, 0 at rest), b the bonus's picture it is
+ *   centred by (the game's: AGL, with its sign and a figure). */
 enum {
     PC_CLASSIC_MENUF_FADE = 1,
     PC_CLASSIC_MENUF_FADE_CLUT,
@@ -228,7 +231,8 @@ enum {
     PC_CLASSIC_MENUF_WIPE,
     PC_CLASSIC_MENUF_WHEEL,
     PC_CLASSIC_MENUF_AREA,
-    PC_CLASSIC_MENUF_PROMPT
+    PC_CLASSIC_MENUF_PROMPT,
+    PC_CLASSIC_MENUF_LINE
 };
 typedef struct {
     unsigned char op, tex;

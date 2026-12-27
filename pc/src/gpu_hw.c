@@ -3662,6 +3662,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
             distance = 1;
         } else if (ui && textured && !(depth[0] | depth[1] | depth[2])) {
             int u1 =bounds[2] > bounds[0] ? bounds[2] - 1 : bounds[0], v1 = bounds[3] > bounds[1] ? bounds[3] - 1 : bounds[1];
+            pc_ui_upscale_draw_picture(cur_attr.picture); /* (the end screen's picture its draw item named, ui_traced.c) */
             int found = pc_ui_upscale_lookup(renderer_view(), tpage, clut, pc_tex_window_of_word(window), bounds[0], bounds[1], u1, v1, pc_hw_scale,
                 ui_offset);
             if (found > 0 && asked_atlas_full(1))

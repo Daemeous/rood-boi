@@ -487,6 +487,7 @@ function rood.draw.button_background(x, y, w, h) end
 ---@field textured? boolean
 ---@field semi? boolean
 ---@field raw? boolean
+---@field call? integer The record call a quad or area draws (MENUF's: 1 + its index), so a presenter's layout finds its picture; 0 none
 
 ---Classic: queue up to two primitives together at the current layer. Pass nil to leave a draw mode unchanged.
 ---@param mode integer | nil Draw mode before the primitives

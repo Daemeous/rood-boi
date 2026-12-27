@@ -805,6 +805,11 @@ suites = ["ui_lines_smoke", "ui_text_smoke", "interp_menu_2d_smoke", "opening_sm
 paths = ["pc/src/ui_upscale*", "pc/src/ui_draw_settings.h", "pc/shaders/vulkan/ui_mmpx.comp"]
 suites = ["ui_upscale_smoke", "flipped_sprite_smoke", "ui_text_smoke"]
 
+# the end screen's pictures set in the font (MENUF's boss-clear screen) and its look (pc/assets/ui/end_screen_font.json)
+[[rule]]
+paths = ["pc/src/ui_traced.*", "pc/src/ui_traced_curves.h", "pc/assets/ui/end_screen_font.json"]
+suites = ["end_screen_font_smoke", "menu_end_fade_smoke"]
+
 [[rule]]
 paths = ["pc/src/button_prompts.*", "pc/src/ui_draw_settings.h", "pc/src/prompt_glyphs.cpp"]
 suites = ["button_prompts_smoke", "button_roles_symbols_smoke", "ui_manual_smoke", "fast_travel_smoke", "tunables_smoke"]

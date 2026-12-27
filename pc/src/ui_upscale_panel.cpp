@@ -6,6 +6,8 @@
 #include "imgui.h"
 #include "ui_upscale.h"
 #include "ui_text.h"
+#define ROOD_UI_TRACED_GAME_ONLY /* (the look: ui_traced.h's first part) */
+#include "ui_traced.h"
 #include "ui_bubbles.h"
 #include "button_prompts.h"
 #include "ui/ui_shell.h"
@@ -178,6 +180,47 @@ void hud_typography()
                           "small-capital word towards the game's width (the rest is centred)");
     ImGui::TreePop();
 }
+
+// The end screen's font (ui_traced.h): its look live, read again from or written to pc/assets/ui/end_screen_font.json (RPC
+// end_screen_font sets the same).
+void end_screen_font()
+{
+    if (!ImGui::TreeNode("End screen font"))
+        return;
+    bool on = pc_ui_traced_look_on(-1) != 0;
+    if (ImGui::Checkbox("Set in the font", &on))
+        pc_ui_traced_look_on(on);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("The boss-clear screen's words in Rood Inscription (with ui_text font); off: the PS1 pictures.");
+    for (int i = 0; i < pc_ui_traced_look_count(); i++) {
+        float v, lo, hi;
+        const char *label, *help;
+        const char* key = pc_ui_traced_look_field(i, &v, &lo, &hi, &label, &help);
+        if (ImGui::SliderFloat(label, &v, lo, hi, "%.3g"))
+            pc_ui_traced_look_set(key, v);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s (%s)", help, key);
+    }
+    static char message[320] = "";
+    if (ImGui::Button("Reload")) {
+        char font[256];
+        const int read = pc_ui_traced_look_reload();
+        const int in_use = pc_ui_traced_look_font(font, sizeof font);
+        snprintf(message, sizeof message, "%s%s", read ? "Read again" : "No file: the defaults",
+            in_use ? "" : " (its font at the next start)");
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Save")) {
+        char error[300] = "";
+        if (pc_ui_traced_look_save(error, sizeof error))
+            snprintf(message, sizeof message, "Saved pc/assets/ui/end_screen_font.json");
+        else
+            snprintf(message, sizeof message, "Not saved: %s", *error ? error : "unknown");
+    }
+    if (*message)
+        ImGui::TextDisabled("%s", message);
+    ImGui::TreePop();
+}
 } // namespace
 
 extern "C" void pc_ui_upscale_panel(void)
@@ -265,6 +308,7 @@ extern "C" void pc_ui_upscale_panel(void)
             ImGui::TextDisabled("  %-8s %s", pc_ui_text_styles[i].name, file ? file + 1 : pc_ui_text_styles[i].font);
         }
         hud_typography();
+        end_screen_font();
     }
     static const char* line_modes[] = { "Legacy (gaps when upscaled)", "Joined (default)" };
     ImGui::Combo("Lines", &pc_ui_lines, line_modes, 2);

@@ -36,6 +36,7 @@
 #include "ui_draw_settings.h" /* ui_text font: glyph regions drawn from a font instead of magnified */
 #include "button_prompts.h" /* button pictographs and sprites drawn from icon fonts */
 #include "ui_bubbles.h" /* emote bubbles drawn as shapes and fonts (ui_emotes.c) */
+#include "ui_traced.h" /* the end screen's pictures of words set in a font */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -180,11 +181,12 @@ static uint32_t* magnify_cpu(const uint16_t* texels, int w, int h, int levels)
 /* ---- regions, entries and the atlas ---- */
 
 /* What an entry's image is made from, to make it again at another factor (pc_ui_upscale_refactor). */
-enum { MADE_SPRITE, MADE_PROMPT, MADE_EMOTE, MADE_GLYPH, MADE_IMAGE };
+enum { MADE_SPRITE, MADE_PROMPT, MADE_EMOTE, MADE_GLYPH, MADE_IMAGE, MADE_TRACED };
 /* A page's region as looked up: u0..v1 of page word `tpage` with the CLUT word it was classified with (an unpaletted page is decoded and
- * drawn with none: region_clut), drawn by DrawPrim or not (`immediate`: pc_ui_text_immediate). */
+ * drawn with none: region_clut), drawn by DrawPrim or not (`immediate`: pc_ui_text_immediate), for a picture set in a font or not
+ * (`picture`: pc_ui_upscale_draw_picture). */
 typedef struct {
-    uint8_t u0, v0, u1, v1, immediate;
+    uint8_t u0, v0, u1, v1, immediate, picture;
     uint16_t tpage, clut;
 } region;
 /* The CLUT word region `r` is decoded and drawn with (none for an unpaletted page: pc_ui_upscale_lookup). */
@@ -197,6 +199,7 @@ typedef struct {
      * glyph's image from `image`. */
     uint8_t made;
     region from;
+    uint64_t glyph_key; /* its glyph as the font named it (remakeable: as it names it now) */
     int image, saved; /* saved: `image`'s description kept (pc_ui_text_image_save), drawn again from it */
     unsigned char image_saved[PC_UI_TEXT_IMAGE_SAVED];
 } entry;
@@ -256,6 +259,8 @@ static double now_ms(void)
     clock_gettime(CLOCK_MONOTONIC, &t);
     return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
 }
+static int draw_picture; /* pc_ui_upscale_draw_picture */
+void pc_ui_upscale_draw_picture(int picture) { draw_picture = picture > 0 && picture < 256 ? picture : 0; }
 void pc_ui_upscale_draw_area(const int* clip)
 {
     int oldest = 0;
@@ -586,25 +591,38 @@ static uint64_t text_hash(uint64_t decoded, uint64_t glyph_key, const region* r)
     return mix64(decoded ^ glyph_key ^ ((uint64_t)r->u0 | (uint64_t)r->v0 << 8 | (uint64_t)r->u1 << 16 | (uint64_t)r->v1 << 24
                                           | (uint64_t)(region_clut(r) & 0xffff) << 32)) | 1;
 }
-/* Whether a font draws region `r` (as `made`: a prompt, an emote or a glyph), its glyph in `glyph_key`. */
+/* Whether a font draws region `r` (as `made`: a prompt, an emote, a glyph or an end screen picture), its glyph in `glyph_key`. */
 static int classify_region(pc_tex_view view, const region* r, int made, uint64_t* glyph_key)
 {
+    int (*classify)(pc_tex_view, unsigned, unsigned, int, int, int, int, uint64_t*) = made == MADE_TRACED ? pc_ui_traced_classify : pc_ui_text_classify;
     pc_ui_text_immediate(r->immediate);
+    pc_ui_traced_picture(r->picture);
     const int classified = made == MADE_PROMPT ? pc_button_prompts_classify(view, r->tpage, r->clut, r->u0, r->v0, r->u1, r->v1, glyph_key)
                          : made == MADE_EMOTE  ? pc_ui_emote_classify(view, r->tpage, r->clut, r->u0, r->v0, r->u1, r->v1, glyph_key)
-                                               : pc_ui_text_classify(view, r->tpage, r->clut, r->u0, r->v0, r->u1, r->v1, glyph_key);
+                                               : classify(view, r->tpage, r->clut, r->u0, r->v0, r->u1, r->v1, glyph_key);
     pc_ui_text_immediate(-1);
+    pc_ui_traced_picture(0);
     return classified;
 }
-/* Region `r` as the font draws it (`made`) at `factor` into `out` (its size times factor). */
-static int render_region(pc_tex_view view, const region* r, int made, int factor, int scale, uint32_t* out)
+static int text_render(pc_tex_view view, unsigned page_word, unsigned palette_word, int u0, int v0, int u1, int v1, int factor,
+    uint64_t glyph_key, uint32_t* out)
 {
+    (void)glyph_key; /* (a glyph's key names only its texels) */
+    return pc_ui_text_render(view, page_word, palette_word, u0, v0, u1, v1, factor, out);
+}
+/* Region `r` as the font draws it (`made`) at `factor` into `out` (its size times factor); glyph_key: as classify_region gave it (an
+ * end screen picture is drawn in the look that key names, or not at all). */
+static int render_region(pc_tex_view view, const region* r, int made, int factor, int scale, uint32_t* out, uint64_t glyph_key)
+{
+    int (*render)(pc_tex_view, unsigned, unsigned, int, int, int, int, int, uint64_t, uint32_t*) = made == MADE_TRACED ? pc_ui_traced_render : text_render;
     const unsigned clut = region_clut(r);
     pc_ui_text_immediate(r->immediate);
+    pc_ui_traced_picture(r->picture);
     const int drawn = made == MADE_PROMPT ? pc_button_prompts_render(view, r->tpage, clut, r->u0, r->v0, r->u1, r->v1, factor, scale, out)
                     : made == MADE_EMOTE  ? pc_ui_emote_render(view, r->tpage, clut, r->u0, r->v0, r->u1, r->v1, factor, out)
-                                          : pc_ui_text_render(view, r->tpage, clut, r->u0, r->v0, r->u1, r->v1, factor, out);
+                                          : render(view, r->tpage, clut, r->u0, r->v0, r->u1, r->v1, factor, glyph_key, out);
     pc_ui_text_immediate(-1);
+    pc_ui_traced_picture(0);
     return drawn;
 }
 #define CONTEXT 3 /* texels of page context around strips (MMPX reads 3 away) */
@@ -616,15 +634,17 @@ int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, pc_tex
         return 0;
     /* ui_text: a glyph the font draws (whatever ui_upscale is). */
     uint64_t glyph_key = 0;
-    const region from = { (uint8_t)u0, (uint8_t)v0, (uint8_t)u1, (uint8_t)v1, (uint8_t)pc_ui_text_immediate(-1), (uint16_t)tpage, (uint16_t)clut };
+    const region from = { (uint8_t)u0, (uint8_t)v0, (uint8_t)u1, (uint8_t)v1, (uint8_t)pc_ui_text_immediate(-1), (uint8_t)draw_picture, (uint16_t)tpage, (uint16_t)clut };
     /* button_prompts: a PS1 button drawn as the bound key or gamepad button
      * (at internal resolution 1 too: a 2x atlas whose blocks are uniform). */
     int prompt = classify_region(view, &from, MADE_PROMPT, &glyph_key);
     /* ui_bubbles vector, ui_text font: the emote bubbles over actors. */
     int emote = !prompt && (PC_UI_DRAW_SETTING(bubbles, pc_ui_bubbles) || PC_UI_DRAW_SETTING(text, pc_ui_text))
              && classify_region(view, &from, MADE_EMOTE, &glyph_key);
-    int text = prompt || emote || (PC_UI_DRAW_SETTING(text, pc_ui_text) && classify_region(view, &from, MADE_GLYPH, &glyph_key));
-    const int made = prompt ? MADE_PROMPT : emote ? MADE_EMOTE : text ? MADE_GLYPH : MADE_SPRITE;
+    /* ui_traced, with ui_text font: a picture of words the end screen names, set in Rood Inscription. */
+    int traced = !prompt && !emote && classify_region(view, &from, MADE_TRACED, &glyph_key);
+    int text = prompt || emote || traced || (PC_UI_DRAW_SETTING(text, pc_ui_text) && classify_region(view, &from, MADE_GLYPH, &glyph_key));
+    const int made = prompt ? MADE_PROMPT : emote ? MADE_EMOTE : traced ? MADE_TRACED : text ? MADE_GLYPH : MADE_SPRITE;
     int factor = text ? factor_for(scale) : pc_ui_upscale_factor(scale);
     if (!factor)
         return 0;
@@ -657,8 +677,10 @@ int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, pc_tex
         /* A sign ui_text draws in one style or another by where it is
          * printed (beside the digits, or in the info style's words) keeps a
          * place for each: the style's low bit (bit 55 is free above the page). */
-        if (!emote)
+        if (!emote && !traced)
             key |= (glyph_key >> 36 & 1) << 55;
+        if (traced) /* (a picture's piece is its own: the pictures' drawn boxes overlap, a piece of one may sample the texels of another's) */
+            key ^= (uint64_t)from.picture << 40;
     }
     /* Strips (an image drawn a few rows or columns at a time: the title
      * menu's waving labels) take their neighbours from the page as context:
@@ -753,7 +775,8 @@ int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, pc_tex
     }
     if (!found) {
         long budget = backend > 0 ? (1l << 20) : (1l << 16);
-        if (frame_new_texels + (long)w * h > budget || pending_count == MAX_PENDING
+        /* (the end screen's pictures set in the font are drawn in boxes with a margin: never left to the sheet a frame) */
+        if ((frame_new_texels + (long)w * h > budget && !traced) || pending_count == MAX_PENDING
             || pending_text_count == MAX_PENDING) {
             ++stats.over_budget;
             loc->hash = 0; /* next frame */
@@ -769,7 +792,7 @@ int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, pc_tex
         uint32_t* texels = NULL;
         if (text) {
             texels = malloc((size_t)w * factor * h * factor * sizeof *texels);
-            if (!texels || !render_region(view, &from, made, factor, scale, texels)) {
+            if (!texels || !render_region(view, &from, made, factor, scale, texels, glyph_key)) {
                 free(texels);
                 loc->hash = 0;
                 frame_ms_acc += now_ms() - start;
@@ -778,7 +801,7 @@ int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, pc_tex
         }
         e->hash = hash, e->x = (uint16_t)x, e->y = (uint16_t)y, e->w = (uint16_t)w, e->h = (uint16_t)h;
         e->text = text;
-        e->made = (uint8_t)made, e->from = from;
+        e->made = (uint8_t)made, e->from = from, e->glyph_key = glyph_key;
         e->image = -1, e->saved = 0;
         ++entry_count;
         entry_texels += (long)w * h;
@@ -1167,6 +1190,7 @@ static int remakeable(pc_tex_view view, entry* e)
             fprintf(stderr, "[ui] atlas image %d,%d (uv %d,%d..%d,%d) no longer a font's\n", e->x, e->y, r->u0, r->v0, r->u1, r->v1);
         return 0;
     }
+    e->glyph_key = glyph_key;
     return text_hash(decode(view, r, r->u0, r->v0, r->u1 - r->u0 + 1, r->v1 - r->v0 + 1, decode_buffer), glyph_key, r)
         == e->hash;
 }
@@ -1226,7 +1250,7 @@ int pc_ui_upscale_refactor(pc_tex_view view, int scale)
             continue;
         drawn[i] = malloc((size_t)k->w * want * k->h * want * sizeof *drawn[i]);
         ok = drawn[i] && !remake_fails
-          && (k->made != MADE_IMAGE ? render_region(view, &k->from, k->made, want, scale, drawn[i])
+          && (k->made != MADE_IMAGE ? render_region(view, &k->from, k->made, want, scale, drawn[i], k->glyph_key)
               : k->saved            ? pc_ui_text_image_render_saved(k->image_saved, want, drawn[i])
                                     : pc_ui_text_image_render(k->image, want, drawn[i]));
         remake_fails = 0;

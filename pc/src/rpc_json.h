@@ -69,15 +69,51 @@ static inline const char* member(const char* obj, const char* key)
     }
     return NULL;
 }
+/* A JSON string's text (its escapes read: \n, \t, \r, \b, \f, \u00XX and the escaped character itself; \u past 0x7f: '?'). */
 static inline int string_value(const char* v, char* out, size_t size)
 {
     if (!v || *v != '"')
         return 0;
     size_t n = 0;
-    for (++v; *v && *v != '"' && n + 1 < size; ++v)
-        out[n++] = *v == '\\' && v[1] ? *++v : *v;
+    for (++v; *v && *v != '"' && n + 1 < size; ++v) {
+        char c = *v;
+        if (c == '\\' && v[1]) {
+            c = *++v;
+            if (c == 'n' || c == 't' || c == 'r' || c == 'b' || c == 'f')
+                c = c == 'n' ? '\n' : c == 't' ? '\t' : c == 'r' ? '\r' : c == 'b' ? '\b' : '\f';
+            else if (c == 'u') {
+                unsigned code = 0;
+                int k = 0;
+                for (; k < 4 && v[1]; k++) {
+                    const char h = *++v;
+                    code = code << 4 | (unsigned)(h >= '0' && h <= '9' ? h - '0' : h >= 'a' && h <= 'f' ? h - 'a' + 10 : h >= 'A' && h <= 'F' ? h - 'A' + 10 : 0);
+                }
+                c = code < 0x80 ? (char)code : '?';
+            }
+        }
+        out[n++] = c;
+    }
     out[n] = 0;
     return 1;
+}
+/* A string as JSON string contents (quotes, backslashes - Windows paths -, control characters escaped) into out (cut short to
+ * fit: 6 bytes a character at most, and the 0). Any thread. */
+static inline const char* json_escape(char* out, size_t size, const char* text)
+{
+    static const char hex[] = "0123456789abcdef";
+    size_t used = 0;
+    for (; text && *text && used + 7 < size; text++) {
+        const unsigned char c = (unsigned char)*text;
+        if (c == '"' || c == '\\')
+            out[used++] = '\\', out[used++] = (char)c;
+        else if (c < 0x20)
+            out[used++] = '\\', out[used++] = 'u', out[used++] = '0', out[used++] = '0', out[used++] = hex[c >> 4], out[used++] = hex[c & 15];
+        else
+            out[used++] = (char)c;
+    }
+    if (size)
+        out[used] = 0;
+    return out;
 }
 
 #endif

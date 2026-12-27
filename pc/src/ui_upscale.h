@@ -45,6 +45,8 @@ void pc_ui_upscale_reset(void);
 /* VRAM tiles (gpu_hw.c's 64 x 256 tile bits) changed. */
 /* A drawing area used this frame (render-to-texture sources are not UI). */
 void pc_ui_upscale_draw_area(const int* clip);
+/* The picture of words set in a font the regions looked up next are drawn for (ui_traced.c: 1 + its id, 0 none: the draw item's). */
+void pc_ui_upscale_draw_picture(int picture);
 /* A presented image (internal resolution `scale`): the cache's clock, and its atlas made for the image's draws. */
 void pc_ui_upscale_frame(int scale);
 /* Whether the images at internal resolution `scale` take another atlas factor than the atlas has (the next image makes it afresh, every

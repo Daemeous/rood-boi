@@ -1,0 +1,23 @@
+{
+  "on": true,
+  "font": "pc/third_party/fonts/RoodInscription/RoodInscription-Regular.ttf",
+  "small_caps": 0.8,
+  "tracking": 0.0,
+  "weight": 0.0,
+  "drop": [0.0, 0.0],
+  "gradient": [],
+  "body_min": 2.5,
+  "line_gap": 2.5,
+  "value_gap": 4.5,
+  "figure_cap": 15.0,
+  "figure_base": 17.0,
+  "figure_gap": 2.5,
+  "comma_gap": 2.0,
+  "unit_gap": 2.5,
+  "sign_gap": 2.0,
+  "bonus_gap": 8.5,
+  "one_cell": 0.7,
+  "comma_base": 3.0,
+  "comma_cap": 11.0,
+  "margin": 6.0
+}

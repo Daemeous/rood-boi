@@ -1444,6 +1444,7 @@ int api_draw_run(lua_State* L)
             | (flag("textured") ? PC_ITEM_TEXTURED : 0) | (flag("shaded") ? PC_ITEM_SHADED : 0);
         item.w = (short)number("w");
         item.h = (short)number("h");
+        item.call = (unsigned short)number("call"); // (a record's call it draws: MENUF's, 1 + its index; ui_traced.c)
         lua_getfield(L, index, "vertices");
         luaL_checktype(L, -1, LUA_TTABLE);
         for (int v = 0; v < (item.verts ? item.verts : 1); ++v) {

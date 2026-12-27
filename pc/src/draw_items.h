@@ -132,6 +132,7 @@ typedef struct {
     unsigned short group; /* items added as one run share it; 0: none */
     unsigned short mode; /* see PC_ITEM_MODE */
     unsigned short clut; /* textured: the CLUT word (y << 6 | x >> 4) */
+    unsigned short call; /* a record's call it draws (MENUF: 1 + its index in pc_classic_menuf; ui_traced.c places its quads), 0 none */
     int depth; /* sort key: larger first (see above) */
     short x[4], y[4]; /* polygon corners; a rectangle's top left is x[0], y[0] */
     short w, h;       /* a rectangle's size */
