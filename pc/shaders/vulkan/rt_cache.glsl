@@ -15,13 +15,14 @@
 // irradiance cell (kind 1) holds the light that arrives at a surface point
 // the camera sees, from the paths that start there: what the pixels' GI is,
 // read without a ray.
-// A slot is CACHE_STRIDE words: 0 key check (0: empty); 1..3 this frame's
+// A slot is CACHE_STRIDE words: 0 key check (0: empty; CACHE_CLAIM set: a cell claimed this frame, not yet a cell); 1..3 this frame's
 // deposited light (fixed point), 4 its sample count; 5..7 the resolved light
 // (float bits), 8 the samples it is made of (capped), 9 the frame it was last
 // used in; 10 this frame's deposited distance of the paths' first hits
 // (fixed point), 11 its resolved mean (float bits; NRD's hit distance).
 layout(std430, binding = 14) buffer RadianceCache { uint cache_[]; };
 const uint CACHE_STRIDE = 12u;
+const uint CACHE_CLAIM = 0x80000000u; // a check word with this bit: claimed this frame (rt_cache_resolve.comp makes it the cell)
 const float CACHE_FIXED = 1024.0; // deposited light, as fixed point (atomic adds)
 const float CACHE_DISTANCE_FIXED = 16.0;
 const float CACHE_SAMPLE_MAX = 32.0; // one sample's light is capped here (a lone bright sample cannot flood a cell)
@@ -55,19 +56,21 @@ uvec2 cache_key(vec3 p, vec3 n, uint kind) {
     h = hash_u(h + uint(c.x));
     h = hash_u(h + uint(c.y));
     h = hash_u(h + uint(c.z));
-    return uvec2(h & cache_mask, hash_u(h ^ 0x9e3779b9u) | 1u);
+    return uvec2(h & cache_mask, (hash_u(h ^ 0x9e3779b9u) | 1u) & ~CACHE_CLAIM);
 }
-// The cell's slot (-1: not there, or the table is full around it); `insert` claims an empty one.
+// The cell's slot (-1: not there, or the table is full around it). The cells are the ones the resolves made: a lookup finds the
+// same slot whatever else runs, and looks at all 8 places (a freed cell before it leaves a hole, not the end of the run). `insert`,
+// for a cell not there: the first free place is claimed (the highest key wins it, whichever thread comes first) and the resolve
+// makes it the cell; this frame's sample of it is not kept. So which cells exist, and where, never depends on the order the
+// threads ran in: the picture is the same in every run.
 int cache_find(uvec2 key, bool insert) {
+    int free_slot = -1;
     for (uint i = 0u; i < 8u; i++) {
         uint s = (key.x + i) & cache_mask, k = cache_[s * CACHE_STRIDE];
         if (k == key.y) return int(s);
-        if (k == 0u) {
-            if (!insert) return -1;
-            uint old = atomicCompSwap(cache_[s * CACHE_STRIDE], 0u, key.y);
-            if (old == 0u || old == key.y) return int(s);
-        }
+        if (free_slot < 0 && (k == 0u || (k & CACHE_CLAIM) != 0u)) free_slot = int(s);
     }
+    if (insert && free_slot >= 0) atomicMax(cache_[uint(free_slot) * CACHE_STRIDE], key.y | CACHE_CLAIM);
     return -1;
 }
 // The light the cell at p (a surface point facing n) sends back: rgb, and in w how many samples it is made of (0: none).

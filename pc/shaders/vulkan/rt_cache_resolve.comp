@@ -1,11 +1,13 @@
 #version 460
 // The radiance cache's resolve (rt_cache.glsl): each cell's deposits of this
 // frame join its running mean (a mean of at most `history` samples, so a light
-// that changes still shows), and a cell nobody has used for `evict` frames is freed.
+// that changes still shows), a cell nobody has used for `evict` frames is freed, and a place claimed this frame
+// (rt_cache.glsl cache_find: the highest key that asked) becomes its cell, used now.
 layout(local_size_x = 64) in;
 layout(std430, binding = 0) buffer RadianceCache { uint cache_[]; };
 layout(push_constant) uniform Resolve { uint slots, frame, history, evict; } r;
 const uint CACHE_STRIDE = 12u;
+const uint CACHE_CLAIM = 0x80000000u;
 const float CACHE_FIXED = 1024.0;
 const float CACHE_DISTANCE_FIXED = 16.0;
 void main() {
@@ -13,6 +15,12 @@ void main() {
     if (s >= r.slots) return;
     uint b = s * CACHE_STRIDE;
     if (cache_[b] == 0u) return;
+    if ((cache_[b] & CACHE_CLAIM) != 0u) {
+        cache_[b] &= ~CACHE_CLAIM;
+        for (uint i = 1u; i < CACHE_STRIDE; i++) cache_[b + i] = 0u;
+        cache_[b + 9u] = r.frame;
+        return;
+    }
     uint n = cache_[b + 4u];
     if (n > 0u) {
         vec3 mean = vec3(cache_[b + 1u], cache_[b + 2u], cache_[b + 3u]) / (CACHE_FIXED * float(n));

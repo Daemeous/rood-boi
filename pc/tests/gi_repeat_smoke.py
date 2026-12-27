@@ -8,7 +8,14 @@ presents or the wall clock). Same setup as nrd_smoke (New Game, the first room, 
 light, after the opening pan): read the GI images, wait while the game redraws many times,
 read them again: they are equal bit for bit, and so after a served request that only
 re-presents. Skipped (exit 77) on OpenGL, 32 bits, builds without NRD, devices without
-ray tracing."""
+ray tracing.
+
+Then the radiance cache (gi_cache 1, as players have it): a story scene with a moving camera
+(room 34's, the cutscene player from its first frame) played twice, in two games, with cells
+freed after 8 unused frames so the table churns: the GI target at every 40th vsync is the same
+bit for bit in both. The cache's table (rt_cache.glsl) used to be filled in the order the GPU's
+threads ran (which cell won a contested slot) and its lookups stopped at a freed cell: two runs
+differed from the first evictions on."""
 
 import os
 import pathlib
@@ -94,10 +101,55 @@ try:
           "a new game frame does advance it")
 finally:
     game.close()
-log = pathlib.Path(game.log).read_text(errors="replace")
-check("[crash]" not in log, "no crash")
-check("[vk] validation:" not in log, "no Vulkan validation messages")
+logs = [pathlib.Path(game.log).read_text(errors="replace")]
+
+CACHE_SCENE, CACHE_SAMPLES, CACHE_EVERY = "room-034-00-s034", 12, 40
+
+
+def cache_run(label):
+    """The story scene from its first frame with the radiance cache on: the GI target every CACHE_EVERY vsyncs."""
+    settings = OUT / f"gi-cache-{label}.cfg"
+    settings.write_text("gi_cache 1\ngi_cache_evict 8\nshader_reload 0\n")
+    g = Game.launch(extra_env={"ROOD_GI": "1", "ROOD_SETTINGS": str(settings)}, fast=True, log=OUT / f"gi-cache-{label}.log")
+    try:
+        g.wait_title()
+        g.call("cutscene", action="start", scene=CACHE_SCENE)
+        last, still = g.status()["vsync"], time.monotonic()
+        while True:  # (reaching the scene runs by itself: a hang is the game's clock standing still for 30 s)
+            time.sleep(0.1)
+            status = g.call("cutscene")
+            if status["on"] and not status["busy"]:
+                break
+            now = g.status()["vsync"]
+            if now != last:
+                last, still = now, time.monotonic()
+            elif time.monotonic() - still > 30:
+                raise RpcError(f"the scene was never reached ({status['message']})")
+        g.call("cutscene", action="pause")
+        g.call("cutscene", action="seek", frame=g.call("cutscene")["first"])
+        for _ in range(300):
+            time.sleep(0.1)
+            if not g.call("cutscene")["busy"]:
+                break
+        frames = []
+        for _ in range(CACHE_SAMPLES):
+            g.run(CACHE_EVERY)
+            frames.append(dump(g, f"cache-{label}")[0])
+        return frames
+    finally:
+        g.close()
+        logs.append(pathlib.Path(g.log).read_text(errors="replace"))
+
+
+first, second = cache_run("a"), cache_run("b")
+differ = [int(np.any(a != b, axis=2).sum()) for a, b in zip(first, second)]
+check(len(first) == len(second) == CACHE_SAMPLES and not any(differ),
+      f"radiance cache on: the GI target of {CACHE_SCENE} is the same in two runs at each of {CACHE_SAMPLES} samples "
+      f"(texels differing: {differ})")
+for log in logs:
+    check("[crash]" not in log, "no crash")
+    check("[vk] validation:" not in log, "no Vulkan validation messages")
 if failures:
     print(f"FAIL: {len(failures)} checks")
     sys.exit(1)
-print("PASS: redrawing a paused game leaves its path-traced picture unchanged")
+print("PASS: redrawing a paused game leaves its path-traced picture unchanged; with the radiance cache on, two runs trace the same")

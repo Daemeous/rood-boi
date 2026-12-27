@@ -378,8 +378,10 @@ def suites(args, mode="egl"):
               sources=[ROOT / "pc/assets/emissive/catalog.json", ROOT / "lighting/default/generated/zone28_room14.txt",
                        ROOT / "pc/src/lights.cpp", ROOT / "pc/src/window_pattern.h", ROOT / "pc/shaders/vulkan/window_pattern.glsl",
                        ROOT / "pc/shaders/vulkan/rt_lights.glsl", ROOT / "pc/shaders/vulkan/rt_paths.glsl"]),
-        Suite("gi_repeat_smoke", [PY, str(TESTS / "gi_repeat_smoke.py")], 300,
-              note="a paused game redrawn many times keeps its path-traced picture (the GI target is bit-identical)"),
+        Suite("gi_repeat_smoke", [PY, str(TESTS / "gi_repeat_smoke.py")], 600,
+              note="a paused game redrawn many times keeps its path-traced picture (the GI target is bit-identical); with the radiance cache on, a story scene traces the same in two runs",
+              sources=[ROOT / "pc/shaders/vulkan/rt_cache.glsl", ROOT / "pc/shaders/vulkan/rt_cache_resolve.comp",
+                       ROOT / "pc/shaders/vulkan/rt_cache_update.comp"]),
         *([Suite("vk_validation_menu_smoke", [PY, str(TESTS / "vk_validation_menu_smoke.py"), "--card", str(args.save)], 600,
                  note="battle menus opened and closed, an effect load and a rewound save state under the Vulkan validation layer "
                       "(synchronization validation, GI on): no validation message (issue 31, device lost on AMD)")]
