@@ -12,6 +12,7 @@
 
 extern void pc_unimplemented(const char*) __attribute__((noreturn));
 extern bool pc_disc_log_reads; /* project_settings.cpp */
+unsigned char* pc_asset_load(const char* path, unsigned* size);
 
 extern const struct pc_asset {
     const char* path; /* "MENU/MAINMENU.PRG" */
@@ -184,6 +185,79 @@ int pc_asset_read(int asset, int sector, unsigned int size, void* dest)
     if (image)
         fclose(image);
     return 1;
+}
+
+/* A disc file's own records of other files, each {u32 sector, i32 size}, turned in place into spans {u16 asset, u16 sector in it,
+ * i32 size} (main.h vs_main_FileSpan): the game reads files, not sectors. A record must start a file; an empty one (no file there,
+ * no bytes) becomes asset 0xFFFF, which no read accepts. */
+static unsigned le32(const unsigned char* p) { return p[0] | p[1] << 8 | p[2] << 16 | (unsigned)p[3] << 24; }
+static int span_in_place(unsigned char* r, const char* holder, const char* what)
+{
+    unsigned sector = le32(r);
+    int in_file = 0, asset = sector <= 0x7FFFFFFFu ? pc_asset_at((int)sector, &in_file) : -1;
+    if (asset < 0 && le32(r + 4) == 0)
+        asset = 0xFFFF;
+    else if (asset < 0 || in_file != 0 || asset > 0xFFFE) {
+        fprintf(stderr, "[disc] %s: %s names sector %u, which starts no file\n", holder, what, sector);
+        pc_unimplemented("a disc file's record names a sector that starts no file");
+    }
+    r[0] = (unsigned char)asset, r[1] = (unsigned char)(asset >> 8), r[2] = r[3] = 0;
+    return asset != 0xFFFF;
+}
+
+/* The records of the files the game reads that hold them, turned when the file is read (main.c _readSlot): a zone (ZND) names its
+ * rooms' MPD files and its enemies' ZUD files, a room (MPD) its tiled background's texture and layout (section 0x10, +0x40 and
+ * +0x84); returns how many name a file (an empty record does not). The host's own parsers (room_catalog.c, enemy_spawn.c) read their own copies of the files, as the disc has them. */
+int pc_asset_spans(int asset, int sector, void* data, unsigned size)
+{
+    int spans = 0;
+    const char* path = pc_asset_path(asset);
+    size_t n = path ? strlen(path) : 0;
+    unsigned char* d = data;
+    if (sector != 0 || n < 4)
+        return 0;
+    if (!strcmp(path + n - 4, ".ZND") && size >= 16) {
+        unsigned at = le32(d), len = le32(d + 4);
+        for (unsigned k = 0; k < len / 8 && at + 8 * k + 8 <= size; k++)
+            spans += span_in_place(d + at + 8 * k, path, "a room (MPD) record");
+        at = le32(d + 8);
+        unsigned count = at + 4 <= size ? le32(d + at) : 0;
+        for (unsigned k = 0; k < count && at + 4 + 8 * k + 8 <= size; k++)
+            spans += span_in_place(d + at + 4 + 8 * k, path, "an enemy (ZUD) record");
+    } else if (!strcmp(path + n - 4, ".MPD") && size >= 6) {
+        unsigned at = le32(d), len = d[4] | d[5] << 8;
+        if (len < 24 * 4 || at + 24 * 4 > size)
+            return 0;
+        unsigned part = at + 24 * 4;
+        for (int i = 0; i < 15; i++)
+            part += le32(d + at + 4 * i);
+        if (le32(d + at + 4 * 15) >= 0x84 + 8 && part + 0x84 + 8 <= size) {
+            spans += span_in_place(d + part + 0x40, path, "the tiled background's texture record");
+            spans += span_in_place(d + part + 0x84, path, "the tiled background's layout record");
+        }
+    }
+    return spans;
+}
+
+/* RPC asset_spans: every zone and room file of the disc through pc_asset_spans (a copy each; a record that starts no file stops the
+ * game): the files read, the zones' spans and the rooms' (tiled backgrounds) spans. */
+void pc_asset_spans_census(int* files, int* zone_spans, int* room_spans)
+{
+    *files = *zone_spans = *room_spans = 0;
+    for (int i = 0; i < pc_asset_count; i++) {
+        size_t n = strlen(pc_assets[i].path);
+        int zone = n >= 4 && !strcmp(pc_assets[i].path + n - 4, ".ZND"), room = n >= 4 && !strcmp(pc_assets[i].path + n - 4, ".MPD");
+        if (!zone && !room)
+            continue;
+        unsigned size = 0;
+        unsigned char* data = pc_asset_load(pc_assets[i].path, &size);
+        if (!data)
+            continue;
+        int spans = pc_asset_spans(i, 0, data, size);
+        free(data);
+        ++*files;
+        *(zone ? zone_spans : room_spans) += spans;
+    }
 }
 
 /* A whole file by its path (malloc'd, `*size` bytes), NULL when the disc has no such file. */

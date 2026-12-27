@@ -175,7 +175,7 @@ extern u_short vs_content_legacySequenceDiscOffsets[], vs_content_legacyMaterial
 extern u_char vs_content_legacySequenceSectorCounts[], vs_content_legacyMaterialSequenceSectorCounts[], vs_content_legacyMaterialModelSequenceSectorCounts[][4];
 extern void* vs_content_legacySequenceFileBuffer;
 extern int vs_content_legacySequenceBufferOwned;
-extern vs_main_CdFile vs_content_legacySequenceFileLocation;
+extern vs_main_FileSpan vs_content_legacySequenceFileLocation;
 extern vs_main_DiscRead vs_content_legacySequenceDiscRequest;
 int vs_content_updateActorSequenceLoad(vs_battle_objectData* object);
 

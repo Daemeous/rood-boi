@@ -50,9 +50,11 @@ of the game's data.
   (`pc/src/import_data.c`). A missing or different disc is an error that names the file. So it must be the retail
   USA disc (SLUS-01040).
 - **What is still sector-shaped.** (a) The disc's own data holds sector numbers: a zone's MPD and ZUD tables, a room's
-  background texture and layout, an actor's own sequence. The game turns such a number into "this file, this sector in
-  it" in one place (`vs_main_dataFileOf`, `main.c`; the room browser and the studio do the same through
-  `room_catalog.c` and `ui/item_names.c`). (b) The executable's model tables (weapons, shapes, textures, sequences)
+  background texture and layout, an actor's own sequence. The reader turns the first three into spans ("this file, this
+  sector in it", `vs_main_FileSpan`) when it reads the zone or room file (`pc_asset_spans`, `asset_catalog.c`), so the
+  game never holds them as sectors; an actor's sequence sector, known only when the actor is set up, is turned where it
+  is taken (`vs_main_spanOfSector`, `main.c`). The room browser and the studio read their own copies of the files and
+  do the same through `room_catalog.c` and `ui/item_names.c`. (b) The executable's model tables (weapons, shapes, textures, sequences)
   count sectors from the first file of their kind (`vs_main_assetAfter`). (c) Reads are whole 2048-byte sectors from
   a file, each read of its own file (two of the game's reads name a file and its companion: each is read from its own),
   and the two streams (the intro movie, the ending's music) are read by sector index as they are needed. There is no
@@ -328,7 +330,7 @@ name. A full queue stops the game with a named error. Streams are read by asset 
 spawns) comes two fields a file sooner. Needs the player's disc image or the extracted tree.
 
 **Evidence.** `pc/src/asset_catalog.c`; `pc/names/disc_files.tsv`; `pc/src/game/SLUS_010.40/main.c` (`_cdQueue[32]`,
-`_readSlot`, `vs_main_dataFileOf`, `vs_main_assetAfter`, `vs_main_loadMenuBackground`); `pc/src/project_settings.cpp`
+`_readSlot`, `vs_main_spanOfSector`, `vs_main_assetAfter`, `vs_main_loadMenuBackground`; `pc_asset_spans`); `pc/src/project_settings.cpp`
 (`load_screen`, `load_screen_delay`); `pc/tests/asset_catalog_test.py`.
 
 **Status.** Mostly native (plan `plans/2026-11-29-t9-disc-assets.md`, steps 1 to 7 slice b and the disc-sector reads,
@@ -336,8 +338,9 @@ spawns) comes two fields a file sooner. Needs the player's disc image or the ext
 setting). Native (2026-12-22): the owner chose immediate loads (D2 in `plans/2026-12-22-off-the-ps1-remaining.md`), so
 a file is read and Loaded when it is asked for; the queue's passes, its line, the Reading and Enqueued states and the
 charge-skip pump's early read are gone. Left, as residue of other rows: the 32 slots held by pointer (handles: C8 S4,
-after the save-state work), the per-frame polling, and the sector numbers inside the disc's own data and the
-executable's model tables, resolved at one place each (a data step, C8 S6).
+after the save-state work, done in C8 S4) and the per-frame polling. The disc's own records of files are spans by the
+time the game reads them (C8 S6); the executable's model tables still count sectors from a first file
+(`vs_main_assetAfter`), for the named records of N4.
 
 **To replace.** Nothing for this row.
 

@@ -8244,14 +8244,17 @@ static void _showLoadingPicture(void)
 #endif
 
 #ifdef ROOD_PC
-/* Subtract from both frame buffers so the last visible image fades without
- * a redraw. The reset program advances this once per requested field. */
+/* Subtract from the frame buffer so the last visible image fades without
+ * a redraw. The reset program advances this once per requested field. The tile is drawn as an item
+ * (pc_frame_immediate_keep, B7), not as a packet lowered for the frame buffer. */
 static void _drawResetFade(void)
 {
+    pc_frame_immediate_keep(1);
     int first = vs_now_begin();
     vs_now_tile(vs_getTpage(0, 0, direct16Bit, semiTransparencySubtract, ditheringOff), 1,
         vs_getRGB0(primTileSemiTrans, 24, 24, 24), vs_getXY(0, 0), vs_getWH(640, 224));
     vs_now_end(first);
+    pc_frame_immediate_keep(0);
     pc_screen_fade_step(24, 0);
 }
 #endif
@@ -9497,8 +9500,10 @@ static void _readFiles(int asset, int sector, u_int bytes, void* dest)
 /* The queue's read of a slot's file. */
 static void _readSlot(vs_main_CdQueueSlot const* slot, int index, void* dest)
 {
+    extern int pc_asset_spans(int asset, int sector, void* data, unsigned size); /* asset_catalog.c */
     pc_queue_trace("R", pc_asset_path(slot->asset), index, slot->size);
     _readFiles(slot->asset, slot->sector, slot->size, dest);
+    pc_asset_spans(slot->asset, slot->sector, dest, slot->size); /* a zone's and a room's records of files */
 }
 
 /* The main menu's background (MENUBG.BIN), read when the main menu is loaded with it (load_menu_prg.zig). */
@@ -9649,13 +9654,21 @@ vs_main_DiscRead vs_main_allocateAssetFileSlot(vs_main_AssetFile const* file)
 
 /* A file a disc's own data names by sector (a zone's MPD and ZUD tables, the room's background, an actor's sequence): the file and the
  * sector in it the record starts at. This is the one place the game reads such a sector. */
-void vs_main_dataFileOf(vs_main_CdFile const* record, vs_main_DataFile* out)
+/* An actor's record holds its sequences' first sectors (btSeqLbas, spSeqLbas): a sector of the disc, known only when the actor is
+ * set up, turned into its file here, the one sector word the game still holds. */
+vs_main_FileSpan vs_main_spanOfSector(u_int sector, int size)
 {
-    out->asset = pc_asset_at(record->lba, &out->sector);
-    out->size = record->size;
+    int in_file, asset = sector <= 0x7FFFFFFFu ? pc_asset_at((int)sector, &in_file) : -1;
+
+    if (asset < 0 || asset > 0xFFFF || in_file > 0xFFFF) {
+        char line[160];
+        pc_format(line, sizeof line, "an actor's sequence names sector %u, which is in no file (or past 65535 sectors into one)", sector);
+        pc_unimplemented(line);
+    }
+    return (vs_main_FileSpan) { (u_short)asset, (u_short)in_file, size };
 }
 
-vs_main_DiscRead vs_main_allocateDataSlot(vs_main_DataFile const* file)
+vs_main_DiscRead vs_main_allocateDataSlot(vs_main_FileSpan const* file)
 {
     return _allocateCdQueueSlot(file->asset, file->sector, file->size);
 }

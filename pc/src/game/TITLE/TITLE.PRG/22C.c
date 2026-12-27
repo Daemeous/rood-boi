@@ -1394,23 +1394,6 @@ static __attribute__((noinline)) void _drawFileMenuBg(void) /* (not inlined: a s
     _pcFileMenuEnd(0);
 #endif
 }
-#ifdef ROOD_PC
-/* The file screen's draws at once are drawn as items (pc_frame_immediate_keep, B7), not as packets lowered for the frame buffer. */
-static void _pcFileMenuKept(int framebuf)
-{
-    pc_frame_immediate_keep(1);
-    _drawFileMenu(framebuf);
-    pc_frame_immediate_keep(0);
-}
-static void _pcFileMenuBgKept(void)
-{
-    pc_frame_immediate_keep(1);
-    _drawFileMenuBg();
-    pc_frame_immediate_keep(0);
-}
-#define _drawFileMenu _pcFileMenuKept
-#define _drawFileMenuBg _pcFileMenuBgKept
-#endif
 
 /* The list: every save of both folders newest first (a save the codec cannot read is a row of its own, last), and in
  * save mode a NEW row first while a file number is free. */
@@ -3604,6 +3587,19 @@ void vs_title_begin(void)
     pc_image_free_placed(); /* (the title starts with every page its own: what the battle placed, the game left with it) */
 }
 
+#ifdef ROOD_PC
+/* The title's draws at once (its menu, its fades, its file screen) are drawn as items (pc_frame_immediate_keep, B7), not as packets
+ * lowered for the frame buffer. */
+static int _titleExec(int* result);
+int vs_title_exec(int* result)
+{
+    pc_frame_immediate_keep(1);
+    const int done = _titleExec(result);
+    pc_frame_immediate_keep(0);
+    return done;
+}
+#define vs_title_exec _titleExec
+#endif
 int vs_title_exec(int* result)
 {
     static int buttonsLastPressed;

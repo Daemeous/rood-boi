@@ -1600,7 +1600,7 @@ static const struct rpc_method {
     const char* name;
     void (*host)(int peer, const char* id, const char* params); /* NULL: cut */
 } rpc_methods[] = {
-    CUT("action"), CUT("actor_rim"), CUT("actors"), CUT("anim_trace"), CUT("battle_state"), CUT("battle_targets"), CUT("bubbles"),
+    CUT("action"), CUT("actor_rim"), CUT("actors"), CUT("anim_trace"), CUT("asset_spans"), CUT("battle_state"), CUT("battle_targets"), CUT("bubbles"),
     CUT("button_prompts"), CUT("button_roles"), CUT("camera_eye"), CUT("camera_options"), CUT("camera_stick"), CUT("card"),
     CUT("chest"), CUT("classic"), CUT("combine_preview"), CUT("container"), CUT("cutscene"), CUT("data"), CUT("device_lose"),
     CUT("digest"), CUT("editor_camera"), CUT("editor_command"), CUT("editor_handles"), CUT("editor_input"),
@@ -1788,6 +1788,13 @@ static void handle_method(int peer, const char* request)
         reply(peer, id, result);
     } else if (!strcmp(method, "heap")) {
         heap_method(peer, id, params, result, sizeof result);
+    } else if (!strcmp(method, "asset_spans")) {
+        /* Tests: every zone (ZND) and room (MPD) file through the reader's record translation (asset_catalog.c pc_asset_spans). */
+        extern void pc_asset_spans_census(int* files, int* zone_spans, int* room_spans);
+        int files, zone_spans, room_spans;
+        pc_asset_spans_census(&files, &zone_spans, &room_spans);
+        snprintf(result, sizeof result, "{\"files\":%d,\"zone_spans\":%d,\"room_spans\":%d}", files, zone_spans, room_spans);
+        reply(peer, id, result);
     } else if (!strcmp(method, "snapshot")) {
         char action[32] = "save";
         if (params)

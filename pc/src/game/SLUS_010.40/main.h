@@ -11,19 +11,15 @@
 #include "pc/src/game_heap.h"
 #include "pc/src/game_cd_queue.h"
 
-/* A file as a disc's own data records it (a zone's tables, the room's background, an actor's sequence): the sector it starts at and its
- * bytes. Only vs_main_dataFileOf reads one; the game holds the file by what the catalog knows (vs_main_DataFile). */
+/* A file a disc's own data names (a zone's room and enemy tables, the room's background, an actor's sequence): its id in the asset
+ * catalog, the sector of the file the data starts at, and the bytes. The disc records it as the sector it starts at and its bytes, in
+ * the same 8 bytes: the reader turns the records into spans when it reads the file that holds them (asset_catalog.c pc_asset_spans),
+ * and the one an actor's record holds is turned at its use (vs_main_spanOfSector). */
 typedef struct {
-    int lba;
+    u_short asset;
+    u_short sector;
     int size;
-} vs_main_CdFile;
-
-/* A file the game's loaded data names: its id in the asset catalog, the sector of the file the data starts at, and the bytes. */
-typedef struct {
-    int asset;
-    int sector;
-    int size;
-} vs_main_DataFile;
+} vs_main_FileSpan;
 
 /* A file the game's own tables name: its id in the asset catalog (asset_ids.h) and the bytes to read from its start. */
 typedef struct {
@@ -527,8 +523,8 @@ void* vs_main_allocHeap(u_int);
 int vs_main_cdSlotLoaded(vs_main_DiscRead); /* the read's file is in (reads are immediate: Loaded from its enqueue on) */
 int vs_main_cdSlotDispatched(vs_main_DiscRead);
 void vs_main_cdSlotDispatch(vs_main_DiscRead);
-void vs_main_dataFileOf(vs_main_CdFile const* record, vs_main_DataFile* out); /* the file a disc record's sector starts in */
-vs_main_DiscRead vs_main_allocateDataSlot(vs_main_DataFile const*);
+vs_main_FileSpan vs_main_spanOfSector(u_int sector, int size); /* the file an actor record's sector is in, and the sector in it */
+vs_main_DiscRead vs_main_allocateDataSlot(vs_main_FileSpan const*);
 vs_main_DiscRead vs_main_allocateAssetSlot(int asset, int size);
 vs_main_DiscRead vs_main_allocateAssetFileSlot(vs_main_AssetFile const* file);
 int vs_main_assetAfter(int base, int sectors); /* the file starting that many sectors after another's first */   /* by catalog id (asset_ids.h) */

@@ -7,9 +7,9 @@ const c = @import("c_146C");
 const BackgroundSection = extern struct {
     texturePageCount: u16,
     beforeTextureFile: [0x3E]u8,
-    textureFile: v.vs_main_CdFile,
-    beforeLayoutFile: [0x44 - @sizeOf(v.vs_main_CdFile)]u8,
-    layoutFile: v.vs_main_CdFile,
+    textureFile: v.vs_main_FileSpan, // spans: the reader turned the disc's records when it read the MPD (asset_catalog.c pc_asset_spans)
+    beforeLayoutFile: [0x44 - @sizeOf(v.vs_main_FileSpan)]u8,
+    layoutFile: v.vs_main_FileSpan,
 
     comptime {
         @import("std").debug.assert(@offsetOf(@This(), "textureFile") == 0x40);
@@ -43,12 +43,8 @@ pub fn vs_field_queueTiledBackgroundLoad(arg0: c_int) callconv(.c) c_int {
             if (v.g.vs_field_legacyBackgroundTimBuffer().* == null or v.g.vs_field_loadedBackgroundLayout().* == null) {
                 return 0;
             }
-            var textureFile: v.vs_main_DataFile = undefined;
-            var layoutFile: v.vs_main_DataFile = undefined;
-            c.vs_main_dataFileOf(psx.cptr(c.vs_main_CdFile, temp_s2), psx.cptr(c.vs_main_DataFile, &textureFile));
-            c.vs_main_dataFileOf(psx.cptr(c.vs_main_CdFile, temp_s3), psx.cptr(c.vs_main_DataFile, &layoutFile));
-            v.g.vs_field_backgroundTextureDiscRequest().* = c.vs_main_allocateDataSlot(psx.cptr(c.vs_main_DataFile, &textureFile));
-            v.g.vs_field_backgroundLayoutDiscRequest().* = c.vs_main_allocateDataSlot(psx.cptr(c.vs_main_DataFile, &layoutFile));
+            v.g.vs_field_backgroundTextureDiscRequest().* = c.vs_main_allocateDataSlot(psx.cptr(c.vs_main_FileSpan, temp_s2));
+            v.g.vs_field_backgroundLayoutDiscRequest().* = c.vs_main_allocateDataSlot(psx.cptr(c.vs_main_FileSpan, temp_s3));
             c.vs_main_cdEnqueue(v.g.vs_field_backgroundTextureDiscRequest().*, @ptrCast(v.g.vs_field_legacyBackgroundTimBuffer().*));
             c.vs_main_cdEnqueue(v.g.vs_field_backgroundLayoutDiscRequest().*, @ptrCast(v.g.vs_field_loadedBackgroundLayout().*));
             return 1;

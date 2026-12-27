@@ -76,7 +76,7 @@ fn startLoad(object: *v.vs_battle_objectData, actor: ?*v.D_800F4538_t, sectors: 
             v.g.vs_content_legacySequenceFileBuffer().* = c.vs_main_allocHeapR(sectors.* << 11);
             object.dataAddr = @intFromPtr(v.g.vs_content_legacySequenceFileBuffer().*);
             if (v.g.vs_content_legacySequenceFileBuffer().* == null) return -2;
-            v.g.vs_content_legacySequenceFileLocation().lba = psx.conv(i32, psx.at(&record.btSeqLbas, object.modelId).*);
+            psx.cptr(c.vs_main_FileSpan, v.g.vs_content_legacySequenceFileLocation()).* = c.vs_main_spanOfSector(psx.at(&record.btSeqLbas, object.modelId).*, 0);
             if (object.index == 0) {
                 const model = object.modelId;
                 if (model != 0) {
@@ -115,7 +115,7 @@ fn startLoad(object: *v.vs_battle_objectData, actor: ?*v.D_800F4538_t, sectors: 
             const lengths = &actor.?.specialSequenceData.lengths.loadLengths;
             sectors.* = @as(c_uint, psx.at(lengths, object.modelId).* >> 11);
             if (sectors.* == 0) return -2;
-            v.g.vs_content_legacySequenceFileLocation().lba = psx.conv(i32, psx.at(&actor.?.spSeqLbas, object.modelId).*);
+            psx.cptr(c.vs_main_FileSpan, v.g.vs_content_legacySequenceFileLocation()).* = c.vs_main_spanOfSector(psx.at(&actor.?.spSeqLbas, object.modelId).*, 0);
             v.g.vs_content_legacySequenceFileBuffer().* = c.vs_main_allocHeapR(sectors.* << 11);
             object.dataAddr = @intFromPtr(v.g.vs_content_legacySequenceFileBuffer().*);
             if (v.g.vs_content_legacySequenceFileBuffer().* == null) return -2;
@@ -181,13 +181,11 @@ pub fn vs_content_updateActorSequenceLoad(object_: ?*v.vs_battle_objectData) cal
 
     v.g.vs_content_legacySequenceFileLocation().size = psx.conv(i32, sectors << 11);
     v.g._loadShpState().* = 1;
-    // the sequence's file: an id when the code's tables name it, else the sector the actor's own data holds
-    var dataFile: c.vs_main_DataFile = undefined;
-    if (asset < 0) c.vs_main_dataFileOf(psx.cptr(c.vs_main_CdFile, v.g.vs_content_legacySequenceFileLocation()), psx.cptr(c.vs_main_DataFile, &dataFile));
+    // the sequence's file: an id when the code's tables name it, else the span of the sector the actor's record holds
     const slot = if (asset >= 0)
         c.vs_main_allocateAssetSlot(asset, psx.conv(i32, sectors << 11))
     else
-        c.vs_main_allocateDataSlot(psx.cptr(c.vs_main_DataFile, &dataFile));
+        c.vs_main_allocateDataSlot(psx.cptr(c.vs_main_FileSpan, v.g.vs_content_legacySequenceFileLocation()));
     v.g.vs_content_legacySequenceDiscRequest().* = slot;
     const file: *const ?[*]u8 = @ptrCast(&object.dataAddr);
     c.vs_main_cdEnqueue(slot, file.*);

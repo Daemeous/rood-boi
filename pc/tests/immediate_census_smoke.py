@@ -49,12 +49,13 @@ PLUMBING = ("imm_", "census_", "pc_frame_immediate", "pc_draw_immediate", "vs_no
 KEPT, NOW = "kept", "now"
 SITES = {
     # TITLE 22C.c: the title's menu over the two pictures it copies, in the frame buffer drawn (x 512 up), and its subtractive fade there
-    "_drawTitleMenuBuffer": NOW, "vs_title_exec": NOW,
+    # (vs_title_exec): the frame's items (B7 S3)
+    "_drawTitleMenuBuffer": KEPT, "vs_title_exec": KEPT,
     # the file menu (TITLE 22C.c and MENU7 260.c: one code): the frame's items (B7 S2)
     "_drawFileMenu": KEPT, "_drawFileMenuBg": KEPT, "_drawFileMenuElement": KEPT, "_drawHPMP": KEPT, "_drawInteger": KEPT,
     "_renderInteger": KEPT, "_printCharacter": KEPT,
-    # main.c: the soft reset's fade (subtracting from both frame buffers)
-    "_drawResetFade": NOW,
+    # main.c: the soft reset's fade (subtracting from the frame buffer, B7 S4)
+    "_drawResetFade": KEPT,
     # the host: rood.classic's own draws at once (hud_bridge.c), on these routes its file-screen claim's alone
     "(host) immediate_packets_drawn": KEPT,
 }

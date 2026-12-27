@@ -32,12 +32,18 @@ assert not wrong, f"{len(wrong)} VS_*_ASSET ids are not the asset at their VS_*_
 wrong = [n for n in ids if n in sizes and rows[int(ids[n])][2] * 2048 != int(sizes[n])]
 assert not wrong, f"{len(wrong)} VS_*_SIZE are not their asset's sectors in bytes: {wrong[:5]}"
 # The game's loaders name files by asset id: no unit of the game names a sector by a VS_*_LBA constant (the streams too: the
-# ending's XA and the intro movie are VS_*_ASSET), and the lba of a file record is only what a disc file's own data holds
-# (vs_main_dataFileOf).
-named = set()
+# ending's XA and the intro movie are VS_*_ASSET). A disc file's own records are spans (asset, sector in it) by the time the game
+# reads them (asset_catalog.c pc_asset_spans, at the read): no game unit holds a disc record's sector or turns one into a file, but
+# for the one sector an actor's record holds (main.c vs_main_spanOfSector, its one call of pc_asset_at).
+named, sector_words, lookups = set(), [], 0
 for base in ("pc/src/game", "game"):
     for path in (ROOT / base).rglob("*"):
         if path.suffix in (".c", ".h", ".zig", ".inc") and path.name != "lbaMacros.h":
-            named |= {m for m in re.findall(r"\bVS_\w+_LBA\b", path.read_text(errors="replace"))}
+            text = path.read_text(errors="replace")
+            named |= {m for m in re.findall(r"\bVS_\w+_LBA\b", text)}
+            sector_words += [f"{path.relative_to(ROOT)}: {m}" for m in sorted(set(re.findall(r"\b(?:vs_main_CdFile|vs_main_DataFile|vs_main_dataFileOf)\b", text)))]
+            lookups += len(re.findall(r"\bpc_asset_at\s*\((?!int\b)", text))
 assert not named, f"a game unit names a file by sector: {sorted(named)[:5]}"
+assert not sector_words, f"a game unit holds or translates a disc record's sector: {sector_words[:5]}"
+assert lookups == 1, f"{lookups} calls of pc_asset_at in the game's units (one: vs_main_spanOfSector)"
 print(f"PASS: {len(rows)} assets, sorted, disjoint; all {len(names)} VS_*_LBA constants start one, VS_*_ASSET and VS_*_SIZE say the same file")
