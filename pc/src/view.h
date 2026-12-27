@@ -12,8 +12,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* Coordinate spaces for native scene and cutscene layers, stored in the item's placement byte.
- * The low values remain available for saved items with classic layout anchors. */
+/* Coordinate spaces for native scene and cutscene layers, stored in the item's placement bytes. */
 typedef enum {
     PC_LAYER_DEFAULT = 0,
     PC_LAYER_COVER_IMAGE = 8,
@@ -36,7 +35,6 @@ typedef enum {
     PC_LAYER_EXACT_VIEW_PIXELS,
     PC_LAYER_EXACT_PROJECTED,
     PC_LAYER_EXACT_SLIDING_MENU,
-    /* Saved geometry bytes 0x20 through 0x27 are reserved by the restore decoder. */
 } pc_view_layer;
 /* Geometry understood by the rasterizers. Keep these values for stream digests and classic parity. */
 typedef enum {

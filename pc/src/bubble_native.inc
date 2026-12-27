@@ -220,7 +220,8 @@ static void bubble_inherit(pc_item* it, const pc_item* host)
 {
     const unsigned short keep = PC_ITEM_ANCHORED | PC_ITEM_OPACITY | PC_ITEM_FADE | PC_ITEM_HW_HIDDEN;
     it->flags = (unsigned short)(it->flags | (host->flags & keep));
-    it->anchor = host->anchor, it->anchor_span = host->anchor_span, it->opacity = host->opacity;
+    memcpy(it->anchor, host->anchor, sizeof it->anchor), memcpy(it->anchor_span, host->anchor_span, sizeof it->anchor_span);
+    it->opacity = host->opacity;
     memcpy(it->fade_y, host->fade_y, sizeof it->fade_y), memcpy(it->fade_a, host->fade_a, sizeof it->fade_a);
     it->has_sub = host->has_sub, memcpy(it->sub, host->sub, sizeof it->sub);
 }

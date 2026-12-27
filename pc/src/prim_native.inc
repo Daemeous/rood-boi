@@ -524,8 +524,10 @@ static void prim_draw_cell(const pc_item* host, const pc_item* built, int cell, 
     for (int i = 0; i < one.verts; i++)
         prim_drawn_rgb += (unsigned)one.rgb[i][0] + one.rgb[i][1] + one.rgb[i][2];
     prim_drawn_cells += one.verts;
-    if (host->flags & PC_ITEM_ANCHORED) /* (the scene anchor the frame's widescreen pass gave the item: the cells it made carry it) */
-        one.flags |= PC_ITEM_ANCHORED, one.anchor = host->anchor, one.anchor_span = host->anchor_span;
+    if (host->flags & PC_ITEM_ANCHORED) { /* (the scene anchor the frame's widescreen pass gave the item: the cells it made carry it) */
+        one.flags |= PC_ITEM_ANCHORED;
+        memcpy(one.anchor, host->anchor, sizeof one.anchor), memcpy(one.anchor_span, host->anchor_span, sizeof one.anchor_span);
+    }
     int first = host->verts == PRIM_PATCH ? prim_patch_first[host->native_first] : -1;
     if (first >= 0 && first + cell < PRIM_SCREEN_CELLS && prim_screen_moves[first + cell])
         pc_frame_screen_effect = prim_screen_delta[first + cell];

@@ -61,7 +61,7 @@ enum {
     PC_ITEM_OFFSET = 512, /* drawing area: x[1], y[1] is also the draw offset (GP0 E5) it sets */
     PC_ITEM_SPAN = 8192,     /* `span` is the shape of the scanline fill this line is a row of (pc_frame_span) */
     PC_ITEM_WIRE = 32768,    /* line: `wire` is its ends unrounded (screen pixels before the drawing offset: x0, y0, x1, y1), drawn from them as a thin line (ui_wire_width) */
-    PC_ITEM_ANCHORED = 2048, /* `anchor` is the viewport layer it draws with */
+    PC_ITEM_ANCHORED = 2048, /* `anchor` holds the viewport layer it draws with (one per combination of the settings) */
     PC_ITEM_OPACITY = 4096,  /* `opacity` (0..256) is how opaque it draws (pc_frame_opacity) */
     PC_ITEM_FADE = 16384,    /* `fade_y`, `fade_a`: its opacity runs from fade_a[0] at screen line fade_y[0] to fade_a[1] at fade_y[1] (pc_frame_fade) */
     PC_ITEM_BEFORE = 256  /* textured polygon: `before` is the draw mode (GP0 E1) set before it, whose dither and display bits it
@@ -125,6 +125,8 @@ typedef struct {
     unsigned char style, advance, align, set;
 } pc_item_text;
 
+enum { PC_ITEM_PLACEMENTS = 5 }; /* the combinations of the settings an item's placement can differ by (draw_items.c placement_case) */
+
 typedef struct {
     unsigned char kind;  /* PC_ITEM_* */
     unsigned char verts; /* polygon: 3 or 4 */
@@ -143,11 +145,15 @@ typedef struct {
     int native_first, native_count; /* PC_ITEM_NATIVE, translucent: its entries */
     unsigned short after;     /* PC_ITEM_AFTER: the draw mode word's bits */
     unsigned short before;    /* PC_ITEM_BEFORE: likewise */
-    unsigned char anchor;     /* PC_ITEM_ANCHORED: viewport layer */
     unsigned short opacity;   /* PC_ITEM_OPACITY */
     float fade_y[2];          /* PC_ITEM_FADE: the two screen lines (draw coordinates, fractions of a pixel too) the opacity is given at */
     unsigned char fade_a[2];  /* PC_ITEM_FADE: the opacity (0..255) at each; past them the nearer one's */
-    int anchor_span;          /* the items in the range that set `anchor` (the innermost range wins) */
+    /* PC_ITEM_ANCHORED: the viewport layer the frame's ranges gave it under each combination of the settings that gate layers
+     * (draw_items.c placement_case: the widescreen layout off; on with the widescreen scene and menu_slide each off or on), 0 none,
+     * and the items in the range that gave it (the innermost range wins). Every combination is kept whatever the settings are (the
+     * item list is the game's memory: a display setting must not change it); pc_frame_item_placement draws with the settings' own. */
+    unsigned char anchor[PC_ITEM_PLACEMENTS];
+    unsigned short anchor_span[PC_ITEM_PLACEMENTS];
     float sub[3];             /* has_sub: where it lies past the whole pixels of its corners, in game pixels: x, the top's y, the bottom's y */
     unsigned char has_sub;
     unsigned char photo_layer; /* visibility of this item in a held presentation */
@@ -584,7 +590,6 @@ void pc_ui_shapes_camera(int yaw, int pitch, int distance, int ofx, int ofy, int
 void pc_ui_shapes_refs(const void* vertices, int a, int b, int c, int d);
 /* The frame's serial: the classic UI's presenters keep what they read from one game frame for the next, and the frames built are counted. */
 unsigned pc_frame_serial(void);
-void pc_frame_restore_placement(void); /* normalize the restored in-flight frame's saved placements */
 void pc_frame_restored(void); /* the game's state was put back: the presenters' records of the frame before are not this frame's */
 /* Draws the frame's items in order: what DrawOTag did for a table. */
 void pc_frame_draw(void);

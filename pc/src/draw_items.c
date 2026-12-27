@@ -745,31 +745,6 @@ void pc_frame_text_lift(int first, int end, int dx, int dy)
 
 static pc_sphere_state sphere_now; /* the targeting sphere's shapes of this game frame (pc_sphere_begin) */
 unsigned pc_frame_serial(void) { return frame_serial; }
-/* Saved frames once stored rasterizer geometry with an optional exact bit.
- * The anchored flag distinguishes a saved centered placement from an unplaced item. */
-void pc_frame_restore_placement(void)
-{
-    static const unsigned char layers[] = {
-        PC_LAYER_FIXED_CENTER, PC_LAYER_FIXED_LEFT, PC_LAYER_FIXED_RIGHT, PC_LAYER_COVER_IMAGE,
-        PC_LAYER_WORLD, PC_LAYER_VIEW_PIXELS, PC_LAYER_PROJECTED, PC_LAYER_SLIDING_MENU,
-    };
-    static const unsigned char exact_layers[] = {
-        PC_LAYER_CENTERED_IMAGE, PC_LAYER_CLASSIC_LEFT, PC_LAYER_CLASSIC_RIGHT, PC_LAYER_EXACT_COVER_IMAGE,
-        PC_LAYER_EXACT_WORLD, PC_LAYER_EXACT_VIEW_PIXELS, PC_LAYER_EXACT_PROJECTED, PC_LAYER_EXACT_SLIDING_MENU,
-    };
-    enum { saved_exact = 0x20 };
-    for (int i = 0; i < pc_item_frame.count && i < ITEMS; i++) {
-        pc_item* item = &pc_item_frame.item[i];
-        if (!(item->flags & PC_ITEM_ANCHORED))
-            continue;
-        unsigned anchor = item->anchor;
-        if (anchor < sizeof layers)
-            item->anchor = layers[anchor];
-        else if (anchor >= saved_exact && anchor - saved_exact < sizeof exact_layers)
-            item->anchor = exact_layers[anchor - saved_exact];
-    }
-}
-
 /* The game's state was put back (a save state loaded, a rewind, an engine reload resumed): what the presenters kept from the game frame before is another
  * time's. The serial skips, so no record is the frame before's of this one. */
 extern void pc_ui_traced_restored(void) __attribute__((weak)); /* ui_traced.c */
@@ -777,7 +752,6 @@ void pc_frame_restored(void)
 {
     if (pc_ui_traced_restored)
         pc_ui_traced_restored(); /* (the end screen's names and places: another time's) */
-    pc_frame_restore_placement();
     frame_serial += 2;
     clear_frame_dialogue();
 }
@@ -1051,10 +1025,31 @@ int pc_frame_has_sky(void)
     return 0;
 }
 
+/* The frame's placement events, as they happen (RPC item_placements, item_frame_settings_smoke): each range placed (its items as the
+ * list held them then, its layer), each rewind of the list and each reversal of a run's items. The test runs the old rule over them
+ * (a range placed only on the layers the settings enabled) and compares what it gives with pc_frame_item_placement. Host memory,
+ * off unless asked. */
+enum { PLACEMENT_RANGE, PLACEMENT_REWIND, PLACEMENT_REVERSE, PLACEMENT_EVENTS = 8192 };
+static struct { int kind, a, b, layer, count; } placement_log[PLACEMENT_EVENTS]; /* (count: the list's items then) */
+static int placement_log_on, placement_log_count, placement_log_lost;
+static void placement_event(int kind, int a, int b, int layer)
+{
+    if (!placement_log_on)
+        return;
+    if (placement_log_count == PLACEMENT_EVENTS) {
+        placement_log_lost++;
+        return;
+    }
+    placement_log[placement_log_count].kind = kind, placement_log[placement_log_count].a = a;
+    placement_log[placement_log_count].b = b, placement_log[placement_log_count].layer = layer;
+    placement_log[placement_log_count++].count = pc_item_frame.count;
+}
+
 static int kept_runs, kept_base; /* (the draws at once kept as runs: below) */
 static unsigned kept_open, kept_frames;
 void pc_frame_begin(void)
 {
+    placement_log_count = placement_log_lost = 0;
     if (kept_runs) /* (a run open where the game begins a frame: its game frame never closed; not drawn into this one) */
         kept_open += (unsigned)kept_runs, kept_runs = 0;
     kept_base = -1;
@@ -1539,8 +1534,10 @@ int pc_frame_suppress(int first, int end)
 
 void pc_frame_rewind(int count)
 {
-    if (count >= 0 && count < pc_item_frame.count)
+    if (count >= 0 && count < pc_item_frame.count) {
+        placement_event(PLACEMENT_REWIND, count, 0, 0);
         pc_item_frame.count = count, pc_item_frame.full = 0;
+    }
     /* (the markers of the dropped items go too: their packets lie in memory the game uses again, and a reader that looks a range
      * of packets up by address would find them) */
     int kept = 0;
@@ -1720,6 +1717,7 @@ int pc_frame_run_end(pc_frame_run* run, int* first)
         run->last->flags |= PC_ITEM_AFTER, run->last->after = (uint16_t)run->mode;
     for (int a = start; a < pc_item_frame.count; a++)
         pc_item_frame.item[a].group = (unsigned short)(start + 1);
+    placement_event(PLACEMENT_REVERSE, start, pc_item_frame.count - 1, 0);
     for (int a = start, b = pc_item_frame.count - 1; a < b; a++, b--) { /* (items of one depth draw last first) */
         pc_item t = pc_item_frame.item[a];
         pc_item_frame.item[a] = pc_item_frame.item[b];
@@ -1924,20 +1922,22 @@ int pc_frame_command_item(const void* command)
     return (int)((size_t)(at - arena) / STRIDE);
 }
 
-/* The anchor (and opacity) an item draws with are its own fields: a range of items sets them on its items, the innermost range
- * (the fewest items) winning, as the smallest range of packets did. They used to be ranges of the item arena's addresses in
- * the hardware path's tables, which outlived the frame whose items they named. */
-pc_view_placement pc_frame_item_placement(const pc_item* item)
-{
-    return pc_view_layer_geometry(item->flags & PC_ITEM_ANCHORED ? item->anchor : PC_LAYER_DEFAULT);
-}
-
 extern int pc_hw_layout_enabled(void) __attribute__((weak));
 extern int pc_hw_scene_enabled(void) __attribute__((weak));
 extern int pc_hw_slide_enabled(void) __attribute__((weak));
 extern int pc_hw_anchor_muted __attribute__((weak)), pc_hw_anchor_muted_as __attribute__((weak));
 
-static int layer_enabled(pc_view_layer layer)
+/* The combinations of the settings that gate layers (layer_enabled): 0 the widescreen layout off (every layer but the always-on ones
+ * off with it); 1 + scene + 2 * slide with it on. */
+static int placement_case(void)
+{
+    if (!pc_hw_layout_enabled || !pc_hw_layout_enabled())
+        return 0;
+    return 1 + (pc_hw_scene_enabled && pc_hw_scene_enabled() ? 1 : 0) + (pc_hw_slide_enabled && pc_hw_slide_enabled() ? 2 : 0);
+}
+
+/* Whether the settings of combination `c` enable `layer`. */
+static int layer_enabled_in(pc_view_layer layer, int c)
 {
     switch (layer) {
     case PC_LAYER_DEFAULT: return 0;
@@ -1947,13 +1947,67 @@ static int layer_enabled(pc_view_layer layer)
     case PC_LAYER_MINIMAP: return 1;
     default: break;
     }
-    if (!pc_hw_layout_enabled || !pc_hw_layout_enabled())
+    if (c == 0)
         return 0;
     if (layer == PC_LAYER_WORLD || layer == PC_LAYER_VIEW_PIXELS)
-        return pc_hw_scene_enabled && pc_hw_scene_enabled();
+        return (c - 1) & 1;
     if (layer == PC_LAYER_SLIDING_MENU)
-        return pc_hw_slide_enabled && pc_hw_slide_enabled();
+        return ((c - 1) & 2) != 0;
     return 1;
+}
+
+static int layer_enabled(pc_view_layer layer)
+{
+    return layer_enabled_in(layer, placement_case());
+}
+
+/* The anchor (and opacity) an item draws with are its own fields: a range of items sets them on its items, the innermost range
+ * (the fewest items) winning, as the smallest range of packets did. They used to be ranges of the item arena's addresses in
+ * the hardware path's tables, which outlived the frame whose items they named.
+ *
+ * A range used to place its items only on a layer the settings enabled, so the item list (the game's memory: a rewind or a state
+ * file puts it back) held what the settings were. Now place_items runs the same rule for every combination of the settings at
+ * once, each with its own layer and span, as if the range had been placed under those settings; the item draws with the
+ * combination the settings make now. That is the old placement for every combination by construction. */
+static pc_view_layer item_layer(const pc_item* item)
+{
+    return item->flags & PC_ITEM_ANCHORED ? (pc_view_layer)item->anchor[placement_case()] : PC_LAYER_DEFAULT;
+}
+
+pc_view_placement pc_frame_item_placement(const pc_item* item)
+{
+    return pc_view_layer_geometry(item_layer(item));
+}
+
+/* RPC item_placements: {on} logs the frame's placement events from the next frame; the reply has the frame's items' placements now
+ * (`layers`: each item's layer, two hex digits; `geometry`: each item's geometry + 1 and exact * 16, two hex digits), the events, and
+ * the geometry of every layer (to check `geometry` by). */
+int pc_item_placements_json(char* out, int size, int on)
+{
+    if (on >= 0)
+        placement_log_on = on;
+    int n = snprintf(out, (size_t)size, "{\"on\":%s,\"case\":%d,\"count\":%d,\"lost\":%d,\"layers\":\"", placement_log_on ? "true" : "false",
+        placement_case(), pc_item_frame.count, placement_log_lost);
+    for (int i = 0; i < pc_item_frame.count && n + 8 < size; i++) {
+        n += snprintf(out + n, (size_t)(size - n), "%02x", (unsigned)item_layer(&pc_item_frame.item[i]));
+    }
+    n += snprintf(out + n, (size_t)(size > n ? size - n : 0), "\",\"geometry\":\"");
+    for (int i = 0; i < pc_item_frame.count && n + 8 < size; i++) {
+        pc_view_placement g = pc_frame_item_placement(&pc_item_frame.item[i]);
+        n += snprintf(out + n, (size_t)(size - n), "%02x", (g.geometry + 1) | (g.exact ? 16 : 0));
+    }
+    n += snprintf(out + n, (size_t)(size > n ? size - n : 0), "\",\"layer_geometry\":[");
+    for (int l = 0; l < 32 && n + 16 < size; l++) {
+        pc_view_placement g = pc_view_layer_geometry((pc_view_layer)l);
+        n += snprintf(out + n, (size_t)(size - n), "%s%d", l ? "," : "", (g.geometry + 1) | (g.exact ? 16 : 0));
+    }
+    n += snprintf(out + n, (size_t)(size > n ? size - n : 0), "],\"events\":[");
+    for (int i = 0; i < placement_log_count && n + 64 < size; i++)
+        n += snprintf(out + n, (size_t)(size - n), "%s[%d,%d,%d,%d,%d]", i ? "," : "", placement_log[i].kind, placement_log[i].a,
+            placement_log[i].b, placement_log[i].layer, placement_log[i].count);
+    if (n + 4 < size)
+        n += snprintf(out + n, (size_t)(size - n), "]}");
+    return n < size ? n : -1;
 }
 
 int pc_frame_wipe_span(int edges[2])
@@ -1965,15 +2019,24 @@ int pc_frame_wipe_span(int edges[2])
 static void place_items(int first, int end, pc_view_layer layer)
 {
     /* A sliding panel supplies viewport clipping to items without a more specific placement. */
-    int sliding = layer == PC_LAYER_SLIDING_MENU;
-    for (int i = first; i < end && i < pc_item_frame.count; i++) {
-        pc_item* it = &pc_item_frame.item[i];
-        int held = it->flags & PC_ITEM_ANCHORED;
-        int held_slide = held && pc_frame_item_placement(it).geometry == PC_VIEW_SLIDE;
-        if (!held || (!sliding && (held_slide || end - first < it->anchor_span))) {
-            it->flags |= PC_ITEM_ANCHORED;
-            it->anchor = (unsigned char)layer;
-            it->anchor_span = end - first;
+    int sliding = layer == PC_LAYER_SLIDING_MENU, span = end - first;
+    placement_event(PLACEMENT_RANGE, first, end, layer);
+    for (int c = 0; c < PC_ITEM_PLACEMENTS; c++) {
+        if (!layer_enabled_in(layer, c)) /* (under these settings the range placed nothing) */
+            continue;
+        for (int i = first; i < end && i < pc_item_frame.count; i++) {
+            pc_item* it = &pc_item_frame.item[i];
+            int held = (it->flags & PC_ITEM_ANCHORED) && it->anchor[c];
+            int held_slide = held && pc_view_layer_geometry(it->anchor[c]).geometry == PC_VIEW_SLIDE;
+            if (!held || (!sliding && (held_slide || span < it->anchor_span[c]))) {
+                if (!(it->flags & PC_ITEM_ANCHORED)) { /* (the first range to reach it: the other combinations hold none yet) */
+                    memset(it->anchor, 0, sizeof it->anchor);
+                    memset(it->anchor_span, 0, sizeof it->anchor_span);
+                    it->flags |= PC_ITEM_ANCHORED;
+                }
+                it->anchor[c] = (unsigned char)layer;
+                it->anchor_span[c] = (unsigned short)span;
+            }
         }
     }
 }
@@ -1983,6 +2046,8 @@ int pc_frame_layer_recorded(pc_view_layer layer)
     return layer_enabled(layer) ? pc_view_layer_geometry(layer).geometry : PC_VIEW_CENTER;
 }
 
+/* Whether a range places its items on `layer`: every layer but none, unless the parity gate's shadow draw mutes it (a program state, not a
+ * setting: it tells the gate the placement the settings would give, pc_hw_anchor_muted_as). The settings decide as the items draw. */
 static int pc_frame_accept_layer(pc_view_layer layer)
 {
     if (layer == PC_LAYER_DEFAULT)
@@ -1991,7 +2056,7 @@ static int pc_frame_accept_layer(pc_view_layer layer)
         pc_hw_anchor_muted_as = pc_frame_layer_recorded(layer);
         return 0;
     }
-    return layer_enabled(layer);
+    return 1;
 }
 
 void pc_frame_view_layer_markers(int first, pc_view_layer layer)
@@ -2033,9 +2098,9 @@ void pc_frame_view_layer_range(int first, int end, pc_view_layer layer)
 void pc_frame_view_layer(int first, pc_view_layer layer)
 {
     int end = pc_item_frame.count;
-    /* Native placement lives on the items, including the temporary items built for a classic draw.
-     * Use the display gates without the side effects of the muted legacy range path. */
-    if (end > first && layer != PC_LAYER_DEFAULT && layer != PC_LAYER_FIXED_CENTER && layer_enabled(layer))
+    /* Native placement lives on the items, including the temporary items built for a classic draw (not muted: the legacy range
+     * path's gate). */
+    if (end > first && layer != PC_LAYER_DEFAULT && layer != PC_LAYER_FIXED_CENTER)
         place_items(first, end, layer);
 }
 
@@ -2048,7 +2113,7 @@ void pc_frame_hold_layer(pc_view_layer layer)
 
 pc_view_placement pc_frame_immediate_placement(void)
 {
-    return pc_view_layer_geometry(immediate_layer);
+    return pc_view_layer_geometry(layer_enabled(immediate_layer) ? immediate_layer : PC_LAYER_DEFAULT);
 }
 
 /* Items [first, end) drawn at `opacity` (16.16: 0x10000 opaque), as the packets of a range were (the last range to name an item wins). */
@@ -2552,13 +2617,20 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
     *window_in = window;
 }
 
-/* Convert a native layer's coordinate space to the rasterizer's placement. */
+/* Convert a native layer's coordinate space to the rasterizer's placement: under every combination of the settings that enables it. */
 static void place_view_overlay(pc_item* item, pc_view_layer layer)
 {
-    if (pc_frame_accept_layer(layer)) {
-        item->flags |= PC_ITEM_ANCHORED;
-        item->anchor = (unsigned char)layer;
-    }
+    if (!pc_frame_accept_layer(layer))
+        return;
+    for (int c = 0; c < PC_ITEM_PLACEMENTS; c++)
+        if (layer_enabled_in(layer, c)) {
+            if (!(item->flags & PC_ITEM_ANCHORED)) {
+                memset(item->anchor, 0, sizeof item->anchor);
+                memset(item->anchor_span, 0, sizeof item->anchor_span);
+                item->flags |= PC_ITEM_ANCHORED;
+            }
+            item->anchor[c] = (unsigned char)layer;
+        }
 }
 
 #include "sky_native.inc"

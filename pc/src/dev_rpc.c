@@ -1609,7 +1609,8 @@ static const struct rpc_method {
     CUT("editor_undo"), CUT("editor_view"), CUT("effect_sites"), CUT("emissive"), CUT("end_screen_font"), CUT("ending"), CUT("environment"),
     CUT("fast_travel"), CUT("field"), CUT("fixtures"), CUT("flames"), CUT("focus"), CUT("game_state"), CUT("gi_dump"), CUT("gi_probe"),
     CUT("gim_text"), CUT("glows"), CUT("gpu_draw"), CUT("gpu_dump"), CUT("graphics"), CUT("heap"), CUT("hud"), CUT("hw_calls"),
-    CUT("hw_meter"), CUT("images"), CUT("input"), CUT("input_record"), CUT("item_census"), CUT("kept_runs"), CUT("lighting"),
+    CUT("hw_meter"), CUT("images"), CUT("input"), CUT("input_record"), CUT("item_census"), CUT("item_placements"), CUT("kept_runs"),
+    CUT("lighting"),
     CUT("lighting_autodetect"), CUT("lights"), CUT("loot"), CUT("lua"), CUT("material"), CUT("material_graph"),
     CUT("material_instance"), CUT("material_preview"), CUT("material_review"), CUT("menuf"), HOST("methods", methods_method),
     CUT("occlusion"), CUT("options"), CUT("packets"), CUT("particles"), CUT("pause"), CUT("perf"), CUT("photo"), CUT("post"),
@@ -4449,6 +4450,26 @@ static void handle_method(int peer, const char* request)
         static char item_census_json[LINE_MAX_BYTES - 1024]; /* (the reply's line must hold it: one cut short has no end, and its client waits for good) */
         pc_item_census_json(item_census_json, (int)sizeof item_census_json, on_flag, reset);
         reply(peer, id, item_census_json);
+    } else if (!strcmp(method, "item_placements")) {
+        /* The frame's items' placements under the settings now and its placement events (draw_items.c; item_frame_settings_smoke):
+         * {on: true|false} logs the events from the next frame. */
+        extern int pc_item_placements_json(char* out, int size, int on) __attribute__((weak));
+        int on_flag = -1;
+        if (!pc_item_placements_json) {
+            fail(peer, id, -32000, "no item placements in this build");
+            return;
+        }
+        if (params && member(params, "on")) {
+            int v = 0;
+            bool_value(member(params, "on"), &v);
+            on_flag = v;
+        }
+        static char item_placements_json[LINE_MAX_BYTES - 1024];
+        if (pc_item_placements_json(item_placements_json, (int)sizeof item_placements_json, on_flag) < 0) {
+            fail(peer, id, -32000, "the frame's placements do not fit the reply");
+            return;
+        }
+        reply(peer, id, item_placements_json);
     } else if (!strcmp(method, "kept_runs")) {
         /* The draws at once kept as items (draw_items.c pc_frame_kept_close; pc/tests/kept_runs_smoke.py): the runs made, the game frames
          * closed, and the runs drawn in a later game frame than their own (late) or open when the game began a frame (open). {reset: true}

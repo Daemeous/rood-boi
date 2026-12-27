@@ -6,7 +6,7 @@
     python3 pc/tools/lighting_gallery.py --all --out DIR --resume     every room with generated lighting
     ROOD_ARCH=64 ROOD_RENDERER=vulkan python3 pc/tools/lighting_gallery.py --zone 9 --out DIR
 
-Continues a copy of the memory card's save (--card, default pc/save/card1.mcd)
+Continues a copy of the tests' pinned saves (--card, default pc/build/test-saves)
 headless, then warps (RPC room_goto, enemies off) into every room that a
 door leads to and captures it twice: without the packs (before: the game's
 own lighting) and with them (after: the generated layer and the authored
@@ -175,7 +175,7 @@ def pick_closeups(plans, per_type):
 def start_game(args, work, env):
     from rood_rpc import Game
     socket = f"/tmp/rood-gallery-{os.getpid()}.sock"
-    game = Game.launch(fast=True, card=str(work / "card1.mcd"), log=work / "game.log", extra_env=env,
+    game = Game.launch(fast=True, card=str(work / "saves"), log=work / "game.log", extra_env=env,
                        socket_path=socket)
     game.sock.settimeout(300)  # a hung game fails the room instead of the whole run
     game.wait_title()
@@ -240,11 +240,9 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if not args.zone and not args.all:
         ap.error("--zone or --all")
-    card = pathlib.Path(args.card) if args.card else ROOT / "pc/save/card1.mcd"
-    if not card.exists():
-        sys.path.insert(0, str(ROOT / "pc/tests"))
-        from test_saves import default_save  # noqa: E402
-        card = default_save()
+    sys.path.insert(0, str(ROOT / "pc/tests"))
+    from test_saves import default_save  # noqa: E402
+    card = pathlib.Path(args.card) if args.card else default_save()
     out = pathlib.Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     (out / "img").mkdir(exist_ok=True)
@@ -260,13 +258,13 @@ def main(argv=None):
         write_all(out, results, types, cat)
         return 0
     if not card.exists():
-        print("no memory card (--card): the gallery continues a save")
+        print(f"no saves at {card} (--card): the gallery continues a save")
         return 1
     work = out / "work"
     shutil.rmtree(work, ignore_errors=True)
     (work / "user").mkdir(parents=True)
     from rood_rpc import save_copy  # noqa: E402
-    save_copy(card, work / "card1.mcd")
+    save_copy(card, work / "saves")  # (a save folder; a card image works too)
     disc = fl.Disc()
     generated = pathlib.Path(args.root) / args.pack / "generated"
     zones = args.zone or sorted({int(p.name[4:6]) for p in generated.glob("zone*_room*.txt")})

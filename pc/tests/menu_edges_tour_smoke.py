@@ -317,9 +317,16 @@ def compare(narrow, wide, excluded=()):
     for y0 in range(0, 240, BAND):
         ys = slice(round(y0 * s), round((y0 + BAND) * s))
         band_runs = runs_of(seg[ys].any(axis=0), round(GAP * s))
-        info = y0 >= INFO_ROW and any(first / s < INFO_START for first, _ in band_runs)  # (a line of the information box's text)
+        info_rows = y0 >= INFO_ROW and any(first / s < INFO_START for first, _ in band_runs)  # (a line of the information box's text)
         for first, last in band_runs:
             g0, g1 = first / s, (last + 1) / s
+            # (a piece whose ink here is only the last rows of one above the information box is that piece's, not a line of the
+            # text: the quick list's SORT prompt, beside the INFORMATION label, reaches a game row into the box's first band and holds
+            # the right edge)
+            rows = seg[ys, first:last + 1].any(axis=1)
+            tail = (rows[0] and ys.start > 0 and seg[ys.start - 1, first:last + 1].any() and not rows[round(2 * s):].any()
+                    and y0 - BAND < INFO_ROW)
+            info = info_rows and not tail
             piece = na[ys, first:last + 1]
             if int(piece.sum()) < MIN_INK:
                 continue

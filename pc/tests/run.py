@@ -790,6 +790,11 @@ def suites(args, mode="egl"):
         Suite("widescreen_scene_smoke", [PY, str(TESTS / "widescreen_scene_smoke.py")]
               + (["--card", str(args.save)] if args.save.exists() else []), 420,
               note="16:9: the sky panorama and weather motes fill the view's sides (opening's manor; forest)"),
+        Suite("item_frame_settings_smoke", [PY, str(TESTS / "item_frame_settings_smoke.py")]
+              + (["--card", str(args.save)] if args.save.exists() else []), 600,
+              note="the saved item list is the same with widescreen_layout, widescreen_scene or menu_slide off, and every item "
+                   "placed as the old gated rule placed it (save room's Items, a centred name-window band, Snowfly Forest); "
+                   "the layout's corner x listed as known (T6 plan)"),
         Suite("widescreen_undrawn_smoke", [PY, str(TESTS / "widescreen_undrawn_smoke.py")], 420,
               note="16:9: every pixel of the view drawn every frame through the opening (no trails); "
                    "the background sphere's old placement left the sides undrawn"),
@@ -1917,7 +1922,7 @@ def stale_binaries(selected):
 # while snapshot_equivalence makes the save states, so it runs first beside
 # a suite that does not.
 CHECKPOINT_SUITES = {
-    "render_ids_parity_smoke",
+    "render_ids_parity_smoke", "item_frame_settings_smoke",
     "frame_space_smoke", "hw_calls_smoke", "probe_gi_smoke", "animation_smoke", "editor_cutaway_smoke", "editor_undo_smoke", "editor_selection_smoke", "editor_schema_smoke", "editor_transform_smoke", "barn_doors_smoke", "editor_handles_smoke", "facing_cutaway_smoke",
     "camera_stick_smoke", "camera_stick_menus_smoke", "field_heal_smoke", "editor_snap_smoke", "editor_roomload_smoke", "editor_roomload_auto_smoke", "room_browser_smoke", "room_entry_sound_smoke", "room_load_smoke", "determinism_smoke", "route_continuation_smoke", "ending_smoke", "stream_smoke",
     "light_actors_smoke", "fixture_lighting_smoke", "sky_smoke", "game_sky_smoke", "sky_native_smoke", "weather_native_smoke", "prims_native_smoke", "effects_world_smoke", "effects_world_attached_smoke", "effects_stage_native_smoke", "effects_particles_native_smoke", "actor_action_smoke", "effects_native_census_smoke", "weather_box_smoke", "bubbles_native_smoke", "glow_stability_smoke", "lighting_presets_smoke",
