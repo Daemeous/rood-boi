@@ -2530,15 +2530,14 @@ static void handle_method(int peer, const char* request)
             extern int pc_ui_draw_at_rest(void) __attribute__((weak));
             int at_rest = !pc_ui_draw_at_rest || pc_ui_draw_at_rest();
             /* mainmenu: MAINMENU.PRG drives the top level now; the shell's ticks waiting for it (ui/menu_bridge.c) */
-            extern void pc_ui_menu_mainmenu(int* resident, int* waited, int* longest, int* restarts) __attribute__((weak));
-            int mm_resident = 0, mm_waited = 0, mm_longest = 0, mm_restarts = 0;
+            extern void pc_ui_menu_mainmenu(int* resident, int* waited, int* longest) __attribute__((weak));
+            int mm_resident = 0, mm_waited = 0, mm_longest = 0;
             if (pc_ui_menu_mainmenu)
-                pc_ui_menu_mainmenu(&mm_resident, &mm_waited, &mm_longest, &mm_restarts);
+                pc_ui_menu_mainmenu(&mm_resident, &mm_waited, &mm_longest);
             snprintf(result + len - 1, sizeof result - len + 1,
                 ",\"backdrop_kept\":%d,\"backdrop_built\":[%d,%d],\"at_rest\":%s,"
-                "\"mainmenu\":{\"resident\":%s,\"waited\":%d,\"longest\":%d,\"restarts\":%d}}", kept, built_kept,
-                built_need, at_rest ? "true" : "false", mm_resident ? "true" : "false", mm_waited, mm_longest,
-                mm_restarts);
+                "\"mainmenu\":{\"resident\":%s,\"waited\":%d,\"longest\":%d}}", kept, built_kept,
+                built_need, at_rest ? "true" : "false", mm_resident ? "true" : "false", mm_waited, mm_longest);
         }
         reply(peer, id, result);
     } else if (!strcmp(method, "loot")) {

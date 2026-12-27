@@ -1,28 +1,24 @@
-//! The battle overlay's PLG load step: starts the load of the PLG file into overlay slot 3 and completes it (pc/src/game/BATTLE/BATTLE.PRG/6F014.c).
+//! The battle overlay's PLG load step: an effect plug-in's code is linked natively, so its load opens its module (pc/src/game/BATTLE/BATTLE.PRG/6F014.c).
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_6F014");
 const c = @import("c_6F014");
 
 /// orig: _loadfile (pc/src/game/BATTLE/BATTLE.PRG/6F014.c)
-/// Queues a CD read of `size` bytes of file `asset` into `buf`; once it has loaded, frees the slot and returns 0, else 1.
-fn loadFile(asset: c_int, size: c_int, buf: ?*anyopaque) c_int {
-    const slot = psx.Global(c.vs_main_DiscRead, "vs_effects_resourceReadSlot").ptr();
-
-    if (slot.* == 0) {
-        slot.* = c.vs_main_allocateAssetSlot(asset, size);
-        c.vs_main_cdEnqueue(slot.*, buf);
+/// The first step starts the load (1: pending); the next opens the plug-in's module and ends it (0), where the original's poll
+/// found its read of the file done.
+fn loadFile(asset: c_int) c_int {
+    const pending = v.g.vs_effects_moduleLoadPending();
+    if (pending.* == 0) {
+        if (v.g.vs_effects_resourceReadSlot().* != 0) {
+            c.pc_unimplemented("an effect plug-in's load started while an effect file's read was held");
+        }
+        pending.* = 1;
         return 1;
     }
-
-    if (c.vs_main_cdSlotLoaded(slot.*) != 0) {
-        c.vs_main_openOverlay(asset); // the effect plug-in starts
-        c.vs_main_freeCdQueueSlot(slot.*);
-        slot.* = 0;
-        return 0;
-    }
-
-    return 1;
+    c.vs_main_openOverlay(asset); // the effect plug-in starts
+    pending.* = 0;
+    return 0;
 }
 
 /// orig: vs_effects_updateEffectPluginLoading (pc/src/game/BATTLE/BATTLE.PRG/6F014.c)
@@ -41,12 +37,7 @@ pub fn vs_effects_updateEffectPluginLoading() callconv(.c) c_int {
         }
     }
     if (state == 1 or state == 2) {
-        const ctx = v.g._plgLoadContext();
-        ret = loadFile(
-            @as(c_int, ctx.asset),
-            @as(c_int, ctx.size),
-            v.g.vs_overlay_slots()[3],
-        );
+        ret = loadFile(v.g._plgLoadAsset().*);
         if (ret == 0) {
             c.vs_battle_setPlgLoadState(3);
         }

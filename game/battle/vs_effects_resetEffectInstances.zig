@@ -18,7 +18,7 @@ pub fn vs_effects_resetEffectInstances() callconv(.c) void {
     psx.put(v.g.vs_effects_primaryInstances(), null);
     v.g.vs_effects_curveSamples()[0] = 0;
     v.g.vs_effects_actionVariant().* = 0;
-    v.g.vs_effects_menuReloadSlot().* = 0;
+    v.g.vs_effects_menuReloadPending().* = 0;
     var i: c_int = 0;
     while (i < 4) : (i +%= 1) {
         v.g.vs_effects_tokenBitmaps()[@as(usize, @intCast(i))] = 0;

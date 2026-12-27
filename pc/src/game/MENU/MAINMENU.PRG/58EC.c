@@ -1,7 +1,6 @@
 #include "58EC.h"
 #include "C48.h"
 #include "2D10.h"
-#include "pc/src/game/SLUS_010.40/overlay.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/573B8.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "gpu.h"
@@ -780,9 +779,9 @@ void vs_mainMenu_unpackMenubg(u_int* buf)
     int var_a2;
     int i;
     u_int var_v1;
-    /* The background follows MAINMENU.PRG in the same load (the main menu's load is 0xF000 bytes into slot 1,
-     * 0x9000 of them its file): the bytes the original found at the submenu slot's start. */
-    void* data = (char*)vs_overlay_slots[1] + 0x9000;
+    /* MENUBG.BIN, read with the main menu's load (main.c vs_main_loadMenuBackground; the original found it after the main menu's
+     * code in the same read). */
+    void* data = vs_main_menuBackground;
     u_int* temp_t1 = data + 0x200;
 
     for (i = 0, var_a2 = 0; i < 0x1780;) {

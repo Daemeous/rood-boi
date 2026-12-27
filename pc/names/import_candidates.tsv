@@ -106,7 +106,7 @@ _nowLoading_header	-	2147782992	4
 _onScreenMapCompletion__ending	ending	2148385280	4
 _onScreenScore__ending	ending	2148385284	4
 _plgEntryPointCount	-	2148488868	4
-_plgLoadContext	-	2148488852	4
+_plgLoadAsset	-	2148488852	4
 _plgLoadState	-	2148488848	4
 _rank__ending	ending	2148385264	4
 _resetEnabled	-	2147835016	4
@@ -793,7 +793,7 @@ _etmFileCdSlot	-	2148475656	4
 _shpCdSlot	-	2148475568	4
 _wepCdSlot	-	2148475544	4
 vs_content_legacySequenceDiscRequest	-	2148475616	4
-vs_effects_menuReloadSlot	-	2148487704	4
+vs_effects_menuReloadPending	-	2148487704	4
 vs_effects_resourceReadSlot	-	2148488844	4
 vs_event_eventFileDiscRequest	-	2148486076	4
 vs_field_backgroundLayoutDiscRequest	-	2148474288	4

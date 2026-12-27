@@ -524,11 +524,9 @@ void vs_main_freeHeapR(void*);
 void vs_main_freeHeap(void*);
 void* vs_main_allocHeapR(u_int);
 void* vs_main_allocHeap(u_int);
-void vs_main_cdWait(vs_main_DiscRead); /* returns once the read is Loaded */
 int vs_main_cdSlotLoaded(vs_main_DiscRead); /* the read's file is in (reads are immediate: Loaded from its enqueue on) */
 int vs_main_cdSlotDispatched(vs_main_DiscRead);
 void vs_main_cdSlotDispatch(vs_main_DiscRead);
-int vs_main_cdSlotAsset(vs_main_DiscRead); /* the file of a read still held, or -1 */
 void vs_main_dataFileOf(vs_main_CdFile const* record, vs_main_DataFile* out); /* the file a disc record's sector starts in */
 vs_main_DiscRead vs_main_allocateDataSlot(vs_main_DataFile const*);
 vs_main_DiscRead vs_main_allocateAssetSlot(int asset, int size);
@@ -537,7 +535,8 @@ int vs_main_assetAfter(int base, int sectors); /* the file starting that many se
 void vs_main_freeCdQueueSlot(vs_main_DiscRead);
 /* An overlay's start, by its loader once its load is in: its statics restart (main.c). */
 void vs_main_openOverlay(int asset);
-void vs_main_openLoadedOverlay(vs_main_DiscRead read);
+extern char vs_main_menuBackground[]; /* MENUBG.BIN, read by vs_main_loadMenuBackground */
+void vs_main_loadMenuBackground(void);
 void vs_main_cdEnqueue(vs_main_DiscRead read, void* dest);
 void vs_main_cdEnqueuePriority(vs_main_DiscRead read, void* dest);
 int vs_main_loadMusicSlot(int id, int targetSlot);

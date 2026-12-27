@@ -430,10 +430,11 @@ static effectExec _nativeEffectEntrySymbols[] = { vs_effect_analyze_0, vs_effect
 
 #endif
 
-#define PLG(x) { VS_PLG##x##_BIN_ASSET, VS_PLG##x##_BIN_SIZE }
-#define PLG_NONE { VS_E000_P_ASSET, 0x0000 } /* (no file: its read of no bytes was at E000.P's sector) */
+/* Each effect's plug-in file (its module is opened, no file is read); PLG_NONE: the effect has none (the original read no bytes). */
+#define PLG(x) VS_PLG##x##_BIN_ASSET
+#define PLG_NONE -1
 
-static _loadFileContext _plgFiles[] = { PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE,
+static short _plgFiles[] = { PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE,
     PLG(005), PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE,
     PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE,
     PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE,
@@ -524,8 +525,7 @@ static void _configurePlg(void)
     int firstindex = _effectEntryPointIndices[vs_effects_actionRequest.effectId];
     int count = _effectEntryPointIndices[vs_effects_actionRequest.effectId + 1] - firstindex;
 
-    vs_battle_configurePlg(
-        _plgFiles[vs_effects_actionRequest.effectId].asset, _plgFiles[vs_effects_actionRequest.effectId].size, count);
+    vs_battle_configurePlg(_plgFiles[vs_effects_actionRequest.effectId], count);
 
     /* PLG addresses are overlay-relative: a shared address is not a shared
      * function. build_boot.py generates the native entry for each one. */

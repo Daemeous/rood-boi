@@ -5,7 +5,6 @@
 #include "6E644.h"
 #include "pc/src/game/SLUS_010.40/32154.h"
 #include "pc/src/game/SLUS_010.40/main.h"
-#include "pc/src/game/SLUS_010.40/overlay.h"
 #include "build/src/include/lbas.h"
 #include <abs.h>
 #include <stdlib.h>

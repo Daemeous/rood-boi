@@ -5,7 +5,6 @@
 #include "pc/src/overlay_module.h"
 #include "pc/src/host_format.h"
 #include "gpu.h"
-#include "overlay.h"
 #include "../TITLE/TITLE.PRG/22C.h"
 #include "../BATTLE/BATTLE.PRG/146C.h"
 #include "../BATTLE/BATTLE.PRG/30DB0.h"
@@ -35,16 +34,12 @@ extern void pc_unimplemented(const char*) __attribute__((noreturn));
 #ifdef ROOD_PC
 #endif
 
-/* Where a loaded overlay file lands (overlay.c on the PS1). The files' code and data are linked natively, so
- * a read of an overlay file copies nothing (_readSlot), and its loader opens the module once the load is in
- * (vs_main_openOverlay: its statics restart); the slot pointers the loaders pass are tokens. The one exception is the main menu's read
- * (MAINMENU.PRG's 0x9000 bytes and the menu background after it, 0xF000 in all): the background is data, so slot 1
- * is a buffer of this program. */
-static char _mainMenuSlot[0xF000] __attribute__((aligned(16)));
-static char _noSlot[16];
+/* The overlay files' code and data are linked natively: a loader opens its module (vs_main_openOverlay: its statics restart), and
+ * no overlay file is read. The main menu's background, which the original loaded after the main menu's code, is data: read here,
+ * by vs_main_loadMenuBackground, outside the main menu's statics (its open would clear them). */
+char vs_main_menuBackground[VS_MENUBG_BIN_SIZE] __attribute__((aligned(16)));
 /* Whether slot 0 holds BATTLE.PRG (not TITLE or ENDING): ui_text.c's small-capital font. */
 int pc_battle_overlay_loaded;
-void* const vs_overlay_slots[5] = { _noSlot, _mainMenuSlot, _noSlot, _noSlot, _noSlot };
 
 typedef struct {
     int active;
@@ -8024,36 +8019,12 @@ static int _loadRoom __attribute__((section(".data.rood_host"))); /* 1: a room-t
 static void _showLoadingPicture(void);
 #endif
 
-static vs_main_DiscRead _programLoadSlot;
-static int _programLoadFieldPending;
-
-int vs_main_beginGametimeFieldWait(int vsync);
-void vs_main_endGametimeFieldWait(void);
-
-/* A program owns its queue slot until the read commits the overlay's state. */
-static int _stepProgramLoad(int asset, int size, int overlay)
+/* A program's start (TITLE, BATTLE, INITBTL, ENDING): its code and data are linked natively, so it is opened, not read; its
+ * statics restart (the PS1 read its image over them). */
+static void _openProgram(int asset)
 {
-    if (!_programLoadSlot) {
-        _programLoadSlot = vs_main_allocateAssetSlot(asset, size);
-        vs_main_cdEnqueuePriority(_programLoadSlot, vs_overlay_slots[overlay]);
-    }
-    if (_programLoadFieldPending) {
-        _programLoadFieldPending = 0;
-        vs_main_endGametimeFieldWait();
-    }
-
-    while (!vs_main_cdSlotLoaded(_programLoadSlot)) {
-        if (vs_main_beginGametimeFieldWait(0) != 0) {
-            _programLoadFieldPending = 1;
-            return 0;
-        }
-        vs_main_endGametimeFieldWait();
-    }
     vs_main_openOverlay(asset);
-    vs_main_freeCdQueueSlot(_programLoadSlot);
-    _programLoadSlot = VS_DISC_READ_NONE;
     vs_main_wait();
-    return 1;
 }
 
 static void _initScreen(int w, int h, int arg2 __attribute__((unused)),
@@ -8649,10 +8620,7 @@ static void _finishTitleLoad(void)
 
 static void _finishTitleOverlay(void)
 {
-    if (!_stepProgramLoad(VS_TITLE_PRG_ASSET, VS_TITLE_PRG_SIZE, 0)) {
-        _waitPhaseField();
-        return;
-    }
+    _openProgram(VS_TITLE_PRG_ASSET);
     _loadEnd(0);
     pc_load_mark("title prg loaded");
     {
@@ -8692,19 +8660,13 @@ static void _runBattleLoad(void)
 
 static void _runBattleOverlay(void)
 {
-    if (!_stepProgramLoad(VS_BATTLE_PRG_ASSET, VS_BATTLE_PRG_SIZE, 0)) {
-        _waitPhaseField();
-        return;
-    }
+    _openProgram(VS_BATTLE_PRG_ASSET);
     _phase = _phaseBattleInitOverlay;
 }
 
 static void _runBattleInitOverlay(void)
 {
-    if (!_stepProgramLoad(VS_INITBTL_PRG_ASSET, VS_INITBTL_PRG_SIZE, 1)) {
-        _waitPhaseField();
-        return;
-    }
+    _openProgram(VS_INITBTL_PRG_ASSET);
     if (_jumpToBattleLoad) {
         pc_load_mark("jumpToBattle loaded");
         vs_main_startState = 1;
@@ -8766,10 +8728,8 @@ static void pc_main_run_phases(int resume)
         else if (_phase == _phaseBattleInitOverlay)
             _runBattleInitOverlay();
         else if (_phase == _phaseEndingOverlay) {
-            if (_stepProgramLoad(VS_ENDING_PRG_ASSET, VS_ENDING_PRG_SIZE, 0))
-                _phase = _phaseEnding;
-            else
-                _waitPhaseField();
+            _openProgram(VS_ENDING_PRG_ASSET);
+            _phase = _phaseEnding;
         } else if (_phase == _phaseEnding)
             _runEnding();
 #ifdef ROOD_PC
@@ -9513,11 +9473,11 @@ static int _diskInitRead(int asset, int sector, u_int bytes, void* dest)
     return pc_asset_read(asset, sector, bytes, dest);
 }
 
-/* Two of the game's reads ask for a file and the one after it in one go (the original laid them out together): the main menu's
- * program and its background, the memory card screen's data and its text. Each is read from its own file. */
+/* One of the game's reads asks for a file and the one after it in one go (the original laid them out together): the memory card
+ * screen's data and its text. Each is read from its own file. */
 static int _companionOf(int asset)
 {
-    return asset == VS_MAINMENU_PRG_ASSET ? VS_MENUBG_BIN_ASSET : asset == VS_MCDATA_BIN_ASSET ? VS_MCMAN_BIN_ASSET : -1;
+    return asset == VS_MCDATA_BIN_ASSET ? VS_MCMAN_BIN_ASSET : -1;
 }
 
 static void _readFiles(int asset, int sector, u_int bytes, void* dest)
@@ -9534,19 +9494,15 @@ static void _readFiles(int asset, int sector, u_int bytes, void* dest)
     _diskInitRead(companion, 0, bytes - own, (char*)dest + own);
 }
 
-static vs_main_CdQueueSlot* _discRead(vs_main_DiscRead read, const char* use);
-
-/* The queue's read of a slot's file. An overlay file's code and data are native, so its read copies nothing, but for the main
- * menu's file, whose background (data) comes with it; the module itself starts when its loader opens it (vs_main_openOverlay). */
+/* The queue's read of a slot's file. */
 static void _readSlot(vs_main_CdQueueSlot const* slot, int index, void* dest)
 {
     pc_queue_trace("R", pc_asset_path(slot->asset), index, slot->size);
-    int kind = pc_overlay_kind_of(slot->asset);
-    if (kind && kind != PC_OVERLAY_MAINMENU) {
-        return;
-    }
     _readFiles(slot->asset, slot->sector, slot->size, dest);
 }
+
+/* The main menu's background (MENUBG.BIN), read when the main menu is loaded with it (load_menu_prg.zig). */
+void vs_main_loadMenuBackground(void) { _diskInitRead(VS_MENUBG_BIN_ASSET, 0, VS_MENUBG_BIN_SIZE, vs_main_menuBackground); }
 
 /* An overlay's start, by its loader once the load is in: its statics restart (on the PS1 the read of its image did that). */
 void vs_main_openOverlay(int asset)
@@ -9556,8 +9512,6 @@ void vs_main_openOverlay(int asset)
         pc_battle_overlay_loaded = kind == PC_OVERLAY_BATTLE;
     }
 }
-
-void vs_main_openLoadedOverlay(vs_main_DiscRead read) { vs_main_openOverlay(_discRead(read, "opened")->asset); }
 
 /* The ending's music (xa_audio.c plays the stream): started and stopped at the next frame's queue pass, as the game's call asks. */
 static void vs_content_updateDiscCommands(void)
@@ -9622,6 +9576,14 @@ static vs_main_DiscRead _allocateCdQueueSlot(int asset, int sector, int size)
 {
     int i;
 
+    /* A file whose code is linked natively (an overlay module, the effect dispatcher, the screen effect) is opened or simply
+     * there; reading its bytes would write them over whatever the loader passed. */
+    if (pc_overlay_kind_of(asset) || asset == VS_EFFPURGE_BIN_ASSET || asset == VS_SCREFF2_PRG_ASSET) {
+        char line[160];
+        pc_format(line, sizeof line, "%s was asked for as a disc read: its code is linked natively", pc_asset_path(asset));
+        pc_unimplemented(line);
+    }
+
     for (i = 0; i < 32; ++i) {
         if (_cdQueue[i].state == vs_main_CdQueueStateFree) {
             _cdQueue[i].state = vs_main_CdQueueStateAllocated;
@@ -9662,14 +9624,6 @@ static vs_main_CdQueueSlot* _discRead(vs_main_DiscRead read, const char* use)
     return slot;
 }
 
-/* The file of a read the game still holds, or -1 (menu_bridge.c's lost-load check). */
-int vs_main_cdSlotAsset(vs_main_DiscRead read)
-{
-    vs_main_CdQueueSlot const* slot = _liveDiscRead(read);
-
-    return slot ? slot->asset : -1;
-}
-
 /* A file the game's tables name: a catalog id (asset_ids.h) and the bytes to read from its start. */
 vs_main_DiscRead vs_main_allocateAssetSlot(int asset, int size)
 {
@@ -9706,15 +9660,8 @@ vs_main_DiscRead vs_main_allocateDataSlot(vs_main_DataFile const* file)
     return _allocateCdQueueSlot(file->asset, file->sector, file->size);
 }
 
-void vs_main_cdWait(vs_main_DiscRead read)
-{
-    while (!vs_main_cdSlotLoaded(read)) {
-        vs_main_gametimeUpdate(0);
-    }
-}
-
-/* A read no longer held is not Loaded, as the original's freed slot was not: the game's poll keeps waiting (and the menu shell's
- * lost-load check, menu_bridge.c, starts its load over). Only a held read's slot is looked at, never one reused since. */
+/* A read no longer held is not Loaded, as the original's freed slot was not: the game's poll keeps waiting. Only a held read's
+ * slot is looked at, never one reused since. */
 int vs_main_cdSlotLoaded(vs_main_DiscRead read)
 {
     vs_main_CdQueueSlot const* slot = _liveDiscRead(read);

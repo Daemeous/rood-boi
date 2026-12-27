@@ -7,7 +7,7 @@
  * generates the module table pc_overlay_modules[] from their bounds; here the
  * default init takes the initial .data at startup and the default reset puts
  * it back (and clears .bss) whenever the game opens the module (main.c
- * vs_main_openOverlay, called by each overlay's loader once its load is in). A module's own init/reset replaces
+ * vs_main_openOverlay, called by each overlay's loader where its load was). A module's own init/reset replaces
  * the default (none does yet: the one thing that was logic, the resident flag, follows from the module's kind). */
 #include "overlay_module.h"
 #include <stdio.h>
@@ -76,8 +76,7 @@ static int row_of(int asset)
     return -1;
 }
 
-/* What overlay file `asset` is (enum pc_overlay_kind), 0 for a file that is no overlay: the reader copies nothing of an overlay's
- * file but the main menu's background. */
+/* What overlay file `asset` is (enum pc_overlay_kind), 0 for a file that is no overlay (main.c refuses a disc read of an overlay). */
 int pc_overlay_kind_of(int asset)
 {
     int i = row_of(asset);

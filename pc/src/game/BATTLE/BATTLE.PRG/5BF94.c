@@ -12,7 +12,6 @@
 #include "58578.h"
 #include "target_block.h"
 #include "pc/src/game/SLUS_010.40/main.h"
-#include "pc/src/game/SLUS_010.40/overlay.h"
 #include "pc/src/game/SLUS_010.40/31724.h"
 #include "pc/src/game/SLUS_010.40/32154.h"
 #include "pc/src/game/MENU/MAINMENU.PRG/C48.h"
@@ -308,7 +307,7 @@ int _getCollisionMapDimensions(int arg0);
 int vs_battle_areTargetLabelsSettled(void);
 
 extern vs_main_AssetFile _gimFiles[];
-extern vs_main_AssetFile _menuFiles[];
+extern int _menuFiles[]; /* menuLbas.c: the menu sub-programs' files by number */
 extern u_char vs_battle_targetSelectionStep;
 extern char vs_battle_targetInfoTemplate[];
 extern char vs_render_legacyTexturePageReservations[];
@@ -388,7 +387,7 @@ extern int vs_menu_frameworkUnusedInterfaceFlag;
 extern short vs_effects_screenOverlayState[8];
 extern u_long* vs_menu_activeTextBoxOrderingTable;
 extern char vs_render_gimBlendSelect;
-extern vs_main_DiscRead vs_effects_menuReloadSlot;
+extern int vs_effects_menuReloadPending; /* the main menu reopens when the spell's effect ends */
 extern u_int vs_effects_pendingTracks;
 extern int vs_effects_trackCount;
 extern int vs_effects_startedTrackCount;

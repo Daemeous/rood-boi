@@ -58,8 +58,8 @@ pub fn vs_effects_updatePrimaryEffects() callconv(.c) c_int {
                 }
 
                 v.g.vs_effects_primaryLoaded().* = 1;
-                v.g.vs_effects_menuReloadSlot().* = c.vs_main_allocateAssetSlot(assets.VS_MAINMENU_PRG_ASSET, 0);
-                c.vs_main_cdEnqueue(v.g.vs_effects_menuReloadSlot().*, null);
+                // The original reloaded MAINMENU.PRG here (its image under the effect's); its module reopens at phase 9.
+                v.g.vs_effects_menuReloadPending().* = 1;
             }
         },
         4 => {
@@ -118,15 +118,9 @@ pub fn vs_effects_updatePrimaryEffects() callconv(.c) c_int {
             var_s2 = 1;
         },
         9 => {
-            const slot = v.g.vs_effects_menuReloadSlot().*;
-            if (slot != 0) {
-                if (c.vs_main_cdSlotLoaded(slot) == 0) {
-                    var_s2 = 1;
-                    break :sw;
-                }
+            if (v.g.vs_effects_menuReloadPending().* != 0) {
                 c.vs_main_openOverlay(assets.VS_MAINMENU_PRG_ASSET);
-                c.vs_main_freeCdQueueSlot(slot);
-                v.g.vs_effects_menuReloadSlot().* = 0;
+                v.g.vs_effects_menuReloadPending().* = 0;
             }
             c.vs_effects_setPrimaryEffectPhase(0);
             var_s2 = 0;

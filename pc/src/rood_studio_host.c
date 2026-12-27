@@ -69,8 +69,6 @@ uint16_t pc_spu_regs[0x100];
 const int pc_overlay_modules_count;
 const char pc_overlay_modules[1];
 int pc_battle_overlay_loaded; /* no overlay is loaded in the studio */
-static unsigned char overlay_zero[16];
-void* const vs_overlay_slots[5] = {overlay_zero};
 void* vs_scratch[4];
 unsigned char vs_view[0x58];
 unsigned char vs_xform[0xA4];

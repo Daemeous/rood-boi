@@ -60,7 +60,7 @@ void vs_effects_drawAnimatedSpriteParticles(void);
 #endif
 void vs_effects_initializeEffectResources(void);
 void vs_effects_updateParticleGravityAndDrag(void);
-void vs_battle_configurePlg(int, int, int);
+void vs_battle_configurePlg(int asset, int entryPointCount);
 void vs_battle_setEffectExec(effectExec arg0, int arg1);
 void vs_effects_setEffectTextureAssetCount(int arg0);
 void vs_battle_setPlgLoadState(int);

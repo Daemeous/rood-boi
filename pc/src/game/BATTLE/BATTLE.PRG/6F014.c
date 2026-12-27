@@ -5,7 +5,6 @@
 #include "6E644.h"
 #include "pc/src/game/SLUS_010.40/32154.h"
 #include "pc/src/game/SLUS_010.40/main.h"
-#include "pc/src/game/SLUS_010.40/overlay.h"
 #include "build/src/include/lbas.h"
 #include <abs.h>
 #include <stdlib.h>
@@ -80,8 +79,12 @@ extern int vs_effects_textureLoadIndex;
 extern vs_effects_TextureLoadList vs_effects_textureLoads;
 extern u_int vs_effects_textureLoadState;
 extern vs_main_DiscRead vs_effects_resourceReadSlot;
+/* EFFPURGE's or an effect plug-in's load under way (load_eff_purge.zig, vs_effects_updateEffectPluginLoading.zig): their code is
+ * linked natively, so no file is read; the load ends at its next step, where the original found its read done. */
+int vs_effects_moduleLoadPending;
+extern void pc_unimplemented(const char*);
 extern u_int _plgLoadState;
-extern _loadFileContext _plgLoadContext;
+extern int _plgLoadAsset; /* the effect plug-in's file (vs_battle_configurePlg) */
 extern u_long* vs_effects_textureLoadBuffer;
 extern int _plgEntryPointCount;
 extern effectExec vs_effects_rendererTableAlias[];

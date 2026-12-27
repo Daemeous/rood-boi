@@ -431,7 +431,7 @@ data	BATTLE/BATTLE.PRG	D_800F5160	vs_battle_recoveryResetWord	low	VS-NativePort:
 data	BATTLE/BATTLE.PRG	D_800F51B8	vs_menu_activeTextBoxOrderingTable	high	G00519
 data	BATTLE/BATTLE.PRG	D_800F51C8	vs_render_gimBlendSelect	high	VS-NativePort:G00521
 data	BATTLE/BATTLE.PRG	D_800F51D0	vs_render_legacyUploadRects	high	G00522
-data	BATTLE/BATTLE.PRG	D_800F5218	vs_effects_menuReloadSlot	medium	VS-NativePort:G00524
+data	BATTLE/BATTLE.PRG	D_800F5218	vs_effects_menuReloadPending	medium	VS-NativePort:G00524
 data	BATTLE/BATTLE.PRG	D_800F521C	vs_effects_pendingTracks	high	G00525
 data	BATTLE/BATTLE.PRG	D_800F5224	vs_effects_trackCount	high	G00526
 data	BATTLE/BATTLE.PRG	D_800F5228	vs_effects_startedTrackCount	high	G00527
@@ -472,6 +472,7 @@ data	BATTLE/BATTLE.PRG	D_800F5638	vs_effects_textureLoads	high	G00561
 data	BATTLE/BATTLE.PRG	D_800F5680	vs_effects_textureLoadState	medium	VS-NativePort:G00563,ModulePointers.cpp
 data	BATTLE/BATTLE.PRG	D_800F5684	vs_effects_purgeOverlayLoaded	medium	VS-NativePort:G00564,ModulePointers.cpp
 data	BATTLE/BATTLE.PRG	D_800F568C	vs_effects_resourceReadSlot	high	G00566
+data	BATTLE/BATTLE.PRG	_plgLoadContext	_plgLoadAsset	high	rood-boi
 data	BATTLE/BATTLE.PRG	D_800F5698	vs_effects_savedPackage	high	G00569
 data	BATTLE/BATTLE.PRG	D_800F569C	vs_effects_package	high	G00570
 data	BATTLE/BATTLE.PRG	D_800F56A0	vs_effects_textureLoadBuffer	high	G00571

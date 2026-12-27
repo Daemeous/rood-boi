@@ -78,7 +78,6 @@ typedef struct {
     char returnState;
     char executeAbilityType;
     char loading;
-    vs_main_DiscRead cdQueue;
 } vs_battle_menuState_t;
 
 /* The GIM image loader's record: three in a row, shared with 4A0A8.c's view of them. */

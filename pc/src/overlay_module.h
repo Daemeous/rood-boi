@@ -10,8 +10,7 @@
 
 /* What a module's file is to the loader (the generator sets it from the name, build_boot.py module_kind). */
 enum pc_overlay_kind {
-    PC_OVERLAY_PLAIN = 1,    /* code and statics only: its bytes are read by nothing, the load copies none */
-    PC_OVERLAY_MAINMENU = 2, /* its bytes are read: the menu background follows the code in the same read */
+    PC_OVERLAY_PLAIN = 1,    /* code and statics only (no overlay file is read: main.c refuses the read) */
     PC_OVERLAY_BATTLE = 3,   /* BATTLE.PRG, slot 0's resident while a fight runs */
     PC_OVERLAY_SLOT0 = 4,    /* TITLE.PRG or ENDING.PRG, slot 0's other residents */
 };

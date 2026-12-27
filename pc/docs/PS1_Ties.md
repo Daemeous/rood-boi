@@ -314,21 +314,21 @@ textures as assets (T5).
 
 ## T9. Disc reads
 
-**What it is.** See "Does the game use the disc?" above for the plain answer. In code: a queue slot is
-`{asset, sector in the file, size, module}`; `pc_asset_read(asset, sector, size, dest)` is the one reader; an overlay
-file's load is its module's (`pc_module_load`, T10) and reads nothing but the main menu's background. The game asks
-`vs_main_cdSlotLoaded` / `Dispatched` and waits with `vs_main_cdWait`; a slot holds the pass it is read at and the pass it
-is Loaded at (`when`), and the read's destination (`dest`). A read never runs on past its file's last sector (the reader
-stops the game with the file's name); the two reads the original made across two files laid out together (the main
-menu's program and its background, the memory card screen's data and its text) read each file by name. A full queue
-stops the game with a named error. Streams are read by asset and sector index (`pc_asset_stream_sector`).
+**What it is.** See "Does the game use the disc?" above for the plain answer. In code: the game holds a read as a handle
+(`vs_main_DiscRead`: its pool slot and the slot's generation), and a slot is `{asset, sector in the file, size}`;
+`pc_asset_read(asset, sector, size, dest)` is the one reader. No overlay file is read (T10: its module is opened; the
+queue refuses such a read by name), and the main menu's background is a read of its own file
+(`vs_main_loadMenuBackground`). The game asks `vs_main_cdSlotLoaded` / `Dispatched`; a read is Loaded when it is
+queued. A read never runs on past its file's last sector (the reader stops the game with the file's name); the one read
+the original made across two files laid out together (the memory card screen's data and its text) reads each file by
+name. A full queue stops the game with a named error. Streams are read by asset and sector index (`pc_asset_stream_sector`).
 
 **Player feels.** Room, menu and game-start loads finish as soon as the work is done, with NOW LOADING only after 0.5 s
 (`load_screen auto`). A file is in the moment the game asks for it, so what waited on loads (menus opening, effects,
 spawns) comes two fields a file sooner. Needs the player's disc image or the extracted tree.
 
 **Evidence.** `pc/src/asset_catalog.c`; `pc/names/disc_files.tsv`; `pc/src/game/SLUS_010.40/main.c` (`_cdQueue[32]`,
-`_readSlot`, `vs_main_dataFileOf`, `vs_main_assetAfter`, `vs_main_cdWait`); `pc/src/project_settings.cpp`
+`_readSlot`, `vs_main_dataFileOf`, `vs_main_assetAfter`, `vs_main_loadMenuBackground`); `pc/src/project_settings.cpp`
 (`load_screen`, `load_screen_delay`); `pc/tests/asset_catalog_test.py`.
 
 **Status.** Mostly native (plan `plans/2026-11-29-t9-disc-assets.md`, steps 1 to 7 slice b and the disc-sector reads,
@@ -348,10 +348,11 @@ executable's model tables, resolved at one place each (a data step, C8 S6).
 **What it is.** The original swapped program files (the title, the main menu, the submenus, BATTLE, ENDING, the effect
 plug-ins) into fixed RAM slots. Here all their code and data are linked into the program. Each overlay file is a row of
 the generated module table (`pc/src/overlay_module.h`, `overlay_modules.c`: name, file, kind, its `.data` / `.bss`
-bounds). Each overlay's loader opens it once its load is in (`vs_main_openOverlay`: the program loads, the menus, the
-effect plug-ins, the main menu's restart after a spell's package), and the open restarts its statics, as reloading the
-file did on the PS1; the queue's read of an overlay file copies nothing but the main menu's background (into a buffer
-of the program), and a queue slot carries no module. The other slot pointers are tokens.
+bounds). Each overlay's loader opens it where the original's read of it was done (`vs_main_openOverlay`: the program
+loads, the menus, the effect plug-ins, the main menu's restart after a spell's package), and the open restarts its
+statics, as reloading the file did on the PS1. No overlay file is read and there are no RAM slots: the main menu's
+background is read into a buffer of the program, and EFFPURGE's and SCREFF2's loads (code linked natively, no module
+of their own) read nothing and end at their next step.
 Entry is a phase loop in `vs_main_exec` (`_runTitle`, `_runGame`, `_runReset`, ...); leaving a phase from deep inside
 the program is a `__builtin_longjmp` to the loop, from four sites in `main.c`: `_enterPhase` and three direct jumps, which
 defer `_enterPhase`'s resets rather than skip them.

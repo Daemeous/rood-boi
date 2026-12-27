@@ -10,8 +10,8 @@ Undercity West): misc rows' sub line "Loading..." in gold (MAINMENU.PRG not
 resident: items_bridge.c refuses Use, Discard, Sort and Move meanwhile), every
 item locked until a save was reloaded. The rows say "Loading..." while the
 shell's top level runs without MAINMENU (BATTLE vs_menu_frameworkUpdateMenuOverlay ticks it while
-vs_battle_loadMenuPrg(0) waits for its disc read), which normally lasts
-the 2 or 3 frames of the load.
+vs_battle_loadMenuPrg(0) opens the main menu), which normally lasts the 2
+or 3 frames of the load.
 
 Needs a card whose first save is in the save room (skipped otherwise). One
 game process, ui_menus on. Each check opens the Items tab, visits every
@@ -26,11 +26,6 @@ queue is clean at rest (every slot free, nothing counted queued or reading).
   full     the misc bag full (64 records): a drop that does not fit, the Loot
            screen's Organize > Organize inventory, a bag row discarded, back,
            taken; several rounds
-  stall    the Items tab open, MAINMENU's load made to wait on a disc read that
-           nothing will load (vs_battle_menuState: loading 1, its read a handle
-           naming a free slot): the shell starts the load over (RPC ui_menu mainmenu
-           restarts + 1, the "[ui] MAINMENU's load lost its CD slot" log line)
-           and the rows resolve within MAINMENU_CHECK ticks and the load
 The port has no bag capacity option: the full bag is the game's own.
 --out keeps the logs."""
 import argparse
@@ -218,36 +213,7 @@ def case_full(s, check):
         s.items_check(check, f"full: after an organized pickup {k}")
 
 
-def case_stall(s, check):
-    before = s.items_check(check, "stall: before")
-    s.shell_items()
-    s.g.run(SETTLE)
-    raw = s.g.data("_cdQueue", 32 * SLOT)
-    free = next(i for i in range(32) if struct.unpack_from("<h", raw, i * SLOT)[0] == 0)
-    generation = struct.unpack_from("<H", raw, free * SLOT + 2)[0]
-    last = s.g.value("vs_battle_menuState.cdQueue")  # the handle of the last menu load: slot + 1 and its generation
-    check(1 <= (last & 0xFF) <= 32, f"stall: the menu's read is a handle of the pool ({last:#x})")
-    # loading 1, its read a handle of a free slot: nothing will ever load it
-    s.g.store("vs_battle_menuState.loading", 1)
-    s.g.store("vs_battle_menuState.cdQueue", generation << 8 | (free + 1))
-    s.g.run(2)
-    stalled = s.ui().get("mainmenu", {})
-    check(not stalled.get("resident"), f"stall: MAINMENU waits for the slot ({stalled})")
-    ok = s.wait(lambda: s.ui().get("mainmenu", {}).get("resident"), 120)
-    after = s.ui().get("mainmenu", {})
-    check(ok and after.get("restarts", 0) == before.get("restarts", 0) + 1,
-          f"stall: the load started over once and MAINMENU is resident again ({after})")
-    s.g.run(SETTLE)
-    rows = (s.ui().get("items") or {}).get("list", [])
-    check(rows and not any(LOADING in r.get("use_reason", "") for r in rows),
-          f"stall: the rows resolve ({[r.get('use_reason') for r in rows][:4]})")
-    s.close()
-    text = s.log.read_text(errors="replace")
-    check("MAINMENU's load lost its CD slot" in text, "stall: logged")
-    s.items_check(check, "stall: after")
-
-
-CASES = {"pickups": case_pickups, "full": case_full, "stall": case_stall}
+CASES = {"pickups": case_pickups, "full": case_full}
 
 
 def main():

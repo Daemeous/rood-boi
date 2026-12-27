@@ -62,83 +62,38 @@ static int mainmenu_resident(void)
  * Until it is resident the Items, Abilities and Magick screens say
  * "Loading..." and refuse what needs it, so a load that never ends leaves
  * them locked: a player reported Items stuck on "Loading..." after pickups
- * (not reproduced here; ui_items_pickup_smoke guards the pickup paths and
- * this recovery).
- *
- * vs_battle_loadMenuPrg(0) waits for its CD queue slot to be loaded. A wait
- * past MAINMENU_CHECK ticks whose slot is no longer that load (not a queue
- * slot, free, or holding another file: nothing will ever load it) cannot
- * end: the load starts over (_loadedSubMenu -1, as the menu's open sets it;
- * the next vs_battle_loadMenuPrg(0) queues MAINMENU again), logged. A wait
- * past MAINMENU_STALL ticks logs, once a session, the load's state (the menu
- * load flags, its slot, the queue's counts) for the next report. RPC ui_menu
- * reports mainmenu {resident, waited, longest, restarts}. */
-#define MAINMENU_CHECK 30
+ * (not reproduced here; ui_items_pickup_smoke guards the pickup paths). The
+ * main menu's load reads no file (its module is opened), so it cannot lose a
+ * read. A wait past MAINMENU_STALL ticks logs, once a session, the load's
+ * state for the next report. RPC ui_menu reports mainmenu {resident, waited,
+ * longest}. */
 #define MAINMENU_STALL 240
-extern vs_main_CdQueueSlot _cdQueue[32];
 static int mainmenu_waited;  /* top-level ticks in a row without MAINMENU */
 static int mainmenu_longest; /* the longest such wait since the game started (RPC) */
-static int mainmenu_restarts; /* loads started over (RPC) */
 
-/* The menu load's read is still held, and is of MAINMENU.PRG. */
-extern int pc_asset_find(const char*); /* asset_catalog.c */
-static int mainmenu_read_live(vs_main_DiscRead read)
-{
-    static int mainmenu = -2;
-    if (mainmenu == -2)
-        mainmenu = pc_asset_find("MENU/MAINMENU.PRG");
-    return vs_main_cdSlotAsset(read) == mainmenu;
-}
 static void mainmenu_wait(int resident)
 {
-    vs_main_DiscRead read;
-    int asset;
-    char line[320];
-    int i, n, used = 0;
+    char line[200];
     if (resident) {
         mainmenu_waited = 0;
         return;
     }
     if (++mainmenu_waited > mainmenu_longest)
         mainmenu_longest = mainmenu_waited;
-    read = vs_battle_menuState.cdQueue;
-    if (mainmenu_waited >= MAINMENU_CHECK && _loadedSubMenu == 0 && vs_battle_menuState.loading
-        && !mainmenu_read_live(read)) {
-        pc_format(line, sizeof line,
-            "[ui] MAINMENU's load lost its CD slot (%s, after %d menu ticks): loading it again",
-            read ? "freed or reused" : "no read", mainmenu_waited);
-        pc_log_line(line);
-        _loadedSubMenu = -1;
-        ++mainmenu_restarts;
-        return;
-    }
     if (mainmenu_waited != MAINMENU_STALL)
         return;
-    for (i = 0; i < 32; ++i)
-        used += _cdQueue[i].state != vs_main_CdQueueStateFree;
-    n = pc_format(line, sizeof line,
-        "[ui] MAINMENU not resident after %d menu ticks: loadedSubMenu %d, loading %d, background %s; ",
+    pc_format(line, sizeof line,
+        "[ui] MAINMENU not resident after %d menu ticks: loadedSubMenu %d, loading %d, background %s",
         mainmenu_waited, _loadedSubMenu, vs_battle_menuState.loading, _menuBgUnpackedBuf ? "kept" : "none");
-    if (n >= (int)sizeof line)
-        n = sizeof line - 1;
-    asset = vs_main_cdSlotAsset(read);
-    if (asset >= 0)
-        n += pc_format(line + n, (int)sizeof line - n, "its read %#x: file %s; ", read, pc_asset_path(asset));
-    else
-        n += pc_format(line + n, (int)sizeof line - n, "its read %#x is not held; ", read);
-    if (n >= (int)sizeof line)
-        n = sizeof line - 1;
-    pc_format(line + n, (int)sizeof line - n, "queue: %d slots in use", used);
     pc_log_line(line);
 }
 
-/* RPC ui_menu: MAINMENU's residency now, the current wait, the longest, the loads started over. */
-void pc_ui_menu_mainmenu(int* resident, int* waited, int* longest, int* restarts)
+/* RPC ui_menu: MAINMENU's residency now, the current wait, the longest. */
+void pc_ui_menu_mainmenu(int* resident, int* waited, int* longest)
 {
     *resident = mainmenu_resident();
     *waited = mainmenu_waited;
     *longest = mainmenu_longest;
-    *restarts = mainmenu_restarts;
 }
 
 /* The field HUD (HP/MP/RISK, limb silhouette; BATTLE vs_battle_drawBattleHud) slides

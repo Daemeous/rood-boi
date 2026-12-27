@@ -2661,7 +2661,7 @@ def module_name(path):
 
 def module_kind(name):
     """What a module's file is to the loader (enum pc_overlay_kind, overlay_module.h)."""
-    return {"menu/mainmenu": "PC_OVERLAY_MAINMENU", "battle/battle": "PC_OVERLAY_BATTLE",
+    return {"battle/battle": "PC_OVERLAY_BATTLE",
             "title/title": "PC_OVERLAY_SLOT0", "ending/ending": "PC_OVERLAY_SLOT0"}.get(name, "PC_OVERLAY_PLAIN")
 
 
