@@ -20,6 +20,7 @@ import os
 import pathlib
 import shutil
 import sys
+import time
 
 import numpy as np
 from PIL import Image
@@ -31,6 +32,9 @@ from rood_rpc import OUT, save_copy  # noqa: E402
 from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import material_survey  # noqa: E402
+
+
+MAP_POLL_SECONDS = 1.0  # what a change of a map file is picked up within (the probe: the relief turned at 0.4 s)
 
 
 def main():
@@ -74,10 +78,17 @@ def main():
             game.present_screenshot(str(out / f"{name}.png"))
             return np.asarray(Image.open(out / f"{name}.png").convert("RGB"))
 
-        def settle():  # past the maps' poll, the game held (redraws only: the same frame)
-            for _ in range(40):
-                game.call("redraw")
-                game.wait_presents(2)
+        def settle(until=lambda: True, seconds=10):
+            """Redraws (the game held: the same frame) until `until()` holds, for MAP_POLL_SECONDS at least: the maps' poll looks
+            at the files a slice at a time on a clock (materials.cpp poll), not a count of redraws, so a fast redraw outruns it."""
+            start = time.monotonic()
+            while True:
+                for _ in range(10):
+                    game.call("redraw")
+                    game.wait_presents(2)
+                elapsed = time.monotonic() - start
+                if (elapsed >= MAP_POLL_SECONDS and until()) or elapsed >= seconds:
+                    return
 
         def use_of(key):
             for u in game.call("material", action="list")["uses"]:
@@ -111,14 +122,14 @@ def main():
         grooves = np.where((x % 8 < 2) | (y % 8 < 2), 40, 200).astype(np.uint8)
         (baked / key).mkdir(parents=True)
         Image.fromarray(grooves, "L").save(baked / key / "height.png")
-        settle()
+        settle(lambda: (use_of(key) or {}).get("relief") == "painted")
         u, c = use_of(key), channel(key, "height")
         check(u and u["relief"] == "painted", f"a baked height.png is picked up live: relief {u and u['relief']}")
         check(c and c.get("baked") is True and c.get("user") is False, f"listed as baked: {c}")
         on = still_shot("baked-on")
 
         game.call("graphics", materials_baked=0)
-        settle()
+        settle(lambda: (use_of(key) or {}).get("relief") == "estimated")
         u, c = use_of(key), channel(key, "height")
         check(game.call("material", action="list").get("materials_baked") is False, "graphics switches it off")
         check(u and u["relief"] == "estimated" and c is None, f"off: the estimate again, no baked channel ({u and u['relief']})")
@@ -127,12 +138,12 @@ def main():
         if vulkan:
             check(not np.array_equal(on, before), "on: the baked relief changes the picture")
         game.call("graphics", materials_baked=1)
-        settle()
+        settle(lambda: (use_of(key) or {}).get("relief") == "painted")
         check(use_of(key)["relief"] == "painted", "on again: the baked relief")
 
         (user / key).mkdir(parents=True)
         Image.fromarray(np.full((h, w), 128, np.uint8), "L").save(user / key / "height.png")
-        settle()
+        settle(lambda: ((channel(key, "height") or {}).get("user")) is True)
         c = channel(key, "height")
         check(c and c.get("user") is True and c.get("baked") is False and str(user) in c.get("path", ""),
               f"a user height.png wins over the baked one: {c}")
