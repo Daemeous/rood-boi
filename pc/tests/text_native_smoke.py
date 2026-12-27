@@ -14,7 +14,9 @@ character and style the texels show (the census's tags: none untagged, no code p
 state does not depend on the typography: from a mark at rest, 120 vsyncs of state digests with ui_text font are compared with the same
 vsyncs under ui_text original (the frame's draw items and their tags included: they are saved state). What the host draws through the
 game's printers does not move that state either: on the command menu and the status screen, the same with rood.classic claiming every
-kind as with the game drawing them, and with the parity gate's copy as without (the draw items left out: the host's own).
+kind as with the game drawing them, and with the parity gate's copy as without (the draw items left out: the host's own). The time
+attack's timer, claimed and drawn by the game, has one owner: the text record holds its 8 glyphs by their printer's tags; the same
+state proofs run on it.
 
 Game text is never printed in full: a site's text is shown as its length. SKIP (77) without the pinned test card."""
 import argparse
@@ -96,6 +98,17 @@ def tour():
         g.call("input", buttons=["circle"], vsyncs=3)
         g.run(40)
     steps.append(("target sphere", sphere))
+
+    def timer(claimed):
+        """The time attack's timer (5BF94.c _renderTimer) at 12:34:56 over the save room's field: drawn by rood.classic's claim (the
+        host re-emitting it through the game's printer) or by the game."""
+        def open_(g):
+            if not claimed:
+                g.call("settings", apply=["hud_classic_timer 0"])
+            cp.timer_fixture(g, 12, 34, 56)
+            g.run(30)
+        return open_
+    steps += [("timer", timer(True)), ("timer_game", timer(False))]
     return TC, steps
 
 
@@ -207,10 +220,16 @@ def main():
                 print(f"LEFT: [{group}] {line}", flush=True)
             else:
                 print(f"INFO: [{group}] {line} (record: {TC.CLAIMS.get(abs(r['claim']), r['claim'])})", flush=True)
+        if name.startswith("timer"):  # (one owner of the timer's glyphs, claimed or not: the text record, by its printer's tags)
+            held = [r for r in rows if r["site"] in ("vs_battle_renderTextRawColor",  # (the claim's draw: the host calls the printer)
+                                                     "vs_battle_renderTextRawColor < vs_menu_updateTextBoxes < vs_battle_exec")]
+            check(held and all(TC.CLAIMS.get(abs(r["claim"]), r["claim"]) == "text" and r["claimed_per_frame"] == 8 for r in held),
+                  f"{name}: the timer's 8 glyphs are held by the text record "
+                  f"({[(TC.CLAIMS.get(abs(r['claim']), r['claim']), r['claimed_per_frame']) for r in held]})")
         if name != "option_page":  # (our Graphics page shows the typography's own row: under ui_text original it reads otherwise, by design)
             state_proof(TC, out, name, opener)
     for name, opener in steps:
-        if name in ("command", "status"):  # (the field's HUD and a menu's: the claimed kinds' printers, the panels)
+        if name in ("command", "status", "timer"):  # (the field's HUD and a menu's: the claimed kinds' printers, the panels)
             host_proofs(TC, out, name, opener)
     print(f"\n{len(failures)} failure(s)")
     return 1 if failures else 0

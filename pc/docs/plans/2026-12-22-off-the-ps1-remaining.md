@@ -198,6 +198,15 @@ claim (`pc_classic_immediate_draw`) or draws it into the frame buffer the draw a
 buffer holds (subtractive fades). The display-rate side is mostly published already (screen art, `pc_screen_fade_step` /
 `pc_screen_fade_immediate`, the title menu record, rood.classic's file-screen claim); what is left PS1-shaped is the drawing itself.
 
+**B6 notes (12-26).** Step (1) landed with 7978d35dd (the pulses as screen art with a ramp, the palette made at the image's moment).
+Its scenes pass, and they can fail: with the made palette pinned to the newer frame's weight, `menuf_time_end_pulse` changes on 0.511 of
+the image pairs (at least 0.9) and `menuf_cube_end_pulse` measures no change. Step (2) needed no new record: since B8 the text record holds
+glyphs by their printer's tags, and it is the timer's one owner, claimed by rood.classic or drawn by the game (`pc_hud_timer` publishes
+the timer's fields; `publish_native_ui` has no timer case, so no second path holds its glyphs). text_native_smoke's `timer` and
+`timer_game` screens prove it: the timer's 8 glyphs are held by the text record in both, which fails when the game's timer glyphs are left out
+of the text record. The font-vs-original and host state proofs run on the timer too. At the owner's settings the claimed and the game's
+timer are the same picture.
+
 **B8 notes (12-26).** Every glyph item carries what its printer set (`draw_items.h` `pc_item_text`: the character, its style, its string,
 the game's advance, the printer's alignment; a font cell's glyph and strip), filled from the printer's own arguments only: the font
 printers through `ui_text.c` `glyph_now` (by the command word's item, an arena item's or one of a packet drawn at once), the raw
