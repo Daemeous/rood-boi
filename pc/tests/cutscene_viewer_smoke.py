@@ -15,8 +15,13 @@ handed-over scene: played on to it first). Then, on the last scene:
     N, back to A < M, forward to N again: every digest, the state hashes,
     the native picture and the presented one the same; dragging past what
     has played plays on (live);
-  - Back to the game: the state (hashes) the game had when the first scene
-    was asked for from it (the second here) comes back.
+  - Back to the game: the state (hashes of the heap, the statics, the
+    overlays and the images) the game had when the first scene was asked for
+    from it (the second here) comes back. The hashes are of the state as a
+    state file holds it (RPC snapshot hash's default): a free heap block's
+    payload is saved as zero and the return resumes such a file, so the raw
+    bytes (raw: true) differ there, in what freed blocks kept, which no game
+    code reads.
 The player catalog's recipes (the opening from the title, warps, the
 ending) are cutscene_player_smoke's.
 
@@ -43,6 +48,7 @@ MIN_FRAMES, MIN_PLACES = 240, 8
 PLAY = 1500  # frames each scene is watched at most
 M, N, A = 150, 300, 70  # (marks every 30 frames: A is not one)
 STATE_KEYS = ("heap", "overlays", "images")
+RETURN_KEYS = STATE_KEYS + ("state",)  # Back to the game: the statics too
 # The game's state replays exactly (digests, hashes); the pictures are drawn by the renderer, whose temporal
 # history (the native characters' frame-to-frame matching) is host state the take does not rewind: a replayed
 # picture can differ in a few pixels of a moving character (seen: 9 of 307,200).
@@ -179,9 +185,10 @@ def main():
         settle("step")
         return hashlib.sha256(ppm.read_bytes()).hexdigest()[:16]
 
-    def hashes():
+    def hashes(keys=STATE_KEYS):
         h = game.call("snapshot", action="hash")
-        return {k: h[k] for k in STATE_KEYS}
+        assert h["encoded"], "the state does not encode: its hash is of raw bytes"
+        return {k: h[k] for k in keys}
 
     def native(path):
         game.screenshot(path)
@@ -203,7 +210,7 @@ def main():
         for i, sid in enumerate(scenes):
             if i == 1:  # the first scene asked for from a game: Back to the game returns here
                 cs(action="pause")
-                before_game = hashes()
+                before_game = hashes(RETURN_KEYS)
             cs(action="start", scene=sid)
             s = settle(f"starting {sid}", 600)
             check(s["on"] and s["scene"] == sid and s["marks"][:1] == [0] and not s["message"].startswith("the "),
@@ -271,8 +278,10 @@ def main():
                     break
                 time.sleep(0.1)
             cs(action="pause")
-            check(before_game is not None and hashes() == before_game,
-                  "Back to the game: the game as it was when the first scene was asked for from it came back")
+            after_game = hashes(RETURN_KEYS)
+            check(before_game is not None and after_game == before_game,
+                  "Back to the game: the game as it was when the first scene was asked for from it came back "
+                  f"({[k for k in RETURN_KEYS if before_game and after_game[k] != before_game[k]] or 'all equal'})")
         log = pathlib.Path(game.log).read_text(errors="replace")
         check("[crash]" not in log and "[UNIMPLEMENTED]" not in log, "no crash")
     finally:
