@@ -205,18 +205,18 @@
  *                                store: read as the game's StoreImage (the drawn frame's pixels)
  *   gpu_dump {path, replay, composed}      write the scaled hardware VRAM target as a PPM
  *                                (replay: the last interpolated frame's)
- *   gpu_draw {packet, texture_x, texture_y, texture_w, texture_h, texture,
- *             area_x, area_y, area_w, area_h, offset_x, offset_y, frame,
- *             then_frame, then_area_w, then_area_h, then_packet}
+ *   item_draw {items, texture_x, texture_y, texture_w, texture_h, texture,
+ *              area_x, area_y, area_w, area_h, offset_x, offset_y, frame,
+ *              fill, then_frame, then_area_w, then_area_h, then_items, then_reset}
  *                                tests: load 16-bit texels (hex, little-endian)
  *                                into VRAM, set the drawing area and offset
  *                                (frame: in that frame's units, the frame named),
- *                                then draw GP0 command words (hex, little-endian
- *                                32-bit) on both rasterizers (CPU VRAM, read via
- *                                the vram symbol, and the hardware target,
- *                                gpu_dump); then_*: a second packet right after,
- *                                in then_frame's area (0, 0, w, h); the game's
- *                                next frame resets the area
+ *                                then draw items (draw_items.h's fields: kind,
+ *                                xy, size, uv, rgb, mode, semi, raw, after, set;
+ *                                15-bit texels: no palette) through the item walk as a draw at once;
+ *                                then_*: more items right after, in then_frame's
+ *                                area (0, 0, w, h); the game's next frame resets
+ *                                the area
  *   scene                        captured room: triangle count, bounds, camera
  *                                (the camera the presented picture was drawn with)
  *   gi_dump {path, count, light} Vulkan: the last GI update's world position,
@@ -1608,9 +1608,9 @@ static const struct rpc_method {
     CUT("editor_select"), CUT("editor_shell"), CUT("editor_snap"), CUT("editor_transform"), CUT("editor_ui"),
     CUT("editor_undo"), CUT("editor_view"), CUT("effect_sites"), CUT("emissive"), CUT("end_screen_font"), CUT("ending"), CUT("environment"),
     CUT("fast_travel"), CUT("field"), CUT("fixtures"), CUT("flames"), CUT("focus"), CUT("game_state"), CUT("gi_dump"), CUT("gi_probe"),
-    CUT("gim_text"), CUT("glows"), CUT("gpu_draw"), CUT("gpu_dump"), CUT("graphics"), CUT("heap"), CUT("hud"), CUT("hw_calls"),
-    CUT("hw_meter"), CUT("images"), CUT("input"), CUT("input_record"), CUT("item_census"), CUT("item_placements"), CUT("kept_runs"),
-    CUT("lighting"),
+    CUT("gim_text"), CUT("glows"), CUT("gpu_dump"), CUT("graphics"), CUT("heap"), CUT("hud"), CUT("hw_calls"),
+    CUT("hw_meter"), CUT("images"), CUT("input"), CUT("input_record"), CUT("item_census"), CUT("item_draw"), CUT("item_placements"),
+    CUT("kept_runs"), CUT("lighting"),
     CUT("lighting_autodetect"), CUT("lights"), CUT("loot"), CUT("lua"), CUT("material"), CUT("material_graph"),
     CUT("material_instance"), CUT("material_preview"), CUT("material_review"), CUT("menuf"), HOST("methods", methods_method),
     CUT("occlusion"), CUT("options"), CUT("packets"), CUT("particles"), CUT("pause"), CUT("perf"), CUT("photo"), CUT("post"),
@@ -1697,19 +1697,132 @@ static int answer_on_rpc_thread(pc_rpc_peer peer, const char* request)
     return 1;
 }
 
-/* GP0 command words from hex (little-endian) into words[1..]: how many (1-255), 0 when it is not that many whole words. */
-static int packet_words(const char* hex, uint32_t* words)
+/* The integers of a JSON array (nested arrays read flat) into out: how many, -1 when it is not an array of at most `max` integers. */
+static int json_ints(const char* v, int* out, int max)
 {
-    const size_t count = strlen(hex) / 8;
-    if (!count || count > 255 || strlen(hex) % 8)
-        return 0;
-    for (size_t i = 0; i < count; i++) {
-        unsigned b[4];
-        if (sscanf(hex + 8 * i, "%2x%2x%2x%2x", &b[0], &b[1], &b[2], &b[3]) != 4)
-            return 0;
-        words[1 + i] = b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24;
+    if (!v || *v != '[')
+        return -1;
+    int n = 0, depth = 0;
+    for (; *v; ++v) {
+        if (*v == '[')
+            ++depth;
+        else if (*v == ']') {
+            if (--depth == 0)
+                return n;
+        } else if (*v == '-' || (*v >= '0' && *v <= '9')) {
+            char* end;
+            long x = strtol(v, &end, 10);
+            if (n == max || x < INT_MIN || x > INT_MAX)
+                return -1;
+            out[n++] = (int)x, v = end - 1;
+        } else if (*v != ',' && *v != ' ' && *v != '\t' && *v != '\n' && *v != '\r')
+            return -1;
     }
-    return (int)count;
+    return -1;
+}
+static const char item_draw_usage[] = "items needs [{kind: tile|sprite|poly|line|mode|mask|copy, xy, size, uv, rgb, mode, semi, raw, after, "
+                                      "set}] (at most 256; a poly 3 or 4 corners, uv for a textured one; a line 2 ends)";
+/* One item of RPC item_draw from its JSON object (the fields as draw_items.h's pc_item has them): 0 when it is not one. */
+static int item_json(const char* o, pc_item* it)
+{
+    char kind[16];
+    int xy[8], uv[8], rgb[12], size[2], n = 0, nuv = 0, nrgb = 0, flag = 0;
+    long long mode = PC_ITEM_INHERIT, after = -1;
+    static const struct { const char* name; int kind; } kinds[] = { { "tile", PC_ITEM_TILE }, { "sprite", PC_ITEM_SPRITE },
+        { "poly", PC_ITEM_POLY }, { "line", PC_ITEM_LINE }, { "mode", PC_ITEM_MODE_SET }, { "mask", PC_ITEM_MASK }, { "copy", PC_ITEM_COPY } };
+    if (*o != '{' || !string_value(member(o, "kind"), kind, sizeof kind))
+        return 0;
+    memset(it, 0, sizeof *it);
+    for (size_t k = 0; k < sizeof kinds / sizeof kinds[0]; ++k)
+        if (!strcmp(kind, kinds[k].name))
+            it->kind = (unsigned char)kinds[k].kind;
+    if (it->kind == PC_ITEM_NONE)
+        return 0;
+    const char* v;
+    if ((v = member(o, "xy")) && ((n = json_ints(v, xy, 8)) < 0 || n % 2))
+        return 0;
+    if ((v = member(o, "uv")) && ((nuv = json_ints(v, uv, 8)) < 0 || nuv != n))
+        return 0;
+    if ((v = member(o, "rgb")) && ((nrgb = json_ints(v, rgb, 12)) != 3 && nrgb != 3 * n / 2))
+        return 0;
+    if ((v = member(o, "size")) && json_ints(v, size, 2) != 2)
+        return 0;
+    if (!v)
+        size[0] = size[1] = 0;
+    number_value(member(o, "mode"), &mode);
+    number_value(member(o, "after"), &after);
+    for (int i = 0; i < n / 2; ++i)
+        it->x[i] = (short)xy[2 * i], it->y[i] = (short)xy[2 * i + 1];
+    for (int i = 0; i < nuv / 2; ++i)
+        it->u[i] = (unsigned char)uv[2 * i], it->v[i] = (unsigned char)uv[2 * i + 1];
+    for (int i = 0; i < nrgb / 3; ++i)
+        for (int c = 0; c < 3; ++c)
+            it->rgb[i][c] = (unsigned char)rgb[3 * i + c];
+    it->w = (short)size[0], it->h = (short)size[1];
+    it->mode = (unsigned short)mode;
+    if (bool_value(member(o, "semi"), &flag) && flag)
+        it->flags |= PC_ITEM_SEMI;
+    if (bool_value(member(o, "raw"), &flag) && flag)
+        it->flags |= PC_ITEM_RAW;
+    if (after >= 0)
+        it->flags |= PC_ITEM_AFTER, it->after = (unsigned short)after;
+    switch (it->kind) {
+    case PC_ITEM_POLY:
+        if (n != 6 && n != 8)
+            return 0;
+        it->verts = (unsigned char)(n / 2);
+        if (nuv)
+            it->flags |= PC_ITEM_TEXTURED;
+        else if (it->flags & PC_ITEM_RAW)
+            return 0;
+        if (nrgb > 3)
+            it->flags |= PC_ITEM_SHADED;
+        return nrgb > 0 && (!nuv || mode != PC_ITEM_INHERIT); /* (a textured polygon carries its page word) */
+    case PC_ITEM_LINE:
+        if (nrgb > 3)
+            it->flags |= PC_ITEM_SHADED;
+        return n == 4 && nrgb > 0 && !nuv;
+    case PC_ITEM_TILE:
+        return n == 2 && nrgb == 3 && !nuv && size[0] > 0 && size[1] > 0;
+    case PC_ITEM_SPRITE:
+        return n == 2 && nrgb == 3 && nuv == 2 && size[0] > 0 && size[1] > 0;
+    case PC_ITEM_MODE_SET:
+        return !n && mode != PC_ITEM_INHERIT;
+    case PC_ITEM_MASK:
+        it->x[0] = bool_value(member(o, "set"), &flag) && flag;
+        return !n;
+    case PC_ITEM_COPY:
+        return n == 4 && size[0] > 0 && size[1] > 0;
+    }
+    return 0;
+}
+/* RPC item_draw's items (a JSON array of item_json's objects) added to the frame and drawn now, in the order given (draw_items.c
+ * pc_frame_draw_now: as a draw at once, then given back); `check`: only read. How many, -1 when one is not an item. */
+static int draw_items_json(const char* p, int check)
+{
+    if (*p != '[')
+        return -1;
+    const int first = pc_frame_count();
+    int count = 0;
+    for (p = skip(p + 1); *p != ']'; ++count) {
+        pc_item item, *it;
+        const char* end = value_end(p);
+        if (count == 256 || !end || !item_json(p, &item))
+            return -1;
+        if (!check) {
+            if (!(it = pc_frame_add(item.kind, 0)))
+                break;
+            *it = item;
+        }
+        p = skip(end);
+        if (*p == ',')
+            p = skip(p + 1);
+        else if (*p != ']')
+            return -1;
+    }
+    if (!check && count)
+        pc_frame_draw_now(first);
+    return count;
 }
 static void handle_method(int peer, const char* request)
 {
@@ -5945,15 +6058,13 @@ static void handle_method(int peer, const char* request)
         snprintf(result, sizeof result, "{\"active\":%s,\"x\":%.1f,\"y\":%.1f,\"z\":%.1f,\"yaw\":%.1f,\"pitch\":%.1f}",
             on ? "true" : "false", p[0], p[1], p[2], yaw, pitch);
         reply(peer, id, result);
-    } else if (!strcmp(method, "gpu_draw")) {
+    } else if (!strcmp(method, "item_draw")) {
         extern void pc_vram_transfer(int, int, int, int, const void*) __attribute__((weak));
         extern void pc_draw_env(int, const int*, const int*, int) __attribute__((weak));
-        extern void pc_draw_packet(void*, int) __attribute__((weak));
         static char hex[2 * 65536 + 2];
-        static uint32_t words[1 + 4096];
         static uint16_t texels[16384];
-        if (!pc_vram_transfer || !pc_draw_env || !pc_draw_packet || !params) {
-            fail(peer, id, -32000, "gpu_draw needs the game's GPU and params");
+        if (!pc_vram_transfer || !pc_draw_env || !params) {
+            fail(peer, id, -32000, "item_draw needs the game's GPU and params");
             return;
         }
         long long t[4] = { 0, 0, 0, 0 }, area[6] = { 0, 0, 1024, 512, 0, 0 };
@@ -5978,13 +6089,12 @@ static void handle_method(int peer, const char* request)
                 }
                 texels[i] = (uint16_t)(lo | hi << 8);
             }
-            pc_image_name((int)t[0], (int)t[1], (int)t[2], (int)t[3], texels, PC_IMAGE_TEXTURE, "rpc.gpu_draw");
+            pc_image_name((int)t[0], (int)t[1], (int)t[2], (int)t[3], texels, PC_IMAGE_TEXTURE, "rpc.item_draw");
             pc_vram_transfer((int)t[0], (int)t[1], (int)t[2], (int)t[3], texels);
         }
-        static uint32_t then_words[1 + 255];
-        int count = 0, then_count = 0;
-        if (string_value(member(params, "packet"), hex, sizeof hex) && !(count = packet_words(hex, words))) {
-            fail(peer, id, -32602, "packet needs 1-255 whole words of hex");
+        const char *items = member(params, "items"), *then_items = member(params, "then_items");
+        if (items && draw_items_json(items, 1) < 0) {
+            fail(peer, id, -32602, item_draw_usage);
             return;
         }
         long long frame = -1, then = -1, then_size[2] = { 0, 0 }; /* (frame: the area and offset in that frame's units, the frame named; else where they lie, the frame looked up) */
@@ -5996,8 +6106,8 @@ static void handle_method(int peer, const char* request)
             fail(peer, id, -32602, "frame is not one of frames.h's");
             return;
         }
-        if (then >= 0 && !(string_value(member(params, "then_packet"), hex, sizeof hex) && (then_count = packet_words(hex, then_words)))) {
-            fail(peer, id, -32602, "then_packet needs 1-255 whole words of hex");
+        if (then >= 0 && (!then_items || draw_items_json(then_items, 1) <= 0)) {
+            fail(peer, id, -32602, then_items ? item_draw_usage : "then_frame needs then_items");
             return;
         }
         const char* fill = member(params, "fill"); /* (fill: [x, y, w, h, r, g, b], a VRAM fill as the game's ClearImage of 16-aligned x and w) */
@@ -6015,20 +6125,16 @@ static void handle_method(int peer, const char* request)
             extern void pc_vram_clear(int x, int y, int w, int h, int r, int g, int b);
             pc_vram_clear(f[0], f[1], f[2], f[3], f[4] & 255, f[5] & 255, f[6] & 255);
         }
-        if (count) {
-            words[0] = (uint32_t)count << 24;
-            pc_draw_packet(words, 0);
-        }
-        if (then_count) { /* (what the first packet left open is still open when the second's area is named) */
+        int count = items ? draw_items_json(items, 0) : 0;
+        if (then >= 0) { /* (what the first items left open is still open when the second's area is named) */
             pc_frames_use((int)then);
             pc_draw_env((int)then, (const int[4]) { 0, 0, (int)then_size[0], (int)then_size[1] }, (const int[2]) { 0, 0 }, 0);
-            then_words[0] = (uint32_t)then_count << 24;
-            pc_draw_packet(then_words, 0);
+            count += draw_items_json(then_items, 0);
         }
         int then_reset = 0; /* (then_reset: the frames in use back to the buffers alone, as vs_main_setFrames, with what was drawn still batched) */
         if (bool_value(member(params, "then_reset"), &then_reset) && then_reset)
             pc_frames_reset();
-        snprintf(result, sizeof result, "{\"words\":%d}", count + then_count);
+        snprintf(result, sizeof result, "{\"items\":%d}", count);
         reply(peer, id, result);
     } else if (!strcmp(method, "gpu_dump")) {
         char path[400];

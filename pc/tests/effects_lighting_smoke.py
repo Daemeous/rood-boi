@@ -37,7 +37,7 @@ room_settings baked_lighting) from the same marked state, frame for frame:
   the save point's floor ring). Not compared: pixels within 2 of one at or above 0.8 in either picture (the lit branch's
   soft shoulder, scaled.frag, as on main: the column's top, about 2200 pixels). At most IDENTITY_PIXELS of the rest differ
   by more than 2 (main 0c89607c4 measured 13 at both scales in this setup; this branch 12 and 10).
-- copy: a frame-buffer copy (GP0 0x80, RPC gpu_draw) carries the effects record with the colour. With the game paused, an
+- copy: a frame-buffer copy (a copy item, RPC item_draw) carries the effects record with the colour. With the game paused, an
   adding grey quad (B + F, 48) is drawn on a stretch of floor and that place copied onto another: at baked 0.3 the quad's
   light shows unlit at its own place (more than 20 over the place without it), and the copy shows what its source shows
   (within COPY_DIFF on average), not the quad's light lit with the floor (a record the copy did not carry: about 0.3 of it).
@@ -244,11 +244,6 @@ def main():
         check(abs(ratio - 1.0) <= RESOLUTION_KEEP,
               f"resolution: the column adds {blue['before']:.1f} blue at scale {scale}, {blue['after']:.1f} after the change "
               f"({ratio:.3f}; within {RESOLUTION_KEEP:.0%} of 1)")
-        def xy(x, y):
-            return (y & 0xffff) << 16 | (x & 0xffff)
-
-        def words(ws):
-            return "".join(f"{w & 255:02x}{(w >> 8) & 255:02x}{(w >> 16) & 255:02x}{(w >> 24) & 255:02x}" for w in ws)
         dx, dy, dw, dh = g.call("ui_upscale")["display"]
         # two plain stretches of lit floor (in the marked state's view)
         quad_at, floor_at, size = (dx + dw * 9 // 16, dy + dh * 9 // 16), (dx + dw * 10 // 16, dy + dh * 11 // 16), (24, 12)
@@ -260,13 +255,12 @@ def main():
                 g.run(20)
                 g.pause(True)
                 g.wait_presents(3)
-                packet = [0xE1000020]  # draw mode: B + F
+                items = [{"kind": "mode", "mode": 0x20}]  # draw mode: B + F
                 if quad:
-                    packet += [0x2A000000 | 48 << 16 | 48 << 8 | 48,
-                               xy(*quad_at), xy(quad_at[0] + size[0], quad_at[1]), xy(quad_at[0], quad_at[1] + size[1]),
-                               xy(quad_at[0] + size[0], quad_at[1] + size[1])]
-                packet += [0x80 << 24, xy(*quad_at), xy(*floor_at), xy(*size)]  # GP0 0x80: copy a rectangle
-                g.call("gpu_draw", area_x=dx, area_y=dy, area_w=dw, area_h=dh, offset_x=0, offset_y=0, packet=words(packet))
+                    x0, y0, x1, y1 = quad_at[0], quad_at[1], quad_at[0] + size[0], quad_at[1] + size[1]
+                    items.append({"kind": "poly", "xy": [x0, y0, x1, y0, x0, y1, x1, y1], "rgb": [48, 48, 48], "semi": True})
+                items.append({"kind": "copy", "xy": [*quad_at, *floor_at], "size": list(size)})  # copy a rectangle
+                g.call("item_draw", area_x=dx, area_y=dy, area_w=dw, area_h=dh, offset_x=0, offset_y=0, items=items)
                 g.wait_presents(4)
                 path = out / f"copy_b{b}_q{quad}.png"
                 g.present_screenshot(path)

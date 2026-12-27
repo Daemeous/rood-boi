@@ -9,14 +9,14 @@ pixel centres it took 86..63, and texel 63 (the edge of the neighbouring
 image in the page) showed as a thin bar beside the bubble, at every
 internal scale.
 
-Draws synthetic quads with RPC gpu_draw at the title screen (no game
+Draws synthetic quads with RPC item_draw at the title screen (no game
 imagery): a 15-bit texture whose image (texels 1..24 in U and V) is green,
 surrounded by red; quads whose UVs span the image edge to edge, plain, flipped
 in U, in V, in both, magnified 2x and minified 2:1. Checks:
 
 - the hardware target (RPC gpu_dump) at internal scale 1 and 4: every covered
   pixel is green (no texel outside the image), coverage is the quad's;
-- a sprite (GP0 0x65) of the same texels is unchanged.
+- a raw sprite item of the same texels is unchanged.
 
     python3 pc/tests/flipped_sprite_smoke.py [--out DIR]
 """
@@ -64,25 +64,15 @@ def texture_hex():
     return "".join(f"{w & 255:02x}{w >> 8:02x}" for w in words)
 
 
-def word_hex(words):
-    return "".join(f"{w & 255:02x}{(w >> 8) & 255:02x}{(w >> 16) & 255:02x}{(w >> 24) & 255:02x}" for w in words)
-
-
 def xy(x, y):
-    x -= OFFSET_X - BASE_X
-    y -= OFFSET_Y - BASE_Y
-    return (x & 0xFFFF) | ((y & 0xFFFF) << 16)
+    return [x - (OFFSET_X - BASE_X), y - (OFFSET_Y - BASE_Y)]
 
 
 def quad(x, y, w, h, u0, u1, v0, v1):
-    """Raw-textured quad (GP0 0x2D) over x..x+w, y..y+h (region-relative)
-    with U u0 at the left edge, u1 at the right; V v0 at the top, v1 at the
-    bottom."""
-    return [0x2D808080,
-            xy(x, y), u0 | v0 << 8,
-            xy(x + w, y), u1 | v0 << 8 | TPAGE << 16,
-            xy(x, y + h), u0 | v1 << 8,
-            xy(x + w, y + h), u1 | v1 << 8]
+    """Raw-textured quad item over x..x+w, y..y+h (region-relative) with U u0
+    at the left edge, u1 at the right; V v0 at the top, v1 at the bottom."""
+    return {"kind": "poly", "xy": xy(x, y) + xy(x + w, y) + xy(x, y + h) + xy(x + w, y + h), "rgb": [128, 128, 128],
+            "uv": [u0, v0, u1, v0, u0, v1, u1, v1], "mode": TPAGE, "raw": True}
 
 
 # (name, x, y, w, h, u0, u1, v0, v1, cpu): the image spans texels 1..24; a
@@ -103,20 +93,21 @@ QUADS = [
 SPRITE = ("sprite", 52, 60, 24, 24)
 
 
-def packet():
-    words = [0x28FF0000, xy(0, 0), xy(128, 0), xy(0, 128), xy(128, 128)]  # blue backdrop
+def items():
+    out = [{"kind": "poly", "xy": xy(0, 0) + xy(128, 0) + xy(0, 128) + xy(128, 128), "rgb": [0, 0, 255]}]  # blue backdrop
     for q in QUADS:
-        words += quad(*q[1:9])
+        out.append(quad(*q[1:9]))
     name, x, y, w, h = SPRITE
-    words += [0xE1000000 | TPAGE, 0x65808080, xy(x, y), 1 | 1 << 8, w | h << 16]
-    return words
+    out += [{"kind": "mode", "mode": TPAGE},
+            {"kind": "sprite", "xy": xy(x, y), "uv": [1, 1], "size": [w, h], "rgb": [128, 128, 128], "raw": True}]
+    return out
 
 
 def draw(game):
-    reply = game.call("gpu_draw", texture_x=TEX_X, texture_y=TEX_Y, texture_w=TEX, texture_h=TEX,
+    reply = game.call("item_draw", texture_x=TEX_X, texture_y=TEX_Y, texture_w=TEX, texture_h=TEX,
                       texture=texture_hex(), area_x=BASE_X, area_y=BASE_Y, area_w=128, area_h=256,
-                      offset_x=OFFSET_X, offset_y=OFFSET_Y, packet=word_hex(packet()))
-    return reply["words"]
+                      offset_x=OFFSET_X, offset_y=OFFSET_Y, items=items())
+    return reply["items"]
 
 
 def classify(rgb):
@@ -164,7 +155,7 @@ def main():
         for scale in (1, 4):
             game.call("graphics", scale=scale)
             game.run(4)  # the target is re-created at the new scale
-            check(draw(game) == len(packet()), f"scale {scale}: gpu_draw drew the test packet")
+            check(draw(game) == len(items()), f"scale {scale}: item_draw drew the test items")
             got, kinds = target_region(game, out / "target.ppm")
             check(got == scale, f"hardware target at internal scale {got}")
             check_region(kinds, got, f"hardware {got}x")

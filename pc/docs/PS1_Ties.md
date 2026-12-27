@@ -207,7 +207,7 @@ The room, characters, weapons, props and shadows are native meshes; effects are 
 **Status.** Mostly native. `gpu_packet_writes` 0, `ordering_table` 0, `lift_bridge` 0, but two PS1 shapes stay under
 other names (`plans/2026-12-22-off-the-ps1-remaining.md`, N1 and N2):
 - **N1.** The items are lowered back to GP0 words (`lower_item`, `draw_items.c`) and decoded by a FIFO-like reader
-  (`commands()`, `boot_runtime.c`), which the immediate path, the `gpu_draw` RPC and the stream digest also feed. It goes
+  (`commands()`, `boot_runtime.c`), which the immediate path and the stream digest also feed (the test RPC is `item_draw`, items since B9 slice 1). It goes
   with T8 S6.
 - **N2.** The draw order is still a 0x822-slot double-buffered ordering table in the heap (`battle_exec.zig`), with
   marker packets, slot-indexed photo-mode layers, and painter-order defaults; it is saved in states. The lint reads 0

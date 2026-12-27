@@ -311,7 +311,7 @@ default fight lane, and the fade, map, picture, reload and cutscene suites of A3
    scaled rectangles as now. The mapping is the identity of today's place, so the picture is the same. Extra gate: `golden_frames`
    digests, `snapshot_equivalence`.
    Done (2026-12-23): the game's drawing area is `(frame, local area, local offset)` (`boot_runtime.c` `draw_area`, hw_cmd.h
-   `pc_hwc_draw_area`). `vs_main_setDrawArea` and the studio name their frame; the raw GP0 E3-E5 words and the RPC's `gpu_draw` give
+   `pc_hwc_draw_area`). `vs_main_setDrawArea` and the studio name their frame; the raw GP0 E3-E5 words and the RPC's `item_draw` give
    where the area lies, and the first draw in it names the frame in use that holds it whole (`area_now`; the one drawn into before
    first, as frames in use can share a place), -1 when none does (texture space, or across frames). Naming it at each word instead
    cost the walk about 5% on the status screen. The stream carries it as its own record (`C_DRAW_AREA`, sent

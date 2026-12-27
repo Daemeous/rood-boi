@@ -420,6 +420,8 @@ pc_item* pc_frame_item(int index);
 void pc_frame_immediate(int first);
 /* The same for a run (pc_frame_run_end) of rood.classic's, drawn by depth. */
 void pc_frame_immediate_run(int first);
+/* RPC item_draw: the items from `first` on drawn now in the order made (a draw at once), then given back (pc_frame_rewind). */
+void pc_frame_draw_now(int first);
 /* Place immediate draws until the next hold. PC_LAYER_DEFAULT clears it. */
 void pc_frame_hold_layer(pc_view_layer layer);
 pc_view_placement pc_frame_immediate_placement(void);

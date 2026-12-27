@@ -6,7 +6,7 @@ texture space from it. The game runs with ROOD_SPACE_CHECK=1 (a draw or a fill w
 
     python3 pc/tests/frame_space_smoke.py
 
-At the opening checkpoint, where only the game's two buffers are in use (RPC gpu_draw writes, RPC gpu_dump reads the target, and
+At the opening checkpoint, where only the game's two buffers are in use (RPC item_draw writes, RPC gpu_dump reads the target, and
 the texture memory where no frame is in use):
 1. Census: 300 vsyncs of the opening's own play copy only within texture space (none touches a frame in use).
 2. After many uploads all over texture space, a quad drawn in the buffer and copied out of it: the buffer keeps the quad and
@@ -63,30 +63,22 @@ def check(ok, what):
     return ok
 
 
-def xy(x, y):
-    return (x & 0xFFFF) | ((y & 0xFFFF) << 16)
-
-
-def word_hex(words):
-    return "".join(f"{w & 255:02x}{(w >> 8) & 255:02x}{(w >> 16) & 255:02x}{(w >> 24) & 255:02x}" for w in words)
-
-
 def upload(game, x, y, w, h, texel):
-    game.call("gpu_draw", texture_x=x, texture_y=y, texture_w=w, texture_h=h,
+    game.call("item_draw", texture_x=x, texture_y=y, texture_w=w, texture_h=h,
               texture=f"{texel & 255:02x}{texel >> 8:02x}" * (w * h))
 
 
-def packet(game, words, area=BUFFER):
-    return game.call("gpu_draw", area_x=area[0], area_y=area[1], area_w=area[2], area_h=area[3], offset_x=area[0],
-                     offset_y=area[1], packet=word_hex(words))
+def draw(game, items, area=BUFFER):
+    return game.call("item_draw", area_x=area[0], area_y=area[1], area_w=area[2], area_h=area[3], offset_x=area[0],
+                     offset_y=area[1], items=items)
 
 
 def quad(x, y, w, h, rgb):
-    return [0x28000000 | rgb[2] << 16 | rgb[1] << 8 | rgb[0], xy(x, y), xy(x + w, y), xy(x, y + h), xy(x + w, y + h)]
+    return [{"kind": "poly", "xy": [x, y, x + w, y, x, y + h, x + w, y + h], "rgb": list(rgb)}]
 
 
 def copy(sx, sy, dx, dy, w, h):
-    return [0x80 << 24, xy(sx, sy), xy(dx, dy), xy(w, h)]
+    return [{"kind": "copy", "xy": [sx, sy, dx, dy], "size": [w, h]}]
 
 
 def target(game, work):
@@ -104,7 +96,7 @@ def area_is(image, scale, x, y, w, h, rgb):
 
 
 def sprite(tpage, u, v, w, h):
-    return [0xE1000000 | tpage, 0x65808080, xy(0, 0), u | v << 8, w | h << 16]
+    return [{"kind": "mode", "mode": tpage}, {"kind": "sprite", "xy": [0, 0], "uv": [u, v], "size": [w, h], "rgb": [128, 128, 128], "raw": True}]
 
 
 def trace_lines(log, u, v, timeout=10.0):
@@ -138,28 +130,28 @@ def static_cases(work):
         for i in range(80):
             upload(game, (i % 40) * 16, 300 + (i // 40) * 120, 4, 4, 0x7C00)
         upload(game, 960, 8, 4, 4, 0x7C00)
-        packet(game, quad(16, 16, 32, 32, RED) + copy(16, 16, 650, 300, 32, 32))
+        draw(game, quad(16, 16, 32, 32, RED) + copy(16, 16, 650, 300, 32, 32))
         image, scale = target(game, work)
         check(area_is(image, scale, 16, 16, 32, 32, RED), "after 81 uploads in texture space, a copy out of the buffer leaves its quad")
         check(area_is(image, scale, 650, 300, 32, 32, RED), "and the copy's destination has it")
 
         # (and) An image in texture space outside every frame's place (x 320..512, y 256..512) copied into the buffer.
         upload(game, 400, 300, 32, 32, GREEN)
-        packet(game, copy(400, 300, 64, 16, 32, 32))
+        draw(game, copy(400, 300, 64, 16, 32, 32))
         image, scale = target(game, work)
         check(area_is(image, scale, 64, 16, 32, 32, (0, 248, 0)),
               "an image uploaded to texture space and copied into the buffer shows there")
 
         # (and) The drawing area follows its frame's place: buffer 1 lies right of buffer 0, as wide as the buffers were made. Buffer 1's
-        # area (local 0, 0, 256, 224) drawn, the buffers made 128 wider, the same local area set again (RPC gpu_draw: the frame holding
+        # area (local 0, 0, 256, 224) drawn, the buffers made 128 wider, the same local area set again (RPC item_draw: the frame holding
         # it looked up): the renderer clips at buffer 1's new place, not where the same frame and area lay before.
         width = game.value("vs_main_frames[0].w")
         wider = width + 128
         try:
-            packet(game, quad(0, 0, 256, 224, RED), area=(width, 0, 256, 224))
+            draw(game, quad(0, 0, 256, 224, RED), area=(width, 0, 256, 224))
             game.store("vs_main_frames[0].w", wider)
             game.store("vs_main_frames[1].w", wider)
-            packet(game, quad(0, 0, 256, 224, (0, 0, 255)), area=(wider, 0, 256, 224))
+            draw(game, quad(0, 0, 256, 224, (0, 0, 255)), area=(wider, 0, 256, 224))
             image, scale = target(game, work)
             check(area_is(image, scale, wider, 16, 256, 200, (0, 0, 255)),
                   f"buffer 1's area set again after the buffers were made wider ({width} -> {wider}) is drawn at its new place")
@@ -167,20 +159,20 @@ def static_cases(work):
             game.store("vs_main_frames[0].w", width)
             game.store("vs_main_frames[1].w", width)
 
-        # (and) A frame going out of use with a draw in it still batched (RPC gpu_draw then_reset: vs_main_setFrames's reset in the same
+        # (and) A frame going out of use with a draw in it still batched (RPC item_draw then_reset: vs_main_setFrames's reset in the same
         # stream; before widescreen, which places 2D elsewhere): the draw is drawn with the frames it came before (no CHECK stop), and
         # what only the target held there is read back into the texture memory as its place leaves use.
         qx, qy = 200, 300  # (the title menu's frame at 512, 0: x 712, y 300, outside the buffers)
-        game.call("gpu_draw", offset_x=0, offset_y=0, area_x=0, area_y=0, then_reset=True, frame=TITLE_MENU, area_w=512, area_h=480,
-                  packet=word_hex(quad(qx, qy, 32, 32, RED)))
+        game.call("item_draw", offset_x=0, offset_y=0, area_x=0, area_y=0, then_reset=True, frame=TITLE_MENU, area_w=512, area_h=480,
+                  items=quad(qx, qy, 32, 32, RED))
         words = bytes.fromhex(game.call("texmem", x=512 + qx + 4, y=qy + 4, w=24, h=24)["hex"])
         texels = {(words[i] | words[i + 1] << 8) & 0x7FFF for i in range(0, len(words), 2)}
         check(texels == {0x001F},
               f"a draw still batched when its frame leaves use is drawn, and the texture memory has it ({sorted(texels)[:4]})")
         # (and) A frame drawn in leaves no stale cell behind when it leaves use (RPC render_stats stale_outside: the stale cells meeting no
         # frame in use), though its place does not line up with the 64 x 16 cells: the title's copyright line, 678, 376 180 x 24.
-        game.call("gpu_draw", offset_x=0, offset_y=0, area_x=0, area_y=0, then_reset=True, frame=COPYRIGHT, area_w=180, area_h=24,
-                  packet=word_hex(quad(0, 0, 180, 24, RED)))
+        game.call("item_draw", offset_x=0, offset_y=0, area_x=0, area_y=0, then_reset=True, frame=COPYRIGHT, area_w=180, area_h=24,
+                  items=quad(0, 0, 180, 24, RED))
         outside = game.call("render_stats")["stale_outside"]
         check(outside == 0, f"a frame drawn in whose place does not line up with the cells leaves no stale cell when it leaves use ({outside})")
 
@@ -190,23 +182,23 @@ def static_cases(work):
         tpage = (page_x // 64) | 1 << 4 | 2 << 7  # 15-bit texels
         control, d = (672, 464), (736, 464)  # (a sprite's read-back of stale cells ends screen copies too: the control comes last)
         game.call("graphics", widescreen_trace=8)
-        packet(game, copy(0, 0, d[0], d[1], 32, 32))
-        packet(game, copy(page_x, d[1], d[0], d[1], 32, 32))
-        packet(game, sprite(tpage, d[0] - page_x, d[1] - page_y, 32, 32))
+        draw(game, copy(0, 0, d[0], d[1], 32, 32))
+        draw(game, copy(page_x, d[1], d[0], d[1], 32, 32))
+        draw(game, sprite(tpage, d[0] - page_x, d[1] - page_y, 32, 32))
         after = trace_lines(game.log, d[0] - page_x, d[1] - page_y)
-        packet(game, copy(0, 0, control[0], control[1], 32, 32))
-        packet(game, sprite(tpage, control[0] - page_x, control[1] - page_y, 32, 32))
+        draw(game, copy(0, 0, control[0], control[1], 32, 32))
+        draw(game, sprite(tpage, control[0] - page_x, control[1] - page_y, 32, 32))
         before = trace_lines(game.log, control[0] - page_x, control[1] - page_y)
         check(after and not after[-1].endswith(": cover"),
               f"a copy in texture space over a copy of the screen ends it: a sprite sampling it is not a cover ({after[-1:]})")
         check(before and before[-1].endswith(": cover"), f"(control: one sampling a copy of the screen at its place is: {before[-1:]})")
 
-        # (and) The renderer files a recorded op under the frame the game named for its drawing area (RPC gpu_draw frame; RPC graphics
+        # (and) The renderer files a recorded op under the frame the game named for its drawing area (RPC item_draw frame; RPC graphics
         # recorded_areas and recorded_sampled: the newest game frame's ops by frame, [none, frame 0, ...]), and what a batch samples
         # under the frame decided where it was drawn: the save screen's buffer shares buffer 0's place, and the title menu's frame
         # (x 512, 512 x 480) begins inside buffer 1, which does not hold it whole.
         def newest_ops(game, *draws):
-            """Draws in frames, one RPC gpu_draw (frame) each, then the most ops by frame of the newest recordings over the vsyncs
+            """Draws in frames, one RPC item_draw (frame) each, then the most ops by frame of the newest recordings over the vsyncs
             after (the frame drawn in closes at a vsync's end; the game's own frames close too). A reading the same as the one before
             the draws is the recording from before them (right after a rewind, until the renderer has taken the restored state)."""
             def reading():
@@ -214,7 +206,7 @@ def static_cases(work):
                 return reply["recorded_areas"], reply["recorded_sampled"]
             before = reading()
             for draw in draws:
-                game.call("gpu_draw", offset_x=0, offset_y=0, area_x=0, area_y=0, **draw)
+                game.call("item_draw", offset_x=0, offset_y=0, area_x=0, area_y=0, **draw)
             areas, sampled, readings = [0] * 10, [0] * 10, []
             for _ in range(4):
                 game.run(1)
@@ -225,14 +217,14 @@ def static_cases(work):
                     sampled = [max(a, b) for a, b in zip(sampled, now[1])]
             return areas, sampled, readings
 
-        def in_frame(frame, w, h, words):
-            return dict(frame=frame, area_w=w, area_h=h, packet=word_hex(words))
+        def in_frame(frame, w, h, items):
+            return dict(frame=frame, area_w=w, area_h=h, items=items)
 
         areas, _, _ = newest_ops(game, in_frame(SAVE_0, 320, 224, quad(8, 8, 16, 16, RED)))
         check(areas[1 + SAVE_0] > 0, f"a draw in the save screen's buffer is filed under it, not buffer 0 ({areas})")
         # (one draw: the save screen's buffer, then buffer 0's area at the same place, a quad in each)
         _, _, readings = newest_ops(game, dict(in_frame(SAVE_0, 320, 224, quad(8, 8, 16, 16, RED)), then_frame=FRAME_0, then_area_w=320,
-                                               then_area_h=224, then_packet=word_hex(quad(8, 8, 16, 16, RED))))
+                                               then_area_h=224, then_items=quad(8, 8, 16, 16, RED)))
         ours = [r[0] for r in readings if sum(r[0]) == 2]
         check(bool(ours) and ours[0][1 + SAVE_0] == 1 and ours[0][1 + FRAME_0] == 1,
               f"two areas at the same place in two frames are two ops, one under each ({ours[:1] or readings})")
@@ -240,7 +232,7 @@ def static_cases(work):
         # the quad drawn there)
         _, _, readings = newest_ops(game, dict(in_frame(TITLE_MENU, 512, 480, quad(8, 8, 16, 16, RED) + sprite(8 | 2 << 7, 0, 0, 32, 32)),
                                                then_frame=FRAME_1, then_area_w=320, then_area_h=224,
-                                               then_packet=word_hex(quad(8, 8, 16, 16, RED))))
+                                               then_items=quad(8, 8, 16, 16, RED)))
         ours = [r for r in readings if r[0][1 + FRAME_1] == 1 and r[0][1 + TITLE_MENU] == sum(r[0]) - 1]  # (its own: nothing else in it)
         areas, sampled = ours[0] if ours else ([], [0] * 10)
         check(bool(ours) and areas[1 + TITLE_MENU] >= 2,
@@ -265,7 +257,7 @@ def static_cases(work):
         deadline = time.monotonic() + 60
         while not snap.exists() and time.monotonic() < deadline:
             time.sleep(0.1)
-        game.call("gpu_draw", offset_x=0, offset_y=0, area_x=0, area_y=0, **in_frame(TITLE_MENU, 512, 480, quad(8, 8, 16, 16, RED)))
+        game.call("item_draw", offset_x=0, offset_y=0, area_x=0, area_y=0, **in_frame(TITLE_MENU, 512, 480, quad(8, 8, 16, 16, RED)))
         game.rewind()  # (the title menu's frame named last of all before it)
         _, rewound, _ = newest_ops(game, probe)
     finally:
@@ -298,14 +290,14 @@ def corner_case(work):
     try:
         w, h = game.value("vs_main_frames[0].w"), game.value("vs_main_frames[0].h")
         # A StoreImage over buffer 0's bottom edge (the corner's y): its first 8 rows are the quad's.
-        packet(game, quad(16, h - 8, 32, 8, RED), area=(0, 0, w, h))
+        draw(game, quad(16, h - 8, 32, 8, RED), area=(0, 0, w, h))
         words = bytes.fromhex(game.call("texmem", x=16, y=h - 8, w=32, h=24, store=True)["hex"])
         texels = [(words[i] | words[i + 1] << 8) & 0x7FFF for i in range(0, len(words), 2)]
         check(set(texels[:32 * 8]) == {0x001F},
               f"a StoreImage over the target's corner (y {h - 8}..{h + 16}) has the quad drawn in the frame ({sorted(set(texels[:32 * 8]))[:4]})")
         # A copy out of buffer 1's right edge (the corner's x) into texture space: the destination has the quad.
         blue = (0, 0, 255)
-        packet(game, quad(w - 16, 40, 16, 16, blue) + copy(2 * w - 16, 40, 400, 330, 32, 16), area=(w, 0, w, h))
+        draw(game, quad(w - 16, 40, 16, 16, blue) + copy(2 * w - 16, 40, 400, 330, 32, 16), area=(w, 0, w, h))
         words = bytes.fromhex(game.call("texmem", x=400, y=330, w=16, h=16)["hex"])
         texels = {(words[i] | words[i + 1] << 8) & 0x7FFF for i in range(0, len(words), 2)}
         check(texels == {0x7C00}, f"a copy whose source crosses the target's corner (x {2 * w - 16}..{2 * w + 16}) carries the quad ({sorted(texels)[:4]})")
@@ -317,7 +309,7 @@ def replay_case(work):
     game = checkpoints.launch_at("opening", fast=True, socket_path=f"/tmp/rood-frame-space-replay-{os.getpid()}.sock",
                                  log=work / "replay.log", extra_env=base_env(work))
     try:
-        # A replay reads no texture space from its target: a fill (the game's ClearImage, RPC gpu_draw fill) in texture space over
+        # A replay reads no texture space from its target: a fill (the game's ClearImage, RPC item_draw fill) in texture space over
         # part of texels the game put there long before (never in the replay target), then a sprite in the buffer sampling them (a
         # sample of what an earlier op drew: the replay's capture, op_feedback). Widescreen off: the sprite lies where it is drawn. The
         # redrawn frame (RPC ui_upscale redraw) equals the live one over the sprite, which changed the picture there. A game of its own:
@@ -339,8 +331,8 @@ def replay_case(work):
               f"the sampled texels ({bx},{by} 32x32, {distinct} values) lie outside every frame in use ({places})")
         game.call("ui_upscale", redraw=str(work / "before.ppm"))  # (not a dump: see above)
         before = np.asarray(Image.open(work / "before.ppm").convert("RGB")).astype(int)
-        game.call("gpu_draw", area_x=0, area_y=0, area_w=320, area_h=224, offset_x=0, offset_y=0, fill=[bx, by, 16, 16, 255, 0, 0],
-                  packet=word_hex(sprite((bx // 64) | 1 << 4 | 2 << 7, bx % 64, by - 256, 32, 32)))
+        game.call("item_draw", area_x=0, area_y=0, area_w=320, area_h=224, offset_x=0, offset_y=0, fill=[bx, by, 16, 16, 255, 0, 0],
+                  items=(sprite((bx // 64) | 1 << 4 | 2 << 7, bx % 64, by - 256, 32, 32)))
         live, scale = target(game, work)
         game.call("ui_upscale", redraw=str(work / "redraw.ppm"))
         redrawn = np.asarray(Image.open(work / "redraw.ppm").convert("RGB")).astype(int)
@@ -361,10 +353,10 @@ def stale_case(work):
                                  extra_env=base_env(work, ROOD_RENDERER=renderer, ROOD_SPACE_CHECK="0"))
     try:
         cell = CELL
-        packet(game, quad(0, 0, 64, 16, RED), area=cell)
+        draw(game, quad(0, 0, 64, 16, RED), area=cell)
         upload(game, 400, 320, 16, 4, GREEN)
         tpage = (cell[0] // 64) | 1 << 4 | 2 << 7  # 15-bit texels, page 384,256
-        packet(game, sprite(tpage, 400 - 384, 320 - 256, 16, 4))
+        draw(game, sprite(tpage, 400 - 384, 320 - 256, 16, 4))
         texels = game.call("texmem", x=400, y=320, w=16, h=4)["hex"]
         check(texels == f"{GREEN & 255:02x}{GREEN >> 8:02x}" * 64,
               f"{renderer}: a narrow upload over a stale cell stays in the texture memory after a sprite reads the cell back")
@@ -377,7 +369,7 @@ def stale_case(work):
                                  extra_env=base_env(work, ROOD_RENDERER=renderer))
     try:
         try:
-            packet(game, quad(0, 0, 64, 16, RED), area=CELL)
+            draw(game, quad(0, 0, 64, 16, RED), area=CELL)
             game.call("gpu_dump", path=str(work / "checked.ppm"))  # (the records applied)
             stopped = False
         except rood_rpc.RpcError:

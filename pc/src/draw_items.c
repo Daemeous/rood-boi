@@ -2531,6 +2531,20 @@ static void immediate_kept(int first, int run)
         kept_made_in = kept_frames;
     kept_run[kept_runs][0] = first, kept_run[kept_runs][1] = end, kept_run[kept_runs][2] = !run, ++kept_runs, ++kept_made;
 }
+/* RPC item_draw: the items from `first` on drawn now, in the order made, as a draw at once (after the runs kept so far), then given back. */
+void pc_frame_draw_now(int first)
+{
+    if (first < 0 || first >= pc_item_frame.count)
+        return;
+    kept_flush();
+    const int swept = text_swept;
+    text_swept = pc_item_frame.count; /* (no text records: the items are given back) */
+    pc_frame_drawing_immediate = 1, made_order = 1;
+    draw_run(first, pc_item_frame.count - first);
+    pc_frame_drawing_immediate = 0, made_order = 0; /* (what it recorded stays batched, as a packet's did) */
+    text_swept = swept;
+    pc_frame_rewind(first);
+}
 void pc_frame_immediate_run(int first)
 {
     if (pc_ui_window_now_items)

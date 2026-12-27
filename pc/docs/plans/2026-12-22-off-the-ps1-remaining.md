@@ -161,7 +161,7 @@ Three workers. Each landing follows the testing budget (build, Windows check, qu
 | B9 | T8-S6 renderer takes items: `pc_hw_item`, delete lowering and packet arena, replace `gpu_draw` RPC and its 2 tests, stream digest by item | snapshot_equivalence, golden, build_compare menus --present 0 differ, vk_validation, frame_cost, Windows, 4K captures | 6.5 | B7, B8 |
 | B10 | T2-S6 explicit cut flag and frames by serial (after T5 FB and #89) | present_pacing, interpolation, fades, golden; first add instrumentation counting heuristic cuts vs flagged cuts | 2.5 | B5, A4, #89 |
 | B11 | T2-S7 plus T8-S8 UI pass composed independently; 2D in-betweens from the item list; replay is 3D only | all *_present suites, golden, GPU time at 4K, captures | 5 | B9, B10 |
-| B12 | T8-S7 rood.classic off packets (per D6); retire classic_parity (.c, RPC dev_rpc.c:4509-4553, probe, waivers) and replace it with a record-level check | golden plugin on/off, Lua hot reload, captures | 5 | B4, B9 |
+| B12 | T8-S7 rood.classic off packets (per D6); retire classic_parity (.c, RPC dev_rpc.c:4509-4553, probe, waivers) and replace it with a record-level check; delete B9's `classic_items_as_words` encoder and its lint allowance | golden plugin on/off, Lua hot reload, captures | 5 | B4, B9 |
 | B13 | T8-S10 SCREFF2 blur, distortion and vignette as renderer passes; MENUF draw areas as clip rects | effect capture at 144 Hz, golden at tick | 2.5 | B9, A3 |
 | B14 | T6-S1 delete widescreen toggles and legacy branches (retire the comparison smokes) | golden 4:3/16:9, view_aspect_smoke | 0.5 | P0 |
 | B15 | T6-S4 background record replaces side_paint and screen_owner (retire screen_owner_smoke, rewrite scanline_sides_smoke) | widescreen_undrawn at 21:9, captures | 2 | B14 |
@@ -235,6 +235,82 @@ Order: NOW LOADING first (step 2): both of its paths draw into the frame buffers
 texture space; as a frame item its picture needs a texture of its own the load cannot overwrite (a host image, as the text's glyph images
 are), and the presenter shows the held record through the load's vblanks. Then the file screens (both copies, one change: their draws are
 already claimed), the title's fades and logos, the reset fade, and last the sink itself.
+
+**B9 census (12-27, local main f982a72db).** A throwaway build counted every packet the draw walk (`boot_runtime.c` `draw_packet`)
+decodes, by how it came in, over three games: the title (menu, LOAD, a save loaded), the opening (2600 vsyncs) and the save room (the
+main menu, MENU7's Data list, the map). After B7, nothing the game draws reaches the decoder as a game packet:
+- Ordering tables (`pc_frame_table_draw`, chain 1): only item markers (room 75093 entries, title 5883). No raw GP0 packet is linked any
+  more; the table is the order of item runs only (N2).
+- Single packets (`pc_draw_packet(p, 0)`): none on these routes. Three callers remain:
+  - rood.classic's non-primitive commands (`hud_bridge.c` `emit_command`: windows, bars, cursors written as GP0 into `packet_cursor`);
+  - the classic layer's held packets (`classic_parity.c` `held_do`);
+  - RPC `gpu_draw`.
+- Items lowered to GP0 (`draw_items.c` `draw_one` into the 20-word arena slot, `pc_draw_item_packet`, chain 2): everything else. Room
+  (by first word):
+  - state words: E1 81525, E6 1493, E3 628, E2 18;
+  - sprites and tiles: 64 50937, 66 33240, 60 6133, 62 110;
+  - polygons: 38 4522, 30 3832, 2A 332, 28 254, 3A 80;
+  - lines: 42 13502, 52 1256, 50 840;
+  - native list markers 1655, translucent run markers 15944 (`PC_ITEM_NATIVE` lowered to a marker packet).
+  The title and the opening have the same shape (opening: E1 218004, sprites 220438, polygons 9700, no table).
+- Code that reads items as GP0 words without drawing (`pc_frame_lower` / `lower_item` callers):
+  - `ui_text.c` `item_tag` (the popup placement keys pieces on lowered quads);
+  - `classic_parity.c` `item_packets` (the capture);
+  - `hud_bridge.c` (the capture of a claim's draw runs);
+  - `bubble_native.inc` (a bubble's cells lowered and drawn);
+  - `draw_items.c` `immediate_build` (the packet rood.classic's claim is given, and `vs_now_command`'s command word).
+- Code keyed on the arena's addresses:
+  - `pc_hwc_set_packet` (`gpu_hw.c` `current_packet`: a triangle is "keyed" for the display-rate replay);
+  - `resolve_attr`'s registries (`pc_hw_resolve`, `pc_ui_precise_slot` by the tag);
+  - `pc_frame_command_item` / `_any_item` / `_text` (`ui_text.c` glyph and word lookup by command word, the rectangle hook's game read:
+    `pc_hwc_reads_game`).
+- The stream digest hashes the GP0 words handed to `commands()` (`build_compare --stream`, `stream_smoke`).
+- RPC `gpu_draw` has four tests now, not two: flipped_sprite_smoke, ui_lines_smoke, frame_space_smoke, effects_lighting_smoke.
+
+**B9 slices (12-27).** Each slice lands on its own with the B9 gate (snapshot_equivalence, golden_frames, build_compare menus --present 0
+no difference, vk_validation, frame_cost no worse, Windows, 4K captures). Each is a day or less.
+1. RPC `item_draw` replaces `gpu_draw`. The request takes items as fields (kind, corners, texels, colours, mode, window, area, mask, copy,
+   fill, the texture upload) and draws them through the frame's item walk. The four tests move to it; `gpu_draw` and its `packet_words` go.
+   This comes first so that slices 2-5 change the path these tests exercise. Fail-before: each ported test checks a rule of its own
+   (flipped texels, line ends, the frame-space area, a copy's effects record). Run against a build with that rule broken on the item path,
+   it fails; it passes on the slice.
+2. Draw state from items, not state words. `PC_ITEM_AREA`, `_MODE_SET`, `_MASK` and `_COPY`, and an item's own mode, `before`/`after` and
+   window, set the walk's state directly (`draw_area_where`, the page and blend, the window box, the mask bits, `copy_texture_region`).
+   No E1/E2/E3/E6 word is lowered. Where the state lives: the state the game asked for is in the items (the state kinds and each item's
+   mode, `before`/`after` and window fields), which are saved in `pc_item_frame`. The walk's running state is the statics the decoder
+   kept: `boot_runtime.c` `tpage`, `drawn_blend`, `texture_window`, `mask_set`/`mask_check` and `draw_area`. They are saved state as they
+   are now, set in item order from those fields instead of from words, so they are deterministic and restored with the items. Fail-before: a new per-frame count of the GP0 words decoded for items, by class (added to RPC `hw_meter`
+   in this slice), shows the state class at 0. It is about 83000 a room tour before.
+3. Rectangles drawn as items (`pc_hw_item` for `PC_ITEM_TILE` and `_SPRITE`: `pc_hwc_rect` from the item's fields; the texture sample and
+   2D bounds as the decoder made them). Fail-before: the same count, rectangles at 0. ui_text_snap and popup suites stay green.
+   The rectangle hook's game read (`pc_hwc_reads_game`: the printers' strings found by the packet's command word) takes the item instead.
+4. Polygons drawn as items (`PC_ITEM_POLY`, `_SCREEN`: `pc_hwc_triangle_effect` and text quads from the item; the flipped-texel rule in
+   item terms). Fail-before: polygons at 0. flipped_sprite_smoke on `item_draw`. Also: `ui_text.c` `item_tag` (the popup placement keyed on
+   an item's lowered textured quad) reads the item's corners, texels and page instead.
+5. Lines and the composite kinds (`PC_ITEM_LINE`, and the cells `PC_ITEM_BUBBLE`, `_PRIM`, `_SKY`, `_WEATHER` make). `PC_ITEM_NATIVE` calls
+   `pc_hwc_native_marker` / `_translucent` directly, not through a marker packet. Fail-before: every class at 0, and the walk decodes no
+   word for an item (`commands()` is reached only from chains 0 and 1). Also: `bubble_native.inc` draws its cells as items, not
+   `lower_item` words.
+6. Keys by item, not by arena address. The replay's keyed flag, the effect, span and precise-slot registries, the glyph and word lookup
+   and the popup placement all take the item (its index in the frame and the frame's number). `pc_hwc_set_packet`'s address,
+   `immediate_of` and `pc_frame_command_item` / `_any_item` / `_text` go. The glyph lookup by command word (`ui_text.c`, `glyph_now`)
+   and `vs_now_command` take the item index. Fail-before: a build that moves the arena every frame (its addresses then never repeat)
+   breaks the popup placement and the replay keys before (text_present, ui_text_snap, display_rate_smoke). After the slice it changes
+   nothing, because no key is an address.
+7. The lowering and the arena deleted: `lower_item` and `lower` as a draw path, the 20-word arena, `pc_draw_item_packet`, and chain 2 in
+   `draw_packet`. Two readers still need packets until B12: rood.classic's claim and the classic capture. For them one function,
+   `classic_items_as_words` in `classic_parity.c`, turns items into words. Its only callers are the claim (`immediate_build`'s packet),
+   the capture (`hud_bridge.c`'s draw-run entries) and classic_parity's own `item_packets`. B12 deletes it. Lint (`ps1_address_lint`):
+   the encoder's callers are counted and a new one fails. Every item-to-words reader named in the census (`lower_item`, `lower`,
+   `pc_frame_lower`, `pc_frame_packet`, `immediate_of`, `pc_frame_command_item` and its two siblings) is checked absent. Fail-before: the
+   rule fails on the slice-6 head and passes after.
+8. The stream digest by item. Each drawn item is hashed as its record (kind, corners, texels, colours, mode, window, area, flags,
+   placement, opacity, fade, sub-pixel, text tag), together with the state and native records. rood.classic's and the held packets keep
+   their words until B12. `build_compare --stream` and stream_smoke move to the new digest. Fail-before: a change in an item that leaves
+   its GP0 words the same (its opacity, anchor or screen flag) changes the new digest; the word digest misses it. Two runs of the same
+   build digest alike.
+
+After B9, `commands()` decodes only rood.classic's emitted packets and the classic layer's held ones; B12 retires both.
 
 ### Lane C: memory, state, I/O, input, effects; audio at the end
 | # | Slice | Proof | Size | Needs |

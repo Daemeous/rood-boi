@@ -2,7 +2,7 @@
 """2D lines and vector talk bubbles at the internal resolution
 (pc/src/gpu_hw.c pc_hw_line, pc/src/ui_bubbles.c; README "2D / UI").
 
-Synthetic draws (RPC gpu_draw at the title screen, no game imagery): a filled polygon outlined edge by edge with one-pixel
+Synthetic draws (RPC item_draw at the title screen, no game imagery): a filled polygon outlined edge by edge with one-pixel
 lines (as the game outlines its talk bubbles), an open polyline with sharp
 turns, horizontal, vertical, diagonal and shallow lines, a semi-transparent
 line. Checks:
@@ -66,13 +66,11 @@ BLUE, FILL, INK, WHITE = 0xFF0000, 0xC0C0C0, 0x303030, 0xFFFFFF
 
 
 def xy(x, y):
-    x -= OFFSET_X - BASE_X
-    y -= OFFSET_Y - BASE_Y
-    return (x & 0xFFFF) | ((y & 0xFFFF) << 16)
+    return [x - (OFFSET_X - BASE_X), y - (OFFSET_Y - BASE_Y)]
 
 
-def word_hex(words):
-    return "".join(f"{w & 255:02x}{(w >> 8) & 255:02x}{(w >> 16) & 255:02x}{(w >> 24) & 255:02x}" for w in words)
+def rgb(c):
+    return [c & 255, (c >> 8) & 255, (c >> 16) & 255]
 
 
 # A jagged polygon (a talk bubble's outline: edges at many slopes).
@@ -86,24 +84,26 @@ LINES = {"horizontal": ((6, 100), (60, 100)), "vertical": ((70, 92), (70, 150)),
 SEMI = ((6, 140), (60, 170))
 
 
-def packet():
-    words = [0x28000000 | BLUE, xy(0, 0), xy(W, 0), xy(0, H), xy(W, H)]
+def line(a, b, colour, semi=False):
+    return {"kind": "line", "xy": xy(*a) + xy(*b), "rgb": rgb(colour), "semi": semi}
+
+
+def items():
+    out = [{"kind": "poly", "xy": xy(0, 0) + xy(W, 0) + xy(0, H) + xy(W, H), "rgb": rgb(BLUE)}]
     for i in range(len(POLYGON)):
         a, b = POLYGON[i], POLYGON[(i + 1) % len(POLYGON)]
-        words += [0x20000000 | FILL, xy(*CENTRE), xy(*a), xy(*b)]
-    for i in range(len(POLYGON)):  # outline edge by edge (GP0 0x40), as vs_menu_drawTextBoxFrame does
-        a, b = POLYGON[i], POLYGON[(i + 1) % len(POLYGON)]
-        words += [0x40000000 | INK, xy(*a), xy(*b)]
-    words += [0x48000000 | WHITE] + [xy(*p) for p in POLYLINE] + [0x55555555]
-    for a, b in LINES.values():
-        words += [0x40000000 | WHITE, xy(*a), xy(*b)]
-    words += [0xE1000000, 0x42000000 | WHITE, xy(*SEMI[0]), xy(*SEMI[1])]
-    return words
+        out.append({"kind": "poly", "xy": xy(*CENTRE) + xy(*a) + xy(*b), "rgb": rgb(FILL)})
+    for i in range(len(POLYGON)):  # outline edge by edge, as vs_menu_drawTextBoxFrame does
+        out.append(line(POLYGON[i], POLYGON[(i + 1) % len(POLYGON)], INK))
+    out += [line(POLYLINE[i], POLYLINE[i + 1], WHITE) for i in range(len(POLYLINE) - 1)]  # an open polyline, segment by segment
+    out += [line(a, b, WHITE) for a, b in LINES.values()]
+    out += [{"kind": "mode", "mode": 0}, line(SEMI[0], SEMI[1], WHITE, semi=True)]
+    return out
 
 
 def draw(game):
-    return game.call("gpu_draw", area_x=BASE_X, area_y=BASE_Y, area_w=W, area_h=H, offset_x=OFFSET_X,
-                     offset_y=OFFSET_Y, packet=word_hex(packet()))["words"]
+    return game.call("item_draw", area_x=BASE_X, area_y=BASE_Y, area_w=W, area_h=H, offset_x=OFFSET_X,
+                     offset_y=OFFSET_Y, items=items())["items"]
 
 
 def luma(rgb):
@@ -171,7 +171,7 @@ def synthetic(game, out, shots):
         game.call("graphics", scale=scale)
         game.run(4)
         before = game.call("ui_bubbles")["lines_drawn"]
-        check(draw(game) == len(packet()), f"scale {scale}: gpu_draw drew the test packet")
+        check(draw(game) == len(items()), f"scale {scale}: item_draw drew the test items")
         check(game.call("ui_bubbles")["lines_drawn"] - before >= len(POLYGON) + len(POLYLINE) + 4,
               f"scale {scale}: the lines reached the hardware path")
         got, rgb = target(game, out / "target.ppm")
