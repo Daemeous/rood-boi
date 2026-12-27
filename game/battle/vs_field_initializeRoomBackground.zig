@@ -8,8 +8,8 @@ const c = @import("c_146C");
 /// orig: vs_field_initializeRoomBackground (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Resets the battle's queued CD slots, background layout and table pointers, then runs vs_field_initializeRoomBackgroundColors.
 pub fn vs_field_initializeRoomBackground() callconv(.c) void {
-    v.g.vs_field_backgroundTextureDiscRequest().* = null;
-    v.g.vs_field_backgroundLayoutDiscRequest().* = null;
+    v.g.vs_field_backgroundTextureDiscRequest().* = 0;
+    v.g.vs_field_backgroundLayoutDiscRequest().* = 0;
     v.g.vs_field_loadedBackgroundLayout().* = null;
     v.g.vs_field_legacyBackgroundTimBuffer().* = null;
     v.g.vs_field_weatherParticles().* = null;

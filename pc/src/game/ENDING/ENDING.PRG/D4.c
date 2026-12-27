@@ -988,7 +988,7 @@ enum endingPhase {
 
 static enum endingPhase _endingPhase;
 static short _illustration;
-static vs_main_CdQueueSlot* _illustrationSlot;
+static vs_main_DiscRead _illustrationSlot;
 static int _endingFieldsRemaining;
 static int _resultsStepComplete;
 
@@ -1078,7 +1078,7 @@ int vs_ending_exec(void)
             break;
         case endingReadIllustration:
             vs_main_endGametimeFieldWait();
-            if (_illustrationSlot->state != 4) {
+            if (!vs_main_cdSlotLoaded(_illustrationSlot)) {
                 _endingFieldsRemaining = vs_main_beginGametimeFieldWait(0);
                 break;
             }
@@ -1631,8 +1631,10 @@ static void _updateTitles(void)
 
 #ifdef ROOD_PC
 /* Also at file scope: build_boot.py --arch 64 reads import types from the
- * globals' DWARF, and these pointers must move natively there. */
-extern vs_main_CdQueueSlot* cdSlot;
+ * globals' DWARF, and this pointer must move natively there. The disc read's
+ * handle is this unit's own (the import it was follows an unsized table, so
+ * it could not move as plain data); the block-scope extern below names it. */
+static vs_main_DiscRead cdSlot;
 extern void* timData;
 #endif
 
@@ -1658,7 +1660,7 @@ static int vs_ending_loadClearResultsStep(void)
         { VS_ENDSCR15_DIS_ASSET, VS_ENDSCR15_DIS_SIZE },
     };
 
-    extern vs_main_CdQueueSlot* cdSlot;
+    extern vs_main_DiscRead cdSlot;
     extern void* timData;
 
     TIM_IMAGE sp10;
@@ -1756,7 +1758,7 @@ static int vs_ending_loadClearResultsStep(void)
 
     } else if (_submenuState == 3) {
 
-        if (cdSlot->state != 4) {
+        if (!vs_main_cdSlotLoaded(cdSlot)) {
             return 0;
         }
 

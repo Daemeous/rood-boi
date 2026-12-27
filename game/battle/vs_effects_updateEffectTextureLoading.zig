@@ -8,16 +8,15 @@ const c = @import("c_6F014");
 /// Starts or polls one CD read into `buf` (the static `_loadfile` of 6F014.c, carried here).
 fn loadFile(asset: c_int, size: c_int, buf: ?*anyopaque) c_int {
     const cur = v.g.vs_effects_resourceReadSlot();
-    if (cur.* == null) {
-        cur.* = @ptrCast(c.vs_main_allocateAssetSlot(asset, size));
-        c.vs_main_cdEnqueue(@ptrCast(cur.*), buf);
+    if (cur.* == 0) {
+        cur.* = c.vs_main_allocateAssetSlot(asset, size);
+        c.vs_main_cdEnqueue(cur.*, buf);
         return 1;
     }
 
-    const slot: [*c]c.vs_main_CdQueueSlot = @ptrCast(cur.*.?);
-    if (c.vs_main_cdSlotLoaded(slot) != 0) {
-        c.vs_main_freeCdQueueSlot(slot);
-        cur.* = null;
+    if (c.vs_main_cdSlotLoaded(cur.*) != 0) {
+        c.vs_main_freeCdQueueSlot(cur.*);
+        cur.* = 0;
         return 0;
     }
 

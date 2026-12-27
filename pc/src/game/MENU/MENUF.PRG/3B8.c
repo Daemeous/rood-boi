@@ -144,7 +144,7 @@ static int _screenState;
 
 int _initCongratulationsScreen(void)
 {
-    static vs_main_CdQueueSlot* cdSlot;
+    static vs_main_DiscRead cdSlot;
     static void* timData;
     PC_SNAPSHOT_POINTERS(timData, 1);
 
@@ -276,7 +276,7 @@ static u_short _clutBuf[160];
 
 int _initTimeAttackEnd(void)
 {
-    static vs_main_CdQueueSlot* cdSlot;
+    static vs_main_DiscRead cdSlot;
     static void* timData;
     PC_SNAPSHOT_POINTERS(timData, 1);
 
@@ -386,7 +386,7 @@ int _initTimeAttackEnd(void)
 
 int _initTimeAttackStart(void)
 {
-    static vs_main_CdQueueSlot* cdSlot;
+    static vs_main_DiscRead cdSlot;
     static void* timData;
     PC_SNAPSHOT_POINTERS(timData, 1);
 
@@ -2374,7 +2374,7 @@ static short _puzzleRankCap;
 
 int _initCubePuzzleStart(void)
 {
-    static vs_main_CdQueueSlot* _iqDisCdSlot;
+    static vs_main_DiscRead _iqDisCdSlot;
     static void* _iqDisData;
     PC_SNAPSHOT_POINTERS(_iqDisData, 1);
 
@@ -2471,7 +2471,7 @@ int _initCubePuzzleEnd(void)
 
 int _initCubePuzzleQuit(void)
 {
-    static vs_main_CdQueueSlot* _escDisCdSLot;
+    static vs_main_DiscRead _escDisCdSLot;
     static void* _escDisData;
     PC_SNAPSHOT_POINTERS(_escDisData, 1);
 

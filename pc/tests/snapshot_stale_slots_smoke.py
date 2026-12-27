@@ -4,16 +4,16 @@
     python3 pc/tests/snapshot_stale_slots_smoke.py [--card pc/build/test-saves]
 
 Some slots would keep a place after their owner is done with it: the draw book's markers past the frame's count (a
-dropped HUD phase list leaves host packets there), a free disc-queue slot's destination, and the heap past its
-blocks' end after vs_main_initHeap starts a grown heap over. Their owners clear them when they drop them (the frame's
-start, a rewind of the frame and a phase list's end; vs_main_freeCdQueueSlot; vs_main_initHeap), so a save, a process
+dropped HUD phase list leaves host packets there) and the heap past its blocks' end after vs_main_initHeap starts a
+grown heap over. (The disc reads keep no place: a read is a handle and its pool no destination.) Their owners clear
+them when they drop them (the frame's start, a rewind of the frame and a phase list's end; vs_main_initHeap), so a save, a process
 resumed from it and the one that saved it agree byte for byte, and a save checks they are clear (a place put there
 by RPC, as a missed clear would leave it, makes the save refuse). In the save room:
   - after its frames, a save works, and the encoded hash and the census (0 moved) too;
   - a marker past the count holding host packets (a missed clear) makes the save refuse, rather than save a raw place;
   - with the heap full, the map's files, the Ashley tab's model and Game Over's picture are read into the grown heap
     (the menus free them there); after a soft reset (vs_main_initHeap) the heap is its original size, nothing is left
-    past the blocks' end, every free disc-queue slot is clear and no owner's pointer slot holds a place in the old
+    past the blocks' end and no owner's pointer slot holds a place in the old
     heap (vs_main_initHeap clears them; the menus clear theirs where they free), at the title and after Continue,
     and the saves, encoded hashes and censuses work;
   - every save made resumes in a new process;
@@ -40,7 +40,6 @@ from map_present_smoke import open_map  # noqa: E402
 import classic_parity as cp  # noqa: E402
 
 ITEMS = 8192  # draw_items.h PC_FRAME_ITEMS
-SLOTS = 32  # game_cd_queue.h: the disc queue's slots
 
 failures = []
 
@@ -63,11 +62,6 @@ def saves(g, path, what):
                      + (f": {census}" if census["moved"] else "") + ")")
     except RpcError as e:
         return check(False, f"{what}: {e}")
-
-
-def clear_slots(g):
-    """Every free disc-queue slot's destination is zero (vs_main_freeCdQueueSlot)."""
-    return all(g.value(f"_cdQueue[{i}].dest") == 0 for i in range(SLOTS) if g.value(f"_cdQueue[{i}].state") == 0)
 
 
 def grow_and_reset(g, log):
@@ -219,10 +213,8 @@ def main():
         check(h["committed"] >= grown and h["past_end_nonzero"] == 0,
               f"nothing of the old layout is left past the blocks' end, up to the old capacity and all that is committed "
               f"({h['past_end_nonzero']} nonzero bytes in {h['committed'] - h['blocks_end']:#x})")
-        check(clear_slots(g), "at the title, every free disc-queue slot holds no place")
         saves(g, out / "title.snap", "at the title after the soft reset")
         continue_game(g)
-        check(clear_slots(g), "after Continue, every free disc-queue slot holds no place")
         saves(g, out / "continued.snap", "after Continue")
     finally:
         g.close()

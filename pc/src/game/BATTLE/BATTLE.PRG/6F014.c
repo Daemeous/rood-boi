@@ -79,7 +79,7 @@ extern char vs_effects_secondaryRequest[232];
 extern int vs_effects_textureLoadIndex;
 extern vs_effects_TextureLoadList vs_effects_textureLoads;
 extern u_int vs_effects_textureLoadState;
-extern vs_main_CdQueueSlot* vs_effects_resourceReadSlot;
+extern vs_main_DiscRead vs_effects_resourceReadSlot;
 extern u_int _plgLoadState;
 extern _loadFileContext _plgLoadContext;
 extern u_long* vs_effects_textureLoadBuffer;

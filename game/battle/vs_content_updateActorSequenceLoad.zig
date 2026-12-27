@@ -130,8 +130,8 @@ fn startLoad(object: *v.vs_battle_objectData, actor: ?*v.D_800F4538_t, sectors: 
 /// Waits for the queued disc read: -1 while it is still loading, then frees the slot and moves on.
 fn waitForLoad() c_int {
     const slot = v.g.vs_content_legacySequenceDiscRequest().*;
-    if (c.vs_main_cdSlotLoaded(@ptrCast(slot.?)) == 0) return -1;
-    c.vs_main_freeCdQueueSlot(psx.cptr(c.vs_main_CdQueueSlot, slot.?));
+    if (c.vs_main_cdSlotLoaded(slot) == 0) return -1;
+    c.vs_main_freeCdQueueSlot(slot);
     v.g._loadShpState().* = 2;
     return -1;
 }
@@ -188,7 +188,7 @@ pub fn vs_content_updateActorSequenceLoad(object_: ?*v.vs_battle_objectData) cal
         c.vs_main_allocateAssetSlot(asset, psx.conv(i32, sectors << 11))
     else
         c.vs_main_allocateDataSlot(psx.cptr(c.vs_main_DataFile, &dataFile));
-    v.g.vs_content_legacySequenceDiscRequest().* = @ptrCast(slot);
+    v.g.vs_content_legacySequenceDiscRequest().* = slot;
     const file: *const ?[*]u8 = @ptrCast(&object.dataAddr);
     c.vs_main_cdEnqueue(slot, file.*);
     return waitForLoad();

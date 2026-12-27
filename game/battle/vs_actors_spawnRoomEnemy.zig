@@ -81,12 +81,12 @@ pub fn begin(id: c_int, data: *v.vs_battle_charInitData) bool {
     }
     if (!loaded) {
         const file = psx.at(psx.get(zone.zudFiles).?, zudIndex);
-        if (psx.get(zone.zudDiscRequest) != null) {
+        if (zone.zudDiscRequest != 0) {
             c.vs_main_nop9(0xA7, 0);
         }
-        psx.put(&zone.zudDiscRequest, @as(?*v.vs_main_CdQueueSlot, @ptrCast(@alignCast(c.vs_main_allocateDataSlot(@ptrCast(file))))));
+        zone.zudDiscRequest = c.vs_main_allocateDataSlot(@ptrCast(file));
         psx.put(&zone.zudData, c.vs_main_allocHeapR(psx.conv(c_uint, file.size)));
-        c.vs_main_cdEnqueuePriority(@ptrCast(@alignCast(psx.get(zone.zudDiscRequest))), psx.get(zone.zudData));
+        c.vs_main_cdEnqueuePriority(zone.zudDiscRequest, psx.get(zone.zudData));
         spawnPhase.ptr().* = @intFromEnum(Phase.zud_wait);
     }
     return true;
@@ -181,11 +181,11 @@ fn queueModels(id: c_int, enemy: *v.mpdEnemySpawn, data: *v.vs_battle_charInitDa
 pub fn step(id: c_int, enemy: *v.mpdEnemySpawn, data: *v.vs_battle_charInitData, flags: c_int) bool {
     const zone = v.g._zoneContext();
     if (spawnPhase.ptr().* == @intFromEnum(Phase.zud_wait)) {
-        const slot = psx.get(zone.zudDiscRequest).?;
-        if (c.vs_main_cdSlotLoaded(@ptrCast(slot)) == 0)
+        const slot = zone.zudDiscRequest;
+        if (c.vs_main_cdSlotLoaded(slot) == 0)
             return false;
-        c.vs_main_freeCdQueueSlot(@ptrCast(@alignCast(slot)));
-        psx.put(&zone.zudDiscRequest, null);
+        c.vs_main_freeCdQueueSlot(slot);
+        zone.zudDiscRequest = 0;
         zone.loadedZudIndexPlusOne = data.mpdIdentifer +% 1;
         spawnPhase.ptr().* = @intFromEnum(Phase.models);
     }

@@ -49,6 +49,10 @@ class ImportTables:
             owner = kind[0] or "-"
             if self.candidates.get(name) != (owner, start, size):
                 raise ValueError(f"Unverified native import candidate {name}: {owner}, {size} bytes (import_candidates.tsv)")
+        # Both ways: a row the build no longer computes (its import gone, renamed or pinned) is stale, not verified.
+        stale = sorted(set(self.candidates) - set(candidates))
+        if stale:
+            raise ValueError(f"Stale native import candidates (the build computes none of them): {', '.join(stale)} (import_candidates.tsv)")
 
     def initializers(self, placements, image_file):
         manifest, reloc_lists = [], {}

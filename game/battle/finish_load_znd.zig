@@ -14,7 +14,7 @@ const pendingMusicSlot = psx.Global(c_int, "vs_field_pendingZoneMusicSlot");
 pub fn begin(id: c_int) void {
     const zone = v.g._zoneContext();
     pendingMusicId.ptr().* = 0;
-    if (psx.get(zone.zndCdFile) == null) {
+    if (zone.zndCdFile == 0) {
         loadZnd(id);
     }
     // ROOD_PC: while the old music fades out under this wait (loadZnd's fade, or the door's earlier one) the waits are heard: on an audio
@@ -26,7 +26,7 @@ pub fn begin(id: c_int) void {
 }
 
 pub fn loaded() bool {
-    return c.vs_main_cdSlotLoaded(@ptrCast(psx.get(v.g._zoneContext().zndCdFile).?)) != 0;
+    return c.vs_main_cdSlotLoaded(v.g._zoneContext().zndCdFile) != 0;
 }
 
 /// orig: _finishLoadZnd (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
@@ -37,8 +37,8 @@ pub fn finishLoadZnd(_: c_int) callconv(.c) void {
     const musicOn = musicFadeEnabled();
     c.pc_room_load_audible(0);
     c.pc_load_mark("znd wait done");
-    c.vs_main_freeCdQueueSlot(@ptrCast(@alignCast(psx.get(zone.zndCdFile))));
-    psx.put(&zone.zndCdFile, null);
+    c.vs_main_freeCdQueueSlot(zone.zndCdFile);
+    zone.zndCdFile = 0;
     if (v.g.vs_state_sceneTimer().resetScope == 1) {
         c.vs_state_resetSceneTimer();
     }
@@ -110,15 +110,15 @@ fn loadZnd(id: c_int) void {
     const zone = v.g._zoneContext();
     const files = psx.Global([256]c.vs_main_AssetFile, "vs_main_zndFiles").ptr();
     const file = psx.at(files, id);
-    if (psx.get(zone.zndCdFile) != null) {
+    if (zone.zndCdFile != 0) {
         c.vs_main_nop9(0x87, 0);
     }
-    psx.put(&zone.zndCdFile, @as(?*v.vs_main_CdQueueSlot, @ptrCast(@alignCast(c.vs_main_allocateAssetSlot(file.asset, file.size)))));
+    zone.zndCdFile = c.vs_main_allocateAssetSlot(file.asset, file.size);
     if (psx.get(zone.zndData) != null) {
         c.vs_main_nop9(0x88, 0);
     }
     psx.put(&zone.zndData, c.vs_main_allocHeapR(psx.conv(c_uint, file.size)));
-    c.vs_main_cdEnqueuePriority(@ptrCast(@alignCast(psx.get(zone.zndCdFile))), psx.get(zone.zndData));
+    c.vs_main_cdEnqueuePriority(zone.zndCdFile, psx.get(zone.zndData));
     if (musicFadeEnabled()) {
         const music: c_int = psx.at(psx.GlobalMany(u8, "vs_field_zoneMusicIds").ptr(), id).*;
         if (c.vs_main_getCurrentMusicId() != music) {

@@ -108,14 +108,14 @@ extern u_char vs_field_gimmickTemplateIndices[8]; /* by actor id 0..7: index-che
 extern void* _wepFileData;
 extern int _wepFileLoaded;
 extern vs_main_AssetFile _wepFile;
-extern vs_main_CdQueueSlot* _wepCdSlot;
+extern vs_main_DiscRead _wepCdSlot;
 extern void* _shpData;
 extern int _shpAllocated;
 extern vs_main_AssetFile _shpFile;
-extern vs_main_CdQueueSlot* _shpCdSlot;
+extern vs_main_DiscRead _shpCdSlot;
 extern u_short* _etmData;
 extern vs_main_AssetFile _etmFile;
-extern vs_main_CdQueueSlot* _etmFileCdSlot;
+extern vs_main_DiscRead _etmFileCdSlot;
 extern u_char vs_actors_sequenceTexturePagesOneBased[];
 extern u_char vs_actors_sharedSequenceBankTexturePages[];
 extern D_800F2458_t vs_actors_modelRenderContext;
@@ -176,7 +176,7 @@ extern u_char vs_content_legacySequenceSectorCounts[], vs_content_legacyMaterial
 extern void* vs_content_legacySequenceFileBuffer;
 extern int vs_content_legacySequenceBufferOwned;
 extern vs_main_CdFile vs_content_legacySequenceFileLocation;
-extern vs_main_CdQueueSlot* vs_content_legacySequenceDiscRequest;
+extern vs_main_DiscRead vs_content_legacySequenceDiscRequest;
 int vs_content_updateActorSequenceLoad(vs_battle_objectData* object);
 
 inline void vs_content_copyWeaponSequence(func_8009C378_t* arg0, func_8009C378_t* arg1);

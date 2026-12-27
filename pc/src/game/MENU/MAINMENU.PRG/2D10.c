@@ -1161,7 +1161,7 @@ void vs_mainMenu_initItem(int itemCategory, int index)
 
 int vs_mainMenu_loadItemText(int load)
 {
-    static vs_main_CdQueueSlot* workshopTextSlot;
+    static vs_main_DiscRead workshopTextSlot;
     static char workshopTextLoading;
 
     if (load != 0) {

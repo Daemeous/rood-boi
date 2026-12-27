@@ -759,9 +759,9 @@ typedef struct {
     _zndEnemy* zndEnemies;
     vs_main_DataFile* zudFiles;
     int loadedZudIndexPlusOne;
-    vs_main_CdQueueSlot* zudDiscRequest;
+    vs_main_DiscRead zudDiscRequest;
     void* zudData;
-    vs_main_CdQueueSlot* zndCdFile;
+    vs_main_DiscRead zndCdFile;
     void* zndData;
     int musicId;
     int musicSlot;
@@ -775,7 +775,7 @@ typedef struct {
     int reserved4c;
     int reserved50;
     int reserved54;
-    vs_main_CdQueueSlot* mpdCdFile;
+    vs_main_DiscRead mpdCdFile;
     void* mpdData;
     u_int mpdEnemyCount;
     _mpdEnemy* mpdEnemies;

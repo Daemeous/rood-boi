@@ -5,10 +5,9 @@ const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
 // The snapshot follows vs_render_gimLayers through the same typed view as the game.
-export const pc_snapshot_gim_layout: extern struct { size: usize, data: usize, queue: usize } = .{
+export const pc_snapshot_gim_layout: extern struct { size: usize, data: usize } = .{
     .size = 3 * @sizeOf(v.gim_t),
     .data = @offsetOf(v.gim_t, "data"),
-    .queue = @offsetOf(v.gim_t, "cdQueueSlot"),
 };
 
 /// orig: vs_battle_loadGim (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
@@ -36,7 +35,7 @@ pub fn loadGim(id: c_int, palette: c_int) callconv(.c) void {
             gim += 1;
         }
         const first = v.g.vs_render_gimLayers().*.?;
-        psx.put(&first.cdQueueSlot, @as(?*v.vs_main_CdQueueSlot, @ptrCast(c.vs_main_allocateAssetSlot(file.asset, file.size))));
-        c.vs_main_cdEnqueue(@ptrCast(@alignCast(psx.get(first.cdQueueSlot))), psx.get(first.data));
+        first.cdQueueSlot = c.vs_main_allocateAssetSlot(file.asset, file.size);
+        c.vs_main_cdEnqueue(first.cdQueueSlot, psx.get(first.data));
     }
 }

@@ -9,6 +9,6 @@ pub fn vs_event_queueEventScriptLoad(_: c_int, arg1: ?*anyopaque) callconv(.c) v
     v.g.vs_event_eventFileDiscLocation().size = 6144;
     // _evtFile is an i16: the event files follow each other on the disc, 0000.EVT first.
     v.g.vs_event_eventFileDiscLocation().asset = assets.VS_0000_EVT_ASSET +% @as(c_int, v.g._evtFile().*);
-    v.g.vs_event_eventFileDiscRequest().* = @ptrCast(c.vs_main_allocateAssetFileSlot(@ptrCast(v.g.vs_event_eventFileDiscLocation())));
-    c.vs_main_cdEnqueue(@ptrCast(v.g.vs_event_eventFileDiscRequest().*), arg1);
+    v.g.vs_event_eventFileDiscRequest().* = c.vs_main_allocateAssetFileSlot(@ptrCast(v.g.vs_event_eventFileDiscLocation()));
+    c.vs_main_cdEnqueue(v.g.vs_event_eventFileDiscRequest().*, arg1);
 }

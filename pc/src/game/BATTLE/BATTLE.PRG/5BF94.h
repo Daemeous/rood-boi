@@ -78,7 +78,7 @@ typedef struct {
     char returnState;
     char executeAbilityType;
     char loading;
-    vs_main_CdQueueSlot* cdQueue;
+    vs_main_DiscRead cdQueue;
 } vs_battle_menuState_t;
 
 /* The GIM image loader's record: three in a row, shared with 4A0A8.c's view of them. */
@@ -100,7 +100,7 @@ typedef struct {
     short scale;
     short backdropColor;
     u_short* data;
-    vs_main_CdQueueSlot* cdQueueSlot;
+    vs_main_DiscRead cdQueueSlot;
     short scanlineWipeWidths[240];
     u_short imageTable[254];
     int unk3F4;

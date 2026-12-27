@@ -7,18 +7,18 @@ const c = @import("c_6F014");
 /// orig: _loadfile (pc/src/game/BATTLE/BATTLE.PRG/6F014.c)
 /// Queues a CD read of `size` bytes of file `asset` into `buf`; once it has loaded, frees the slot and returns 0, else 1.
 fn loadFile(asset: c_int, size: c_int, buf: ?*anyopaque) c_int {
-    const slot = psx.Global(?*c.vs_main_CdQueueSlot, "vs_effects_resourceReadSlot").ptr();
+    const slot = psx.Global(c.vs_main_DiscRead, "vs_effects_resourceReadSlot").ptr();
 
-    if (slot.* == null) {
+    if (slot.* == 0) {
         slot.* = c.vs_main_allocateAssetSlot(asset, size);
-        _ = c.vs_main_cdEnqueue(slot.*, buf);
+        c.vs_main_cdEnqueue(slot.*, buf);
         return 1;
     }
 
-    if (c.vs_main_cdSlotLoaded(@ptrCast(slot.*.?)) != 0) {
+    if (c.vs_main_cdSlotLoaded(slot.*) != 0) {
         c.vs_main_openOverlay(asset); // the effect plug-in starts
-        _ = c.vs_main_freeCdQueueSlot(slot.*.?);
-        slot.* = null;
+        c.vs_main_freeCdQueueSlot(slot.*);
+        slot.* = 0;
         return 0;
     }
 

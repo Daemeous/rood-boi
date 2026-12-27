@@ -599,11 +599,10 @@ extern void* vs_actors_primarySequenceBuffer __attribute__((weak));
 
 struct snapshot_menu_item;
 extern struct snapshot_menu_item* vs_battle_menuItems __attribute__((weak));
-/* The battle's GIM image set (load_gim.zig): three records in one heap block; the first holds the image's buffer and
- * its disc queue slot. */
+/* The battle's GIM image set (load_gim.zig): three records in one heap block; the first holds the image's buffer. */
 extern void* vs_render_gimLayers __attribute__((weak));
 extern const struct {
-    size_t size, data, queue;
+    size_t size, data;
 } pc_snapshot_gim_layout __attribute__((weak));
 extern char* vs_battle_stringBuf __attribute__((weak));
 extern int* vs_battle_rowTypeBuf __attribute__((weak));
@@ -666,7 +665,7 @@ extern int pc_snapshot_draw_book_links(char* image, int (*link)(void*, char*), v
 
 typedef struct {
     size_t room_bytes, zone_bytes;
-    size_t room_links[24], zone_links[10];
+    size_t room_links[24], zone_links[7];
 } snapshot_room_layout;
 
 struct snapshot_room;
@@ -1159,22 +1158,6 @@ static int named_object_links(char* image, const size_t* offsets, size_t count,
     return 1;
 }
 
-static int queue_destinations(char* image, named_link_context* links)
-{
-    vs_main_CdQueueSlot queue[VS_CD_QUEUE_COUNT];
-    memcpy(queue, image, sizeof queue);
-    for (size_t i = 0; i < VS_CD_QUEUE_COUNT; i++) {
-        /* A free or only allocated slot holds no place (vs_main_freeCdQueueSlot clears it; vs_main_cdEnqueue writes it). */
-        if (queue[i].state == vs_main_CdQueueStateFree || queue[i].state == vs_main_CdQueueStateAllocated) {
-            if (queue[i].dest)
-                return 0;
-        } else if (!named_memory_link(links, (char*)&queue[i].dest))
-            return 0;
-    }
-    memcpy(image, queue, sizeof queue);
-    return 1;
-}
-
 static int named_pointer_array(char* image, size_t count, named_link_context* links)
 {
     if (!image)
@@ -1542,8 +1525,7 @@ static int gim_layer_links(char** fields, named_link_context* links)
     if (id) {
         char* gim = fields[LINK_HEAP] + id * VS_HEAP_UNIT;
         if (snapshot_heap_payload_size(fields[LINK_HEAP], fields[LINK_HEAP_HEAD], units, id) < pc_snapshot_gim_layout.size ||
-            !named_memory_link(links, gim + pc_snapshot_gim_layout.data) ||
-            !named_memory_link(links, gim + pc_snapshot_gim_layout.queue))
+            !named_memory_link(links, gim + pc_snapshot_gim_layout.data))
             return 0;
     }
     return !links->encode || named_memory_link(links, root);
@@ -1703,9 +1685,6 @@ static const char* memory_links(char** images, const link_location* locations,
             if (fields[field] && !named_pointer_array(fields[field], 1, &links))
                 return "invalid field workspace link";
         }
-
-        if (_cdQueue && (!fields[LINK_CD_QUEUE] || !queue_destinations(fields[LINK_CD_QUEUE], &links)))
-            return "invalid disc queue destination link";
     }
 
     if (_cdQueue) {
@@ -1866,7 +1845,7 @@ static uint64_t layout_key(void) { return &pc_snapshot_layout_key ? pc_snapshot_
  * statics' layout moved with it, which the layout key also says), and a state is valid for one build of the game's code anyway. */
 #define OLD_FORMAT "save state format changed: make a new state"
 #define MAGIC "ROODSNAP"
-#define VERSION 42 /* The images the game loads into pages it shares over time (the help, the end screens, the card sheet, the GIM pictures) are placed images with a retirement count, not homes: a save state from before is refused (its screens' images would be missing). (41: The game camera of the moment is kept (CHUNK_CAMERA): a state from before it is refused, as it would load the Map without its afterimage's frames. 40: The images the host places (boot_sdk.c pc_image_live, T5 S4) are game state: a save state from before them is refused, not loaded without them. 39: The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. 38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.) */
+#define VERSION 43 /* The game holds its disc reads as handles (game_cd_queue.h vs_main_DiscRead: slot and generation), and the read pool keeps no destination: a state from before holds slot pointers and is refused. (42: The images the game loads into pages it shares over time (the help, the end screens, the card sheet, the GIM pictures) are placed images with a retirement count, not homes: a save state from before is refused (its screens' images would be missing). 41: The game camera of the moment is kept (CHUNK_CAMERA): a state from before it is refused, as it would load the Map without its afterimage's frames. 40: The images the host places (boot_sdk.c pc_image_live, T5 S4) are game state: a save state from before them is refused, not loaded without them. 39: The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. 38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.) */
 #define STACK_REGION 1u
 
 /* The name and section belong to the game's region, independent of its

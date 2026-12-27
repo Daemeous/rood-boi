@@ -6,12 +6,12 @@ const c = @import("c_146C");
 const roomScriptSetup = psx.Global(c_int, "vs_field_roomScriptSetup");
 
 pub fn begin(id: c_int) void {
-    if (psx.get(v.g._zoneContext().mpdCdFile) == null)
+    if (v.g._zoneContext().mpdCdFile == 0)
         c._loadMpd(id);
 }
 
 pub fn loaded() bool {
-    return c.vs_main_cdSlotLoaded(@ptrCast(psx.get(v.g._zoneContext().mpdCdFile).?)) != 0;
+    return c.vs_main_cdSlotLoaded(v.g._zoneContext().mpdCdFile) != 0;
 }
 
 /// orig: vs_field_finishRoomLoad (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
@@ -19,8 +19,8 @@ pub fn loaded() bool {
 pub fn vs_field_finishRoomLoad(_: c_int) callconv(.c) void {
     const zone = v.g._zoneContext();
 
-    c.vs_main_freeCdQueueSlot(psx.cptr(c.vs_main_CdQueueSlot, psx.get(zone.mpdCdFile).?));
-    psx.put(&zone.mpdCdFile, null);
+    c.vs_main_freeCdQueueSlot(zone.mpdCdFile);
+    zone.mpdCdFile = 0;
 
     v.g.vs_render_legacyPrimitiveBuffers()[0] = c.vs_main_allocHeap(0x20000);
     v.g.vs_render_legacyPrimitiveBuffers()[1] = c.vs_main_allocHeap(0x20000);

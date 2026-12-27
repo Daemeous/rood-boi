@@ -373,7 +373,7 @@ static int _initMemcard(int init)
 
     static char _initMemcardState;
     static char _[3] __attribute__((unused));
-    static vs_main_CdQueueSlot* _initMemcardCdQueueSlot;
+    static vs_main_DiscRead _initMemcardCdQueueSlot;
 
     if (init != 0) {
         vs_render_reserveTexturePages(0x1D, 3, 6);
@@ -2252,7 +2252,7 @@ static int _loadFileMenu(int initFadeout)
 
 static int _loadIntroSaveFile(int action)
 {
-    static vs_main_CdQueueSlot* _opmcimgSlot;
+    static vs_main_DiscRead _opmcimgSlot;
     static unsigned char* _opMcImg;
     PC_SNAPSHOT_POINTERS(_opMcImg, 1);
 
@@ -2330,11 +2330,10 @@ static u_short _menuItemTextClut[][16] = {
 static int _initGameOver(int arg0)
 {
 
-    static vs_main_CdQueueSlot* queueSlot;
+    static vs_main_DiscRead queueSlot;
     static u_int* gameOverBin;
     static int state;
     static char _[8] __attribute__((unused));
-    PC_SNAPSHOT_POINTERS(queueSlot, 1);
     PC_SNAPSHOT_POINTERS(gameOverBin, 1);
 
     if (arg0 != 0) {

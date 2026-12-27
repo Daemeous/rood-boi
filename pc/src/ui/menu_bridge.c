@@ -80,20 +80,19 @@ static int mainmenu_waited;  /* top-level ticks in a row without MAINMENU */
 static int mainmenu_longest; /* the longest such wait since the game started (RPC) */
 static int mainmenu_restarts; /* loads started over (RPC) */
 
-/* The menu load's slot can still be loaded: a queue slot, allocated, queued,
- * reading or loaded, holding MAINMENU.PRG. */
+/* The menu load's read is still held, and is of MAINMENU.PRG. */
 extern int pc_asset_find(const char*); /* asset_catalog.c */
-static int mainmenu_slot_live(const vs_main_CdQueueSlot* slot)
+static int mainmenu_read_live(vs_main_DiscRead read)
 {
     static int mainmenu = -2;
     if (mainmenu == -2)
         mainmenu = pc_asset_find("MENU/MAINMENU.PRG");
-    return slot >= _cdQueue && slot < _cdQueue + 32 && slot->state >= vs_main_CdQueueStateAllocated
-        && slot->state <= vs_main_CdQueueStateLoaded && slot->asset == mainmenu;
+    return vs_main_cdSlotAsset(read) == mainmenu;
 }
 static void mainmenu_wait(int resident)
 {
-    vs_main_CdQueueSlot* slot;
+    vs_main_DiscRead read;
+    int asset;
     char line[320];
     int i, n, used = 0;
     if (resident) {
@@ -102,12 +101,12 @@ static void mainmenu_wait(int resident)
     }
     if (++mainmenu_waited > mainmenu_longest)
         mainmenu_longest = mainmenu_waited;
-    slot = vs_battle_menuState.cdQueue;
+    read = vs_battle_menuState.cdQueue;
     if (mainmenu_waited >= MAINMENU_CHECK && _loadedSubMenu == 0 && vs_battle_menuState.loading
-        && !mainmenu_slot_live(slot)) {
+        && !mainmenu_read_live(read)) {
         pc_format(line, sizeof line,
             "[ui] MAINMENU's load lost its CD slot (%s, after %d menu ticks): loading it again",
-            slot >= _cdQueue && slot < _cdQueue + 32 ? "freed or reused" : "no queue slot", mainmenu_waited);
+            read ? "freed or reused" : "no read", mainmenu_waited);
         pc_log_line(line);
         _loadedSubMenu = -1;
         ++mainmenu_restarts;
@@ -122,11 +121,11 @@ static void mainmenu_wait(int resident)
         mainmenu_waited, _loadedSubMenu, vs_battle_menuState.loading, _menuBgUnpackedBuf ? "kept" : "none");
     if (n >= (int)sizeof line)
         n = sizeof line - 1;
-    if (slot >= _cdQueue && slot < _cdQueue + 32)
-        n += pc_format(line + n, (int)sizeof line - n, "its CD slot %d: state %d, file %s; ",
-            (int)(slot - _cdQueue), slot->state, pc_asset_path(slot->asset));
+    asset = vs_main_cdSlotAsset(read);
+    if (asset >= 0)
+        n += pc_format(line + n, (int)sizeof line - n, "its read %#x: file %s; ", read, pc_asset_path(asset));
     else
-        n += pc_format(line + n, (int)sizeof line - n, "its CD slot pointer is no queue slot; ");
+        n += pc_format(line + n, (int)sizeof line - n, "its read %#x is not held; ", read);
     if (n >= (int)sizeof line)
         n = sizeof line - 1;
     pc_format(line + n, (int)sizeof line - n, "queue: %d slots in use", used);

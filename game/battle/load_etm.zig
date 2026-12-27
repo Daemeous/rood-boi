@@ -39,18 +39,18 @@ pub fn loadEtm(objdata: ?*v.vs_battle_objectData) callconv(.c) c_int {
         v.g._etmFile().asset = c.vs_main_assetAfter(assets.VS_E001_ETM_ASSET, @as(c_int, psx.at(v.g._etmLbaOffsets(), od.modelId).*));
         v.g._etmFile().size = fileSize;
         const slot = c.vs_main_allocateAssetFileSlot(psx.cptr(c.vs_main_AssetFile, v.g._etmFile()));
-        v.g._etmFileCdSlot().* = @ptrCast(slot);
+        v.g._etmFileCdSlot().* = slot;
         c.vs_main_cdEnqueue(slot, data);
     }
 
     // case 1: wait for the file, then upload its image.
     const od = objdata.?;
-    const slot = v.g._etmFileCdSlot().*.?;
-    if (c.vs_main_cdSlotLoaded(@ptrCast(slot)) == 0) {
+    const slot = v.g._etmFileCdSlot().*;
+    if (c.vs_main_cdSlotLoaded(slot) == 0) {
         return -1;
     }
 
-    c.vs_main_freeCdQueueSlot(psx.cptr(c.vs_main_CdQueueSlot, slot));
+    c.vs_main_freeCdQueueSlot(slot);
 
     if (psx.at(v.g.vs_actors_sequenceTexturePagesOneBased(), od.index).* != 0) {
         if (c.vs_render_retireTexturePages(psx.conv(c_uint, psx.at(v.g.vs_actors_sequenceTexturePagesOneBased(), od.index).*), 1, 4) == 0) {

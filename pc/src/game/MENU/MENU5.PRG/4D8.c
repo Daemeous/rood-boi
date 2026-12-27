@@ -251,7 +251,7 @@ static void _menuReady(void) { vs_mainmenu_ready(); }
 
 static int _loadMapBackground(int arg0)
 {
-    static vs_main_CdQueueSlot* slot;
+    static vs_main_DiscRead slot;
     static u_short* buf;
     static int state;
     PC_SNAPSHOT_POINTERS(buf, 1);
@@ -500,7 +500,7 @@ static short _1[2] __attribute__((unused));
 static SVECTOR _cameraAngles;
 static SVECTOR _cameraPos;
 static SVECTOR _centerPoint;
-static vs_main_CdQueueSlot* _sceneCdQueueSlot;
+static vs_main_DiscRead _sceneCdQueueSlot;
 static void* _armFileBuff;
 PC_SNAPSHOT_POINTERS(_armFileBuff, 1);
 static int _sceneRowIdMap[32];

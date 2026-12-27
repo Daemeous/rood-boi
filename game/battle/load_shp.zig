@@ -44,7 +44,7 @@ fn startLoad(arg0: ?*v.vs_battle_objectData) c_int {
     v.g._shpFile().asset = c.vs_main_assetAfter(assets.VS_00_SHP_ASSET, @as(c_int, psx.at(offsets, obj.modelId).*));
     v.g._shpFile().size = shpFileSize;
     const slot = c.vs_main_allocateAssetFileSlot(psx.cptr(c.vs_main_AssetFile, v.g._shpFile()));
-    v.g._shpCdSlot().* = @ptrCast(slot);
+    v.g._shpCdSlot().* = slot;
 
     c.vs_main_cdEnqueue(slot, data);
     return awaitCd();
@@ -52,9 +52,9 @@ fn startLoad(arg0: ?*v.vs_battle_objectData) c_int {
 
 /// Waits for the CD read to finish; when it has, frees the queue slot and moves to the parse state.
 fn awaitCd() c_int {
-    const slot = v.g._shpCdSlot().*.?;
-    if (c.vs_main_cdSlotLoaded(@ptrCast(slot)) == 0) return -1;
-    c.vs_main_freeCdQueueSlot(psx.cptr(c.vs_main_CdQueueSlot, slot));
+    const slot = v.g._shpCdSlot().*;
+    if (c.vs_main_cdSlotLoaded(slot) == 0) return -1;
+    c.vs_main_freeCdQueueSlot(slot);
     v.g._loadShpState().* = 2;
     return -1;
 }

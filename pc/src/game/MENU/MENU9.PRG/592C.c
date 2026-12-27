@@ -144,7 +144,7 @@ static char _paletteFlags[256] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
 static char _modelVariants[] = { 30, 31, 32, 33, 172, 173 };
 static char _variantMap[] = { 27, 27, 72, 72, 80, 80, 72, 52 };
 
-static vs_main_CdQueueSlot* _zudCdSlot;
+static vs_main_DiscRead _zudCdSlot;
 static void* _zudData;
 static void* _zudBuffer;
 PC_SNAPSHOT_POINTERS(_zudData, 1);
@@ -186,13 +186,13 @@ int vs_menu9_parseZudFile(void)
     vs_battle_objectData slot;
     pc_nm_zud zud;
 
-    if (_zudCdSlot != NULL) {
+    if (_zudCdSlot != VS_DISC_READ_NONE) {
         if (!vs_main_cdSlotLoaded(_zudCdSlot)) {
             return 1;
         }
 
         vs_main_freeCdQueueSlot(_zudCdSlot);
-        _zudCdSlot = NULL;
+        _zudCdSlot = VS_DISC_READ_NONE;
 
         pc_nm_zud_decode(&zud, _zudData);
 

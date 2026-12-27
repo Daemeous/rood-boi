@@ -47,14 +47,14 @@ pub fn vs_field_queueTiledBackgroundLoad(arg0: c_int) callconv(.c) c_int {
             var layoutFile: v.vs_main_DataFile = undefined;
             c.vs_main_dataFileOf(psx.cptr(c.vs_main_CdFile, temp_s2), psx.cptr(c.vs_main_DataFile, &textureFile));
             c.vs_main_dataFileOf(psx.cptr(c.vs_main_CdFile, temp_s3), psx.cptr(c.vs_main_DataFile, &layoutFile));
-            v.g.vs_field_backgroundTextureDiscRequest().* = @ptrCast(c.vs_main_allocateDataSlot(psx.cptr(c.vs_main_DataFile, &textureFile)));
-            v.g.vs_field_backgroundLayoutDiscRequest().* = @ptrCast(c.vs_main_allocateDataSlot(psx.cptr(c.vs_main_DataFile, &layoutFile)));
-            c.vs_main_cdEnqueue(@ptrCast(v.g.vs_field_backgroundTextureDiscRequest().*), @ptrCast(v.g.vs_field_legacyBackgroundTimBuffer().*));
-            c.vs_main_cdEnqueue(@ptrCast(v.g.vs_field_backgroundLayoutDiscRequest().*), @ptrCast(v.g.vs_field_loadedBackgroundLayout().*));
+            v.g.vs_field_backgroundTextureDiscRequest().* = c.vs_main_allocateDataSlot(psx.cptr(c.vs_main_DataFile, &textureFile));
+            v.g.vs_field_backgroundLayoutDiscRequest().* = c.vs_main_allocateDataSlot(psx.cptr(c.vs_main_DataFile, &layoutFile));
+            c.vs_main_cdEnqueue(v.g.vs_field_backgroundTextureDiscRequest().*, @ptrCast(v.g.vs_field_legacyBackgroundTimBuffer().*));
+            c.vs_main_cdEnqueue(v.g.vs_field_backgroundLayoutDiscRequest().*, @ptrCast(v.g.vs_field_loadedBackgroundLayout().*));
             return 1;
         }
     }
-    v.g.vs_field_backgroundTextureDiscRequest().* = null;
-    v.g.vs_field_backgroundLayoutDiscRequest().* = null;
+    v.g.vs_field_backgroundTextureDiscRequest().* = 0;
+    v.g.vs_field_backgroundLayoutDiscRequest().* = 0;
     return 0;
 }

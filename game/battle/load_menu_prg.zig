@@ -33,16 +33,14 @@ pub fn loadMenuPrg(request: c_int) callconv(.c) c_int {
             file = .{ .asset = v.g._menuFiles()[0].asset, .size = 36864 };
         }
 
-        psx.put(&state.cdQueue, @as(?*v.vs_main_CdQueueSlot, @ptrCast(
-            c.vs_main_allocateAssetSlot(file.asset, file.size),
-        )));
+        state.cdQueue = c.vs_main_allocateAssetSlot(file.asset, file.size);
 
         const overlaySlot: ?*anyopaque = if (subMenu == 0)
             v.g.vs_overlay_slots()[1]
         else
             v.g.vs_overlay_slots()[2];
 
-        c.vs_main_cdEnqueue(@ptrCast(@alignCast(psx.get(state.cdQueue))), overlaySlot);
+        c.vs_main_cdEnqueue(state.cdQueue, overlaySlot);
     }
 
     if (state.loading == 0) {
@@ -58,10 +56,10 @@ pub fn loadMenuPrg(request: c_int) callconv(.c) c_int {
     }
 
     // The C dereferences the queue slot unconditionally.
-    const slot = psx.get(state.cdQueue).?;
-    if (c.vs_main_cdSlotLoaded(@ptrCast(slot)) != 0) {
-        c.vs_main_openLoadedOverlay(@ptrCast(@alignCast(slot)));
-        c.vs_main_freeCdQueueSlot(@ptrCast(@alignCast(slot)));
+    const slot = state.cdQueue;
+    if (c.vs_main_cdSlotLoaded(slot) != 0) {
+        c.vs_main_openLoadedOverlay(slot);
+        c.vs_main_freeCdQueueSlot(slot);
         c.vs_main_wait();
 
         state.loading = 0;

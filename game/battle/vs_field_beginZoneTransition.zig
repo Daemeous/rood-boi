@@ -26,15 +26,15 @@ fn loadZnd(id: c_int) void {
     const zone = v.g._zoneContext();
     const files = psx.Global([256]c.vs_main_AssetFile, "vs_main_zndFiles").ptr();
     const file = psx.at(files, id);
-    if (psx.get(zone.zndCdFile) != null) {
+    if (zone.zndCdFile != 0) {
         c.vs_main_nop9(0x87, 0);
     }
-    psx.put(&zone.zndCdFile, @as(?*v.vs_main_CdQueueSlot, @ptrCast(@alignCast(c.vs_main_allocateAssetSlot(file.asset, file.size)))));
+    zone.zndCdFile = c.vs_main_allocateAssetSlot(file.asset, file.size);
     if (psx.get(zone.zndData) != null) {
         c.vs_main_nop9(0x88, 0);
     }
     psx.put(&zone.zndData, c.vs_main_allocHeapR(psx.conv(c_uint, file.size)));
-    c.vs_main_cdEnqueuePriority(@ptrCast(@alignCast(psx.get(zone.zndCdFile))), psx.get(zone.zndData));
+    c.vs_main_cdEnqueuePriority(zone.zndCdFile, psx.get(zone.zndData));
     if (zone.musicFadeEnabled != 0) {
         const music: c_int = psx.at(psx.GlobalMany(u8, "vs_field_zoneMusicIds").ptr(), id).*;
         if (c.vs_main_getCurrentMusicId() != music) {

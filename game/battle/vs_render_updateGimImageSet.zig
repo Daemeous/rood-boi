@@ -41,9 +41,9 @@ pub fn vs_render_updateGimImageSet() callconv(.c) void {
     switch (psx.getBits(gim, "loadState")) {
         0 => {},
         1 => {
-            const slot = psx.get(gim.cdQueueSlot).?;
-            if (c.vs_main_cdSlotLoaded(@ptrCast(slot)) == 0) return;
-            c.vs_main_freeCdQueueSlot(psx.cptr(c.vs_main_CdQueueSlot, slot));
+            const slot = gim.cdQueueSlot;
+            if (c.vs_main_cdSlotLoaded(slot) == 0) return;
+            c.vs_main_freeCdQueueSlot(slot);
 
             const data = psx.get(gim.data).?;
             count = @as(c_int, psx.at(data, 0).*);

@@ -21,16 +21,16 @@ fn linkOffsets(comptime T: type, comptime count: usize) [count]usize {
     return offsets;
 }
 
-/// Room sections are views into the parsed room payload. Zone fields can
-/// also name outstanding disc slots and their temporary payload buffers.
+/// Room sections are views into the parsed room payload. Zone fields name
+/// their temporary payload buffers (their disc reads are handles, not pointers).
 pub export const pc_snapshot_room_layout: extern struct {
     room_bytes: usize,
     zone_bytes: usize,
     room_links: [24]usize,
-    zone_links: [10]usize,
+    zone_links: [7]usize,
 } = .{
     .room_bytes = @sizeOf(v._mpdRoomSection),
     .zone_bytes = @sizeOf(v._zoneContext_t),
     .room_links = linkOffsets(v._mpdRoomSection, 24),
-    .zone_links = linkOffsets(v._zoneContext_t, 10),
+    .zone_links = linkOffsets(v._zoneContext_t, 7),
 };

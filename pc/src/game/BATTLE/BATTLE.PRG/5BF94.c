@@ -388,7 +388,7 @@ extern int vs_menu_frameworkUnusedInterfaceFlag;
 extern short vs_effects_screenOverlayState[8];
 extern u_long* vs_menu_activeTextBoxOrderingTable;
 extern char vs_render_gimBlendSelect;
-extern vs_main_CdQueueSlot* vs_effects_menuReloadSlot;
+extern vs_main_DiscRead vs_effects_menuReloadSlot;
 extern u_int vs_effects_pendingTracks;
 extern int vs_effects_trackCount;
 extern int vs_effects_startedTrackCount;

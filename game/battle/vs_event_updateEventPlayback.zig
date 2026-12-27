@@ -80,8 +80,8 @@ pub fn vs_event_updateEventPlayback() callconv(.c) c_int {
         return 2;
     }
     if (state.* == 3) {
-        if (v.g.vs_event_eventFileDiscRequest().*.?[0] == 4) {
-            c.vs_main_freeCdQueueSlot(@ptrCast(@alignCast(v.g.vs_event_eventFileDiscRequest().*)));
+        if (c.vs_main_cdSlotLoaded(v.g.vs_event_eventFileDiscRequest().*) != 0) {
+            c.vs_main_freeCdQueueSlot(v.g.vs_event_eventFileDiscRequest().*);
             const chained = v.g.vs_event_isChainedEventLoaded().* != 0;
             if (chained) {
                 // The chained file's bytes are not copied over: its document is compiled into the buffer below.

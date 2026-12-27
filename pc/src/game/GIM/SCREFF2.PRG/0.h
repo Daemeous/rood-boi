@@ -9,7 +9,7 @@ typedef struct {
     short lensZoom;
     short lensDistortion;
     int vignetteEnabled;
-    vs_main_CdQueueSlot* slot;
+    vs_main_DiscRead slot;
 } D_800EB9B4_t;
 
 /* This overlay shares guest addresses with unrelated effect plugins. */

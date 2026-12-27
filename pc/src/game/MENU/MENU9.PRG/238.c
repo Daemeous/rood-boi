@@ -429,7 +429,7 @@ static u_short _characterRank;
 static u_short _clearCount;
 static u_short _openedChestCount;
 static u_short _mapCompletion;
-static vs_main_CdQueueSlot* _monBinCdQueueSlot;
+static vs_main_DiscRead _monBinCdQueueSlot;
 static _monBinData_t* _monBinData;
 PC_SNAPSHOT_POINTERS(_monBinData, 1);
 static u_short* _enemyDescriptions; /* (in _monBinData) */

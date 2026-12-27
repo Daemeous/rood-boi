@@ -71,7 +71,7 @@ static unsigned charge_skip_from __attribute__((used));
 int pc_charge_skip_pump = 1;
 int pc_charge_skip_pumped; /* loader steps run so last time (RPC diagnostics) */
 extern u_int vs_effects_primaryPhase;
-extern vs_main_CdQueueSlot* vs_effects_resourceReadSlot;
+extern vs_main_DiscRead vs_effects_resourceReadSlot;
 int vs_effects_updatePrimaryEffects(void);
 void vs_effects_selectEffectResourceContext(int);
 /* Called where the game runs _cameraMode `phase` of the action state; 1:

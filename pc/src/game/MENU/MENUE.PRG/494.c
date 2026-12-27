@@ -212,8 +212,8 @@ int vs_menuE_exec(u_char* state)
 
 static int _topMenu_state;
 static int _selectedRow;
-static vs_main_CdQueueSlot* _helpTextCdQueue;
-static vs_main_CdQueueSlot* _helpAssetsCdQueue;
+static vs_main_DiscRead _helpTextCdQueue;
+static vs_main_DiscRead _helpAssetsCdQueue;
 static int _showMenuState;
 static int _scrollPosition;
 static int _lineCount;

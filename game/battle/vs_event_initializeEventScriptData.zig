@@ -65,7 +65,7 @@ pub fn vs_event_initializeEventScriptData(data: [*c]u8) callconv(.c) void {
     v.g.vs_event_splashTweens()[1].durationFrames = 0;
     v.g.vs_event_splashTweens()[0].durationFrames = 0;
     v.g.vs_event_musicSlot().* = psx.conv(u8, c.vs_main_getcurrentMusicSlot());
-    v.g.vs_event_eventFileDiscRequest().* = null;
+    v.g.vs_event_eventFileDiscRequest().* = 0;
     var flag: c_short = 16;
     while (flag < 32) : (flag += 1) c.vs_battle_setStateFlag(flag, 0);
 }

@@ -18,7 +18,6 @@ vs_state_roomLoadResetWordTwo	-	2147869140	4
 vs_state_roomLoadResetWordThree	-	2147869252	4
 vs_battle_scoreWeaponKillStreakAlias	-	2147876783	1
 vs_battle_scoreChainStreakAlias	-	2147876784	2
-vs_battle_valueLabelDecimalFormat	-	2147914212	4
 vs_state_recentRoomEnemyStates	-	2147881080	1312
 vs_battle_markerFrameScreenCorners	-	2147913476	96
 vs_battle_markerFrameTexCoords	-	2147913572	48
@@ -75,7 +74,6 @@ vs_effects_plg168ParticleEmissionCounter__plg168	plg168	2148523096	4
 _armorDpAdjustmentAmounts	-	2148473360	16
 _buttonHeldFrameCount	-	2147835024	200
 _cameraMode	-	2148473072	4
-_cdQueueCount	-	2147812448	4
 _cdlAtv	-	2147706320	4
 _clearCount__ending	ending	2148385268	4
 _clutBuffer	-	2147869264	7168
@@ -104,7 +102,6 @@ _mapCompletion__ending	ending	2148385276	4
 _menuCopyright	title	2148192680	8640
 _menuItemTextClut__title	title	2147961524	128
 _mpdScriptSection	-	2148486224	2
-_nowLoading_data	-	2147782996	10376
 _nowLoading_header	-	2147782992	4
 _onScreenMapCompletion__ending	ending	2148385280	4
 _onScreenScore__ending	ending	2148385284	4
@@ -792,3 +789,12 @@ vs_field_gimmickSquashScaleX	-	2148438600	16
 vs_field_gimmickSquashScaleY	-	2148438616	16
 vs_field_gimmickSquashScaleZ	-	2148438632	16
 vs_field_tileSurfaceIds	-	2148438648	32
+_etmFileCdSlot	-	2148475656	4
+_shpCdSlot	-	2148475568	4
+_wepCdSlot	-	2148475544	4
+vs_content_legacySequenceDiscRequest	-	2148475616	4
+vs_effects_menuReloadSlot	-	2148487704	4
+vs_effects_resourceReadSlot	-	2148488844	4
+vs_event_eventFileDiscRequest	-	2148486076	4
+vs_field_backgroundLayoutDiscRequest	-	2148474288	4
+vs_field_backgroundTextureDiscRequest	-	2148474284	4

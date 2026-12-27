@@ -58,8 +58,8 @@ pub fn vs_effects_updatePrimaryEffects() callconv(.c) c_int {
                 }
 
                 v.g.vs_effects_primaryLoaded().* = 1;
-                v.g.vs_effects_menuReloadSlot().* = @ptrCast(c.vs_main_allocateAssetSlot(assets.VS_MAINMENU_PRG_ASSET, 0));
-                c.vs_main_cdEnqueue(@ptrCast(v.g.vs_effects_menuReloadSlot().*), null);
+                v.g.vs_effects_menuReloadSlot().* = c.vs_main_allocateAssetSlot(assets.VS_MAINMENU_PRG_ASSET, 0);
+                c.vs_main_cdEnqueue(v.g.vs_effects_menuReloadSlot().*, null);
             }
         },
         4 => {
@@ -118,14 +118,15 @@ pub fn vs_effects_updatePrimaryEffects() callconv(.c) c_int {
             var_s2 = 1;
         },
         9 => {
-            if (v.g.vs_effects_menuReloadSlot().*) |slot| {
-                if (c.vs_main_cdSlotLoaded(@ptrCast(slot)) == 0) {
+            const slot = v.g.vs_effects_menuReloadSlot().*;
+            if (slot != 0) {
+                if (c.vs_main_cdSlotLoaded(slot) == 0) {
                     var_s2 = 1;
                     break :sw;
                 }
                 c.vs_main_openOverlay(assets.VS_MAINMENU_PRG_ASSET);
-                c.vs_main_freeCdQueueSlot(@ptrCast(slot));
-                v.g.vs_effects_menuReloadSlot().* = null;
+                c.vs_main_freeCdQueueSlot(slot);
+                v.g.vs_effects_menuReloadSlot().* = 0;
             }
             c.vs_effects_setPrimaryEffectPhase(0);
             var_s2 = 0;

@@ -367,7 +367,7 @@ static int _initMemcard(int init)
 
     static char state;
     static char _[3] __attribute__((unused));
-    static vs_main_CdQueueSlot* cdQueueSlot;
+    static vs_main_DiscRead cdQueueSlot;
 
     if (init != 0) {
         _spmcimg = vs_main_allocHeap(VS_SPMCIMG_BIN_SIZE);

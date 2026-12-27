@@ -10,7 +10,7 @@ Undercity West): misc rows' sub line "Loading..." in gold (MAINMENU.PRG not
 resident: items_bridge.c refuses Use, Discard, Sort and Move meanwhile), every
 item locked until a save was reloaded. The rows say "Loading..." while the
 shell's top level runs without MAINMENU (BATTLE vs_menu_frameworkUpdateMenuOverlay ticks it while
-vs_battle_loadMenuPrg(0) waits for its CD queue slot), which normally lasts
+vs_battle_loadMenuPrg(0) waits for its disc read), which normally lasts
 the 2 or 3 frames of the load.
 
 Needs a card whose first save is in the save room (skipped otherwise). One
@@ -26,9 +26,9 @@ queue is clean at rest (every slot free, nothing counted queued or reading).
   full     the misc bag full (64 records): a drop that does not fit, the Loot
            screen's Organize > Organize inventory, a bag row discarded, back,
            taken; several rounds
-  stall    the Items tab open, MAINMENU's load made to wait on a CD slot that
-           nothing will load (vs_battle_menuState: loading 1, its slot a free
-           queue slot): the shell starts the load over (RPC ui_menu mainmenu
+  stall    the Items tab open, MAINMENU's load made to wait on a disc read that
+           nothing will load (vs_battle_menuState: loading 1, its read a handle
+           naming a free slot): the shell starts the load over (RPC ui_menu mainmenu
            restarts + 1, the "[ui] MAINMENU's load lost its CD slot" log line)
            and the rows resolve within MAINMENU_CHECK ticks and the load
 The port has no bag capacity option: the full bag is the game's own.
@@ -49,7 +49,7 @@ from ui_loot_smoke import Loot, CURE_ROOT, CURE_BULB  # noqa: E402
 
 CLOSED = 0x3F
 CATEGORIES = ["weapons", "blades", "grips", "shields", "armor", "gems", "misc"]
-SLOT = 24             # sizeof vs_main_CdQueueSlot (state, asset, sector, size, dest)
+SLOT = 16             # sizeof vs_main_CdQueueSlot (state, generation, asset, sector, size)
 LOADING = "Loading"
 SETTLE = 60           # vsyncs a check waits after opening a category
 LONGEST = 10          # the longest wait for MAINMENU a menu open may take (ticks; 2 or 3 seen)
@@ -224,12 +224,12 @@ def case_stall(s, check):
     s.g.run(SETTLE)
     raw = s.g.data("_cdQueue", 32 * SLOT)
     free = next(i for i in range(32) if struct.unpack_from("<h", raw, i * SLOT)[0] == 0)
-    queue = s.g.field("_cdQueue").address  # (slot pointers are values the game holds: the queue's address and a slot's)
-    last = s.g.value("vs_battle_menuState.cdQueue")  # the slot of the last menu load
-    check(0 <= last - queue < 32 * SLOT, f"stall: the menu's slot pointer is a queue slot ({last:#x})")
-    # loading 1, its slot a free one: nothing will ever load it
+    generation = struct.unpack_from("<H", raw, free * SLOT + 2)[0]
+    last = s.g.value("vs_battle_menuState.cdQueue")  # the handle of the last menu load: slot + 1 and its generation
+    check(1 <= (last & 0xFF) <= 32, f"stall: the menu's read is a handle of the pool ({last:#x})")
+    # loading 1, its read a handle of a free slot: nothing will ever load it
     s.g.store("vs_battle_menuState.loading", 1)
-    s.g.store("vs_battle_menuState.cdQueue", queue + free * SLOT)
+    s.g.store("vs_battle_menuState.cdQueue", generation << 8 | (free + 1))
     s.g.run(2)
     stalled = s.ui().get("mainmenu", {})
     check(not stalled.get("resident"), f"stall: MAINMENU waits for the slot ({stalled})")
