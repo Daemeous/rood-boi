@@ -42,6 +42,10 @@ RPC `images` listing allocations with their generation. S4b: GIM (load, activate
 words on the interface images convert alongside S4b, since they need no allocator.
 
 ## Decisions
+- A shared image's claim of its fixed home (`pc_image_create`) moves an image drawn by handle that still lies there into a
+  free lent page (0x19-0x1F, unreserved, no image or home there), keeping its place in its page; with none free it faults by
+  name. The rest of the space joins that search only once every upload there is a placed image (A7): until then the host
+  cannot prove a place free of the game's untracked uploads, and moving onto them would corrupt the picture silently.
 - Save states taken before S4 need not load. The snapshot layout is versioned and an older one is refused with a clear
   message; there is no path that rebuilds the table from the reservation flags. Real saves are JSON and unaffected.
 - While the hint is in force, frees keep the game's retirement timing (its frame counts): the hint is the game's own

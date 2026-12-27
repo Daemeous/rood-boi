@@ -377,6 +377,70 @@ int pc_image_allocations_json(char* out, int size)
         n += pc_format(out + n, size - n, "]}");
     return n;
 }
+/* The game's page reservations (vs_render_legacyTexturePageReservations, BATTLE 146C.c): pages 0x19-0x1F (x (page - 16) * 64, rows
+ * 256-511) that loaders take and give back; 0 a page no one holds. (weak: a build without the battle code has none, and moves nothing) */
+extern char vs_render_legacyTexturePageReservations[] __attribute__((weak));
+static int pc_image_is_shared(const char* name)
+{
+    for (int i = 0; i < PC_IMAGE_SHARED; ++i)
+        if (strcmp(pc_image_shared[i].name, name) == 0)
+            return 1;
+    return 0;
+}
+/* (placed image `slot` could lie at (x, y): no pinned home, no home of a shared image (any of them may be asked for while it lives), no
+ * other placed image there) */
+static int pc_image_room_for(int slot, int x, int y)
+{
+    int w = pc_image_live[slot].w, h = pc_image_live[slot].h, i;
+    if (x < 0 || y < 0 || w > 1024 - x || h > 512 - y)
+        return 0;
+    for (i = 0; i < PC_IMAGE_HOMES + PC_IMAGE_SHARED; ++i) {
+        const pc_image_home* e = i < PC_IMAGE_HOMES ? &pc_image_homes[i] : &pc_image_shared[i - PC_IMAGE_HOMES];
+        if (x < e->x + e->w && e->x < x + w && y < e->y + e->h && e->y < y + h)
+            return 0;
+    }
+    for (i = 0; i < PC_IMAGE_LIVE; ++i)
+        if (i != slot && pc_image_live[i].live && x < pc_image_live[i].x + pc_image_live[i].w && pc_image_live[i].x < x + w
+            && y < pc_image_live[i].y + pc_image_live[i].h && pc_image_live[i].y < y + h)
+            return 0;
+    return 1;
+}
+/* A shared image claims its home (pc_image_create): an image the draws name by handle that still lies there (a GIM picture whose pages
+ * the game gave up while it goes on drawing it: Game Over's, under the LOAD menu's card sheet) moves to the pages the game lends
+ * (0x19-0x1F, x (page - 16) * 64, rows 256-511) at the same place in its page: no page of it reserved, no image, pinned home or shared
+ * image's home there. Its handle stays; its words go with it. On the PS1 the new image wrote over it. Only these pages are known to be
+ * free: the rest of the space holds the game's uploads that are not yet images, which the host does not track (the image table is a
+ * host record, not the game's state), so one with no free lent page stays, named, and the claim faults. (The rest of the space joins
+ * the search once every upload is a placed image: A7, pc/docs/plans/2026-12-25-t5-image-allocator.md.) */
+static void pc_image_move_tenants(const pc_image_home* e)
+{
+    for (int slot = 0; slot < PC_IMAGE_LIVE; ++slot) {
+        int x = pc_image_live[slot].x, y = pc_image_live[slot].y, w = pc_image_live[slot].w, h = pc_image_live[slot].h, to;
+        if (!pc_image_live[slot].live || !(x < e->x + e->w && e->x < x + w && y < e->y + e->h && e->y < y + h)
+            || pc_image_is_shared(pc_image_live[slot].name))
+            continue;
+        int offset = x & 63, pages = (offset + w + 63) / 64;
+        for (to = 0x19; to + pages - 1 <= 0x1F; ++to) {
+            int page = to;
+            while (page < to + pages && vs_render_legacyTexturePageReservations && vs_render_legacyTexturePageReservations[page] == 0)
+                ++page;
+            if (page == to + pages && y >= 256 && pc_image_room_for(slot, (to - 16) * 64 + offset, y))
+                break;
+        }
+        if (to + pages - 1 > 0x1F) {
+            pc_image_fail("no free lent page for an image drawn by handle under a shared image's home", pc_image_live[slot].name);
+            continue;
+        }
+        pc_image image = pc_image_slot_handle(slot);
+        unsigned short* words = malloc((size_t)w * (size_t)h * sizeof *words);
+        if (!words)
+            continue;
+        pc_image_read(image, 0, 0, w, h, words);
+        pc_image_live[slot].x = (short)((to - 16) * 64 + offset);
+        pc_image_write(image, 0, 0, w, h, words);
+        free(words);
+    }
+}
 pc_image pc_image_create(const char* name, int w, int h)
 {
     pc_image image;
@@ -387,8 +451,10 @@ pc_image pc_image_create(const char* name, int w, int h)
             continue;
         if ((slot = pc_image_live_slot(name)) >= 0 && !pc_image_live[slot].retiring) /* (asked for again while it is up) */
             image = pc_image_slot_handle(slot);
-        else
+        else {
+            pc_image_move_tenants(e);
             image = pc_image_alloc(name, e->w, e->h, e->kind, e->depth, e->x, e->y);
+        }
         if (image && (w <= 0 || h <= 0 || w > e->w || h > e->h)) {
             pc_image_fail("larger than its home", name);
             return 0;

@@ -1073,6 +1073,11 @@ suites = ["relief_shade_steps_smoke", "material_relief_smoke"]
 paths = ["pc/src/image_table.*", "pc/tests/image_table_smoke.py", "pc/tests/image_table_test.c", "game/common/image.zig"]
 suites = ["image_table_smoke", "ctest"]
 
+# ---- the images the host places: a shared image's claim of its home moves an image drawn by handle off it ----
+[[rule]]
+paths = ["pc/src/boot_sdk.c", "pc/src/image_homes.h", "pc/tests/image_tenant_smoke.py"]
+suites = ["image_tenant_smoke", "image_table_smoke"]
+
 # ---- the internal resolution's choice: auto, the fixed choice it keeps, RPC scale_setting / scale_fixed, the save ----
 [[rule]]
 paths = ["pc/src/dev_rpc.c", "pc/src/dev_overlay.cpp", "pc/src/project_settings.cpp"]

@@ -7,7 +7,9 @@
  * draw, with the blend mode; pc_image_palette_word: the palette word of the CLUT that starts at (x, y) in an image (a palette's colour x,
  * row 0, or a texture's own rows that hold CLUTs); pc_image_page_word_at: the page word of the page that holds the image's word (x, y), and
  * that texel's u, v in it (an image that is not a page's whole). (The words go when the draws carry handles: T8.) pc_image_read: the
- * image's words back (what lies at its place: a screen keeps what it borrows and puts it back). */
+ * image's words back (what lies at its place: a screen keeps what it borrows and puts it back). pc_image_create of a shared image
+ * (image_homes.h pc_image_shared) places it at its home; an image drawn by handle still there moves to free pages first (boot_sdk.c
+ * pc_image_move_tenants). */
 #include "upload_mode.h"
 
 typedef int pc_image;
