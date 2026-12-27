@@ -703,6 +703,8 @@ def suites(args, mode="egl"):
                        "editor select/move/reset/delete; GPU/CPU cost; the town house's dust (34/0)"),
             Suite("glow_stability_smoke", [PY, str(TESTS / "glow_stability_smoke.py"), "--card", str(args.save)], 600,
                   note="save point: one steady glow, stable id, overrides persist; prologue fight: effect glows unshadowed, smooth"),
+            Suite("effects_lighting_smoke", [PY, str(TESTS / "effects_lighting_smoke.py"), "--card", str(args.save)], 300,
+                  note="Vulkan: effects composed over the lit picture: the save point's column adds as much at baked 0.3 as at 1.0"),
             Suite("emissive_smoke", [PY, str(TESTS / "emissive_smoke.py"), "--card", str(args.save)], 300,
                   note="emissive texels: 0 is the picture without them (pixel-identical), marked panes glow and "
                        "nothing else changes, curated entries found in their rooms, editor mask saved and "

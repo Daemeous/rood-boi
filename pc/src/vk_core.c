@@ -388,14 +388,15 @@ static void check_untrack(VkImageView view)
 static int check_rendering(const vk_attachments* a, void* caller)
 {
     int ok = 1, samples = 0;
-    VkImageView views[6];
-    int count = 0;
+    VkImageView views[7];
+    int count = 0, colors = 0;
     for (int i = 0; i < a->color_count; i++)
-        views[count++] = a->colors[i];
+        if (a->colors[i]) /* (none: its writes dropped) */
+            views[count++] = a->colors[i], colors++;
     if (a->depth)
         views[count++] = a->depth;
     for (int k = 0; k < count; k++) {
-        const char* what = k < a->color_count ? "colour" : "depth";
+        const char* what = k < colors ? "colour" : "depth";
         int slot = -1;
         for (int i = 0; i < VK_VIEW_REGISTRY && slot < 0; i++)
             if (view_registry[i].view == views[k])
@@ -1515,7 +1516,7 @@ void vk_begin_rendering(const vk_attachments* a)
         end_scope();
     if (vk_checks_on())
         check_rendering(a, __builtin_return_address(0));
-    VkRenderingAttachmentInfo colors[5], depth;
+    VkRenderingAttachmentInfo colors[6], depth;
     for (int i = 0; i < a->color_count; i++)
         colors[i] = (VkRenderingAttachmentInfo){ .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
             .imageView = a->colors[i],
@@ -2281,7 +2282,7 @@ static VkPipeline create_graphics(const vk_pipeline_desc* d)
         multisample.pNext = &locations;
     VkPipelineDepthStencilStateCreateInfo depth = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
         .depthCompareOp = VK_COMPARE_OP_ALWAYS };
-    VkPipelineColorBlendAttachmentState attachments[5];
+    VkPipelineColorBlendAttachmentState attachments[6];
     for (int i = 0; i < d->color_count; i++)
         attachments[i] = blend_state(d->blend, d->write_masks[i]);
     VkPipelineColorBlendStateCreateInfo blend = { .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,

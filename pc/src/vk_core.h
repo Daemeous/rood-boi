@@ -256,7 +256,7 @@ void vk_barrier(void);
  * attachment, over a render area. A scope with the same attachments stays
  * open; otherwise the open one ends, a barrier follows and a new one begins. */
 typedef struct {
-    VkImageView colors[5];
+    VkImageView colors[6]; /* (a view may be VK_NULL_HANDLE: that attachment's writes are dropped) */
     int color_count;
     VkImageView depth;
     int width, height;
@@ -318,7 +318,7 @@ typedef struct {
     /* Per colour attachment write masks (RGBA bits 1,2,4,8), and the blend
      * state shared by all attachments that write (-1: none, else the PS1
      * mode 0-3; 4: alpha "over" for the overlay-style passes). */
-    unsigned write_masks[5];
+    unsigned write_masks[6];
     int blend;
     /* Multisampling: samples per pixel (0/1 single), and with centre set
      * every sample at the pixel centre (VK_EXT_sample_locations, when

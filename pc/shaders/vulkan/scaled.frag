@@ -90,11 +90,16 @@ layout(std140, binding = 0) uniform Present {
     // A character's rim light (actor_rim.h pc_actor_rim_slots): per slot (tag 1..8) [2 tag - 2] the colour (texel x it),
     // w 1 in use, [2 tag - 1] the copy's offset in view space; [16] strength, softness, width (times the copy's).
     vec4 rim_[17];
+    vec4 fx_; // x: the effects record's light is added times this (post.h pc_post_frame effects_light: 1 / the auto exposure's boost)
 } u;
 #include "material_pack.glsl"
+#include "blend_style.glsl"
 layout(binding = 23) uniform sampler2D material_tex; // the material target (material_pack.glsl)
 layout(binding = 24) uniform sampler2D reflect_tex; // traced reflections (rgb), GI resolution
-// The target's translucent layer (vk_hw.h vk_layer; i1.w 1 when bound): the G-buffer and depth of the nearest
+// The target's effects record (vk_hw.h vk_target fx; i1.w & 2 when bound): the light adding blends left in the colour, so
+// the rest is lit and the light is added over it at its own value (surface_colour).
+layout(binding = 31) uniform sampler2D fx_tex;
+// The target's translucent layer (vk_hw.h vk_layer; i1.w & 1 when bound): the G-buffer and depth of the nearest
 // translucent surface in front of what the target holds (colour .a its opacity; depth 1 where there is none).
 layout(binding = 25) uniform sampler2D layer_color;
 layout(binding = 26) uniform sampler2D layer_normal;
@@ -227,7 +232,9 @@ ivec2 texel(vec2 uv_) {
     return ((rect.xy * scale + p) % (ivec2(1024, 512) * scale));
 }
 float depth_at(vec2 uv_) { return texelFetch(depth_tex, texel(uv_), 0).r; }
-vec3 base(vec2 uv_) {
+// The target's value under this window pixel: `src` the colour, or the effects record (the same taps: the record and the colour
+// describe the same footprint).
+vec4 base_of(sampler2D src, vec2 uv_) {
     vec2 size = vec2(rect.zw * scale);
     if (filtered == 3) { // 2, but a texel the other side of an edge between a surface and what is drawn flat (the backdrop) is left out: the pixel's light is that of
                          // its own depth texel, so a mix of both would be lit as the one while holding the other (a line along the stage's far rim)
@@ -236,13 +243,13 @@ vec3 base(vec2 uv_) {
         vec2 origin = uv_ * size - per * 0.5;
         float dc = depth_at(uv_);
         bool surface = dc < 1.0 && dc * 65536.0 >= 0.5;
-        vec3 sum = vec3(0.0), all = vec3(0.0);
+        vec4 sum = vec4(0.0), all = vec4(0.0);
         float kept = 0.0;
         for (int j = 0; j < n.y; j++)
             for (int i = 0; i < n.x; i++) {
                 ivec2 p = clamp(ivec2(origin + (vec2(i, j) + 0.5) * per / vec2(n)), ivec2(0), ivec2(size) - 1);
                 ivec2 t = ((rect.xy * scale + p) % (ivec2(1024, 512) * scale));
-                vec3 c = texelFetch(target, t, 0).rgb;
+                vec4 c = texelFetch(src, t, 0);
                 float ds = texelFetch(depth_tex, t, 0).r;
                 all += c;
                 if ((ds < 1.0 && ds * 65536.0 >= 0.5) == surface) sum += c, kept += 1.0;
@@ -253,20 +260,21 @@ vec3 base(vec2 uv_) {
         vec2 per = size / view;
         ivec2 n = clamp(ivec2(ceil(per - 0.001)), ivec2(1), ivec2(8));
         vec2 origin = uv_ * size - per * 0.5;
-        vec3 sum = vec3(0.0);
+        vec4 sum = vec4(0.0);
         for (int j = 0; j < n.y; j++)
             for (int i = 0; i < n.x; i++) {
                 ivec2 p = clamp(ivec2(origin + (vec2(i, j) + 0.5) * per / vec2(n)), ivec2(0), ivec2(size) - 1);
-                sum += texelFetch(target, ((rect.xy * scale + p) % (ivec2(1024, 512) * scale)), 0).rgb;
+                sum += texelFetch(src, ((rect.xy * scale + p) % (ivec2(1024, 512) * scale)), 0);
             }
         return sum / float(n.x * n.y);
     }
     if (filtered == 1) { // bilinear inside the display area
         vec2 p = clamp(uv_ * size, vec2(0.5), size - 0.5) + vec2(rect.xy * scale);
-        return texture(target, p / vec2(textureSize(target, 0))).rgb;
+        return texture(src, p / vec2(textureSize(src, 0)));
     }
-    return texelFetch(target, texel(uv_), 0).rgb;
+    return texelFetch(src, texel(uv_), 0);
 }
+vec3 base(vec2 uv_) { return base_of(target, uv_).rgb; }
 // A cube-map lookup in shadow slot `slot` (GL face selection and
 // orientation, as the faces were rendered).
 float stored(int slot, vec3 d) {
@@ -812,6 +820,24 @@ vec4 surface_colour(Surface s, ivec2 q, out bool early, out bool over) {
             vec3 sum = vec3(0.0);
             vec4 shade = s.shade;
             vec3 vertex_light = shade.a > 0.75 ? shade.rgb * (255.0 / 128.0) : shade.rgb;
+            // The light adding blends left in the colour (the effects record, A: hw_frag.glsl, native_frag.glsl fx_out; read
+            // through the colour's own footprint, base_of) is not lit: the rest (C - A, everything else the blends made, surface,
+            // smoke and shadows, as the scene) is lit, and A added over the light below. A is held at most C, per channel: a
+            // subtraction after the light (a shadow over a glow) takes from the colour, not the record, and where the target's
+            // values saturated C - A is less than the rest was; there the rest is lit darker, the sum never above C at baked 1.
+            // A record in light (a = 0: the linear session's) is compared, taken off and added in light. (An emissive texel's
+            // G-buffer carries its emission instead: lit with its effects, as before.)
+            vec3 fx_light = vec3(0.0);
+            bool fx_in_light = false;
+            if ((u.i1.w & 2) != 0 && !s.layer && !em_px) {
+                vec4 fx = base_of(fx_tex, uv);
+                if (any(greaterThan(fx.rgb, vec3(0.0)))) {
+                    fx_in_light = fx.a < 0.125;
+                    vec3 own = fx_in_light ? blend_decode(c) : c;
+                    fx_light = clamp(fx.rgb, vec3(0.0), max(own, vec3(0.0)));
+                    c = fx_in_light ? blend_encode(own - fx_light) : own - fx_light;
+                }
+            }
             vec3 bsh = baked_shadow(vertex_light, shade.a, n.a); // (sun and sky, indirect, lights)
             vec3 world = inverse_rotation() * (p - camera_translation);
             vec3 world_normal = normalize(normal_to_world() * normal);
@@ -1002,6 +1028,11 @@ vec4 surface_colour(Surface s, ivec2 q, out bool early, out bool over) {
             }
             if (em_px) c = max(c, em);
             c = rim_over(c, rim);
+            if (any(greaterThan(fx_light, vec3(0.0)))) { // over the light, taken off the auto exposure's boost (fx_.x) in light
+                float k = u.fx_.x;
+                if (fx_in_light) c = blend_encode(blend_decode(c) + fx_light * k);
+                else c = k == 1.0 ? c + fx_light : c + blend_encode(blend_decode(fx_light) * k);
+            }
             lit_done = true;
             c += range_disk_add(q, d, n, void_px); // the battle range disk (above), under the fog and the haze like the surface
             disk_done = true;
@@ -1096,7 +1127,7 @@ void main() {
             break;
         }
         r = x, early = e, over = o;
-        if (u.i1.w == 0 || ui)
+        if ((u.i1.w & 1) == 0 || ui)
             break;
         vec4 lc = texelFetch(layer_color, q, 0);
         layer_d = texelFetch(layer_depth, q, 0).r;

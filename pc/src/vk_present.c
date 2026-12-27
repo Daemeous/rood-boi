@@ -206,6 +206,8 @@ typedef struct {
     /* A character's rim light (actor_rim.h pc_actor_rim_slots; scaled.frag rim_): per slot its colour and in use, its
      * view-space offset; [16] the look (strength, softness, width). */
     float rim[PC_ACTOR_RIM_SLOTS * 2 + 1][4];
+    /* x: the effects record's light is added times this (post.h pc_post_frame effects_light; scaled.frag fx_). */
+    float fx[4];
 } present_ubo;
 
 /* ---- swapchain ---- */
@@ -374,12 +376,14 @@ static int make_pipelines(void)
 {
     /* 12-15: the probe field (vk_probes.inc); 16: the lights; 17: the medium's texture; 18, 19: the fog volumes;
      * 20: the menu's backdrop (backdrop_keep); 21, 22: the particles (vk_particles.inc) */
-    VkDescriptorType scaled_types[31];
-    for (int i = 0; i < 31; i++)
+    VkDescriptorType scaled_types[32];
+    for (int i = 0; i < 32; i++)
         scaled_types[i] = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     scaled_types[0] = scaled_types[12] = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     scaled_types[16] = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    scaled_set = vk_push_layout(scaled_types, 31); /* 23: the material target; 24: traced reflections; 25-30: the target's translucent layer */
+    /* 23: the material target; 24: traced reflections; 25-30: the target's translucent layer; 31: its effects record (32: the
+     * push descriptors' least limit, all taken) */
+    scaled_set = vk_push_layout(scaled_types, 32);
     single_set = vk_push_layout(&scaled_types[1], 1);
     triple_set = vk_push_layout(&scaled_types[1], 3);
     scaled_layout = make_layout(scaled_set, 0);
@@ -907,6 +911,7 @@ static void fill_present_ubo(present_ubo* u, int x, int y, int w, int h, int vie
     u->tilt[0] = pf->tilt[0], u->tilt[1] = pf->tilt[1], u->tilt[2] = pf->tilt[2] * view_h / 720.0f;
     u->tilt[3] = pf->near_blur; /* scaled.frag: the share of the blur in front of the focal plane */
     u->look[0] = pf->shoulder[0], u->look[1] = pf->shoulder[1], u->look[2] = pf->tilt_feather, u->look[3] = pf->focus_far;
+    u->fx[0] = pf->effects_light > 0.0f ? pf->effects_light : 1.0f;
     memcpy(u->fog, pf->fog, sizeof u->fog);
     u->fog_range[0] = pf->fog_range[0], u->fog_range[1] = pf->fog_range[1];
     /* Lighting: world-space lights (every one: a storage buffer, binding
@@ -1612,7 +1617,9 @@ static int present_frame(const pc_present_display* display)
             for (int i = 0; i < 6; i++)
                 vk_descriptors_image(&d, 25 + i, layer_images[i] ? layer_images[i]->view : i == 5 ? vk_hw.dummy_depth.view : vk_hw.dummy_color.view,
                     vk.nearest);
-            pu->i1[3] = layer != NULL;
+            /* The target's effects record (vk_hw.h vk_target fx): the effects over its surfaces composed over their light. */
+            vk_descriptors_image(&d, 31, t->fx.view ? t->fx.view : vk_hw.dummy_color.view, vk.linear); /* (as the colour: scaled.frag base_of) */
+            pu->i1[3] = (layer != NULL) | (t->fx.view ? 2 : 0);
             vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, scaled_layout);
             vkCmdDraw(cmd, 3, 1, 0, 0);
             pc_cost_mark("lit_pass_record");

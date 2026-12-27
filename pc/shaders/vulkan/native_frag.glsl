@@ -57,6 +57,9 @@ layout(location = 1) out vec4 normal_out;
 layout(location = 2) out vec4 albedo_out;
 layout(location = 3) out vec4 shade_out;
 layout(location = 4) out vec4 material_out; // material_pack.glsl (all 0: no material)
+// The effects record (vk_hw.h vk_target fx): 0 from every opaque draw; blended texels (semi_pass 2, any list) blend it as the colour,
+// an adding one's colour into it (blend_style.glsl fx_light_source), so the present pass adds that light over the lit rest.
+layout(location = 5) out vec4 fx_out;
 #include "tex_resources.glsl"
 #include "emissive.glsl"
 #include "material_graph.glsl"
@@ -246,6 +249,7 @@ bool variant_texel(uint variant, uint u, uint v, uint win, out vec4 material, ou
 }
 #include "blend_style.glsl"
 void render() {
+    fx_out = vec4(0.0);
     // The editor's cutaway: inside the cone from the eye to the focus (its
     // radius at the focus cut_focus.w: a circle of constant size on screen),
     // a ghost out to 3/4 of the radius (cut_scale.w of its pixels kept, and
@@ -527,6 +531,8 @@ void render() {
         }
         color = blend_source(c, u.composite_mode - 1, vec3(u.half_alpha, u.sub_strength, u.add_gain), coverage);
     }
+    if (u.semi_pass == 2) // (as hw_frag.glsl's)
+        fx_out = fx_light_source(color, u.composite_mode, u.sub_strength, int(u.fx.x));
     normal_out = vec4(normalize(v_normal) * 0.5 + 0.5, ghost ? 0.55 : u.surface);
     // A character with the game's rim light (actor_rim.h): its slot's tag in the albedo's alpha (1 elsewhere); the
     // present pass lights the band (scaled.frag actor_rim).
@@ -547,6 +553,7 @@ void render() {
         }
         color = vec4(rgb, a);
         albedo_out = vec4(base, a); // (each attachment blends by its own alpha)
+        fx_out = vec4(0.0, 0.0, 0.0, a); // (the light under it covered as the colour is)
         gl_FragDepth = depth;
         return;
     }

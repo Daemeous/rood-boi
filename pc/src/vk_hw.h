@@ -28,6 +28,13 @@ typedef struct {
      * roughness, specular, metal, cavity and the relief normal, packed
      * (VK_MATERIAL_FORMAT); all 0 where a texel has no material. */
     vk_image material;
+    /* The effects record (the colour's format): the share of the colour that is light from adding blends (B + F: a spell, a
+     * trail, a hit's puff, a save point's light column), blended with the colour's own blend state, so every blend after them
+     * acts on it as on the colour (a half blend halves it, a subtraction leaves it). The present pass lights the rest of the
+     * colour (surface, smoke, shadows: everything else the blends made) and adds this over the light at its own value (scaled.frag
+     * surface_colour). rgb: the light (in the target's own values, or in light where the linear session drew it: blend_style.glsl
+     * fx_light_source); a > 0: a classic blend reached it. Opaque draws, fills and uploads set it to 0. */
+    vk_image fx;
     vk_layer layer; /* (no images until a region pass draws into this target) */
 } vk_target;
 typedef struct {

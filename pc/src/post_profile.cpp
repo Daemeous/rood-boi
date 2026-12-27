@@ -1670,8 +1670,11 @@ extern "C" void pc_post_frame_get(pc_post_frame* out)
             ev_auto = fabsf(want - ev_auto) <= step ? want : ev_auto + (want > ev_auto ? step : -step);
         }
         ev += ev_auto;
+        f.effects_light = exp2f(-ev_auto);
     } else if (!menu_model) /* (the menu's model view keeps the world's adaptation for after it) */
         ev_auto = 0;
+    if (get(v, "exposure_mode") != 1)
+        f.effects_light = 1.0f;
     f.exposure_scale = exp2f(ev);
     pc_post_active_ev = ev;
     /* The grade pass. */

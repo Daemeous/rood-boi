@@ -236,6 +236,7 @@ typedef struct {
     float hole_axis[4], hole_up[4], hole_params[4], hole_look[4]; /* hole_draw's */
     /* A character's rim light (actor_rim.h): [0] its slot's tag / 255 (pc_actor_rim_slot), 0 none */
     float rim[4];
+    float fx[4]; /* [0] a classic blend's pipeline (0 B/2 + F/2, 1 B + F, 2 B - F, 3 B + F/4: native_frag.glsl fx_out) */
 } native_ubo;
 _Static_assert(offsetof(native_ubo, projection) == 48 && offsetof(native_ubo, rules) == 96
         && offsetof(native_ubo, split) == 144 && offsetof(native_ubo, objects) == 168
@@ -253,7 +254,7 @@ _Static_assert(offsetof(native_ubo, projection) == 48 && offsetof(native_ubo, ru
         && offsetof(native_ubo, see_params) == 704 && offsetof(native_ubo, see_a) == 720 && offsetof(native_ubo, see_b) == 784
         && offsetof(native_ubo, hole) == 848 && offsetof(native_ubo, hole_axis) == 864 && offsetof(native_ubo, hole_up) == 880
         && offsetof(native_ubo, hole_params) == 896 && offsetof(native_ubo, hole_look) == 912
-        && offsetof(native_ubo, rim) == 928 && sizeof(native_ubo) == 944,
+        && offsetof(native_ubo, rim) == 928 && offsetof(native_ubo, fx) == 944 && sizeof(native_ubo) == 960,
     "native_ubo must match native_common.glsl's std140 layout");
 /* material_graph.cpp: the node material graphs' values table (absent: none). */
 extern const float* pc_material_graph_values(int* count) __attribute__((weak));
@@ -291,8 +292,8 @@ static int vk_native_pipelines(int set, int samples)
         { 7, 0, VK_FORMAT_R16_UINT, offsetof(mesh_vertex, emissive_scope) },
         { 8, 0, VK_FORMAT_R16_UINT, offsetof(mesh_vertex, variant) },
     };
-    const VkFormat formats[5] = { vk_hw_color_format(), VK_TARGET_FORMAT, VK_TARGET_FORMAT, VK_SHADE_FORMAT,
-        VK_MATERIAL_FORMAT };
+    const VkFormat formats[6] = { vk_hw_color_format(), VK_TARGET_FORMAT, VK_TARGET_FORMAT, VK_SHADE_FORMAT,
+        VK_MATERIAL_FORMAT, vk_hw_color_format() };
     vk_pipeline_desc d = { .vertex = vs,
         .geometry = gs,
         .fragment = fs,
@@ -301,10 +302,10 @@ static int vk_native_pipelines(int set, int samples)
         .binding = &binding,
         .attributes = attributes,
         .attribute_count = 9,
-        .color_count = 5,
+        .color_count = 6,
         .color_formats = formats,
         .depth_format = vk.depth_format,
-        .write_masks = { 15, 15, 15, 15, 15 },
+        .write_masks = { 15, 15, 15, 15, 15, 15 }, /* (5: the effects record, vk_hw.h vk_target fx: a surface, none over it) */
         .blend = -1,
         .samples = samples };
     vk_native_opaque[set] = vk_pipeline(&d);
@@ -318,6 +319,7 @@ static int vk_native_pipelines(int set, int samples)
     d.samples = samples;
     d.write_masks[0] = 15;
     d.write_masks[2] = 7;
+    d.write_masks[5] = 15; /* the light the blends leave in the colour (native_frag.glsl fx_out), blended as the colour is */
     d.blend = 7;
     vk_native_soft[set] = vk_pipeline(&d);
     d.write_masks[2] = 0;
@@ -1230,6 +1232,7 @@ static int vk_draw_translucent(uint32_t id, int first, int count, const render_t
             s.ubo.semi_pass = 2;
             s.ubo.composite_mode = composite ? mode + 1 : 0;
             int pipeline = composite ? vk_linear_pipeline(mode, s.ubo.sub_strength) : style == PC_BLEND_ALPHA ? 0 : mode;
+            s.ubo.fx[0] = (float)pipeline; /* (classic: its blend; native_frag.glsl fx_out) */
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk_native_blend[set][pipeline]);
             vk_depth_state(1, VK_COMPARE_OP_ALWAYS, 0);
             if (vk_use_instance(&s, list, in, target, cam, 1, &interpolated))

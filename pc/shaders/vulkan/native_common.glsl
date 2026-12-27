@@ -83,6 +83,8 @@ layout(std140, binding = 0) uniform Draw {
     // 928: a character's rim light (actor_rim.h): x its slot's tag (1..8, / 255) for the albedo target's alpha (the
     // present pass draws the rim from it: scaled.frag actor_rim), 0 none
     vec4 rim;
+    // 944: x a classic blend's pipeline (0 B/2 + F/2, 1 B + F, 2 B - F, 3 B + F/4: native_frag.glsl fx_out)
+    vec4 fx;
 } u;
 // Animated materials (render_list_uv_effects), entry 0 none: the UV offset
 // the game's effect writes this frame (offset.xy), its window (base u, v,

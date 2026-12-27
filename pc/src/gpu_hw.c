@@ -5459,16 +5459,16 @@ int pc_aa_msaa_max(void)
 #endif
     return gl_ms_max();
 }
-/* The twins' memory budget (four colour images, two depths, six more at 24 bytes a sample): fewer samples past it
+/* The twins' memory budget (four colour images, two depths, six more at 24 bytes a sample; Vulkan's effects record more): fewer samples past it
  * (0: none fits). Decided over the WHOLE target, not the area (a count that followed the area re-made the twins and their pipelines several times a frame). */
 static int ms_samples_in_budget(int samples)
 {
-    double budget = 1073741824.0;
+    double budget = 1073741824.0, bytes = 24;
 #ifdef ROOD_VULKAN
     if (pc_vk_on())
-        budget = pc_vk_hw_ms_budget();
+        budget = pc_vk_hw_ms_budget(), bytes = pc_vk_hw_ms_bytes();
 #endif
-    double full = (double)(1024 * pc_hw_scale_x) * (512 * pc_hw_scale) * 24;
+    double full = (double)(1024 * pc_hw_scale_x) * (512 * pc_hw_scale) * bytes;
     while (samples > 2 && full * samples > budget)
         samples /= 2;
     return full * samples > budget ? 0 : samples;
@@ -5671,7 +5671,7 @@ static int ms_begin(GLuint fbo, const int* clip)
     /* The twins cover the target from (0, 0) to past the area (64-pixel steps). */
     int w = ((x1 + 63) & ~63) * pc_hw_scale_x, h = ((y1 + 63) & ~63) * pc_hw_scale;
     w = w > target_w * pc_hw_scale_x ? target_w * pc_hw_scale_x : w, h = h > target_h * pc_hw_scale ? target_h * pc_hw_scale : h;
-    /* The twins' memory budget (four colour images, two depths, six more at 24 bytes a sample): fewer samples past it. It is
+    /* The twins' memory budget (four colour images, two depths, six more at 24 bytes a sample; Vulkan's effects record more): fewer samples past it. It is
      * decided over the WHOLE target, not the area: the area changes within a frame (the field, a menu's panel, the replay),
      * and a count that followed it re-made the twins and their pipelines several times a frame (a pipeline destroyed under
      * the commands that bound it was the device loss of `aa msaa8` flipping). One count for the frame, and the same one

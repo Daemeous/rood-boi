@@ -230,6 +230,12 @@ paths = ["pc/src/gpu_hw.c", "pc/src/blend_style.h", "pc/src/render.*", "pc/src/r
          "pc/src/tex_provider.*", "pc/src/hw_calls.*", "pc/third_party/glslang/*"]
 suites = ["@render"]
 
+# ---- effects composed over the lit picture (the effects record: vk_hw.h vk_target fx, scaled.frag surface_colour) ----
+[[rule]]
+paths = ["pc/shaders/vulkan/scaled.frag", "pc/shaders/vulkan/hw_frag.glsl", "pc/shaders/vulkan/native_frag.glsl", "pc/shaders/vulkan/ms_*",
+         "pc/src/vk_hw.*", "pc/src/vk_render.inc", "pc/src/vk_present.c", "pc/src/vk_core.*", "pc/tests/effects_lighting_smoke.py"]
+suites = ["effects_lighting_smoke"]
+
 # ---- vertex positions (the floor snap, the game's camera, room group origins, the world palette and the camera in the vertex stage) ----
 [[rule]]
 paths = ["pc/src/render.*", "pc/src/room_native.c", "pc/src/actor_native.c", "pc/src/actor_prepare.c", "pc/src/effect_native.c", "pc/src/dev_state.*",

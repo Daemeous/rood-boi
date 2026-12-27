@@ -64,6 +64,10 @@ typedef struct {
     int grade_own; /* the grade pass the profile itself wants (grade also runs for a screen fade: vk_present.c decides that from the image's own fade) */
     int bloom; /* 0 none, PC_BLOOM_GAUSSIAN, PC_BLOOM_CONVOLUTION */
     float bloom_threshold, bloom_knee, bloom_size, exposure_scale;
+    /* The light adding blends left over the picture (scaled.frag surface_colour, the effects record) is taken times this
+     * before it is added over the lit picture: 1 / the auto exposure's boost, so effects keep their own brightness while
+     * the eye adapts to the room (the exposure setting itself applies to them as to everything); 1 without auto exposure. */
+    float effects_light;
     float bloom_kernel[5]; /* convolution kernel: streaks, streak intensity, angle (deg), falloff, core */
     int meter; /* auto exposure: meter this frame's picture (pc_post_meter_result) */
     int meter_own; /* the meter the profile wants (it runs only with the grade pass) */

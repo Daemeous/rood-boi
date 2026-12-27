@@ -27,6 +27,7 @@ layout(push_constant) uniform Push {
     float darken_amount, darken_full, darken_none; // text's stem darkening (text_darken)
     float darken_target; // the target's pixels per output pixel (the darkening is sized in output pixels)
     ivec2 scale; // the target's (and the capture's) pixels per VRAM pixel
+    float fx_mode; // pass 2 with a classic pipeline: its blend (0 B/2 + F/2, 1 B + F, 2 B - F, 3 B + F/4: fx_light_source)
 } pc;
 layout(binding = 0) uniform usampler2D vram;
 #ifdef SURFACE_MS // MSAA (hw_ms.frag): the native surfaces' depth multisampled, sample 0
@@ -43,6 +44,9 @@ layout(location = 1) out vec4 normal_out;
 layout(location = 2) out vec4 albedo_out;
 layout(location = 3) out vec4 shade_out;
 layout(location = 4) out vec4 material_out; // material_pack.glsl (lit textured 3D packets only)
+// The effects record (vk_hw.h vk_target fx): written by the opaque pipelines (0), the blend pipelines (pass 2, blended as the
+// colour: an adding blend's light, blend_style.glsl fx_light_source) and the 2D shapes' cover; the other pipelines leave it.
+layout(location = 5) out vec4 fx_out;
 #include "blend_style.glsl"
 #include "tex_resources.glsl"
 #include "text_dist.glsl"
@@ -202,6 +206,10 @@ void main() {
         if (cover < 0.002) discard;
         color = vec4(c, cover);
     }
+    // The effects record (fx_light_source): the light adding blends leave in the colour; 0 from opaque texels. A 2D shape over
+    // ("over" by coverage) covers it as it covers the colour.
+    fx_out = (flags & 65u) == 64u ? vec4(0.0, 0.0, 0.0, color.a)
+           : pc.pass == 2 ? fx_light_source(color, pc.composite_mode, pc.sub_strength, int(pc.fx_mode)) : vec4(0.0);
     bool lit = v_normal.w > 0.5 && !tint_flat;
     // a: 1 room surface, 0.75 something moving (character, prop), 0 unlit
     normal_out = lit ? vec4(normalize(v_normal.xyz) * 0.5 + 0.5, v_normal.w > 0.9 ? 1.0 : 0.75) : vec4(0.0);
