@@ -47,7 +47,7 @@ functions = [
 [subsystem.battle_5BF94.views]
 types = ["vs_battle_textBox", "vs_battle_stringContext_t", "vs_action_t"]
 globals = ["vs_menu_sceneNotificationBuffer", "vs_menu_sceneNotificationTimer", "vs_menu_sceneNotificationTimed", "vs_battle_stringContext", "vs_main_actions",
-           "vs_battle_menuStrings", "vs_battle_textBoxes", "vs_battle_doorStrings"]
+           "vs_battle_menuStrings", "vs_battle_textBoxes", "vs_battle_doorStrings", "vs_render_legacyTexturePageReservations"]
 
 # Keep the battle loop resident so snapshots and rewind can resume its stack
 # across a reload of the development host's Zig library.

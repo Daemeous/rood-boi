@@ -413,6 +413,7 @@ static void _shutdownMemcard(void)
 {
     vs_main_enableReset(1);
     vs_main_freeHeap(_spmcimg);
+    pc_image_free_named("title.card_sheet"); /* (the title runs no page retirements: its sheet goes with its data) */
 }
 
 enum fileMenuElementState_e {
@@ -3583,6 +3584,7 @@ static int _titleFadeOutDraws;
 void vs_title_begin(void)
 {
     _titlePhase = titleEnter;
+    pc_image_free_placed(); /* (the title starts with every page its own: what the battle placed, the game left with it) */
 }
 
 int vs_title_exec(int* result)

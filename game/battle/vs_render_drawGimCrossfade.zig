@@ -5,10 +5,16 @@ const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 const sprite_item = @import("common").sprite_item;
 const frames = common.frames;
+const gim_images = @import("gim_images.zig");
 
 /// getTPage(tp, abr, x, y) (libgpu's macro): a draw-mode word.
 fn tpage(tp: c_int, abr: c_int, x: c_int, y: c_int) c_uint {
     return 0xE1000000 | @as(c_uint, @bitCast((((tp & 3) << 7) | ((abr & 3) << 5) | ((y & 0x100) >> 4) | ((x & 0x3FF) >> 6) | ((y & 0x200) << 2)) & 0x9FF));
+}
+
+/// A page word as a draw-mode word (what tpage gives).
+fn drawModeWord(page: c_int) c_uint {
+    return 0xE1000000 | @as(c_uint, @bitCast(page));
 }
 
 /// orig: vs_render_drawGimCrossfade (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
@@ -17,6 +23,7 @@ pub fn vs_render_drawGimCrossfade(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]c_u
     const image = image_arg.?;
     const tiles: [*]align(1) u16 = @ptrCast(&image.imageTable[4]); // the PS1's image + 0x200: past the table's first four words
     const mode: c_int = psx.getBits(image, "is8Bit");
+    var picture = gim_images.Texels{ .id = image.id }; // ROOD_PC: the picture's texels, by handle
     // the frame shown (the other buffer): sampled per column, and drawn into (its draw area: fb, where it lies)
     const shown = frames.buffer(if (v.g.vs_main_frameBuf().* == 0) 1 else 0);
     const fb: c_int = frames.xy(shown, 0, 0) & 0xFFFF;
@@ -67,7 +74,6 @@ pub fn vs_render_drawGimCrossfade(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]c_u
             if (tile != 0) {
                 const atlas = tile >> 2;
                 const uv = ((tile << 6) & 192) | (((atlas & 31) * 15) << 8) | clut;
-                const tx = ((@as(c_int, image.vramSlot) - 18) << 6) + (atlas & 448);
                 const at_y = ((y * 30 - height) >> 1) + x - top;
                 // (the tile less the boxes of the words: pieces of it)
                 var pieces: [32][4]c_int = undefined;
@@ -116,7 +122,7 @@ pub fn vs_render_drawGimCrossfade(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]c_u
                 var pi: usize = 0;
                 while (pi < n) : (pi += 1) {
                     const r = pieces[pi];
-                    _ = sprite_item.sprite(ot, 128, r[0] | ((at_y + r[1]) << 16), ((r[3] - r[1]) << 16) | (r[2] - r[0]), @bitCast(tpage(mode, 0, tx, 256)), (uv & ~@as(c_int, 0xffff)) | ((uv & 0xff) + r[0]) | ((((uv >> 8) & 0xff) + r[1]) << 8));
+                    _ = sprite_item.sprite(ot, 128, r[0] | ((at_y + r[1]) << 16), ((r[3] - r[1]) << 16) | (r[2] - r[0]), @bitCast(drawModeWord(picture.pageWord((atlas >> 6) & 7, mode, 0))), (uv & ~@as(c_int, 0xffff)) | ((uv & 0xff) + r[0]) | ((((uv >> 8) & 0xff) + r[1]) << 8));
                 }
                 if (n != 1 or pieces[0][0] != 0 or pieces[0][1] != 0 or pieces[0][2] != 64 or pieces[0][3] != 15) {
                     // (what the boxes took out was black texels of the picture too, which the blend darkens the frame by: the tile's own place, black, drawn before its pieces)

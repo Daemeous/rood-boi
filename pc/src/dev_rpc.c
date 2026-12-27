@@ -4273,16 +4273,19 @@ static void handle_method(int peer, const char* request)
         int table = 0, allocations = 0;
         if (params && member(params, "allocations"))
             bool_value(member(params, "allocations"), &allocations);
-        if (params && (member(params, "place") || member(params, "unplace") || allocations)) {
-            /* The images the host places (images.h, T5 S4): {allocations: true} lists them; {place: {name, w, h, kind, depth, x, y}} places
-             * one ({handle}); {unplace: handle} frees one. A refusal is an RPC error with the reason, never a fault. */
+        if (params && (member(params, "place") || member(params, "unplace") || member(params, "release") || allocations)) {
+            /* The images the host places (images.h, T5 S4): {allocations: true} lists them; {place: {name, w, h, kind, depth, x, y, near?}} places
+             * one ({handle}; near: [x, y, ...] the places it may go where its own is held only by retiring images, pc_image_alloc_near);
+             * {unplace: handle} frees one; {release: name} gives one up (freed after the game's retirement frames). A refusal is an RPC error
+             * with the reason, never a fault. */
             /* (weak: the studio links this unit without the game's images, boot_sdk.c) */
-            extern int pc_image_place(const char*, int, int, pc_image_kind, int, int, int, const char**) __attribute__((weak));
+            extern int pc_image_place_near(const char*, int, int, pc_image_kind, int, int, int, const short*, int, const char**) __attribute__((weak));
             extern int pc_image_unplace(int, const char**) __attribute__((weak));
+            extern void pc_image_release_named(const char*) __attribute__((weak));
             extern int pc_image_allocations_json(char*, int) __attribute__((weak));
             const char* why = NULL;
             const char* place = member(params, "place");
-            if (!pc_image_place) {
+            if (!pc_image_place_near) {
                 fail(peer, id, -32000, "no images in this build");
                 return;
             }
@@ -4294,11 +4297,27 @@ static void handle_method(int peer, const char* request)
                 number_value(member(place, "w"), &w), number_value(member(place, "h"), &h);
                 number_value(member(place, "kind"), &kind), number_value(member(place, "depth"), &depth);
                 number_value(member(place, "x"), &x), number_value(member(place, "y"), &y);
+                short near[16];
+                int n = 0;
+                const char* list = member(place, "near");
+                if (list && *list == '[')
+                    for (const char* at = list + 1; n < 16;) {
+                        while (*at == ' ' || *at == ',')
+                            at++;
+                        if (*at < '0' || *at > '9')
+                            break;
+                        long value = strtol(at, (char**)&at, 10);
+                        near[n++] = (short)(value > 1024 ? 1024 : value);
+                    }
                 if (w < 0 || w > 1024 || h < 0 || h > 512 || x < -1 || x > 1024 || y < -1 || y > 512 || kind < 0 || kind > 255 || depth < 0
                     || depth > 255)
                     why = "a size, place, kind or depth out of range";
                 else
-                    handle = pc_image_place(name, (int)w, (int)h, (pc_image_kind)kind, (int)depth, (int)x, (int)y, &why);
+                    handle = pc_image_place_near(name, (int)w, (int)h, (pc_image_kind)kind, (int)depth, (int)x, (int)y, near, n / 2, &why);
+            } else if (member(params, "release")) {
+                char name[64] = "";
+                string_value(member(params, "release"), name, sizeof name);
+                pc_image_release_named(name);
             } else if (member(params, "unplace")) {
                 number_value(member(params, "unplace"), &handle);
                 if (handle <= 0 || handle > 0x7FFFFFFF)

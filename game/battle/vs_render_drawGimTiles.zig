@@ -4,6 +4,7 @@ const psx = common.psx;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 const sprite_item = common.sprite_item;
+const gim_images = @import("gim_images.zig");
 
 /// orig: vs_render_drawGimTiles (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// Draws the tile grid and its ground colour. Full-frame plates cover the viewport at their source proportions.
@@ -19,6 +20,7 @@ pub fn vs_render_drawGimTiles(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]c_uint)
     const columns: c_int = @as(*const [2]u8, @ptrCast(&image.tileDimensions))[0];
     const rows: c_int = @as(*const [2]u8, @ptrCast(&image.tileDimensions))[1];
     const image_start = psx.weak(Count, "pc_frame_count").?();
+    var picture = gim_images.Texels{ .id = image.id }; // ROOD_PC: the picture's texels, by handle
     var j: c_int = @as(c_int, image.x) + 160;
     const origin_x: c_int = j - 160;
     // The columns' x and the rows' y (the pad's top 0x400 held them; a count is a byte, so 256 entries each).
@@ -99,7 +101,7 @@ pub fn vs_render_drawGimTiles(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]c_uint)
                 var vv: c_int = tile << 6;
                 const u: c_int = vv & 0xC0;
                 vv = (vv & 0x1F00) * 15;
-                const tpage: c_int = ((@as(c_int, psx.getBits(image, "is8Bit")) & 3) << 7) | (1 << 5) | (0x100 >> 4) | (((((@as(c_int, image.vramSlot) - 18) << 6) + ((tile >> 2) & 0x1C0)) & 0x3FF) >> 6);
+                const tpage: c_int = picture.pageWord((tile >> 8) & 7, psx.getBits(image, "is8Bit"), 1);
                 const tpage_word: c_int = tpage | @as(c_int, @bitCast(@as(c_uint, 0xE1000000)));
                 // The tile's rectangle (64 x 15 texels) minus the boxes of the words: what is left of it, as pieces.
                 var pieces: [96][4]c_int = undefined;

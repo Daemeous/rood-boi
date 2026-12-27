@@ -15,7 +15,9 @@ At the title the images the host places (images.h pc_image_alloc, T5 S4) are tri
 takes a handle with its slot's generation and is listed (a name with quotes as it is) and its name is in the state digest by image name; a
 second image of its name, a place another placed image or a pinned home holds, a place past the space's edge, a size past an int and a pinned
 image's name are refused; a handle from before its image's free is refused and the next image in the slot has another; a rewind brings back the table as it was
-marked (the table is game state); at every stage no image the host placed is left (nothing places one yet)."""
+marked (the table is game state). In the save room (the game's page retirements running) a GIM picture's image given up and asked for again the next
+frame is kept, and another whose place it still holds goes to the free place offered; at every stage no image the host placed is left (the title's card sheet goes with its data; the screens that place images give
+them up as they close)."""
 import argparse
 import os
 import pathlib
@@ -84,8 +86,8 @@ def main():
     def placing(game):
         a = game.call("images", place={"name": "test.placed", "w": 64, "h": 256, "kind": 1, "depth": 0, "x": 640, "y": 256})["handle"]
         live = game.call("images", allocations=True)["live"]
-        check(a > 0 and [(e["name"], e["handle"], e["generation"]) for e in live] == [("test.placed", a, 1)],
-              f"placing: an image takes a handle of generation 1 and is listed ({a}, {live})")
+        check(a > 0 and [(e["name"], e["handle"], e["generation"]) for e in live] == [("test.placed", a, a >> 16)] and a >> 16 >= 1,
+              f"placing: an image takes a handle with its slot's generation and is listed ({a}, {live})")
         check(refused(game, "placed already", place={"name": "test.placed", "w": 4, "h": 4, "kind": 1, "x": 512, "y": 0}),
               "placing: a second image of a placed image's name is refused")
         check(refused(game, "another placed image", place={"name": "test.over", "w": 64, "h": 64, "kind": 1, "x": 672, "y": 300}),
@@ -114,6 +116,31 @@ def main():
         check([(e["name"], e["handle"]) for e in live] == [("test.placed", a)], f"placing: a rewind brings the table back as marked ({live})")
         game.call("images", unplace=a)
 
+    def retiring(game):
+        """A GIM picture given up and another loaded in the next frame (vs_render_releaseGimImageSet then vs_render_updateGimImageSet:
+        gim_images.zig place, through pc_image_alloc_near): the same picture keeps its image; another whose place the given-up one still
+        holds goes to a free place it is offered; neither faults."""
+        def live():
+            return {e["name"]: e for e in game.call("images", allocations=True)["live"]}
+
+        picture = {"w": 64, "h": 255, "kind": 1, "depth": 0, "x": 576, "y": 256, "near": [640, 256]}
+        a = game.call("images", place={"name": "gim.900", **picture})["handle"]
+        game.call("images", release="gim.900")
+        game.run(1)
+        again = game.call("images", place={"name": "gim.900", **picture})["handle"]
+        check(again == a and not live()["gim.900"]["retiring"], f"retiring: the same picture loaded the next frame keeps its image ({a:#x}, {again:#x})")
+        game.call("images", release="gim.900")
+        game.run(1)
+        b = game.call("images", place={"name": "gim.901", **picture})["handle"]
+        now = live()
+        check(b and (now["gim.901"]["x"], now["gim.901"]["y"]) == (640, 256) and now["gim.900"]["retiring"],
+              f"retiring: another picture loaded the next frame goes to the free place offered ({now})")
+        check(refused(game, "another placed image", place={"name": "gim.902", **picture, "x": 640}),
+              "retiring: a place a live (not retiring) image holds is still refused, offered places or not")
+        game.run(8)
+        check("gim.900" not in live(), "retiring: the given-up picture is freed after the game's retirement frames")
+        game.call("images", unplace=b)
+
     (out / "settings.cfg").write_text("ui_menus 0\nmenu_end_fade 0\n")  # (the classic look: the rows' panel draws with the game's own row printer)
     game = Game.launch(card=str(out / "card1.mcd"), fast=True, log=out / "game.log", extra_env={"ROOD_SETTINGS": str(out / "settings.cfg")})
     try:
@@ -126,6 +153,7 @@ def main():
             game.press("circle", vsyncs=3, settle=90)
         game.run(end - game.status()["vsync"] + 120)
         stage(game, "save room")
+        retiring(game)
         game.press("triangle", vsyncs=4, settle=90)
         reply = game.repl(op="eval", plugin="rood.classic", code=ROWS)
         check(reply.get("ok", True), f"field menu: the rows' panel is set ({str(reply)[:80]})")

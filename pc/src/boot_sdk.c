@@ -114,7 +114,9 @@ static struct {
     short x, y, w, h;
     unsigned short generation; /* moves at every alloc of the slot: 1 the first */
     unsigned char live;
+    unsigned char retiring; /* given up (pc_image_release): the game's retirement advances left before the slot is free; 0 in use */
 } pc_image_live[PC_IMAGE_LIVE];
+enum { PC_IMAGE_SHARED = (int)(sizeof pc_image_shared / sizeof pc_image_shared[0]) };
 /* A placed image as a home (its name pointing at the table's own copy), made when it is looked up: host memory, never saved. */
 static pc_image_home pc_image_live_home[PC_IMAGE_LIVE] __attribute__((section(".data.rood_host")));
 static const pc_image_home* pc_image_slot_home(int slot)
@@ -188,6 +190,14 @@ int pc_image_home_at(int i, const char** name, int* x, int* y, int* w, int* h)
     *name = home->name, *x = home->x, *y = home->y, *w = home->w, *h = home->h;
     return 1;
 }
+/* The placed image of this name (its slot), or -1. */
+static int pc_image_live_slot(const char* name)
+{
+    for (int slot = 0; slot < PC_IMAGE_LIVE; ++slot)
+        if (pc_image_live[slot].live && strcmp(pc_image_live[slot].name, name) == 0)
+            return slot;
+    return -1;
+}
 pc_image pc_image_named(const char* name)
 {
     static int last __attribute__((section(".data.rood_host"))); /* (the draws of a screen name the same few images again and again) */
@@ -215,6 +225,9 @@ pc_image pc_image_place(const char* name, int w, int h, pc_image_kind kind, int 
         *why = "no such kind of image";
     else if (kind == PC_IMAGE_TEXTURE ? depth < 0 || depth > 2 : depth != 0)
         *why = "no such texel size";
+    for (i = 0; !*why && i < PC_IMAGE_SHARED; ++i)
+        if (strcmp(pc_image_shared[i].name, name) == 0 && (pc_image_shared[i].x != x || pc_image_shared[i].y != y))
+            *why = "an image whose place is the host's (image_homes.h pc_image_shared) asked for elsewhere";
     for (i = 0; !*why && i < PC_IMAGE_HOMES; ++i) {
         const pc_image_home* e = &pc_image_homes[i];
         if (strcmp(e->name, name) == 0)
@@ -241,7 +254,7 @@ pc_image pc_image_place(const char* name, int w, int h, pc_image_kind kind, int 
     pc_image_live[slot].kind = kind, pc_image_live[slot].depth = (unsigned char)depth;
     pc_image_live[slot].x = (short)x, pc_image_live[slot].y = (short)y, pc_image_live[slot].w = (short)w, pc_image_live[slot].h = (short)h;
     pc_image_live[slot].generation = (unsigned short)(pc_image_live[slot].generation % 0x7FFF + 1);
-    pc_image_live[slot].live = 1;
+    pc_image_live[slot].live = 1, pc_image_live[slot].retiring = 0;
     return pc_image_slot_handle(slot);
 }
 int pc_image_unplace(pc_image image, const char** why)
@@ -256,19 +269,83 @@ int pc_image_unplace(pc_image image, const char** why)
     pc_image_live[(image & 0xFFFF) - 1 - PC_IMAGE_HOMES].live = 0;
     return 1;
 }
-pc_image pc_image_alloc(const char* name, int w, int h, pc_image_kind kind, int depth, int hint_x, int hint_y)
+/* (every placed image that overlaps the rectangle is retiring, and one does) */
+static int pc_image_only_retiring_at(int x, int y, int w, int h)
+{
+    int any = 0;
+    for (int i = 0; i < PC_IMAGE_LIVE; ++i)
+        if (pc_image_live[i].live && x < pc_image_live[i].x + pc_image_live[i].w && pc_image_live[i].x < x + w && y < pc_image_live[i].y + pc_image_live[i].h
+            && pc_image_live[i].y < y + h) {
+            if (!pc_image_live[i].retiring)
+                return 0;
+            any = 1;
+        }
+    return any;
+}
+pc_image pc_image_place_near(const char* name, int w, int h, pc_image_kind kind, int depth, int hint_x, int hint_y, const short* places, int n,
+    const char** why)
+{
+    int slot = name ? pc_image_live_slot(name) : -1;
+    pc_image image;
+    if (slot >= 0 && pc_image_live[slot].retiring && pc_image_live[slot].w == w && pc_image_live[slot].h == h && pc_image_live[slot].kind == kind
+        && pc_image_live[slot].depth == depth) {
+        *why = NULL;
+        pc_image_live[slot].retiring = 0; /* (asked for again before its retirement ran out: kept, where it is) */
+        return pc_image_slot_handle(slot);
+    }
+    image = pc_image_place(name, w, h, kind, depth, hint_x, hint_y, why);
+    if (!image && n > 0 && pc_image_only_retiring_at(hint_x, hint_y, w, h)) {
+        const char* other;
+        for (int i = 0; !image && i < n; ++i)
+            image = pc_image_place(name, w, h, kind, depth, places[2 * i], places[2 * i + 1], &other);
+        if (image)
+            *why = NULL;
+    }
+    return image;
+}
+pc_image pc_image_alloc_near(const char* name, int w, int h, pc_image_kind kind, int depth, int hint_x, int hint_y, const short* places, int n)
 {
     const char* why;
-    pc_image image = pc_image_place(name, w, h, kind, depth, hint_x, hint_y, &why);
-    if (!image)
-        pc_image_fail(why, name);
+    pc_image image = pc_image_place_near(name, w, h, kind, depth, hint_x, hint_y, places, n, &why);
+    if (!image) {
+        char named[96];
+        pc_format(named, sizeof named, "%s (%d x %d at %d, %d)", name ? name : "(none)", w, h, hint_x, hint_y);
+        pc_image_fail(why, named);
+    }
     return image;
+}
+pc_image pc_image_alloc(const char* name, int w, int h, pc_image_kind kind, int depth, int hint_x, int hint_y)
+{
+    return pc_image_alloc_near(name, w, h, kind, depth, hint_x, hint_y, NULL, 0);
 }
 void pc_image_free(pc_image image)
 {
     const char* why;
     if (!pc_image_unplace(image, &why))
         pc_image_fail(why, NULL);
+}
+void pc_image_release_named(const char* name)
+{
+    int slot = pc_image_live_slot(name);
+    if (slot >= 0 && !pc_image_live[slot].retiring)
+        pc_image_live[slot].retiring = 2;
+}
+void pc_image_free_named(const char* name)
+{
+    int slot = pc_image_live_slot(name);
+    if (slot >= 0)
+        pc_image_live[slot].live = 0, pc_image_live[slot].retiring = 0;
+}
+void pc_image_advance_retirements(void)
+{
+    for (int slot = 0; slot < PC_IMAGE_LIVE; ++slot)
+        if (pc_image_live[slot].live && pc_image_live[slot].retiring && --pc_image_live[slot].retiring == 0)
+            pc_image_live[slot].live = 0;
+}
+void pc_image_free_placed(void)
+{
+    for (int slot = 0; slot < PC_IMAGE_LIVE; ++slot)
+        pc_image_live[slot].live = 0, pc_image_live[slot].retiring = 0;
 }
 int pc_image_allocations_json(char* out, int size)
 {
@@ -286,9 +363,10 @@ int pc_image_allocations_json(char* out, int size)
             else
                 name[k++] = (char)*c;
         name[k] = 0;
-        n += pc_format(out + n, size - n, "%s{\"name\":\"%s\",\"handle\":%d,\"generation\":%u,\"kind\":%d,\"depth\":%d,\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}",
+        n += pc_format(out + n, size - n,
+            "%s{\"name\":\"%s\",\"handle\":%d,\"generation\":%u,\"kind\":%d,\"depth\":%d,\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d,\"retiring\":%d}",
             first ? "" : ",", name, pc_image_slot_handle(i), pc_image_live[i].generation, (int)pc_image_live[i].kind, pc_image_live[i].depth,
-            pc_image_live[i].x, pc_image_live[i].y, pc_image_live[i].w, pc_image_live[i].h);
+            pc_image_live[i].x, pc_image_live[i].y, pc_image_live[i].w, pc_image_live[i].h, pc_image_live[i].retiring);
         first = 0;
     }
     if (n < size)
@@ -297,7 +375,23 @@ int pc_image_allocations_json(char* out, int size)
 }
 pc_image pc_image_create(const char* name, int w, int h)
 {
-    pc_image image = pc_image_named(name);
+    pc_image image;
+    for (int i = 0; i < PC_IMAGE_SHARED; ++i) {
+        const pc_image_home* e = &pc_image_shared[i];
+        int slot;
+        if (strcmp(e->name, name) != 0)
+            continue;
+        if ((slot = pc_image_live_slot(name)) >= 0 && !pc_image_live[slot].retiring) /* (asked for again while it is up) */
+            image = pc_image_slot_handle(slot);
+        else
+            image = pc_image_alloc(name, e->w, e->h, e->kind, e->depth, e->x, e->y);
+        if (image && (w <= 0 || h <= 0 || w > e->w || h > e->h)) {
+            pc_image_fail("larger than its home", name);
+            return 0;
+        }
+        return image;
+    }
+    image = pc_image_named(name);
     const pc_image_home* home = pc_image_home_of(image);
     if (home != NULL && (w <= 0 || h <= 0 || w > home->w || h > home->h)) {
         pc_image_fail("larger than its home", name);
@@ -329,16 +423,21 @@ unsigned short pc_image_page_word(pc_image image, int blend)
 unsigned short pc_image_page_word_at(pc_image image, int x, int y, int blend, int* u, int* v)
 {
     const pc_image_home* home = pc_image_home_of(image);
+    return home == NULL ? 0 : pc_image_page_word_as(image, x, y, home->depth, blend, u, v);
+}
+unsigned short pc_image_page_word_as(pc_image image, int x, int y, int depth, int blend, int* u, int* v)
+{
+    const pc_image_home* home = pc_image_home_of(image);
     int sx, sy;
-    if (home == NULL || home->kind != PC_IMAGE_TEXTURE || x < 0 || y < 0 || x >= home->w || y >= home->h) {
+    if (home == NULL || home->kind != PC_IMAGE_TEXTURE || x < 0 || y < 0 || x >= home->w || y >= home->h || depth < 0 || depth > 2) {
         pc_image_fail("no texture page at this place of the image", home ? home->name : NULL);
         *u = *v = 0;
         return 0;
     }
     sx = home->x + x, sy = home->y + y;
-    *u = (sx & 63) << (2 - (home->depth & 3)); /* (texels: 4, 2 or 1 a word) */
+    *u = (sx & 63) << (2 - (depth & 3)); /* (texels: 4, 2 or 1 a word) */
     *v = sy & 255;
-    return (unsigned short)(((home->depth & 3) << 7) | ((blend & 3) << 5) | ((sy & 0x100) >> 4) | ((sx & 0x3FF) >> 6) | ((sy & 0x200) << 2));
+    return (unsigned short)(((depth & 3) << 7) | ((blend & 3) << 5) | ((sy & 0x100) >> 4) | ((sx & 0x3FF) >> 6) | ((sy & 0x200) << 2));
 }
 void pc_image_read(pc_image image, int x, int y, int w, int h, void* words)
 {

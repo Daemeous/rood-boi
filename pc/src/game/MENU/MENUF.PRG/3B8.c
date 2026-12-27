@@ -748,6 +748,18 @@ static void _disWritePalette(int file, TIM_IMAGE* tim, int colours)
     _disLoaded = file;
     pc_image_write(pc_image_create(_disPaletteNames[file], colours, 1), 0, 0, colours, 1, tim->caddr);
 }
+/* The loaded file's images given up with the pages the game reserved for them. */
+static void _disRelease(void)
+{
+    int sheet;
+
+    for (sheet = 0; sheet < 3; ++sheet) {
+        if (_disSheetNames[_disLoaded][sheet] != NULL) {
+            pc_image_release_named(_disSheetNames[_disLoaded][sheet]);
+        }
+    }
+    pc_image_release_named(_disPaletteNames[_disLoaded]);
+}
 /* The palette word of the CLUT `colour` colours into the loaded file's palette. */
 static u_short _disColours(int colour) { return pc_image_palette_word(_disPalette(), colour, 0); }
 
@@ -1035,6 +1047,7 @@ int _renderCongratulationsScreen(void)
             }
 
             vs_render_retireTexturePages(0x1D, 3, 5);
+            _disRelease();
             _nop2();
 
             return 1;
@@ -1153,6 +1166,7 @@ int _renderTimeAttackEnd(void)
         }
     } else {
         vs_render_retireTexturePages(29, 1, 5);
+        _disRelease();
 
         return 1;
     }
@@ -1290,6 +1304,7 @@ int _renderTimeAttackStart(void)
         vs_render_setFramebufferEffectScale(&vs_menu_resultsCountdownScale[2]);
         vs_render_setFramebufferEffectEnabled(0);
         vs_render_retireTexturePages(0x1D, 2, 5);
+        _disRelease();
 
         return 1;
     }
@@ -2545,6 +2560,7 @@ int _renderCubePuzzleStart(void)
 
             vs_audio_stopSfx(126, 0);
             vs_render_retireTexturePages(29, 2, 5);
+            _disRelease();
 
             return 1;
         }
@@ -2631,6 +2647,7 @@ int _renderCubePuzzleEnd(void)
 
                 vs_audio_stopSfx(0x7E, 0);
                 vs_render_retireTexturePages(0x1D, 2, 5);
+                _disRelease();
 
                 vs_main_scoredata.miscScore += _puzzleModeRankPoints[rank];
 
@@ -2682,6 +2699,7 @@ int _renderCubePuzzleQuit(void)
 
             vs_audio_stopSfx(0x7E, 0);
             vs_render_retireTexturePages(0x1D, 1, 5);
+            _disRelease();
             _nop1();
 
             return 1;

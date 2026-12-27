@@ -224,6 +224,8 @@ static u_long* _helpAssets;
 PC_SNAPSHOT_POINTERS(_helpText, 1);
 PC_SNAPSHOT_POINTERS(_helpAssets, 1);
 
+static void _releaseHelpImages(void);
+
 static int _initMenuState(void)
 {
     if (vs_main_settings.cursorMemory == 0) {
@@ -450,6 +452,7 @@ static int _showMenu(void)
             _helpAssets = NULL;
         }
         vs_render_retireTexturePages(0x1D, 3, 5);
+        _releaseHelpImages();
         return 1;
     case exitToBattle:
         if (_helpText != NULL) {
@@ -461,6 +464,7 @@ static int _showMenu(void)
             _helpAssets = NULL;
         }
         vs_render_retireTexturePages(0x1D, 3, 5);
+        _releaseHelpImages();
         return 2;
     }
     return 0;
@@ -506,9 +510,20 @@ static void _copySprites(u_long const* buffer, int count)
     int i;
 
     for (i = 0; i < count; ++i) {
-        pc_image_write(pc_image_create(_helpSheets[(i / 16) % 3], 64, 256), (i % 16) * 4, (i / 48) * 16, 4, 16, buffer);
+        pc_image_write(pc_image_create(_helpSheets[(i / 16) % 3], 64, 240), (i % 16) * 4, (i / 48) * 16, 4, 16, buffer);
         buffer += 4 * 16 / 2;
     }
+}
+
+/* The help's images given up with the pages the game reserved for them (those it loaded: a short help fills fewer sheets). */
+static void _releaseHelpImages(void)
+{
+    int i;
+
+    for (i = 0; i < 3; ++i) {
+        pc_image_release_named(_helpSheets[i]);
+    }
+    pc_image_release_named("help.palettes");
 }
 
 /* The help's CLUTs: 16 a row of help.palettes. */

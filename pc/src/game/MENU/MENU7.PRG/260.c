@@ -434,6 +434,7 @@ static void _shutdownMemcard(void)
     _textTable = NULL;
     _memoryCardMessage = 0;
     vs_render_retireTexturePages(0x1D, 3, 6);
+    pc_image_release_named("card.sheet");
 }
 
 static fileMenuElements_t _fileMenuElements[10];

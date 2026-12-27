@@ -4,6 +4,7 @@ const psx = common.psx;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 const sprite_item = @import("common").sprite_item;
+const gim_images = @import("gim_images.zig");
 
 /// ROOD_PC: one line's segment [a, b) of a tile's texels (the original's sprite, the odd x drawn as its own pixel first).
 fn wipeSegment(ot: [*c]c_uint, a: c_int, b: c_int, y: c_int, tile: c_int, tpage: c_int, clut: c_int) void {
@@ -32,7 +33,7 @@ pub fn vs_render_drawGimScanlineWipe(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]
     const tiles: [*]align(1) u16 = @ptrCast(&image.imageTable[4]); // the PS1's image + 0x200: past the table's first four words
     const mode: c_int = psx.getBits(image, "is8Bit");
     const widths: [*]u16 = @ptrCast(&image.scanlineWipeWidths);
-    const page: c_int = @as(c_int, image.vramSlot) - 18;
+    var picture = gim_images.Texels{ .id = image.id }; // ROOD_PC: the picture's texels, by handle
     const color: c_int = @as(u16, @bitCast(image.backdropColor));
     var y: c_int = undefined;
     var column: c_int = undefined;
@@ -125,7 +126,7 @@ pub fn vs_render_drawGimScanlineWipe(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]
                 }
             }
             if (tile != 0) {
-                const tpage: c_int = ((mode & 3) << 7) | (1 << 5) | (0x100 >> 4) | ((((page + (tile >> 8)) << 6) & 0x3FF) >> 6);
+                const tpage: c_int = picture.pageWord(tile >> 8, mode, 1);
                 var pieces: [20][2]c_int = undefined;
                 pieces[0] = .{ x, end };
                 var n: usize = 1;

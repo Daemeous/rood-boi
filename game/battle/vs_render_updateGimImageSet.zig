@@ -3,6 +3,7 @@ const psx = @import("common").psx;
 const image = @import("common").image;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
+const gim_images = @import("gim_images.zig");
 
 /// The loader's picture size: its width in the low byte of tileDimensions and its height (the row count) in the high.
 fn setSize(gim: *v.gim_t, width: c_int, height: c_int) void {
@@ -71,8 +72,16 @@ pub fn vs_render_updateGimImageSet() callconv(.c) void {
             }
 
             count = (count +% 1) & 0xFFFE;
-            width = (@as(c_int, gim.vramSlot) -% 24) *% 64;
-            c.vs_battle_renderImage(((width +% 512) | 0x1FF0000), psx.at(data, count), 0x10040, image.palette, "gim.palette");
+            // ROOD_PC: the picture's images, placed where the game reserves its pages (gim_images.zig): its pages (read below: as many as
+            // its rows of tiles fill, 17 a page) and its palette row (256 colours when a layer has a CLUT of its own, else 64).
+            i = @as(c_int, psx.at(data, 1).*) & 0xFF;
+            var colours: c_int = 64;
+            j = 0;
+            while (j < 3) : (j +%= 1) {
+                if (psx.at(gim, j).imageTable[2] == 2) colours = 256;
+            }
+            const placed = gim_images.place(gim.id, gim.vramSlot, @divTrunc(i +% 16, 17), @intFromBool(gim.imageTable[2] != 0), colours, v.g.vs_render_legacyTexturePageReservations());
+            image.pc_image_write(placed.palette, 0, 0, 64, 1, psx.at(data, count));
 
             j = 0;
             while (j < 3) : (j +%= 1) {
@@ -90,7 +99,7 @@ pub fn vs_render_updateGimImageSet() callconv(.c) void {
                         psx.setBits(current, "is8Bit", 1);
                         current.backdropColor = psx.conv(i16, psx.at(data, count +% 320).*);
                         psx.setBits(current, "slotClut", 1);
-                        c.vs_battle_renderImage(((width +% 512) | 0x1FF0000), psx.at(data, count +% 320), 0x10100, image.palette, "gim.palette");
+                        image.pc_image_write(placed.palette, 0, 0, 256, 1, psx.at(data, count +% 320));
                     },
                     else => {},
                 }
@@ -109,17 +118,12 @@ pub fn vs_render_updateGimImageSet() callconv(.c) void {
             count +%= height;
             _ = c.vs_render_reserveTexturePages(@as(c_uint, gim.vramSlot), @as(c_uint, psx.getBits(gim, "pageCount")), 6);
 
+            width = 0;
             while (i > 0) {
-                c.vs_battle_renderImage(
-                    ((width +% 512) | 0x1000000),
-                    psx.at(data, count),
-                    if (i >= 17) 0xFF0040 else (((i *% 15) << 16) | 64),
-                    image.texture,
-                    "gim.image",
-                );
+                image.pc_image_write(placed.texels, width, 0, gim_images.page_words, if (i >= 17) gim_images.rows else i *% 15, psx.at(data, count));
                 i -%= 17;
                 count +%= 0x3FC0;
-                width +%= 64;
+                width +%= gim_images.page_words;
             }
             psx.setBits(gim, "loadState", 2);
         },

@@ -21,21 +21,6 @@ typedef struct {
 
 /* (host memory, out of the game's saved state: the table is the host's and its names point into host memory) */
 static const pc_image_home pc_image_homes[] __attribute__((section(".data.rood_host_names"))) = {
-    /* MENUF's end screens: each .DIS file's pages, a 64 x 255 sheet each, and its palette row (a CLUT every 16 colours). */
-    { "end_screen.congratulations.0", PC_IMAGE_TEXTURE, 0, 832, 256, 64, 255 },
-    { "end_screen.congratulations.1", PC_IMAGE_TEXTURE, 0, 896, 256, 64, 255 },
-    { "end_screen.congratulations.2", PC_IMAGE_TEXTURE, 0, 960, 256, 64, 255 },
-    { "end_screen.congratulations_palette", PC_IMAGE_PALETTE, 0, 768, 511, 160, 1 },
-    { "end_screen.time_attack_end.0", PC_IMAGE_TEXTURE, 0, 832, 256, 64, 255 },
-    { "end_screen.time_attack_end_palette", PC_IMAGE_PALETTE, 0, 768, 511, 160, 1 },
-    { "end_screen.time_attack_start.0", PC_IMAGE_TEXTURE, 0, 832, 256, 64, 255 },
-    { "end_screen.time_attack_start.1", PC_IMAGE_TEXTURE, 0, 896, 256, 64, 255 },
-    { "end_screen.time_attack_start_palette", PC_IMAGE_PALETTE, 0, 768, 511, 160, 1 },
-    { "end_screen.cube_puzzle_start.0", PC_IMAGE_TEXTURE, 0, 832, 256, 64, 255 },
-    { "end_screen.cube_puzzle_start.1", PC_IMAGE_TEXTURE, 0, 896, 256, 64, 255 },
-    { "end_screen.cube_puzzle_start_palette", PC_IMAGE_PALETTE, 0, 768, 511, 160, 1 },
-    { "end_screen.cube_puzzle_quit.0", PC_IMAGE_TEXTURE, 0, 832, 256, 64, 255 },
-    { "end_screen.cube_puzzle_quit_palette", PC_IMAGE_PALETTE, 0, 768, 511, 160, 1 },
     /* The interface (SYSTEM.DAT, INITBTL 18.c _loadSystemDat, and its fonts: vs_menu_frameworkInitGameInterface). The fonts' last rows
      * hold the menus' and the HUD's CLUTs. */
     { "interface.icons", PC_IMAGE_TEXTURE, 0, 768, 0, 64, 224 },
@@ -62,13 +47,37 @@ static const pc_image_home pc_image_homes[] __attribute__((section(".data.rood_h
     { "card.location_palette", PC_IMAGE_PALETTE, 0, 768, 227, 256, 1 },
     { "title.card_palette", PC_IMAGE_PALETTE, 0, 768, 227, 256, 1 },
     { "title.location_palette", PC_IMAGE_PALETTE, 0, 768, 227, 256, 1 },
+};
+
+/* The images the game loads only while a screen is up, into pages it shares over time with others (the help, the end screens, the card
+ * screens' sheet, the GIM pictures: the game's page reservations, vs_render_reserveTexturePages): placed images (pc_image_alloc), not homes
+ * (the GIM pictures, whose pages the GIM file chooses, place theirs by the pages the game reserved: vs_render_updateGimImageSet).
+ * pc_image_create of one of these names places it here when it is not placed already; its loader gives it up where the game retires its
+ * pages (pc_image_release_named: freed after the game's own retirement frames, pc_image_advance_retirements). Until the draws carry handles
+ * (T8) the place is the one the game used, so the picture stays. */
+static const pc_image_home pc_image_shared[] __attribute__((section(".data.rood_host_names"))) = {
+    /* MENUF's end screens: each .DIS file's pages, a 64 x 255 sheet each, and its palette row (a CLUT every 16 colours). */
+    { "end_screen.congratulations.0", PC_IMAGE_TEXTURE, 0, 832, 256, 64, 255 },
+    { "end_screen.congratulations.1", PC_IMAGE_TEXTURE, 0, 896, 256, 64, 255 },
+    { "end_screen.congratulations.2", PC_IMAGE_TEXTURE, 0, 960, 256, 64, 255 },
+    { "end_screen.congratulations_palette", PC_IMAGE_PALETTE, 0, 768, 511, 160, 1 },
+    { "end_screen.time_attack_end.0", PC_IMAGE_TEXTURE, 0, 832, 256, 64, 255 },
+    { "end_screen.time_attack_end_palette", PC_IMAGE_PALETTE, 0, 768, 511, 160, 1 },
+    { "end_screen.time_attack_start.0", PC_IMAGE_TEXTURE, 0, 832, 256, 64, 255 },
+    { "end_screen.time_attack_start.1", PC_IMAGE_TEXTURE, 0, 896, 256, 64, 255 },
+    { "end_screen.time_attack_start_palette", PC_IMAGE_PALETTE, 0, 768, 511, 160, 1 },
+    { "end_screen.cube_puzzle_start.0", PC_IMAGE_TEXTURE, 0, 832, 256, 64, 255 },
+    { "end_screen.cube_puzzle_start.1", PC_IMAGE_TEXTURE, 0, 896, 256, 64, 255 },
+    { "end_screen.cube_puzzle_start_palette", PC_IMAGE_PALETTE, 0, 768, 511, 160, 1 },
+    { "end_screen.cube_puzzle_quit.0", PC_IMAGE_TEXTURE, 0, 832, 256, 64, 255 },
+    { "end_screen.cube_puzzle_quit_palette", PC_IMAGE_PALETTE, 0, 768, 511, 160, 1 },
     /* The memory card screens' sheet (MENU7 _initMemcard; the title's copy: TITLE 22C.c). */
     { "card.sheet", PC_IMAGE_TEXTURE, 0, 800, 256, 224, 256 },
     { "title.card_sheet", PC_IMAGE_TEXTURE, 0, 800, 256, 224, 256 },
-    /* The help (MENUE): its sprite tiles' three sheets and its CLUTs. */
-    { "help.sprites.0", PC_IMAGE_TEXTURE, 0, 832, 256, 64, 256 },
-    { "help.sprites.1", PC_IMAGE_TEXTURE, 0, 896, 256, 64, 256 },
-    { "help.sprites.2", PC_IMAGE_TEXTURE, 0, 960, 256, 64, 256 },
+    /* The help (MENUE): its sprite tiles' three sheets (15 rows of tiles: the page's last 16 rows are its CLUTs) and its CLUTs. */
+    { "help.sprites.0", PC_IMAGE_TEXTURE, 0, 832, 256, 64, 240 },
+    { "help.sprites.1", PC_IMAGE_TEXTURE, 0, 896, 256, 64, 240 },
+    { "help.sprites.2", PC_IMAGE_TEXTURE, 0, 960, 256, 64, 240 },
     { "help.palettes", PC_IMAGE_PALETTE, 0, 768, 496, 256, 16 },
 };
 

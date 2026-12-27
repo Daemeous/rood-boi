@@ -311,6 +311,7 @@ extern vs_main_AssetFile _gimFiles[];
 extern vs_main_AssetFile _menuFiles[];
 extern u_char vs_battle_targetSelectionStep;
 extern char vs_battle_targetInfoTemplate[];
+extern char vs_render_legacyTexturePageReservations[];
 extern char vs_battle_targetStatusLineTemplate[];
 extern char vs_battle_emptyStatusString[];
 extern char vs_battle_reuseSphereVolumes;

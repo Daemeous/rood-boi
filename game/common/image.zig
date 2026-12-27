@@ -21,6 +21,15 @@ pub extern fn pc_image_named(name: [*c]const u8) Image;
 pub extern fn pc_image_write(image: Image, x: c_int, y: c_int, w: c_int, h: c_int, words: ?*const anyopaque) void;
 pub extern fn pc_image_page_word(image: Image, blend: c_int) c_ushort;
 pub extern fn pc_image_palette_word(image: Image, x: c_int, y: c_int) c_ushort;
+pub extern fn pc_image_page_word_as(image: Image, x: c_int, y: c_int, depth: c_int, blend: c_int, u: *c_int, v: *c_int) c_ushort;
+
+/// Images the host places (pc/src/images.h): asked for by name, size, kind and texel size where the game reserved pages (the hint: the
+/// place it used, until the draws carry handles), given up where it retires them, freed after its retirement frames.
+pub extern fn pc_image_alloc(name: [*c]const u8, w: c_int, h: c_int, kind: c_int, depth: c_int, hint_x: c_int, hint_y: c_int) Image;
+pub extern fn pc_image_alloc_near(name: [*c]const u8, w: c_int, h: c_int, kind: c_int, depth: c_int, hint_x: c_int, hint_y: c_int, places: [*c]const c_short, n: c_int) Image;
+pub extern fn pc_image_release_named(name: [*c]const u8) void;
+pub extern fn pc_image_advance_retirements() void;
+pub extern fn pc_image_free_placed() void;
 
 /// The whole of a new `w` x `h` image named `name`, written from `words`.
 pub fn create(name: [*c]const u8, w: c_int, h: c_int, words: ?*const anyopaque) void {
