@@ -214,7 +214,6 @@ extern int vs_battle_actorMarkerSides;
 int vs_core_mathAddPackedScreenCoordinates(int, int);
 int vs_field_gimmickSubtype(int);
 void vs_battle_drawDirectionalGroundMarker(SVECTOR*, int);
-extern char vs_battle_valueLabelDecimalFormat[4]; /* the format "%d" */
 extern RECT vs_battle_labelCaptionRects[];
 typedef struct {
     u_char count;

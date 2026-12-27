@@ -25,6 +25,8 @@ once it has stopped bouncing (the label's frame counter at 16 or more) and:
   than any other digit does (legible);
 - a stat change (STR -12: vs_battle_drawValueLabelCaption; the damage label's copy as kind 3)
   draws its '-' from the font too;
+- the longest number (poison at 32767 HP: 999, the cap) fills the record's 4-byte text with its
+  digits and NUL and writes nothing past it;
 - UI text scale (RPC ui_text scale; no setting yet): at 2 the digits are
   drawn twice as large about the number's middle, at 1 where the game puts
   them.
@@ -281,6 +283,25 @@ def stat_sign(s, work, lab):
     g.call("graphics", ui_text="original")
 
 
+def longest(s):
+    """The longest number: poison at the most HP (32767 / 20: past 999) queues 999, the most the label holds; its digits and
+    their NUL fill the record's 4-byte text and nothing past it (the next record, unused, filled with a pattern, as it was)."""
+    g = s.g
+    for _ in range(80):  # the heal number goes
+        if not s.count():
+            break
+        g.run(2)
+    g.store(ACTOR2 + ".currentHP", 32767)
+    after = bytes([0xA5]) * LABEL
+    g.store_data(f"{POOL}[1]", after)
+    lab = s.status_tick(POISON, "longest")
+    if lab:
+        raw = lab["raw"]
+        check((lab["amount"] & 0x7FFF) == 999 and lab["text"] == "999" and raw[15] == 3 and raw[23] == 0,
+              f"longest: poison past 999 HP queues 999, three digits and their NUL in the record's text ({lab})")
+        check(g.data(f"{POOL}[1]", LABEL) == after, f"longest: the record after it is untouched ({g.data(f'{POOL}[1]', 8).hex()}...)")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", default=str(default_save()))
@@ -326,6 +347,7 @@ def main():
             lab = s.settle("heal")
         if lab:
             examine(s, out, "heal", lab, shots)
+        longest(s)
         log = (out / "game.log").read_text(errors="replace")
         check("[UNIMPLEMENTED]" not in log and "[crash]" not in log and g.status()["vsync"] > 0,
               "the game is still running")

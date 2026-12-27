@@ -1,4 +1,5 @@
 //! Queues a stat-change display entry for a weapon or armor stat change (pc/src/game/BATTLE/BATTLE.PRG/2842C.c).
+const std = @import("std");
 const psx = @import("common").psx;
 const v = @import("views_2842C");
 const c = @import("c_2842C");
@@ -62,8 +63,11 @@ pub fn vs_battle_queueEquipmentStatChangeLabel(stat: c_int, slot: c_int, value: 
             p.value = psx.conv(u16, (psx.conv(c_uint, value) & 0x7FFF) | sign);
         }
 
-        _ = c.sprintf(&p.displayText, v.g.vs_battle_valueLabelDecimalFormat(), @as(c_int, p.value & 0x7FFF));
-        p.displayTextLen = psx.conv(u8, c.strlen(&p.displayText));
+        // The amount's digits, written no further than the record's text (held to 999 above: three digits and the NUL the original's
+        // "%d" wrote). The original formatted it with the overlay's format string, unbounded.
+        const digits = std.fmt.bufPrint(&p.displayText, "{d}", .{p.value & 0x7FFF}) catch p.displayText[0..0];
+        if (digits.len < p.displayText.len) p.displayText[digits.len] = 0;
+        p.displayTextLen = psx.conv(u8, digits.len);
         v.g.vs_battle_floatingLabelCount().* +%= 1;
     }
 
