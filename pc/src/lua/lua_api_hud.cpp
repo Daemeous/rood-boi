@@ -408,6 +408,13 @@ pc_hud_classic_cmd* next_classic(int type)
         ++dropped;
         return nullptr;
     }
+    if (classic_used > 0 && type != PC_HUD_CMD_DRAW_RUN && classic_buffer[classic_used - 1].type == PC_HUD_CMD_TEXT_GLYPH
+        && classic_buffer[classic_used - 1].a >= 0) { // (a d.text_glyph not followed by its d.draw_run: dropped, only an item carries a glyph)
+        static int told;
+        if (!told++)
+            std::fprintf(stderr, "[lua] rood.draw.text_glyph: the next command is not a d.draw_run: the glyph is dropped\n");
+        --classic_used;
+    }
     pc_hud_classic_cmd* c = &classic_buffer[classic_used++];
     *c = pc_hud_classic_cmd();
     c->type = type;
@@ -867,6 +874,9 @@ int api_sprite(lua_State* L)
 // semi-transparent. corners = {x0, y0, x1, y1, x2, y2, x3, y3} (from x, y, in the packet's vertex order: top
 // left, top right, bottom left, bottom right of the texels) with uvs = {u0, v0, .. u3, v3}: each corner and its
 // texel given (a mirrored or turned quad: the emote balloons, the off-screen arrow); w, h are then unused.
+// char: the character the quad shows (a code point: a digit of a number, a letter of MISS), from the element's own record, with
+// style (ui_text.h PC_UI_TEXT_*: 2 info, 3 digits) and word (glyphs of one string share it: any integer 0..2^29, one per string in
+// a frame): its item says so (draw_items.h pc_item_text), as the game's printers' do.
 int api_quad(lua_State* L)
 {
     const char* fn = "rood.draw.quad";
@@ -906,6 +916,16 @@ int api_quad(lua_State* L)
         return luaL_error(L, "%s: raw must be boolean", fn);
     bool raw = lua_toboolean(L, -1);
     lua_pop(L, 1);
+    unsigned text_char = 0;
+    int text_style = 0, text_word = -1;
+    lua_getfield(L, 5, "char");
+    bool has_char = !lua_isnil(L, -1);
+    lua_pop(L, 1);
+    if (has_char) {
+        text_char = (unsigned)int_field(L, 5, "char", 1, 0x10FFFF, fn);
+        text_style = int_field(L, 5, "style", 0, PC_UI_TEXT_STYLES - 1, fn);
+        text_word = int_field(L, 5, "word", 0, (1 << 29) - 1, fn);
+    }
     short corner[8] = {};
     unsigned char uv[8] = {};
     lua_getfield(L, 5, "corners");
@@ -941,6 +961,7 @@ int api_quad(lua_State* L)
         k->c = u, k->d = v, k->font = tw, k->align = th;
         k->anchor = raw;
         k->color = colour, k->alpha = alpha;
+        k->text_char = text_char, k->text_style = text_style, k->text_word = text_word;
     }
     lua_pushboolean(L, k != nullptr);
     return 1;
@@ -1543,9 +1564,10 @@ int api_image_restore(lua_State* L)
     lua_pushboolean(L, c != nullptr);
     return 1;
 }
-// d.text_glyph(code, x, y, advance): classic only, immediate draws (MENU7's file menu): the next packet is a printer's
-// glyph `code` (the menu charset's) set at x, y with the printer's advance: reported to ui_text (its line layout, the
-// button roles' glyph) as the game's printer reports its own; code -1: a space (the pen moved, no packet).
+// d.text_glyph(code, x, y, advance): classic only, immediate draws (MENU7's file menu): the next command, a d.draw_run of one
+// sprite, is a printer's glyph `code` (the menu charset's) set at x, y with the printer's advance: its item is tagged as the game's
+// printer tags its own (draw_items.h pc_item_text: ui_text's line layout, the button roles' glyph); code -1: a space (the pen moved,
+// no packet). Before any other command it is dropped (logged once): only an item carries a glyph.
 int api_text_glyph(lua_State* L)
 {
     const char* fn = "rood.draw.text_glyph";

@@ -362,6 +362,8 @@ typedef struct {
     int layer;               /* the ordering-table slot (bytes from vs_scratch.depthOt, d.layer); PC_HUD_LAYER_KIND: the
                               * kind's own */
     int edge;                /* d.anchor when the command was made (PC_HUD_ANCHOR_*), -1: the element's (read by the draws made at once) */
+    unsigned text_char;      /* quad: the character it is (d.quad's char: draw_items.h pc_item_text), 0 none; its style and word */
+    int text_style, text_word;
 } pc_hud_classic_cmd;
 #define PC_HUD_LAYER_KIND (-0x7FFF)
 #define PC_HUD_LAYER_UNK8 (-0x7FFE) /* resolve the actual scratchpad OT pointer each draw */

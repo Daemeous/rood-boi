@@ -624,12 +624,24 @@ static void _renderFeatheredIcon(int direction, int xy, int uvClut, u_long* befo
 /**
  * Draws the material indicator character.
  */
+#ifdef ROOD_PC
+/* draw_items.h: the letter's item tagged as its character (Wood .. Damascus), the info style's (ui_text.h PC_UI_TEXT_INFO 2). */
+extern unsigned pc_frame_text_new(void) __attribute__((weak));
+extern void pc_frame_text_tag(int item, unsigned codepoint, int style, unsigned string, int advance) __attribute__((weak));
+#endif
 static void _renderItemMaterial(int materialId, int xy)
 {
     int uv = (((materialId / 3) * 8) + 216) | ((((materialId % 3) * 8) + 200) << 8);
 
+#ifdef ROOD_PC
+    int item =
+#endif
     vs_battle_spriteItem(NULL, 128, xy, vs_getWH(7, 7), VS_SPRITE_PAGE,
         uv | (vs_fontClut(1, materialId == 2 ? 32 : 16, 0) << 16));
+#ifdef ROOD_PC
+    if (pc_frame_text_tag && materialId >= 0 && materialId < 7)
+        pc_frame_text_tag(item, (unsigned char)"WLBIHSD"[materialId], 2, pc_frame_text_new(), 7);
+#endif
 }
 
 /**

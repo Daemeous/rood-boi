@@ -67,6 +67,8 @@
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "../../pc/src/game/SLUS_010.40/main.h"
 #include <libetc.h>
+extern void pc_frame_text_host_begin(void); /* draw_items.h: the overlay draws text as the host */
+extern void pc_frame_text_host_end(void);
 
 extern int sprintf(char*, const char*, ...);
 
@@ -423,6 +425,7 @@ static void draw_small(const u_char* text, int xy, int max, int flags)
     }
     x -= k * (flags & 7);
     vs_battle_setFontStyle(flags >> 3);
+    pc_frame_text_host_begin(); /* (the option's overlay is the host's text: draw_items.h) */
     for (; k != 0; --k) {
         c = *text;
         if (c == 0xFA) {
@@ -433,6 +436,7 @@ static void draw_small(const u_char* text, int xy, int max, int flags)
         x = vs_battle_printVariableWidthFontChar(
             c, x, (xy >> 16) - 1, (u_long*)((char*)vs_scratch_menu()->overlayOrderingTable - 12));
     }
+    pc_frame_text_host_end();
 }
 
 /* hud/hud_draw.cpp: with ui_text font a line is queued for the labels style (1: the game's glyphs are not drawn). */

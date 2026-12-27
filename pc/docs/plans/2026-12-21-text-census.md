@@ -107,7 +107,7 @@ holds, and publishes it as a text record (`PC_UI_TEXT`, `hud_bridge.c` `pc_ui_te
 cells are: the font's glyphs through the typography's layout, the raw printer's words set as words. A run that slides by a motion of its
 own (`pc_frame_ui_slide_from`: a target row's name) is lifted as its plate is; text that fades by one (`pc_frame_text_opacity`) or
 whose element is drawn by phase lists is left to them. A record's font glyphs take the string, advance and alignment their printer
-gave them (`ui_text.c` `pc_ui_text_glyph_call`), as the game's own quads are laid out (a label and its value are two strings, a value set
+gave them (the tag the printer set on its item: `draw_items.h` `pc_item_text`), as the game's own quads are laid out (a label and its value are two strings, a value set
 to its right edge keeps it). Census on the tour and the targeting sphere: no free glyph (the stat and class words, the numbers, the
 Storage and loot headings, limb names, attribute names, the sphere's limb list, the info box's first lines, the clock and rank words,
 NEXT and RISK, the Map's captions and SAVE, SORT and STATUS, the sliders' numbers). The before/after captures at the owner's settings

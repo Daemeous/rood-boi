@@ -537,6 +537,7 @@ static int publish_menu_hand(const pc_hud_fields* f, const pc_hud_classic_cmd* c
  * game's drawing. The band's stops are vs_battle_renderMenuItem's: its level (8 for a chosen row, else gradientState, which the emit steps down a level a
  * game frame) and colour index (backgroundWidth, which it steps up to 8), read from the row's record before the emit (f->menu_item). */
 static void glyph_strings(pc_ui_cell* cell, int count); /* (below: the font glyphs' strings as their printers set them) */
+static void font_glyph(pc_ui_cell* c, const pc_item* it); /* (below: a font glyph's cell as its printer tagged it) */
 enum { PC_MENU_ROW_KEYS = 56 }; /* the menu frame's rows (0..39), then the rows MENU9 draws itself (pc_menu_row_band) */
 /* The last scrollable row's draw (menu_row_draw.h): taken by the next publish_menu_row whatever it does. */
 static pc_menu_row_draw row_draw HUD_HOST;
@@ -619,10 +620,11 @@ static int publish_menu_row(const pc_hud_fields* f, const pc_hud_classic_cmd* cm
             *c = (pc_ui_cell) { .x = it->x[0], .y = it->y[0], .w = it->w, .h = it->h, .tpage = page, .bgr = rgb,
                 .untextured = 1, .right_bgr = rgb, .bottom_bgr = rgb, .semi = (it->flags & PC_ITEM_SEMI) != 0 };
         } else if (it->kind == PC_ITEM_SPRITE) {
-            *c = (pc_ui_cell) { .glyph = it->w == 12 && it->h == 12 && (it->clut & 0xffc0) == 0x3780, .x = it->x[0], .y = it->y[0], .w = it->w, .h = it->h, .u = it->u[0], .v = it->v[0],
+            *c = (pc_ui_cell) { .x = it->x[0], .y = it->y[0], .w = it->w, .h = it->h, .u = it->u[0], .v = it->v[0],
                 .tex_w = it->w, .tex_h = it->h, .tpage = page, .clut = it->clut, .bgr = rgb,
                 .raw = (it->flags & PC_ITEM_RAW) ? 1 : 0, .semi = (it->flags & PC_ITEM_SEMI) != 0 };
-            if (it->group && it->h == 10) /* (the raw printer's small capitals: a word the typography sets) */
+            font_glyph(c, it);
+            if (it->group && it->text.set && it->text.style == 2 /* PC_UI_TEXT_INFO */) /* (the raw printer's small capitals: a word the typography sets) */
                 row->word[row->count] = (unsigned char)(1 + it->group % 250);
         } else if (it->kind == PC_ITEM_POLY && it->verts == 4 && !(it->flags & PC_ITEM_TEXTURED)
             && it->x[0] == it->x[2] && it->x[1] == it->x[3] && it->y[0] == it->y[1] && it->y[2] == it->y[3]) {
@@ -656,8 +658,6 @@ static int publish_menu_row(const pc_hud_fields* f, const pc_hud_classic_cmd* cm
         for (int j = i + 1; j < row->count && !next; ++j)
             next = row->cell[j].glyph ? &row->cell[j] : NULL;
         const int step = next && next->y == c->y ? (int)(next->x - c->x) : 0;
-        const int id = (int)(c->v / 12) * 21 + (int)(c->u / 12); /* (the font's cell: the game's glyph + its bank's 189) */
-        c->advance = id < 3 * 189 ? vs_battle_characterWidths[id] : 8; /* (its width: the gap to the next glyph, a space, is the layout's) */
         if (next && (next->y != c->y || step <= 0))
             ++line;
         c->line = line;
@@ -719,43 +719,23 @@ static int hud_anchor(int first, int end, pc_ui_hud* h)
     return 1;
 }
 
-/* A font glyph's string as its printer set it (ui_text.c pc_ui_text_piece_call: the printer's calls, keyed by the glyph's place and texels as
- * its packet's command word holds them): the string it belongs to and how the printer aligned it, as the game's own quad would be laid out
- * (a label and its value on one line are two strings; a value set to its right edge keeps it). Its `line` is that string's (past
- * PC_UI_CELL_STRING), its `align` and `advance` the printer's; a glyph no call is kept for keeps its run by place. */
-extern int pc_ui_text_glyph_call(int x, int y, int u, int v, unsigned* string, float* advance, int* align) __attribute__((weak)); /* ui_text.c */
+/* A font glyph as its printer set it (draw_items.h pc_item_text: the tag its item carries): the string it belongs to, the game's advance and
+ * how the printer aligned it, as the game's own quad would be laid out (a label and its value on one line are two strings; a value set to its
+ * right edge keeps it). Its `line` is that string's (past PC_UI_CELL_STRING: glyph_strings). */
 enum { PC_UI_CELL_STRING = 1 << 30 }; /* (a bit above any line number) */
-static void glyph_call(pc_ui_cell* c)
+static void font_glyph(pc_ui_cell* c, const pc_item* it)
 {
-    unsigned string = 0;
-    float advance = 0;
-    int align = 0;
-    if (!pc_ui_text_glyph_call || !pc_ui_text_glyph_call((int)c->x, (int)c->y, c->u, c->v, &string, &advance, &align) || !string)
-        return;
-    c->line = PC_UI_CELL_STRING | (int)(string & 0x3fffffffu), c->align = align;
-    if (advance > 0)
-        c->advance = (int)(advance + 0.5f); /* (the printer's: its bank's width, which the cell's place alone does not name) */
+    c->glyph = it->text.set && it->text.glyph >= 0 && it->text.strip < 0; /* (a whole cell: a strip-drawn glyph's rows are not one) */
+    if (c->glyph)
+        c->string = it->text.string, c->align = it->text.align, c->advance = it->text.advance;
 }
 
-/* The printers' strings of cells[0 .. count) (font glyphs whose runs by place are numbered in `line`): each glyph's (glyph_call), and a glyph
- * no call is kept for takes the string of the nearest glyph of its run by place that has one (one string is not cut in two). */
+/* The printers' strings of cells[0 .. count): each font glyph's run is its string. */
 static void glyph_strings(pc_ui_cell* cell, int count)
 {
-    int run[PC_UI_ROW_CELLS > PC_UI_HUD_CELLS ? PC_UI_ROW_CELLS : PC_UI_HUD_CELLS];
     for (int i = 0; i < count; ++i)
-        if (cell[i].glyph)
-            run[i] = cell[i].line, glyph_call(&cell[i]);
-    for (int i = 0; i < count; ++i) {
-        if (!cell[i].glyph || cell[i].line >= PC_UI_CELL_STRING)
-            continue;
-        int best = -1;
-        for (int d = 1; d < count && best < 0; ++d)
-            for (int k = i - d; k <= i + d && best < 0; k += 2 * d)
-                if (k >= 0 && k < count && cell[k].glyph && run[k] == run[i] && cell[k].line >= PC_UI_CELL_STRING)
-                    best = k;
-        if (best >= 0)
-            cell[i].line = cell[best].line, cell[i].align = cell[best].align;
-    }
+        if (cell[i].glyph && cell[i].string)
+            cell[i].line = PC_UI_CELL_STRING | (int)(cell[i].string & 0x3fffffffu);
 }
 
 /* The items first .. end as cells: sprites, tiles, flat or shaded rectangles, textured rectangles (a quad whose corners and texels make
@@ -773,8 +753,6 @@ static void hud_glyph_runs(pc_ui_hud* h)
         const pc_ui_cell* next = NULL;
         for (int j = i + 1; j < h->count && !next; ++j)
             next = h->cell[j].glyph ? &h->cell[j] : NULL;
-        const int id = (int)(c->v / 12) * 21 + (int)(c->u / 12);
-        c->advance = id < 3 * 189 ? vs_battle_characterWidths[id] : 8;
         if (next && (next->y != c->y || next->x - c->x <= 0))
             ++line;
         c->line = line;
@@ -798,7 +776,7 @@ static int hud_cells(int first, int* end, unsigned stop, pc_ui_hud* h)
             *end = i;
             break;
         }
-        if (h->count >= PC_UI_HUD_CELLS || it->has_sub || (it->flags & (PC_ITEM_WINDOW | PC_ITEM_WIRE | PC_ITEM_FADE)))
+        if (h->count >= PC_UI_HUD_CELLS || it->has_sub || (it->flags & (PC_ITEM_WINDOW | PC_ITEM_WIRE)))
             return 0;
         const unsigned page = (it->mode == PC_ITEM_INHERIT ? mode : it->mode) & 0x9ff;
         const unsigned rgb = it->rgb[0][0] | it->rgb[0][1] << 8 | it->rgb[0][2] << 16;
@@ -811,9 +789,9 @@ static int hud_cells(int first, int* end, unsigned stop, pc_ui_hud* h)
         } else if (it->kind == PC_ITEM_SPRITE) {
             *c = (pc_ui_cell) { .x = it->x[0], .y = it->y[0], .w = it->w, .h = it->h, .u = it->u[0], .v = it->v[0], .tex_w = it->w,
                 .tex_h = it->h, .tpage = page, .clut = it->clut, .bgr = rgb, .raw = raw, .semi = semi };
-            if (it->group && it->h == 10)
+            if (it->group && it->text.set && it->text.style == 2 /* PC_UI_TEXT_INFO */) /* (the raw printer's small capitals, as it tagged them) */
                 h->word[h->count] = (unsigned char)(1 + it->group % 250);
-            c->glyph = it->w == 12 && it->h == 12 && (it->clut & 0xffc0) == 0x3780; /* (the font's: the typography sets it, draw_hud_cells) */
+            font_glyph(c, it); /* (the font's: the typography sets it, draw_hud_cells) */
         } else if (it->kind == PC_ITEM_LINE && (it->y[0] == it->y[1] || it->x[0] == it->x[1])) { /* (its pixels from end to end, both drawn) */
             const unsigned far = (it->flags & PC_ITEM_SHADED) ? (unsigned)(it->rgb[1][0] | it->rgb[1][1] << 8 | it->rgb[1][2] << 16) : rgb;
             if (it->y[0] == it->y[1]) {
@@ -862,6 +840,8 @@ static int hud_cells(int first, int* end, unsigned stop, pc_ui_hud* h)
         } else
             return 0;
         c->opacity = (it->flags & PC_ITEM_OPACITY) ? it->opacity : 0;
+        if (it->flags & PC_ITEM_FADE) /* (an edge fade it draws with: a list's end row's value, as the row fades) */
+            c->has_fade = 1, c->fade_y[0] = it->fade_y[0], c->fade_y[1] = it->fade_y[1], c->fade_a[0] = it->fade_a[0] / 255.0f, c->fade_a[1] = it->fade_a[1] / 255.0f;
         h->item[h->count++] = (unsigned char)(i - first);
         if (it->mode != PC_ITEM_INHERIT) /* (the draw mode it leaves set for the items after it) */
             mode = it->mode;
@@ -3192,6 +3172,8 @@ static void quad_ft4(pc_frame_run* run, const pc_hud_classic_cmd* c)
         c->a & 0xFFFF, c->b & 0xFFFF);
     if (!it)
         return;
+    if (c->text_char) /* (what the classic draw said the quad is: its string a word of its own space, never the printers' serial) */
+        pc_item_text_tag(it, c->text_char, c->text_style, 0x40000000u | (unsigned)c->text_word, c->font);
     colour(it, 0, c->color & 0xFFFFFF);
     if (c->fit) { /* its corners and texels one by one (a mirrored balloon, a turned arrow) */
         for (i = 0; i < 4; ++i) {
@@ -3638,7 +3620,16 @@ static void classic_edge_range(void* from, void* to, int items, int items_end, i
         pc_frame_view_layer_markers(marker, layer);
     pc_frame_view_layer_range(items, items_end, layer);
 }
+static void classic_packets_drawn(const pc_hud_classic_cmd* cmds, int n, int anchor, int kind, int shadowed);
+/* A classic draw is the host's (draw_items.h pc_frame_text_host_begin): the game's printers it runs number their strings apart from the
+ * game's, so no claim, plugin or the parity gate's copy moves the game's saved text state. */
 static void classic_packets(const pc_hud_classic_cmd* cmds, int n, int anchor, int kind, int shadowed)
+{
+    pc_frame_text_host_begin();
+    classic_packets_drawn(cmds, n, anchor, kind, shadowed);
+    pc_frame_text_host_end();
+}
+static void classic_packets_drawn(const pc_hud_classic_cmd* cmds, int n, int anchor, int kind, int shadowed)
 {
     void* start = packet_cursor();
     int items_start = pc_frame_count();
@@ -3687,7 +3678,15 @@ static void classic_packets(const pc_hud_classic_cmd* cmds, int n, int anchor, i
 extern void pc_text_glyph(void* const* commands, int count, int glyph, int x, int y, int next_x, int advance)
     __attribute__((weak));
 extern void pc_draw_packet(void* data, int chain); /* boot_runtime.c */
+static int immediate_packets_drawn(const pc_hud_classic_cmd* cmds, int n, int kind, int draw, pc_classic_packet* out, int max);
 static int immediate_packets(const pc_hud_classic_cmd* cmds, int n, int kind, int draw, pc_classic_packet* out, int max)
+{
+    pc_frame_text_host_begin(); /* (the host's, as classic_packets) */
+    const int count = immediate_packets_drawn(cmds, n, kind, draw, out, max);
+    pc_frame_text_host_end();
+    return count;
+}
+static int immediate_packets_drawn(const pc_hud_classic_cmd* cmds, int n, int kind, int draw, pc_classic_packet* out, int max)
 {
     u_long head = 0;
     void* start = packet_cursor();
@@ -3778,17 +3777,9 @@ static int immediate_packets(const pc_hud_classic_cmd* cmds, int n, int kind, in
         emit_command(c, &head, kind, !draw);
         to = packet_cursor();
         for (p = from; p < to; p += 1 + (p[0] >> 24)) {
-            int words = (int)(p[0] >> 24), k;
+            int words = (int)(p[0] >> 24);
             if (!words)
                 continue;
-            if (glyph) { /* (its colour word: the sprite's code) */
-                for (k = 1; k <= words && ((p[k] >> 24) & 0xE0) != 0x60; ++k)
-                    ;
-                if (k <= words && pc_text_glyph)
-                    pc_text_glyph((void* const[]) { &p[k] }, 1, glyph->a, glyph->x << 16, glyph->y << 16,
-                        (glyph->x + glyph->b) << 16, glyph->b);
-                glyph = NULL;
-            }
             if (count < max) {
                 pc_classic_packet* q = &out[count];
                 memset(q, 0, sizeof *q);

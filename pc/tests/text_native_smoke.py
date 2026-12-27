@@ -9,6 +9,13 @@ draws it from data at the display's rate). Each screen of the tour (one game a s
 opens to rest and is counted over 60 vsyncs; every site of a CHECKED group that draws a free glyph fails, named by its group below (what the player sees), its
 game functions (the printer and its two callers) and its text's length. The sites with no free glyph are listed (INFO) with what holds them.
 
+Each screen's glyphs are also its printers' (B8): every glyph item carries the tag its printer set (draw_items.h pc_item_text), naming the
+character and style the texels show (the census's tags: none untagged, no code point or style other than the font page's). And the game's
+state does not depend on the typography: from a mark at rest, 120 vsyncs of state digests with ui_text font are compared with the same
+vsyncs under ui_text original (the frame's draw items and their tags included: they are saved state). What the host draws through the
+game's printers does not move that state either: on the command menu and the status screen, the same with rood.classic claiming every
+kind as with the game drawing them, and with the parity gate's copy as without (the draw items left out: the host's own).
+
 Game text is never printed in full: a site's text is shown as its length. SKIP (77) without the pinned test card."""
 import argparse
 import os
@@ -92,6 +99,71 @@ def tour():
     return TC, steps
 
 
+def state_proof(TC, out, name, opener):
+    """From a mark at rest on the screen: 120 vsyncs' state digests under ui_text font, then the same under ui_text original."""
+    import classic_parity as cp
+    game = TC.Game(out, "state", "save_room")
+    try:
+        g = game.g
+        opener(g)
+        g.run(10)
+        g.mark()
+        masks = [m for m in cp.state_masks(g) if m.get("path") != "pc_item_frame"] + [{"path": "help.since"}]
+        g.digest("record", ticks=120, masks=masks)
+        g.until(lambda: g.digest("result")["recorded"] >= 120, guard=120, what="the digest recorded")
+        g.rewind()
+        g.call("settings", apply=["ui_text original"])
+        g.digest("compare")
+        g.until(lambda: g.digest("result")["ticks"] >= 120, guard=120, what="the digest compared")
+        r = g.digest("result")
+        check(r.get("error") == 0 and r.get("first_tick") == -1 and r.get("ticks") == r.get("recorded"),
+              f"{name}: state under ui_text original is the state under font ({r.get('ticks')} of {r.get('recorded')} vsyncs; first "
+              f"difference {r.get('first_tick')} {r.get('first_pages')})")
+    finally:
+        game.close()
+
+
+def host_proof(TC, out, name, opener, what, before, after):
+    """From a mark at rest: 120 vsyncs' state digests with `before` applied, then the same with `after` (each a function of the game),
+    the frame's draw items left out (what the host draws is its items: they differ by design); the game's printers' text state (the
+    string serial, the pen: saved state) must not move for what the host draws."""
+    import classic_parity as cp
+    game = TC.Game(out, "host", "save_room")
+    try:
+        g = game.g
+        opener(g)
+        g.run(10)
+        before(g)
+        g.run(2)
+        g.mark()
+        masks = cp.state_masks(g) + [{"path": "help.since"}]
+        g.digest("record", ticks=120, masks=masks)
+        g.until(lambda: g.digest("result")["recorded"] >= 120, guard=120, what="the digest recorded")
+        g.rewind()
+        after(g)
+        g.digest("compare")
+        g.until(lambda: g.digest("result")["ticks"] >= 120, guard=120, what="the digest compared")
+        r = g.digest("result")
+        check(r.get("error") == 0 and r.get("first_tick") == -1 and r.get("ticks") == r.get("recorded"),
+              f"{name}: state {what} is the same ({r.get('ticks')} of {r.get('recorded')} vsyncs; first difference {r.get('first_tick')} "
+              f"{r.get('first_pages')})")
+    finally:
+        game.close()
+
+
+def classic_kinds(g):
+    return sorted(g.call("hud", action="stats")["kinds"])
+
+
+def host_proofs(TC, out, name, opener):
+    """The game's text state with rood.classic claiming every kind and with the game drawing them; with the parity gate's shadow copy
+    and without."""
+    host_proof(TC, out, name, opener, "with rood.classic's claims and with the game drawing",
+               lambda g: None, lambda g: g.call("settings", apply=[f"hud_classic_{k} 0" for k in classic_kinds(g)]))
+    host_proof(TC, out, name, opener, "with the parity gate's copy and without",
+               lambda g: g.call("classic", parity=True, reset=True), lambda g: g.call("classic", parity=False))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--card", default=str(default_save()))
@@ -116,6 +188,13 @@ def main():
             continue
         frames, rows = TC.text_rows(got[name], table)
         check(frames > 0, f"{name}: {frames} frames counted")
+        tags = got[name].get("tags", {})
+        check(tags.get("glyphs", 0) > 0 and tags.get("tagged") == tags.get("glyphs") and not tags.get("cp_differ") and not tags.get("style_differ"),
+              f"{name}: every glyph is its printer's ({tags.get('tagged')} of {tags.get('glyphs')} tagged; code points other than the page's "
+              f"{tags.get('cp_differ')}, styles {tags.get('style_differ')}; first {tags.get('cp_samples', [])[:3]})")
+        for r in rows:
+            if r.get("untagged"):
+                check(False, f"{name}: {r['site']}: {r['untagged']} glyphs no printer tagged")
         check(not got[name].get("lost") and not got[name].get("untold_glyphs"),
               f"{name}: every site that drew glyphs is told (lost {got[name].get('lost')}, untold {got[name].get('untold_glyphs')})")
         for r in rows:
@@ -128,6 +207,11 @@ def main():
                 print(f"LEFT: [{group}] {line}", flush=True)
             else:
                 print(f"INFO: [{group}] {line} (record: {TC.CLAIMS.get(abs(r['claim']), r['claim'])})", flush=True)
+        if name != "option_page":  # (our Graphics page shows the typography's own row: under ui_text original it reads otherwise, by design)
+            state_proof(TC, out, name, opener)
+    for name, opener in steps:
+        if name in ("command", "status"):  # (the field's HUD and a menu's: the claimed kinds' printers, the panels)
+            host_proofs(TC, out, name, opener)
     print(f"\n{len(failures)} failure(s)")
     return 1 if failures else 0
 

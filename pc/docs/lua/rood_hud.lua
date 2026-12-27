@@ -520,8 +520,8 @@ function rood.draw.image_load(name, x, y, w, h, pixels) end
 ---@return boolean queued
 function rood.draw.image_restore() end
 
----Classic, immediate draws: the next packet is a printer's glyph `code` at `x, y` with `advance`
----(`code` -1 a space).
+---Classic, immediate draws: the next command, a `d.draw_run` of one sprite, is a printer's glyph `code` at `x, y` with `advance`
+---(`code` -1 a space). Before any other command it is dropped (logged once).
 ---@param code integer
 ---@param x number
 ---@param y number

@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""A save state made on the open Map loads with its labels as they were (snapshot.c's text chunk, ui_text.c pc_ui_text_calls_*).
+"""A save state made on the open Map loads with its labels as they were (the items' printer tags, draw_items.h pc_item_text: saved state).
 
-The layout sets a string's glyphs from the printers' calls (pc_text_glyph). The Map prints its room label and area name once, when it
-opens, and draws the same packets every frame after that. A state file that left the calls out loaded those packets with no call, so
-their glyphs were set one by one in their cells, wide apart, until the Map printed them again. Kept by the packets' addresses the calls
-could not come back either: the process that loads the state has the packets elsewhere. They are kept by what each sprite draws.
+The layout sets a string's glyphs as their printer tagged them (pc_text_glyph). The Map prints its room label and area name once, when it
+opens, and draws them every frame after that. A state file that lost what the printer said loaded those glyphs with no string, so they
+were set one by one in their cells, wide apart, until the Map printed them again. The tags are the items' own: the state keeps them.
 
 From the save room: open the Map, let it settle, and save a state. Then, in the same process and with interpolation off, log the laid-out
 glyphs (RPC text_glyphs: each glyph's layout, image and place) of the next FRAMES vsyncs. Resume the state in a second process and log the

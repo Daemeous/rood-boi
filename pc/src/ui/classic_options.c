@@ -58,6 +58,8 @@
 #include "../widescreen.h"
 #include <libetc.h>
 #include <string.h>
+extern void pc_frame_text_host_begin(void); /* draw_items.h: our pages draw text as the host */
+extern void pc_frame_text_host_end(void);
 
 #define ROW_BASE 20  /* menu items of the page's rows (rowInfo 2) */
 #define ROW_INFO 2
@@ -187,6 +189,7 @@ static int draw_glyphs(const u_char* g, int n, int x, int y, int c)
 {
     u_long* ot = label_slot();
     vs_battle_setFontStyle(c + 4);
+    pc_frame_text_host_begin(); /* (our pages' text is the host's: draw_items.h) */
     for (int i = 0; i < n; i++) {
         if (g[i] == GLYPH_SPACING && i + 1 < n) {
             x += g[++i];
@@ -194,6 +197,7 @@ static int draw_glyphs(const u_char* g, int n, int x, int y, int c)
         }
         x = vs_battle_printVariableWidthFontChar(g[i], x, y, ot - 3);
     }
+    pc_frame_text_host_end();
     return x;
 }
 static int draw_text(const char* utf8, int x, int y, int c, int room)

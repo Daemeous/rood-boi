@@ -40,6 +40,7 @@
 #include "ui_text.h"
 #include "ui_draw_settings.h"
 #include "draw_items.h"
+#include "snapshot.h"
 #include "ui_labels.h"
 #include "ui_msdf.h"
 #include <math.h>
@@ -1599,30 +1600,31 @@ const char* const pc_ui_text_bubble_align_names[2] = { "left", "centre" };
 
 int pc_ui_text_layout_on(int scale) { return PC_UI_DRAW_SETTING(text, pc_ui_text) == PC_UI_TEXT_FONT && scale >= 1; }
 
-/* The printers' characters (pc_text_glyph): by what each sprite draws (its place and its texels in the font: call_key), kept for a few vsyncs
- * (packets are built and drawn in the same frame). Not by the packet's address: a save state's packets lie elsewhere in the process that
- * loads it. */
-#define CALL_SLOTS 8192
-#define CALL_PROBES 32
-#define CALL_AGE 16 /* vsyncs */
+/* The printer's pen (pc_text_glyph): where the last glyph left it, and its string (a new one when a glyph is set elsewhere); the
+ * alignment hints. The game's printers' are saved state: they number the strings the items' tags carry (draw_items.h pc_item_text), and a
+ * rewind or a state file puts them back with the items. A host draw through the printers (draw_items.h pc_frame_text_host) has its own,
+ * in host memory, good for the frame it was set in: the game's never move for what the host draws. */
 typedef struct {
-    uint64_t key;      /* call_key; 0: a free slot */
-    unsigned stamp;    /* vsync it was set at */
-    unsigned string;
-    int glyph, strip;  /* glyph index (0-377); strip: its row (-1: the whole cell) */
-    int x, y;          /* the packet's position (pixels before the drawing offset; a strip's first row) */
-    float advance;     /* texels */
-    int align;         /* the printer's word on its string's alignment (PC_TEXT_ALIGN_*; 0: none) */
-} text_call;
-static text_call calls[CALL_SLOTS];
-static struct {
     int valid, y, next_x;
     unsigned string;
-} pen;
-static int align_hint;  /* pc_text_align_hint: for the next glyph reported */
-static int line_align;  /* pc_text_line_align: for every glyph reported while a printer sets its line */
-static unsigned string_serial;
-extern unsigned pc_vsync_count(void) __attribute__((weak));
+    int align_hint;  /* pc_text_align_hint: for the next glyph reported */
+    int line_align;  /* pc_text_line_align: for every glyph reported while a printer sets its line */
+    int epoch;       /* the host's: the frame (pc_frame_text_host) it belongs to */
+} text_pen;
+static text_pen pen_game PC_SAVED_STATE = { 0, 0, 0, 0, 0, 0, 0 };
+static text_pen pen_host;
+static text_pen* pen_now(void)
+{
+    const int host = pc_frame_text_host();
+    if (!host)
+        return &pen_game;
+    if (pen_host.epoch != host)
+        pen_host = (text_pen) { .epoch = host };
+    return &pen_host;
+}
+
+/* The age of what a draw saw in the frames before (the status words', the popups'): a few vsyncs. */
+#define CALL_AGE 16 /* vsyncs */
 /* ROOD_TEST_VSYNC_STRIDE=n (tests): the clock this file's ages read advances n at a time, as one that ran on between a slow frame's draws would
  * (text_banner_steady_smoke: no layout may depend on how many counts lie between two draws). */
 static unsigned call_now(void)
@@ -1633,30 +1635,6 @@ static unsigned call_now(void)
         stride = v && atoi(v) > 0 ? (unsigned)atoi(v) : 1;
     }
     return pc_vsync_count ? pc_vsync_count() * stride : 0;
-}
-
-/* A sprite's key: its place (pixels before the drawing offset) and its texels' corner in the font's page; never 0. */
-static uint64_t call_key(int x, int y, int u, int v)
-{
-    return (uint64_t)(uint16_t)x | (uint64_t)(uint16_t)y << 16 | (uint64_t)(u & 255) << 32 | (uint64_t)(v & 255) << 40 | 1ull << 48;
-}
-static text_call* call_slot(uint64_t key, int insert)
-{
-    unsigned now = call_now(), s = (unsigned)(((key ^ key >> 29) * 0x9e3779b97f4a7c15ull) >> 40) & (CALL_SLOTS - 1);
-    text_call* free_slot = NULL;
-    for (int probe = 0; probe < CALL_PROBES; probe++, s = (s + 1) & (CALL_SLOTS - 1)) {
-        text_call* c = &calls[s];
-        if (c->key == key)
-            return c;
-        if (!c->key) {
-            if (!free_slot)
-                free_slot = c;
-            break; /* never used: the end of the chain */
-        }
-        if (!free_slot && now - c->stamp > CALL_AGE)
-            free_slot = c;
-    }
-    return insert ? (free_slot ? free_slot : &calls[s]) : NULL;
 }
 
 /* button_roles.c (battle builds): the glyph shown for the font's ○ and ×
@@ -1695,39 +1673,36 @@ static void glyph_now(void* const* commands, int count, int glyph, int x, int y,
     }
     /* One string: on the line the previous character was set on, where it
      * left the pen (a space or two of offset, 0xFA, allowed either way). */
-    int d = x - pen.next_x;
-    const int hint = align_hint ? align_hint : line_align;
-    align_hint = 0;
-    if (!pen.valid || y != pen.y || d < -(3 << 16) || d > (30 << 16))
-        pen.string = ++string_serial ? string_serial : ++string_serial;
-    pen.valid = 1, pen.y = y, pen.next_x = next_x;
+    text_pen* pen = pen_now();
+    int d = x - pen->next_x;
+    const int hint = pen->align_hint ? pen->align_hint : pen->line_align;
+    pen->align_hint = 0;
+    if (!pen->valid || y != pen->y || d < -(3 << 16) || d > (30 << 16))
+        pen->string = pc_frame_text_new();
+    pen->valid = 1, pen->y = y, pen->next_x = next_x;
     for (int i = 0; i < count && glyph >= 0; i++) {
-        const int row = count > 1 ? i : 0;
-        const uint64_t key = call_key(x >> 16, (y >> 16) + row, glyph % 21 * 12, glyph / 21 * 12 + row);
-        text_call* c = call_slot(key, 1);
-        c->key = key;
-        c->stamp = call_now();
-        c->string = pen.string;
-        c->glyph = glyph, c->strip = count > 1 ? i : -1;
-        c->x = x >> 16, c->y = y >> 16;
-        c->advance = (float)advance;
-        c->align = hint;
+        const int item = commands ? pc_frame_command_any_item(commands[i]) : -1;
+        if (item >= 0) { /* (the item carries what its printer said) */
+            pc_frame_text_tag(item, charset[glyph % 189], glyph >= 189 ? PC_UI_TEXT_DIALOGUE : PC_UI_TEXT_MENU, pen->string, advance);
+            pc_item_text* t = &pc_frame_item(item)->text;
+            t->glyph = (short)glyph, t->strip = (signed char)(count > 1 ? i : -1), t->align = (unsigned char)hint;
+        }
     }
 }
 
 void pc_text_align_hint(int hint)
 {
-    align_hint = hint;
+    pen_now()->align_hint = hint;
 }
 
 void pc_text_line_align(int align)
 {
-    line_align = align;
+    pen_now()->line_align = align;
 }
 
 int pc_text_line_align_now(void)
 {
-    return line_align;
+    return pen_now()->line_align;
 }
 
 void pc_text_glyph(void* const* commands, int count, int glyph, int x, int y, int next_x, int advance)
@@ -1739,80 +1714,10 @@ static void status_now(const void* first, const void* end, const pc_text_typeset
 int pc_ui_text_piece_call(const void* command, pc_ui_text_piece_info* info)
 {
     info->string = 0, info->advance = 0;
-    if (!command)
+    const pc_item_text* t = command ? pc_frame_command_text(command) : NULL;
+    if (!t || t->glyph < 0) /* (a font glyph's: its printer's string, advance and alignment, as its item carries them) */
         return 0;
-    const uint32_t* w = command;
-    const text_call* c = call_slot(call_key((int16_t)(w[1] & 0xffff), (int16_t)(w[1] >> 16), (int)(w[2] & 255), (int)(w[2] >> 8 & 255)), 0);
-    if (!c || call_now() - c->stamp > CALL_AGE)
-        return 0;
-    info->string = c->string, info->advance = c->advance, info->align = c->align;
-    return 1;
-}
-
-/* The same for a glyph by its place and first texel (a record's cell: hud_bridge.c glyph_call), as its sprite's command word holds them. */
-int pc_ui_text_glyph_call(int x, int y, int u, int v, unsigned* string, float* advance, int* align)
-{
-    const uint32_t command[3] = { 0, ((uint32_t)x & 0xffffu) | ((uint32_t)y << 16), ((uint32_t)u & 255u) | ((uint32_t)v & 255u) << 8 };
-    pc_ui_text_piece_info info;
-    memset(&info, 0, sizeof info);
-    if (!pc_ui_text_piece_call(command, &info))
-        return 0;
-    *string = info.string, *advance = info.advance, *align = info.align;
-    return 1;
-}
-
-/* The printers' characters are the game's timeline as much as its packets are: a rewind mark and a state file keep the live ones (with their
- * age, not their vsync) and a restore puts them back. Kept from before a rewind they were stamped later than the restored clock, read as aged
- * out, and the game's packets built before the mark (the Map's labels, printed once) were set glyph by glyph in their cells until printed
- * again: the first images after a rewind showed other text than the live run did, and the Map's afterimage carried it for a second. */
-typedef struct {
-    uint32_t version, count, string_serial;
-    int32_t pen_valid, pen_y, pen_next_x;
-    uint32_t pen_string;
-    int32_t align_hint, line_align;
-} calls_head;
-#define CALLS_VERSION 2u
-static int call_live(const text_call* c, unsigned now) { return c->key && now - c->stamp <= CALL_AGE; }
-int pc_ui_text_calls_size(void)
-{
-    const unsigned now = call_now();
-    int n = 0;
-    for (int i = 0; i < CALL_SLOTS; i++)
-        n += call_live(&calls[i], now);
-    return (int)(sizeof(calls_head) + (size_t)n * sizeof(text_call));
-}
-void pc_ui_text_calls_save(void* out)
-{
-    const unsigned now = call_now();
-    calls_head h = { CALLS_VERSION, 0, string_serial, pen.valid, pen.y, pen.next_x, pen.string, align_hint, line_align };
-    text_call* to = (text_call*)((char*)out + sizeof h);
-    for (int i = 0; i < CALL_SLOTS; i++)
-        if (call_live(&calls[i], now)) {
-            to[h.count] = calls[i];
-            to[h.count++].stamp = now - calls[i].stamp; /* (its age) */
-        }
-    memcpy(out, &h, sizeof h);
-}
-int pc_ui_text_calls_load(const void* in, int size)
-{
-    calls_head h;
-    if (size < (int)sizeof h)
-        return 0;
-    memcpy(&h, in, sizeof h);
-    if (h.version != CALLS_VERSION || (size_t)size != sizeof h + (size_t)h.count * sizeof(text_call))
-        return 0;
-    memset(calls, 0, sizeof calls);
-    const unsigned now = call_now();
-    const text_call* from = (const text_call*)((const char*)in + sizeof h);
-    for (uint32_t i = 0; i < h.count; i++) {
-        text_call c;
-        memcpy(&c, &from[i], sizeof c);
-        c.stamp = now - c.stamp;
-        *call_slot(c.key, 1) = c;
-    }
-    string_serial = h.string_serial;
-    pen.valid = h.pen_valid, pen.y = h.pen_y, pen.next_x = h.pen_next_x, pen.string = h.pen_string;
-    align_hint = h.align_hint, line_align = h.line_align;
+    info->string = t->string, info->advance = (float)t->advance, info->align = t->align;
     return 1;
 }
 

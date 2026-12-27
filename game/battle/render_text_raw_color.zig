@@ -9,6 +9,10 @@ const Sprite = *const fn (c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int
 const Group = *const fn (c_int, c_int) callconv(.c) void;
 const ModeItem = *const fn (c_int, c_int) callconv(.c) void;
 const Place = *const fn (c_int, c_int, [*]u32, [*]u32) callconv(.c) [*]u32;
+const TextString = *const fn () callconv(.c) c_uint;
+const TextTag = *const fn (c_int, c_uint, c_int, c_uint, c_int) callconv(.c) void;
+/// ui_text.h PC_UI_TEXT_INFO: the info style's small capitals.
+const style_info: c_int = 2;
 
 /// The info style's page and CLUT, as the printer's draw mode and sprites named them.
 const mode: c_int = 0x0C;
@@ -35,6 +39,7 @@ fn layout(text: [*c]const u8, x: c_int, color: c_int, nextPrim: ?*anyopaque) voi
 
     // The glyphs in the order the string sets them, added last first (items of one depth draw the later one first).
     var glyphs: [256][6]c_int = undefined;
+    var chars: [256]u8 = undefined; // (each glyph's character: its item's tag, draw_items.h pc_item_text)
     var n: usize = 0;
 
     var tp: [*]const u8 = text;
@@ -83,6 +88,7 @@ fn layout(text: [*c]const u8, x: c_int, color: c_int, nextPrim: ?*anyopaque) voi
                     } else {
                         glyphs[n] = .{ cx, y, iw, 10, @intCast(index & 0xFE), @intCast(((index & 1) *% 10) +% 0x4C) };
                     }
+                    chars[n] = c +% 0x20;
                     n += 1;
                 }
                 cx +%= psx.conv(c_int, w);
@@ -103,10 +109,15 @@ fn layout(text: [*c]const u8, x: c_int, color: c_int, nextPrim: ?*anyopaque) voi
     const sprite = psx.weak(Sprite, "pc_frame_sprite").?;
     const rgb: c_int = color & 0xFFFFFF;
     const first = count_fn();
+    const tag = psx.weak(TextTag, "pc_frame_text_tag");
+    const string: c_uint = if (tag != null) psx.weak(TextString, "pc_frame_text_string").?() else 0;
     while (n > 0) {
         n -= 1;
         const g = glyphs[n];
+        const item = count_fn();
         sprite(0, g[0], g[1], g[2], g[3], g[4], g[5], rgb, clut, mode, 0);
+        // (the call's glyphs are one string; '*' is drawn from another cell, not a capital)
+        if (tag) |t| if (chars[n] != '*') t(item, chars[n], style_info, string, g[2]);
     }
     // (the packets' draw mode was always written, even for a string with no glyph)
     if (count_fn() == first) {

@@ -786,8 +786,13 @@ end
 
 -- buff: vs_battle_drawEquipmentStatChange (x, y: its call's 8, 172). The game links each quad at the head of its slot: the commands
 -- go in drawing order (the digits from the left, then the sign, the class or affinity, the equipment).
-local function quad(d, q, x, y, w, h, u, v, tw, th, bgr)
+-- ch: the character the quad is (a code point; nil: a picture), of `style` (ui_text.h PC_UI_TEXT_*: 2 info, 3 digits) in the string
+-- `word` (text_word: the element's own); its item says so (rood.draw.quad's char).
+local DIGITS, INFO = 3, 2
+local function text_word(e) return (e.call_x & 0x3FFF) | (e.call_y & 0x3FFF) << 14 end
+local function quad(d, q, x, y, w, h, u, v, tw, th, bgr, ch, style, word)
   q.u, q.v, q.w, q.h, q.bgr = u, v, tw, th, bgr -- (descriptors reused: no table per frame)
+  q.char, q.style, q.word = ch, style, word
   d.quad(x, y, w, h, q)
 end
 M.draw.buff = function(e, d)
@@ -808,7 +813,7 @@ M.draw.buff = function(e, d)
   for i = n - 1, 0, -1 do
     local digit = e.value // div % 10
     div = div // 10
-    quad(d, b.figures, right - i * f.step, y + f.dy, f.w, f.h, digit * f.u_step, f.v, f.w, f.h, colour)
+    quad(d, b.figures, right - i * f.step, y + f.dy, f.w, f.h, digit * f.u_step, f.v, f.w, f.h, colour, 48 + digit, DIGITS, text_word(e))
   end
   quad(d, b.words, sign_x, y + s.dy, s.w, s.h, e.sign > 0 and s.gain_u or s.loss_u, s.v, s.w, s.h, colour)
   quad(d, b.words, stat_x, y, stat[3], stat[4], stat[1], stat[2], stat[3], stat[4], colour)
@@ -853,12 +858,13 @@ M.draw.damage = function(e, d)
     local dx = right - i * f.step
     if dx + f.w >= 0 and dx + f.w < f.clip then
       if not st then offset = bounce_of(m, gain, age, i) end
-      quad(d, m.figures, dx, y + offset - f.half, f.w, f.h, digit * f.u_step + f.u, f.v, f.w, f.h, colour)
+      quad(d, m.figures, dx, y + offset - f.half, f.w, f.h, digit * f.u_step + f.u, f.v, f.w, f.h, colour, 48 + digit, DIGITS, text_word(e))
     end
   end
   if st then
     local s, ix = st.sign, x - width
-    quad(d, s, ix + icon[3] + s.gap, y + s.dy, s.w, s.h, gain and s.gain_u or s.loss_u, s.v, s.w, s.h)
+    quad(d, s, ix + icon[3] + s.gap, y + s.dy, s.w, s.h, gain and s.gain_u or s.loss_u, s.v, s.w, s.h, nil, gain and 43 or 45, INFO,
+      text_word(e))
     quad(d, st.icon, ix, y - st.half, icon[3], st.h, icon[1], icon[2], icon[3], st.h)
   end
 end
@@ -866,8 +872,9 @@ end
 -- actor_word: vs_battle_drawLockedFloatingLabel (MISS) or vs_battle_drawActorStatusLabel (a combat label) at the label loop's place. The game links
 -- each piece at the head of the slot: the commands go last piece first (a label's arrow, linked before its
 -- pieces, after them).
-local function word_quad(d, q, x, y, w, h, u, v, th, bgr, alpha)
+local function word_quad(d, q, x, y, w, h, u, v, th, bgr, alpha, ch, word)
   q.u, q.v, q.w, q.h, q.bgr = u, v, w, th, bgr
+  q.char, q.style, q.word = ch, ch and INFO, word -- (MISS's capitals: the info style's)
   d.quad(x, y, w, h, q, alpha)
 end
 local function squash_of(m, a, i)
@@ -884,7 +891,8 @@ local function miss(e, d, a)
     local l = m.letters[i]
     right = right - l[3]
     if right < 320 and right + l[3] >= 0 then
-      word_quad(d, m.sprite, right, y0, l[3], y1 - y0, l[1], l[2], m.h, nil, m.alpha)
+      word_quad(d, m.sprite, right, y0, l[3], y1 - y0, l[1], l[2], m.h, nil, m.alpha, #m.letters == 4 and ("MISS"):byte(i) or nil,
+        text_word(e))
     end
   end
 end

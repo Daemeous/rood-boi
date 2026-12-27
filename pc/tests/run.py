@@ -1316,9 +1316,8 @@ def suites(args, mode="egl"):
                       "at the game's frames and on a 119.88 Hz display are all among the images; the game's memory is the same vsync by vsync")]
           if args.save.exists() else []),
         *([Suite("map_label_state_smoke", [PY, str(TESTS / "map_label_state_smoke.py"), "--card", str(args.save)], 600,
-                 note="a save state made on the open Map loads with its labels as they were: the printers' characters go with the state, "
-                      "keyed by what their packets draw (not where the packets lie, which differs in the process that loads it); "
-                      "the images after the load are the saved run's, vsync by vsync")]
+                 note="a save state made on the open Map loads with its labels as they were: the printers' tags are their items' "
+                      "(saved state); the images after the load are the saved run's, vsync by vsync")]
           if args.save.exists() else []),
         *([Suite("picture_state_smoke", [PY, str(TESTS / "picture_state_smoke.py"), "--card", str(args.save)], 900,
                  note="a save state and a rewind mark hold no picture of the target: after a load the window keeps the image it presented last "

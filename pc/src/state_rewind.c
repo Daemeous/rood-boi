@@ -40,9 +40,6 @@ extern int pc_spu_state_load(const void*, int) __attribute__((weak));
 extern int pc_fog_state_size(void) __attribute__((weak));
 extern void pc_fog_state_save(void*) __attribute__((weak));
 extern int pc_fog_state_load(const void*, int) __attribute__((weak));
-extern int pc_ui_text_calls_size(void) __attribute__((weak)); /* ui_text.c: the printers' characters */
-extern void pc_ui_text_calls_save(void*) __attribute__((weak));
-extern int pc_ui_text_calls_load(const void*, int) __attribute__((weak));
 extern void pc_scene_camera_state_save(void*) __attribute__((weak)); /* scene_capture.c: the camera of the moment */
 extern void pc_scene_camera_state_load(const void*) __attribute__((weak));
 extern int pc_camera_stick_state_size(void) __attribute__((weak)); /* camera_stick.c: the stick's easing, which places the camera each tick */
@@ -70,19 +67,19 @@ extern void pc_input_rewound(void) __attribute__((weak));
 #define PC_REWIND_TAKE_SLOTS 512
 #define SLOTS (PC_REWIND_TAKE_FIRST + PC_REWIND_TAKE_SLOTS) /* slot 0 is the explicit RPC mark */
 static struct rewind_mark {
-    int valid, count, spu_size, fog_size, text_size;
+    int valid, count, spu_size, fog_size;
     unsigned gen; /* a new number each time the slot is marked (the write tracking's pair cache is keyed by it) */
     char camera[256];
     char stick[1024]; /* camera_stick.c's state (pc_camera_stick_state_size bytes) */
     char window[64];  /* boot_window.c's simulated display (pc_window_sim_state_size bytes) */
     snap_context context;
     pc_state_range ranges[MAX_RANGES];
-    char *memory, *stack, *spu, *fog, *text;
+    char *memory, *stack, *spu, *fog;
     uint8_t* texmem; /* the game's texture memory (16-bit 1024 x 512), cell-sparse; NULL when the game has no such view (unit tests) */
     size_t texmem_size, texmem_cap;
     uintptr_t sp;
     size_t stack_bytes, bytes;
-    size_t memory_cap, stack_cap, spu_cap, fog_cap, text_cap; /* kept between marks of a slot (no fresh pages to fault in) */
+    size_t memory_cap, stack_cap, spu_cap, fog_cap; /* kept between marks of a slot (no fresh pages to fault in) */
 } * marks[SLOTS];
 /* A slot's buffer at least `need` bytes: the one it has when it is big enough. */
 static int reserve(char** buffer, size_t* capacity, size_t need)
@@ -338,16 +335,14 @@ __attribute__((noinline)) int pc_snapshot_mark_slot(int slot, char* error, int s
     }
     mark.spu_size = pc_spu_state_size ? pc_spu_state_size() : 0;
     mark.fog_size = pc_fog_state_size ? pc_fog_state_size() : 0;
-    mark.text_size = pc_ui_text_calls_size ? pc_ui_text_calls_size() : 0;
-    if (mark.spu_size < 0 || mark.fog_size < 0 || mark.text_size < 0)
+    if (mark.spu_size < 0 || mark.fog_size < 0)
         goto oom;
     mark.stack_bytes = top - sp;
     size_t kept_cap = mark.memory_cap;
     char* kept_memory = mark.memory; /* (the image the last mark of this slot left, if the buffer is still the one) */
     if (!reserve(&mark.memory, &mark.memory_cap, bytes) || !reserve(&mark.stack, &mark.stack_cap, mark.stack_bytes)
         || (mark.spu_size && !reserve(&mark.spu, &mark.spu_cap, (size_t)mark.spu_size))
-        || (mark.fog_size && !reserve(&mark.fog, &mark.fog_cap, (size_t)mark.fog_size + 1))
-        || (mark.text_size && !reserve(&mark.text, &mark.text_cap, (size_t)mark.text_size)))
+        || (mark.fog_size && !reserve(&mark.fog, &mark.fog_cap, (size_t)mark.fog_size + 1)))
         goto oom;
     if (pc_sound_lock)
         pc_sound_lock(); /* the audio thread ticks the driver: not while its state is copied */
@@ -415,7 +410,6 @@ __attribute__((noinline)) int pc_snapshot_mark_slot(int slot, char* error, int s
     if (pc_sound_unlock)
         pc_sound_unlock();
     if (mark.fog_size) pc_fog_state_save(mark.fog);
-    if (mark.text_size) pc_ui_text_calls_save(mark.text);
     if (pc_scene_camera_state_save) pc_scene_camera_state_save(mark.camera);
     if (pc_camera_stick_state_save && pc_camera_stick_state_size() <= (int)sizeof mark.stick) pc_camera_stick_state_save(mark.stick);
     if (pc_window_sim_state_save && pc_window_sim_state_size() <= (int)sizeof mark.window) pc_window_sim_state_save(mark.window);
@@ -427,7 +421,7 @@ __attribute__((noinline)) int pc_snapshot_mark_slot(int slot, char* error, int s
     }
     mark.sp = sp;
     memcpy(mark.stack, (void*)sp, mark.stack_bytes);
-    mark.bytes = bytes + mark.stack_bytes + (size_t)mark.spu_size + (size_t)mark.fog_size + (size_t)mark.text_size + mark.texmem_size;
+    mark.bytes = bytes + mark.stack_bytes + (size_t)mark.spu_size + (size_t)mark.fog_size + mark.texmem_size;
     if (slot == 0 && pc_hw_photo_rewind_mark)
         pc_hw_photo_rewind_mark();
     mark.valid = 1;
@@ -459,10 +453,10 @@ void pc_snapshot_drop_slot(int slot)
     if (trk.pair_a == slot || trk.pair_b == slot)
         trk.pair_a = -1;
 #endif
-    free(m->memory); free(m->stack); free(m->spu); free(m->fog); free(m->text); free(m->texmem);
-    m->memory = m->stack = m->spu = m->fog = m->text = NULL;
+    free(m->memory); free(m->stack); free(m->spu); free(m->fog); free(m->texmem);
+    m->memory = m->stack = m->spu = m->fog = NULL;
     m->texmem = NULL;
-    m->bytes = m->memory_cap = m->stack_cap = m->spu_cap = m->fog_cap = m->text_cap = m->texmem_cap = m->texmem_size = 0;
+    m->bytes = m->memory_cap = m->stack_cap = m->spu_cap = m->fog_cap = m->texmem_cap = m->texmem_size = 0;
 }
 int pc_snapshot_slot_valid(int slot) { return slot >= 0 && slot < SLOTS && marks[slot] && marks[slot]->valid; }
 /* The memory a valid slot holds (cutscene.cpp's budget). */
@@ -589,7 +583,6 @@ static __attribute__((noreturn)) void restore(void)
     if (pc_movie_restore)
         pc_movie_restore();
     if (mark.fog_size) pc_fog_state_load(mark.fog, mark.fog_size);
-    if (mark.text_size && pc_ui_text_calls_load) pc_ui_text_calls_load(mark.text, mark.text_size);
     if (pc_scene_camera_state_load) pc_scene_camera_state_load(mark.camera);
     if (pc_camera_stick_state_load && pc_camera_stick_state_size() <= (int)sizeof mark.stick) pc_camera_stick_state_load(mark.stick);
     if (pc_window_sim_state_load && pc_window_sim_state_size() <= (int)sizeof mark.window) pc_window_sim_state_load(mark.window);

@@ -15,6 +15,7 @@
 #include "gte_value_core.h"
 #include "frame_cost.h"
 #include "snapshot.h"
+#include "ui_text.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,6 +29,7 @@ typedef struct {
     pc_item item[ITEMS];
 } frame_list;
 static frame_list pc_item_frame PC_SAVED_STATE = { 0 };
+static void text_host_frame(void); /* (below: the host's strings start again each frame) */
 static int marker_cell = -1, draw_cell = -1, marker_cells = 1, draw_cells = 1; /* (a merged run's cells: pc_frame_table_order) */ /* the cell of the marker the walk last read, and of the run being drawn (-1: the whole item) */
 
 /* The last finished frame's items (kept at pc_frame_begin; host scratch, not state): the game waits for the vsync after
@@ -364,7 +366,7 @@ static void join_window(pc_ui_record* ui, const int* firsts, int n)
         memcpy(h->whole[j], from->whole[i], sizeof h->whole[j]);
         memcpy(h->before[j], from->before[i], sizeof h->before[j]);
         h->item[j] = from->item[i], h->word[j] = from->word[i], h->cell[j] = from->cell[i];
-        if (h->cell[j].glyph && h->cell[j].line < 0x40000000) /* (a string its printer named keeps its name: hud_bridge.c glyph_call) */
+        if (h->cell[j].glyph && h->cell[j].line < 0x40000000) /* (a string its printer named keeps its name: hud_bridge.c glyph_strings) */
             h->cell[j].line += window_cells[k].record * 256;
     }
 }
@@ -794,6 +796,7 @@ typedef struct {
     unsigned claimed; /* its items a record held (its presenter on): drawn at the record's place, not at their own */
     unsigned in_frame, seen_frame;
     unsigned glyphs_free, glyphs_claimed, styles[8], glyph_frames, glyph_seen;
+    unsigned untagged; /* its glyphs (not word pictures) no printer tagged (pc_item_text) */
     int claim_kind;
     char text[CENSUS_TEXT], best[CENSUS_TEXT];
     unsigned text_n, best_n;
@@ -914,6 +917,23 @@ static unsigned census_glyph(const pc_item* it, unsigned page, int* style, const
     return 0;
 }
 
+/* The printers' tags (pc_item_text) over the census's glyphs: how many carry one, and whether its character and style are the ones the
+ * texels show (ui_text.c identify: the font pages, the small capitals, the digits); the first few that are not. */
+static struct { unsigned glyphs, tagged, cp_differ, style_differ; } census_tags;
+static unsigned census_cp_sample[8][3], census_cp_samples; /* (cp_differ's first: the texels' code point, the tag's, the style pair) */
+static void census_tag(const pc_item* it, unsigned cp, int style)
+{
+    census_tags.glyphs++;
+    census_tags.tagged += it->text.set;
+    if (it->text.set && it->text.codepoint != cp) {
+        census_tags.cp_differ++;
+        if (census_cp_samples < 8)
+            census_cp_sample[census_cp_samples][0] = cp, census_cp_sample[census_cp_samples][1] = it->text.codepoint,
+            census_cp_sample[census_cp_samples++][2] = (unsigned)style << 8 | it->text.style;
+    } else if (it->text.set && it->text.style != style)
+        census_tags.style_differ++;
+}
+
 /* The finished frame's items, tallied by site. */
 static void census_frame(void)
 {
@@ -930,6 +950,10 @@ static void census_frame(void)
         const char* word = NULL;
         unsigned cp = census_glyph(it, it->mode == PC_ITEM_INHERIT ? page : it->mode, &style, &word);
         if (cp) {
+            if (!word) {
+                census_tag(it, cp, style);
+                s->untagged += !it->text.set;
+            }
             if (census_claim[i] > 0)
                 s->glyphs_claimed++, s->claim_kind = census_claim[i];
             else
@@ -982,8 +1006,8 @@ int pc_item_census_json(char* out, int size, int on, int reset)
         n += snprintf(out + n, (size_t)(size - n), "]");
         if (s->glyphs_free + s->glyphs_claimed) {
             const char* text = s->text_n > s->best_n ? s->text : s->best;
-            n += snprintf(out + n, (size_t)(size - n), ",\"glyphs_free\":%u,\"glyphs_claimed\":%u,\"glyph_frames\":%u,\"claim\":%d,\"styles\":[",
-                s->glyphs_free, s->glyphs_claimed, s->glyph_frames, s->claim_kind);
+            n += snprintf(out + n, (size_t)(size - n), ",\"glyphs_free\":%u,\"glyphs_claimed\":%u,\"untagged\":%u,\"glyph_frames\":%u,\"claim\":%d,\"styles\":[",
+                s->glyphs_free, s->glyphs_claimed, s->untagged, s->glyph_frames, s->claim_kind);
             for (int k = 0; k < 8; k++)
                 n += snprintf(out + n, (size_t)(size - n), "%s%u", k ? "," : "", s->styles[k]);
             n += snprintf(out + n, (size_t)(size - n), "],\"text\":\"");
@@ -994,10 +1018,17 @@ int pc_item_census_json(char* out, int size, int on, int reset)
         }
         n += snprintf(out + n, (size_t)(size - n), "}");
     }
-    n += snprintf(out + n, (size_t)(size - n), "],\"untold\":%u,\"untold_glyphs\":%u}", untold, untold_glyphs);
+    n += snprintf(out + n, (size_t)(size - n), "],\"untold\":%u,\"untold_glyphs\":%u,\"tags\":{\"glyphs\":%u,\"tagged\":%u,\"cp_differ\":%u,"
+        "\"style_differ\":%u,\"cp_samples\":[", untold, untold_glyphs, census_tags.glyphs, census_tags.tagged, census_tags.cp_differ,
+        census_tags.style_differ);
+    for (unsigned k = 0; k < census_cp_samples; k++)
+        n += snprintf(out + n, (size_t)(size - n), "%s[%u,%u,%u]", k ? "," : "", census_cp_sample[k][0], census_cp_sample[k][1], census_cp_sample[k][2]);
+    n += snprintf(out + n, (size_t)(size - n), "]}}");
     if (reset && census_table) {
         memset(census_table, 0, CENSUS_SITES * sizeof *census_table);
         census_count = census_frames = census_lost = 0;
+        memset(&census_tags, 0, sizeof census_tags);
+        census_cp_samples = 0;
     }
     return n;
 }
@@ -1027,6 +1058,7 @@ void pc_frame_begin(void)
     }
     pc_item_frame.count = 0;
     pc_item_frame.full = 0;
+    text_host_frame();
     clear_frame_ui();
     ++frame_serial;
     text_swept = 0, text_mode = 0, text_left_count = 0;
@@ -1704,6 +1736,60 @@ void pc_frame_group(int first, int count)
         pc_item_frame.item[i].group = (unsigned short)(first + 1);
 }
 
+/* The strings' serials. The game's printers' (saved state: their items' tags are, and a rewind or a state file puts them back) below
+ * 0x20000000; a host draw's (pc_frame_text_host_begin .. _end: the classic draw re-emitting an element, the parity gate's copy, our pages
+ * drawn with the game's printers) in a space of their own, numbered from 0x20000001 again each frame in host memory: what the host draws
+ * never moves the game's serial, so the game's state does not depend on which presenters, plugins or gates draw. */
+typedef struct { unsigned serial, scope; int depth; } text_counter;
+static text_counter text_game PC_SAVED_STATE = { 0, 0, 0 };
+static text_counter text_host_counter;
+static int text_host_depth, text_host_epoch;
+static text_counter* text_counter_now(void) { return text_host_depth ? &text_host_counter : &text_game; }
+void pc_frame_text_host_begin(void) { ++text_host_depth; }
+void pc_frame_text_host_end(void) { if (text_host_depth > 0) --text_host_depth; }
+int pc_frame_text_host(void) { return text_host_depth > 0 ? text_host_epoch + 1 : 0; }
+static void text_host_frame(void) /* (a new frame: the host's strings start again) */
+{
+    text_host_counter = (text_counter) { 0, 0, 0 };
+    ++text_host_epoch;
+}
+unsigned pc_frame_text_new(void)
+{
+    text_counter* c = text_counter_now();
+    c->serial = (c->serial + 1) & 0x1fffffffu;
+    if (!c->serial)
+        c->serial = 1;
+    return text_host_depth ? 0x20000000u | c->serial : c->serial;
+}
+unsigned pc_frame_text_string(void)
+{
+    const text_counter* c = text_counter_now();
+    return c->scope ? c->scope : pc_frame_text_new();
+}
+void pc_frame_text_begin(void)
+{
+    text_counter* c = text_counter_now();
+    if (!c->depth++)
+        c->scope = pc_frame_text_new();
+}
+void pc_frame_text_end(void)
+{
+    text_counter* c = text_counter_now();
+    if (c->depth > 0 && !--c->depth)
+        c->scope = 0;
+}
+void pc_frame_text_tag(int item, unsigned codepoint, int style, unsigned string, int advance)
+{
+    if (item >= 0 && item < pc_item_frame.count)
+        pc_item_text_tag(&pc_item_frame.item[item], codepoint, style, string, advance);
+}
+void pc_item_text_tag(pc_item* it, unsigned codepoint, int style, unsigned string, int advance)
+{
+    pc_item_text* t = &it->text;
+    t->set = 1, t->codepoint = codepoint, t->style = (unsigned char)style, t->string = string;
+    t->advance = (unsigned char)advance, t->glyph = -1, t->strip = -1, t->align = 0;
+}
+
 void pc_frame_mode_item(int depth, int mode)
 {
     pc_item* it = pc_frame_add(PC_ITEM_MODE_SET, depth);
@@ -2163,6 +2249,7 @@ int pc_frame_lower(int index, unsigned words[3][16], int lengths[3])
  * the classic capture before submitting it to the renderer. */
 extern void pc_draw_immediate_packet(void* packet) __attribute__((weak));
 static unsigned immediate_packet[1 + 8 * 48];
+static short immediate_of[8 * 48]; /* the item whose primitive starts at word k past the packet's tag (pc_frame_command_text) */
 /* The packet of the items from `first`; `commands` (when not NULL) takes the primitive of item first + k as commands[k] (up to `room` of them). */
 static const unsigned* immediate_build(int first, const void** commands, int room)
 {
@@ -2172,6 +2259,7 @@ static const unsigned* immediate_build(int first, const void** commands, int roo
         int packets = pc_frame_lower(i, words, lengths);
         for (int k = 0; k < packets && n + lengths[k] <= 8 * 48; k++) {
             memcpy(immediate_packet + 1 + n, words[k], (size_t)lengths[k] * sizeof words[k][0]);
+            immediate_of[n] = (short)i;
             last = n;
             n += lengths[k];
         }
@@ -2182,6 +2270,24 @@ static const unsigned* immediate_build(int first, const void** commands, int roo
     return n ? immediate_packet + 1 + last : NULL;
 }
 const void* pc_frame_immediate_command(int first) { return immediate_build(first, NULL, 0); }
+/* The item a command word belongs to: an item drawn from the arena (pc_frame_command_item) or one of the packet drawn at once (the screens
+ * that drew with DrawPrim: vs_now_begin .. vs_now_end, while its items last); -1 none. */
+int pc_frame_command_any_item(const void* command)
+{
+    const int item = pc_frame_command_item(command);
+    if (item >= 0)
+        return item;
+    const unsigned* w = command;
+    if (!w || w < immediate_packet + 1 || w >= immediate_packet + 1 + 8 * 48)
+        return -1;
+    const int at = immediate_of[w - (immediate_packet + 1)];
+    return at >= 0 && at < pc_item_frame.count ? at : -1;
+}
+const pc_item_text* pc_frame_command_text(const void* command)
+{
+    const int item = pc_frame_command_any_item(command);
+    return item >= 0 && pc_item_frame.item[item].text.set ? &pc_item_frame.item[item].text : NULL;
+}
 void pc_frame_immediate_commands(int first, const void** commands, int room) { immediate_build(first, commands, room); }
 void pc_frame_immediate_words(const unsigned* words, int n)
 {
@@ -2224,6 +2330,7 @@ void pc_frame_immediate_run(int first)
             int packets = pc_frame_lower(i, words, lengths);
             for (int p = 0; p < packets && words_n + lengths[p] <= 8 * 48; p++) {
                 memcpy(immediate_packet + 1 + words_n, words[p], (size_t)lengths[p] * sizeof words[p][0]);
+                immediate_of[words_n] = (short)i;
                 last = words_n;
                 words_n += lengths[p];
             }
@@ -2446,17 +2553,18 @@ static int text_held(int index)
 static int text_glyph(const pc_item* it, unsigned mode)
 {
     const int quad = it->kind == PC_ITEM_POLY && it->verts == 4 && (it->flags & PC_ITEM_TEXTURED); /* (a word picture may be a textured quad: the Map's SAVE) */
-    if ((it->kind != PC_ITEM_SPRITE && !quad) || it->has_sub || (it->flags & (PC_ITEM_HW_HIDDEN | PC_ITEM_WINDOW | PC_ITEM_WIRE | PC_ITEM_FADE)))
+    if ((it->kind != PC_ITEM_SPRITE && !quad) || it->has_sub || (it->flags & (PC_ITEM_HW_HIDDEN | PC_ITEM_WINDOW | PC_ITEM_WIRE)))
         return 0;
-    if (!quad && ((it->w == 12 && it->h == 12 && (it->clut & 0xffc0) == 0x3780) /* (the font: its cells, its styles' CLUTs) */
-        || (it->group && it->h == 10 && it->clut == 0x37f6))) /* (the raw printer's small capitals: a run of it is a word) */
+    /* (what its printer tagged it (pc_item_text): a font cell; the raw printer's small capitals (a run of it is a word: its group); the small
+     * digits, _renderDigit's: the typography paints them into their cells, a record's as the game's own) */
+    const pc_item_text* t = &it->text;
+    if (!quad && t->set && ((t->glyph >= 0 && t->strip < 0) || (t->style == PC_UI_TEXT_INFO && it->group) || t->style == PC_UI_TEXT_DIGITS))
         return 1;
-    /* (the small digits' font, _renderDigit's, and the words baked into the UI's pictures (ui_labels.h: the Map's SAVE): the typography paints
-     * them into their cells, a record's as the game's own. The status words and the pictures of text are set from the game's packets: not these) */
+    /* (the words baked into the UI's pictures (ui_labels.h: the Map's SAVE). The status words and the pictures of text are set from the
+     * game's packets: not these) */
     int style = -1;
     const char* word = NULL;
-    return census_glyph(it, it->mode == PC_ITEM_INHERIT ? mode : it->mode, &style, &word)
-        && ((!quad && style == 3) /* PC_UI_TEXT_DIGITS */ || word);
+    return !t->set && census_glyph(it, it->mode == PC_ITEM_INHERIT ? mode : it->mode, &style, &word) && word;
 }
 static void text_mode_after(const pc_item* it, unsigned* mode)
 {
@@ -2465,19 +2573,12 @@ static void text_mode_after(const pc_item* it, unsigned* mode)
     if (it->kind != PC_ITEM_NONE && it->kind != PC_ITEM_MODE_SET && (it->flags & PC_ITEM_AFTER))
         *mode = it->after;
 }
-extern int pc_ui_text_glyph_call(int x, int y, int u, int v, unsigned* string, float* advance, int* align) __attribute__((weak)); /* ui_text.c */
 /* A glyph's word for where a run may end: the font's, its printer's string (a run cut inside one would lay its halves out apart: a value
  * set to its right edge would end over its own first half); the raw printer's, its word (its group); else none (0). */
 static unsigned text_word(const pc_item* it)
 {
-    if (it->kind == PC_ITEM_SPRITE && it->w == 12 && it->h == 12 && (it->clut & 0xffc0) == 0x3780) {
-        unsigned string = 0;
-        float advance = 0;
-        int align = 0;
-        if (pc_ui_text_glyph_call && pc_ui_text_glyph_call(it->x[0], it->y[0], it->u[0], it->v[0], &string, &advance, &align) && string)
-            return 0x80000000u | string;
-        return 0;
-    }
+    if (it->text.set && it->text.glyph >= 0)
+        return 0x80000000u | it->text.string;
     return it->group;
 }
 static void sweep_text(void)

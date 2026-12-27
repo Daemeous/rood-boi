@@ -6,6 +6,10 @@ const v = @import("views_5BF94");
 const Count = *const fn () callconv(.c) c_int;
 const Sprite = *const fn (c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
 const Place = *const fn (c_int, c_int, [*]u32, [*]u32) callconv(.c) [*]u32;
+const TextString = *const fn () callconv(.c) c_uint;
+const TextTag = *const fn (c_int, c_uint, c_int, c_uint, c_int) callconv(.c) void;
+/// ui_text.h PC_UI_TEXT_DIGITS.
+const style_digits: c_int = 3;
 
 /// orig: _renderDigit (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// Places one digit sprite of font `font` at `xy`, linked after `before`, with its UV and CLUT words.
@@ -27,6 +31,18 @@ pub fn renderDigit(font: c_int, xy: c_int, digit: c_int, before: [*c]c_uint) cal
     const first = count();
     sprite(0, @as(i16, @truncate(at)), @as(i16, @truncate(at >> 16)), tex & 0xFFFF, tex >> 16, uv & 0xFF, (uv >> 8) & 0xFF, 0x808080,
         (223 << 6) | ((832 >> 4) & 0x3f), 0x0C, 0);
+    // Its item's tag (draw_items.h pc_item_text): the small digits (font 0; 10 its slash), the large ones (1), the HP / MP dot (2); a
+    // value's digits are one string (vs_battle_renderValue's scope).
+    if (psx.weak(TextTag, "pc_frame_text_tag")) |tag| {
+        const code: c_uint = switch (font) {
+            0 => if (digit == 10) '/' else '0' +% @as(c_uint, @bitCast(digit)),
+            1 => if (digit <= 9) '0' +% @as(c_uint, @bitCast(digit)) else 0,
+            2 => 0x2022,
+            else => 0,
+        };
+        if (code != 0 and digit >= 0 and digit <= 10)
+            tag(first, code, style_digits, psx.weak(TextString, "pc_frame_text_string").?(), tex & 0xFFFF);
+    }
     const scratch = v.g.vs_scratch();
     const cursor: [*]u32 = @ptrCast(@alignCast(psx.get(scratch.nextPrim).?));
     psx.put(&scratch.nextPrim, @as(*anyopaque, @ptrCast(place(first, count() - first, @ptrCast(@alignCast(before)), cursor))));

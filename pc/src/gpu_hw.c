@@ -9858,6 +9858,14 @@ static void hud_ui_cell(const pc_ui_cell* cell, const hud_cell_palette* palette)
 
 static int ui_label_line(const pc_ui_cell* cells, const pc_ui_word_line* line);
 _Static_assert(PC_UI_HUD_STATUS_STYLE == PC_UI_TEXT_STATUS, "ui_damage.h names the status style by number");
+/* The edge fade a record's cell draws with (pc_ui_cell has_fade: a list's end row's value fades with its row), lifted with it. */
+static void hud_cell_fade(const pc_ui_cell* c, float lift_y)
+{
+    primitive_edge_fade = c->has_fade;
+    if (c->has_fade)
+        edge_fade_y[0] = shown_rect[1] + c->fade_y[0] + lift_y, edge_fade_y[1] = shown_rect[1] + c->fade_y[1] + lift_y,
+        edge_fade_a[0] = c->fade_a[0], edge_fade_a[1] = c->fade_a[1];
+}
 static void draw_hud_cells(const pc_ui_hud* h, const hud_cell_palette* palettes, float time, int narrowing)
 {
     const float scale = pc_view_k(narrowing), origin = ui_anchor_origin(h->anchor), rest = time < 1 ? 1 - time : 0;
@@ -9906,6 +9914,11 @@ static void draw_hud_cells(const pc_ui_hud* h, const hud_cell_palette* palettes,
             text_pieces[glyphs++] = (text_piece){ .info = info, .order = primitive_order, .frame = (int8_t)primitive_frame,
                 .rgb = c->bgr, .code = 0x64 | (c->semi ? 2 : 0),
                 .is_2d = 1, .anchor = h->anchor, .opacity = c->opacity ? c->opacity : 256, .sprite = 1 };
+            if (c->has_fade) {
+                text_piece* tp = &text_pieces[glyphs - 1];
+                tp->edge_fade = 1, tp->edge_y[0] = shown_rect[1] + c->fade_y[0] + text_y, tp->edge_y[1] = shown_rect[1] + c->fade_y[1] + text_y;
+                tp->edge_a[0] = c->fade_a[0], tp->edge_a[1] = c->fade_a[1];
+            }
             continue;
         }
         if (h->word[i]) { /* (the word's glyphs, left to right) */
@@ -9922,6 +9935,7 @@ static void draw_hud_cells(const pc_ui_hud* h, const hud_cell_palette* palettes,
                     tick[at] = tick[at - 1], drawn[at] = drawn[at - 1], --at;
                 tick[at] = h->cell[j], drawn[at] = cell;
             }
+            hud_cell_fade(&h->cell[i], h->lift[i][1] * rest);
             if (!ui_word(tick, drawn, n, h->lift[i][0] * rest, h->lift[i][1] * rest, origin, scale,
                     h->style == PC_UI_HUD_STATUS_STYLE ? PC_UI_TEXT_STATUS : PC_UI_TEXT_INFO, h->typeset.set ? &h->typeset : NULL,
                     h->rest_dx))
@@ -9934,9 +9948,11 @@ static void draw_hud_cells(const pc_ui_hud* h, const hud_cell_palette* palettes,
         if (!hud_cell_at(h, i, time, rest, scale, origin, &cell))
             continue;
         primitive_opacity = cell.opacity ? cell.opacity : 256;
+        hud_cell_fade(&h->cell[i], h->lift[i][1] * rest);
         hud_ui_cell(&cell, h->pin && palettes ? &palettes[i] : NULL);
     }
     primitive_opacity = 256;
+    primitive_edge_fade = 0;
     for (int a = 0, b = glyphs - 1; a < b; ++a, --b) { /* (in the game's own piece order, the last glyph made first, as its packets run) */
         const pc_ui_text_piece_info pi = pieces[a];
         const text_piece tp = text_pieces[a];

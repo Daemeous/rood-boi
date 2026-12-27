@@ -57,9 +57,10 @@ def text_rows(reply, table):
         if not s.get("glyphs_free") and not s.get("glyphs_claimed"):
             continue
         name = site_name(table, s["at"])
-        e = by.setdefault(name, {"free": 0, "claimed": 0, "frames": 0, "styles": [0] * 8, "claim": 0, "text": ""})
+        e = by.setdefault(name, {"free": 0, "claimed": 0, "untagged": 0, "frames": 0, "styles": [0] * 8, "claim": 0, "text": ""})
         e["free"] += s["glyphs_free"]
         e["claimed"] += s["glyphs_claimed"]
+        e["untagged"] += s.get("untagged", 0)
         e["frames"] = max(e["frames"], s["glyph_frames"])
         e["styles"] = [a + b for a, b in zip(e["styles"], s["styles"])]
         e["claim"] = s["claim"] or e["claim"]
@@ -69,7 +70,7 @@ def text_rows(reply, table):
     for name, e in by.items():
         drawn = max(e["frames"], 1)
         rows.append({"site": name, "frames_with": e["frames"], "share": round(e["frames"] / frames, 3),
-                     "free_per_frame": round(e["free"] / drawn, 1), "claimed_per_frame": round(e["claimed"] / drawn, 1),
+                     "free_per_frame": round(e["free"] / drawn, 1), "claimed_per_frame": round(e["claimed"] / drawn, 1), "untagged": e["untagged"],
                      "styles": {STYLES[k]: v for k, v in enumerate(e["styles"]) if v}, "claim": e["claim"], "text": e["text"]})
     rows.sort(key=lambda r: (-(r["free_per_frame"] > 0), -r["frames_with"]))
     return frames, rows
@@ -82,7 +83,7 @@ def show(route, frames, rows):
         styles = ",".join(r["styles"])
         claim = r["claim"]
         record = CLAIMS.get(abs(claim), f"hud {abs(claim)}") + (" (off)" if claim < 0 else "") if claim else "-"
-        print(f"{r['site'][:84]:84} {r['share']:5.2f} {r['free_per_frame']:5.1f} {r['claimed_per_frame']:5.1f}  {styles} / {record} / {r['text'][:60]}")
+        print(f"{r['site'][:84]:84} {r['share']:5.2f} {r['free_per_frame']:5.1f} {r['claimed_per_frame']:5.1f}  {styles}{' UNTAGGED ' + str(r['untagged']) if r['untagged'] else ''} / {record} / {r['text'][:60]}")
 
 
 # ---- the routes ----
@@ -120,6 +121,9 @@ class Game:
         self.total["sites"] += reply["sites"]
         for key in ("lost", "untold", "untold_glyphs"):  # (sites the census could not keep or tell: a count that hides them)
             self.total[key] = self.total.get(key, 0) + reply.get(key, 0)
+        tags = self.total.setdefault("tags", {})
+        for key, value in reply.get("tags", {}).items():  # (the printers' tags against the calls they replace: draw_items.c census_tag)
+            tags[key] = tags.get(key, []) + value if isinstance(value, list) else tags.get(key, 0) + value
         return reply
 
     def close(self):
@@ -259,10 +263,10 @@ def route_workshop(out):
     import classic_parity as cp
     os.environ.pop("ROOD_TEST_SNAPSHOTS", None)
     steps = [("workshop setup", lambda g: (cp.workshop_setup_open(g), g.run(30)), 60),
-             ("workshop assemble", lambda g: (cp.workshop_setup_open(g), cp.setup_assemble_open(g), g.run(30)), 60),
-             ("workshop gems", lambda g: (cp.workshop_setup_open(g), cp.setup_gems_open(g), g.run(30)), 60),
-             ("workshop repair", lambda g: (cp.workshop_setup_open(g), cp.setup_repair_open(g), g.run(30)), 60),
-             ("workshop rename grid", lambda g: (cp.workshop_setup_open(g), cp.setup_rename_open(g), g.run(30)), 60),
+             ("workshop assemble", lambda g: (cp.setup_assemble_open(g), g.run(30)), 60),
+             ("workshop gems", lambda g: (cp.setup_gems_open(g), g.run(30)), 60),
+             ("workshop repair", lambda g: (cp.setup_repair_open(g), g.run(30)), 60),
+             ("workshop rename grid", lambda g: (cp.setup_rename_open(g), g.run(30)), 60),
              ("container (storage)", lambda g: (cp.storage_open(g), g.run(30)), 60),
              ("loot", lambda g: (cp.loot_open(g), g.run(30)), 60),
              ("menuf congratulations", lambda g: (cp.menuf_open(g, 0), g.run(60)), 120),
@@ -441,6 +445,8 @@ def main():
         for sub, reply in got.items():
             frames, rows = text_rows(reply, table)
             show(sub, frames, rows)
+            if reply.get("tags"):
+                print(f"{sub}: tags {reply['tags']}", flush=True)
             results[sub] = reply
     by = summary(results, table)
     if args.json:

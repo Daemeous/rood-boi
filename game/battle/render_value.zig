@@ -17,6 +17,10 @@ pub fn renderValue(font: c_int, xy: c_int, value: c_int, before: [*c]c_uint) cal
         b = &foreground.before(psx.get(v.g.vs_scratch().depthOt).?).actionText;
     }
 
+    // (its digits are one string: draw_items.h pc_frame_text_begin)
+    const Scope = *const fn () callconv(.c) void;
+    if (psx.weak(Scope, "pc_frame_text_begin")) |begin| begin();
+    defer if (psx.weak(Scope, "pc_frame_text_end")) |end| end();
     while (true) {
         val = c.vs_battle_toBCD(val);
 

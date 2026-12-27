@@ -25,6 +25,7 @@ typedef struct {
     float fade_y[2], fade_a[2]; /* (opacities 0..1) */
     int glyph, advance, line; /* a font glyph of a text run (typography lays it out, not the cell: draw_menu_row): its advance and the run's number in the row */
     int align; /* a font glyph: what its printer said of its string's alignment (ui_text.h pc_ui_text_piece_info's; 0: nothing) */
+    unsigned string; /* a font glyph: its printer's string (draw_items.h pc_item_text) */
     /* quad: a polygon of four corners no rectangle holds (a slanted edge, a turned sprite, a shade that runs corner to corner): its corners
      * in the game's order (top left, top right, bottom left, bottom right of an upright one), their texels when textured and their colours;
      * x, y, w, h are its bounds */

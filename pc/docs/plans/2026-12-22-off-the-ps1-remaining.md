@@ -198,6 +198,19 @@ claim (`pc_classic_immediate_draw`) or draws it into the frame buffer the draw a
 buffer holds (subtractive fades). The display-rate side is mostly published already (screen art, `pc_screen_fade_step` /
 `pc_screen_fade_immediate`, the title menu record, rood.classic's file-screen claim); what is left PS1-shaped is the drawing itself.
 
+**B8 notes (12-26).** Every glyph item carries what its printer set (`draw_items.h` `pc_item_text`: the character, its style, its string,
+the game's advance, the printer's alignment; a font cell's glyph and strip), filled from the printer's own arguments only: the font
+printers through `ui_text.c` `glyph_now` (by the command word's item, an arena item's or one of a packet drawn at once), the raw
+printer's small capitals, `_renderDigit` (a `vs_battle_renderValue` number one string: `pc_frame_text_begin`/`_end`), the material
+letters, and rood.classic's labels (`rood.draw.quad`'s `char`/`style`/`word`, the string in a space of its own). The tags are saved state
+with their items; the string serial and the printer's pen are too. The consumers read them (`sweep_text`'s glyphs and words,
+`hud_bridge.c` `font_glyph`, `pc_ui_text_piece_call` by the command's item); the (x, y, u, v) table of the printers' calls, its age,
+its rewind copy and the state files' TEXT chunk are gone. Proof: the text census over every route has every glyph tagged, its code point
+and style the ones the texels show; `text_native_smoke` holds that per screen and that state under `ui_text original` is the state under
+`font` for 120 vsyncs (the Graphics page that shows that row left out); captures at the owner's settings are the same pixels before and
+after. Left as before: the word pictures (`ui_labels.h`) are still found by their texels; the glyph metrics (`identify`) stay the
+typography's. The Graphics page's 4 free font glyphs a frame in `text_native_smoke` predate B8 (the same on dabde38a9).
+
 | Entry | Sites | Screen | Drawn now | Published for the present pass |
 |---|---|---|---|---|
 | `vs_now_end` (`pc_frame_immediate`) | TITLE 22C.c: 15 | logos (`_drawSprtWithFade`), title menu outlines and its buffer (`_drawTitleMenuItems`, `_drawTitleMenuBuffer`), the title's fade out (vs_title_exec), the save screen's exit (`_saveScreenExitScreen`), the title's file screen (`_drawHPMP`, `_fileProcessingAnim`, `_fileProcessingCompleteAnim`, `_printCharacter`, `_drawFileMenuElement`, `_drawFileMenu`: the message band and the screen fade) | packet at once into the draw area | logos: screen art; title menu: its record; fades: screen fade level; file screen: rood.classic's claim (`PC_HUD_FILE_MENU`, `_ELEMENT`) |

@@ -113,6 +113,18 @@ static inline int pc_photo_layer_of(int kind)
     return 0;
 }
 
+/* What a game printer set a sprite as (B8), from the printer's own arguments only, never from a setting, a font or a render (it is saved
+ * state with its item: a frame kept, rewound or restored keeps it): the character (Unicode), its style (ui_text.h PC_UI_TEXT_*), its string
+ * (pc_frame_text_string: the glyphs one call of a printer set), the game's advance, the printer's word on its line's alignment
+ * (PC_TEXT_ALIGN_*; 0 none); a font cell's glyph (0-377: a bank of 189 each; -1 none) and the row of a strip-drawn one (-1: the whole cell).
+ * set 0: no printer said. */
+typedef struct {
+    unsigned codepoint, string;
+    short glyph;
+    signed char strip;
+    unsigned char style, advance, align, set;
+} pc_item_text;
+
 typedef struct {
     unsigned char kind;  /* PC_ITEM_* */
     unsigned char verts; /* polygon: 3 or 4 */
@@ -140,6 +152,7 @@ typedef struct {
     unsigned char photo_layer; /* visibility of this item in a held presentation */
     float wire[4];            /* PC_ITEM_WIRE */
     float span[5];            /* PC_ITEM_SPAN: the row's length (x1 - x0) and how its ends join the rows above and below: top left, top right, bottom left, bottom right */
+    pc_item_text text;        /* a printer's glyph (above) */
 } pc_item;
 pc_view_placement pc_frame_item_placement(const pc_item* item);
 
@@ -454,6 +467,24 @@ void pc_frame_restyle(int first, int count, int mode, int clut, int semi);
 /* A printer's call: its items [first, first + count) are one group (ui_text finds a word by it), and a draw mode alone is an
  * item too (a printer with nothing to print still set its draw mode). */
 void pc_frame_group(int first, int count);
+/* B8: the printers' text. A string's serial (saved state): pc_frame_text_new a new one; pc_frame_text_string the open scope's
+ * (pc_frame_text_begin .. _end: a printer whose glyphs come from several calls, as vs_battle_renderValue's digits), else a new one.
+ * pc_frame_text_tag: item `item` is that glyph (pc_item_text). */
+/* A host draw through the game's printers (the classic draw's elements, the parity gate's copy, our pages): its strings are the host's
+ * (below the game's serial nothing moves); pc_frame_text_host: 0 outside one, else the frame's number (+1) the host's strings belong to. */
+void pc_frame_text_host_begin(void);
+void pc_frame_text_host_end(void);
+int pc_frame_text_host(void);
+unsigned pc_frame_text_new(void);
+unsigned pc_frame_text_string(void);
+void pc_frame_text_begin(void);
+void pc_frame_text_end(void);
+void pc_frame_text_tag(int item, unsigned codepoint, int style, unsigned string, int advance);
+void pc_item_text_tag(pc_item* it, unsigned codepoint, int style, unsigned string, int advance); /* the same by the item */
+/* The item a packet's command word belongs to (an arena item's, or one of a packet drawn at once while its items last), -1 none; its
+ * printer's tag (NULL: none). */
+int pc_frame_command_any_item(const void* command);
+const pc_item_text* pc_frame_command_text(const void* command);
 void pc_frame_mode_item(int depth, int mode);
 /* The next marker index, and placement for the item runs submitted since that index. */
 int pc_frame_marker_count(void);
