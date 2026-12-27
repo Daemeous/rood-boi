@@ -6394,6 +6394,9 @@ void pc_rpc_request_step(long vsyncs)
     step_budget += vsyncs;
 }
 int pc_rpc_is_paused(void) { return paused && step_budget == 0; }
+/* Steps asked for and not yet run: the game owes them frames. A request served meanwhile (the paused loop serves every queued one before
+ * it lets the game run) sees the frame before them. */
+int pc_rpc_steps_owed(void) { return paused && step_budget > 0; }
 
 /* The photo pause shares this service loop with the RPC pause. */
 extern void pc_photo_poll(void) __attribute__((weak));

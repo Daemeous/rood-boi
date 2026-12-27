@@ -9,10 +9,15 @@ the content tree, with refusal instead of a fallback to the disc's bytes.
     main before the seam landed; a take plays on as it begins, so every run first brings it to the same frame).
     The recording keeps the main commit it was made from: one from a main that builds another game than the one
     this branch is on (git merge-base HEAD main; tests and docs aside) fails as stale before anything runs. The state is every range a save state holds
-    (RPC snapshot ranges: the game heap, the game's and the overlays' statics) and VRAM. The seam changes the game's code, so its functions and constants move: a
-    word that is exactly a function's address, or the start of a constant, is hashed as its name (nm), never as an address, and the
-    host statics that point into the host's data are left out (Symbols), so two builds compare and any other
-    difference still shows;
+    (RPC snapshot ranges: the game heap, the game's and the overlays' statics) and the texture memory by image name. A change to the game's code moves its functions,
+    constants and statics: a word that is exactly a function's address, or the start of a constant, is hashed as its name (nm), never
+    as an address, and a word that points into a static as that static's name and the offset; the statics are compared static by
+    static, by name (a static only one build has is listed, not compared), and the host statics that point into the host's data are
+    left out (Symbols), so two builds compare and any other difference still shows;
+  - repeat: REPEAT's scene three times with one binary, each run's every frame equal to the first's (no recording:
+    the build against itself; the third run's take reaches its frame LEAD by a rewind to a mark and a replay); a fourth
+    goes back from step FRAMES/2 to FRAMES/6, is cut there and goes on: its frames, and the event frames, ids and script
+    places its take reports, are the first run's;
   - refused_on_corrupt_base: a broken events/evt-0041.json (a chained EVT) in a copy of the content tree: reaching
     evt-0041 logs "event evt-0041 refused", none of it runs, and the event ends as any does: the event camera back at
     the field camera's place, the player moving again;
@@ -24,7 +29,7 @@ the content tree, with refusal instead of a fallback to the disc's bytes.
     (RPC cutscene event.digests, the compiled bytes' digest per source), so what runs is the document;
   - chain_runs: EVT 41, reached through room-069-00's entry script, runs from its document.
 
-    python3 pc/tests/event_seam_smoke.py [--record [--main COMMIT]] [--binary PATH] [--out DIR] [--lanes identity,corrupt,door,oversize,layer,chain]
+    python3 pc/tests/event_seam_smoke.py [--record [--main COMMIT]] [--binary PATH] [--out DIR] [--lanes identity,repeat,corrupt,door,oversize,layer,chain]
 """
 import argparse
 import hashlib
@@ -44,7 +49,7 @@ ap.add_argument("--binary", help="the game to run (default: this build's)")
 ap.add_argument("--main", help="with --record: the main commit the binary was built from (default: the main this "
                 "branch is on)")
 ap.add_argument("--out")
-ap.add_argument("--lanes", default="identity,corrupt,door,oversize,layer,chain")
+ap.add_argument("--lanes", default="identity,repeat,corrupt,door,oversize,layer,chain")
 args = ap.parse_args()
 if args.binary:
     os.environ["ROOD_BINARY"] = str(pathlib.Path(args.binary).resolve())
@@ -168,7 +173,11 @@ class Symbols:
     hashed as what it points at: the object it lies in and its offset there, or in the pool the string it points at
     (its bytes up to the NUL: the linker merges a string into the tail of a longer one, and which longer one holds it
     changes as strings are added or go). Zig's unnamed constants (__anon_N, numbered
-    as the compiler makes them) are named by their bytes. HOST_POINTER_STATICS are left out. Every
+    as the compiler makes them) are named by their bytes. The game's statics (the saved state's sections and the
+    overlays') move too: a word inside a static is hashed as the static's name and the offset in it, and a
+    range of statics is hashed static by static (split), each under its name; a local name (`spare.56`, numbered as
+    the compiler makes them) is told apart by its place among the statics of that name in its section.
+    HOST_POINTER_STATICS are left out. Every
     other word is compared as it is (a host data address, or an address inside a function, is not named: the game's
     numbers, a CLUT's coordinates, land on one in one build and not the other)."""
 
@@ -186,6 +195,12 @@ class Symbols:
         if set(pinned) != {"rood_game_text", "rood_game_rodata"}:
             raise RpcError(f"{binary}: no pinned game code or constants (rood_game_text, rood_game_rodata)")
         text, rodata = pinned["rood_game_text"], pinned["rood_game_rodata"]
+        held = []  # (start, end, section) of the sections a save state holds: the game's statics and the overlays'
+        for line in sections.stdout.splitlines():
+            parts = line.replace("[ ", "[").split()
+            if len(parts) > 5 and (parts[1] in ("rood_state_data", "rood_state_bss") or parts[1].startswith("rood_ovl_")):
+                held.append((int(parts[3], 16), int(parts[3], 16) + int(parts[5], 16), parts[1]))
+        held.sort()
         self.rodata = rodata
         for line in sections.stdout.splitlines():
             parts = line.replace("[ ", "[").split()
@@ -210,6 +225,29 @@ class Symbols:
                 constants.setdefault(address, set()).add(name)
                 if len(parts) == 4:
                     sizes[address] = max(sizes.get(address, 0), int(parts[1], 16))
+        found = {}  # address -> (size or 0, name): every data symbol in the saved sections, one name per address
+        for line in nm.stdout.splitlines():
+            parts = line.split()
+            if len(parts) not in (3, 4) or parts[-2] not in "dDbBgGsSvVu" or parts[-1].startswith(("__start_", "__stop_")):
+                continue
+            address, size, name = int(parts[0], 16), int(parts[1], 16) if len(parts) == 4 else 0, parts[-1]
+            if any(h[0] <= address < h[1] for h in held) and (address not in found or (size, name) > found[address]):
+                found[address] = (size, name)
+        starts = sorted(found)
+        statics, place = [], {}
+        for i, address in enumerate(starts):
+            size, name = found[address]
+            section = next(h for h in held if h[0] <= address < h[1])
+            # (a static runs to the next one: an unsized symbol, as an assembler or a linker script defines one, and a sized one whose size
+            # covers the statics after it, as the battle's globalised blocks have (battle_statics.py), alike)
+            following = min(starts[i + 1] if i + 1 < len(starts) else section[1], section[1])
+            end = min(address + size, following) if size else following
+            base = name.split(".")[0] if name.split(".")[-1].isdigit() else name
+            n = place[(section[2], base)] = place.get((section[2], base), -1) + 1
+            statics.append((address, end, f"{section[2]}:{base}#{n}"))
+        self.statics = statics
+        self.static_starts = np.array([a for a, _, _ in statics], dtype=np.uint64)
+        self.static_ends = np.array([e for _, e, _ in statics], dtype=np.uint64)
         seen = {}
         for address in sorted(constants):
             name = min(constants[address])
@@ -242,8 +280,11 @@ class Symbols:
             what = f"str:{self.rodata_bytes[at:end if end >= 0 else len(self.rodata_bytes)].hex()}"
         return int.from_bytes(hashlib.sha256(what.encode()).digest()[:8], "little")
 
-    def hash(self, data, start):
-        """sha256 of the range at `start`, every aligned word that is a named address replaced by its name."""
+    def key(self, what):
+        return int.from_bytes(hashlib.sha256(what.encode()).digest()[:8], "little")
+
+    def normal(self, data, start):
+        """The range at `start` with every aligned word that is a named address replaced by its name."""
         import numpy as np
         whole = len(data) // 8 * 8
         words = np.frombuffer(data[:whole], dtype=np.uint64).copy()
@@ -254,15 +295,44 @@ class Symbols:
         inside = ~named & (words >= self.rodata[0]) & (words < self.rodata[1])
         for i in np.nonzero(inside)[0]:
             words[i] = self.pointee(int(words[i]))
+        static = np.searchsorted(self.static_starts, words, side="right") - 1
+        held = ~named & ~inside & (static >= 0)
+        held[held] &= words[held] < self.static_ends[static[held]]
+        for i in np.nonzero(held)[0]:
+            first, _, name = self.statics[static[i]]
+            words[i] = self.key(f"{name}+{int(words[i]) - first}")
         for address, size in self.masks:
             low, high = max(address, start), min(address + size, start + whole)
             if low < high:
                 words[(low - start) // 8:(high - start + 7) // 8] = 0
-        return hashlib.sha256(words.tobytes() + data[whole:]).hexdigest()[:16]
+        return words.tobytes() + data[whole:]
+
+    def split(self, data, start):
+        """The range at `start` (normal) as {name: hash}: each static in it under its name, the bytes between them (any there
+        are: which there are depends on the layout alone, never on what they hold) under the name of the static before
+        ("+after"), and a range that holds no static (the heap) whole, under "*"."""
+        import bisect
+        data = self.normal(data, start)
+        end = start + len(data)
+        first = bisect.bisect_left(self.static_starts.tolist(), start) if len(self.statics) else 0
+        out, at, before = {}, start, "*"
+        for i in range(first, len(self.statics)):
+            low, high, name = self.statics[i]
+            if low >= end:
+                break
+            gap = data[at - start:low - start]
+            if gap:
+                out[before + "+after"] = hashlib.sha256(gap).hexdigest()[:16]
+            out[name] = hashlib.sha256(data[low - start:min(high, end) - start]).hexdigest()[:16]
+            at, before = min(high, end), name
+        rest = data[at - start:]
+        if rest or not out:
+            out[before + "+after" if out else "*"] = hashlib.sha256(rest).hexdigest()[:16]
+        return out
 
 
 class StateHasher:
-    """Per frame: each saved range's hash, symbol-relative (a range whose raw hash did not change keeps its last)."""
+    """Per frame: each saved range as {static: hash} (Symbols.split; a range whose raw hash did not change keeps its last)."""
 
     def __init__(self, session, dump_dir):
         self.session, self.dump = session, dump_dir / "range.bin"
@@ -280,10 +350,174 @@ class StateHasher:
             if raw not in self.cache:
                 self.dump.unlink(missing_ok=True)
                 game.call("snapshot", action="ranges", dump=index, path=str(self.dump))
-                self.cache[raw] = self.symbols.hash(self.dump.read_bytes(), r["start"])
+                self.cache[raw] = self.symbols.split(self.dump.read_bytes(), r["start"])
             out[name] = self.cache[raw]
-        out["images"] = game.call("snapshot", action="hash")["images"]
+        out["images"] = game.call("snapshot", action="hash", images=True)["images_by_name"]  # (by image name; "unnamed": the rest)
         return out
+
+
+# A recording keeps each frame as what changed since the frame before (a frame's statics are a few thousand names; few change).
+FORMAT = 3
+
+
+def delta(frames):
+    """Each frame as what changed since the frame before: the names whose hash changed, and None for a name (or a whole
+    range) the frame no longer has, so undelta gives every frame back exactly."""
+    out, last = [], {}
+    for frame in frames:
+        change = {}
+        for r in set(frame) | set(last):
+            if r not in frame:
+                change[r] = None
+                continue
+            names = {k: h for k, h in frame[r].items() if last.get(r, {}).get(k) != h}
+            names.update({k: None for k in set(last.get(r, {})) - set(frame[r])})
+            if names or r not in last:
+                change[r] = names
+        out.append(change)
+        last = frame
+    return out
+
+
+def undelta(frames):
+    out, last = [], {}
+    for change in frames:
+        frame = {r: dict(names) for r, names in last.items()}
+        for r, names in change.items():
+            if names is None:
+                frame.pop(r, None)
+                continue
+            got = frame.setdefault(r, {})
+            for k, h in names.items():
+                if h is None:
+                    got.pop(k, None)
+                else:
+                    got[k] = h
+        out.append(frame)
+        last = frame
+    return out
+
+
+def differ(a, b, every=False):
+    """The names two frames hold different hashes for, in the ranges and names both have; every: also each name (or range)
+    only one of them has (two frames of one build: the same layout, so the same names)."""
+    names = sorted(f"{r}:{k}" if k != "*" else r for r in set(a) & set(b) for k in set(a[r]) & set(b[r]) if a[r][k] != b[r][k])
+    return sorted(names + one_sided(a, b)) if every else names
+
+
+def one_sided(a, b):
+    """The names only one frame has (a static one build has and the other has not): listed, not compared, between builds."""
+    return sorted(f"{r}:{k}" for r in set(a) | set(b) for k in set(a.get(r, {})) ^ set(b.get(r, {})))
+
+
+def play(out, content, name, sid, wants, state, late=False, cut=None):
+    """One scene from a fresh game at the title: its take brought to frame LEAD, then FRAMES steps, each frame's state
+    hashed (state) and what its event did. None when it did not get that far. late: paused only once the take has
+    played past frame 2 x LEAD, so the seek goes back to a mark and on (rewound and replayed), not on by steps.
+    cut (ahead, back): at step ahead the take goes back to step back (a seek) and is cut there ("Cut here": live from
+    there, the log after it dropped), and the steps go on from back."""
+    session = Session(out, name, content, out / "user-absent")
+    try:
+        hasher = StateHasher(session, out)
+        s = session.cs(action="start", scene=sid)
+        s = session.settle(f"starting {sid}", 600)
+        if not check(s["on"] and s["scene"] == sid, f"{sid}: a take at its first frame ({s['message']})"):
+            return None
+        deadline = Deadline(120)
+        while late and s["frame"] <= s["first"] + 2 * LEAD and not deadline.passed():
+            time.sleep(0.05)
+            s = session.cs()
+        session.cs(action="pause")
+        s = session.settle(f"{sid}: a pause")
+        start = s["first"] + LEAD
+        if late:
+            check(s["frame"] > start, f"{sid}: paused past frame {LEAD} (at {s['frame']}): the seek rewinds")
+        session.cs(action="seek", frame=start)
+        s = session.settle(f"{sid}: frame {start}")
+        if not check(s["frame"] == start, f"{sid}: the take at its frame {LEAD} (frame {s['frame']}, first {s['first']})"):
+            return None
+        frames, said = [], {}
+        n = 0
+        while n < FRAMES:
+            if cut and n == cut[0]:
+                n, cut = cut[1], None
+                session.cs(action="seek", frame=start + n)
+                s = session.settle(f"{sid}: back to frame {start + n}")
+                session.cs(action="cut")
+                s = session.settle(f"{sid}: cut at frame {start + n}")
+                if not check(s["frame"] == start + n and s["head"] <= start + n + 1,
+                             f"{sid}: cut at frame {start + n} (frame {s['frame']}, head {s['head']})"):
+                    return None
+                del frames[n:]
+                said["after cut"] = told(session)
+            n += 1
+            session.cs(action="step", frames=1)
+            s = session.settle(f"{sid}: a step")
+            # A step is busy until its frame has run (cutscene.cpp); a binary from before that (a recording's: main's)
+            # can answer first, so the frame itself is waited for too: the state hashed is that frame's, never the one before.
+            deadline = Deadline(60)
+            while s["frame"] < start + n and not deadline.passed():
+                time.sleep(0.01)
+                s = session.cs()
+            if s["frame"] != start + n:
+                check(False, f"{sid}: step {n} at frame {start + n} (frame {s['frame']})")
+                return None
+            if n == FRAMES // 6 and "after cut" not in said:
+                said["at"] = told(session)
+            if state:
+                frames.append(hasher.frame())
+        ran = session.cs()["take_event"]
+        # 0x1000 is any room entry script, 0x2000 any door script ((source << 12) | the last EVT file's number).
+        check(all(any(i == w or (w >= 0x1000 and i >> 12 == w >> 12) for i in ran["ids"]) for w in wants),
+              f"{sid}: its events ran ({ran['frames']} frames, events {[hex(i) for i in ran['ids']]}, "
+              f"wants {[hex(i) for i in wants]})")
+        log = session.text()
+        check("[crash]" not in log and " refused" not in log, f"{sid}: no crash, no script refused")
+        return {"frames": frames, "event_frames": ran["frames"], "ids": ran["ids"], "places": ran["places"], **said}
+    finally:
+        session.close()
+
+
+def told(session):
+    """What the take says its event did so far: frames, dialogue frames, ids, script places."""
+    t = session.cs()["take_event"]
+    return {k: t[k] for k in ("frames", "dialogue", "ids", "places")}
+
+
+def compare(sid, r, want, against, every=False):
+    """r's frames against want's, by name: the first frame that differs and its names (every: see differ)."""
+    first = next((i for i, (a, b) in enumerate(zip(r["frames"], want["frames"])) if differ(a, b, every)), -1)
+    where = ""
+    if first >= 0:
+        names = differ(r["frames"][first], want["frames"][first], every)
+        where = f": first at frame {first + 1}, {len(names)} differ: " + ", ".join(names[:12]) + (", ..." if len(names) > 12 else "")
+    check(first == -1 and len(r["frames"]) == len(want["frames"]) and r["ids"] == want["ids"]
+          and r["event_frames"] == want["event_frames"],
+          f"{sid}: {len(r['frames'])} frames' state identical to {against}{where} "
+          f"(events {r['ids']}, {r['event_frames']} event frames; {against} {want['ids']}, {want['event_frames']})")
+
+
+REPEAT = "room-001-00-s000"
+
+
+def repeat(out, content):
+    """REPEAT's scene played three times with one binary, each from a fresh game: the second and third runs' every frame
+    equals the first's. Where the RPC's pause lands (the wall clock's) decides how the take reaches its frame LEAD
+    (steps on to it, or back to a mark and on): the third run pauses late, so its take is rewound and replayed, and its
+    state is the same."""
+    sid, wants, state = next(x for x in SCENES if x[0] == REPEAT)
+    first = play(out, content, f"repeat-{sid}-1", sid, wants, state)
+    for n in (2, 3):
+        again = play(out, content, f"repeat-{sid}-{n}", sid, wants, state, late=n == 3)
+        if first and again:
+            compare(sid, again, first, f"run 1's (run {n})", every=True)
+    # what the take says its event did (frames, ids, places) after a cut takes back the log's end: as a straight run's
+    cut = play(out, content, f"repeat-{sid}-cut", sid, wants, state, cut=(FRAMES // 2, FRAMES // 6))
+    if first and cut:
+        check(cut["after cut"] == first["at"], f"{sid}: cut at step {FRAMES // 6}, the take's event is what it was there "
+              f"({cut['after cut']}; run 1 at that step {first['at']})")
+        check(cut["places"] == first["places"], f"{sid}: after a cut, {cut['places']} script places as run 1's {first['places']}")
+        compare(sid, cut, first, "run 1's (cut at a seek back)", every=True)
 
 
 def identity(out, content):
@@ -300,48 +534,20 @@ def identity(out, content):
         if not check(not stale, f"identity: baseline recorded from {made_from}, main is {current}{stale}"):
             return
     recorded = {}
-    clean = True
     compared = {sid: state for sid, _, state in SCENES}
     for sid, wants, state in SCENES:
-        session = Session(out, f"identity-{sid}", content, out / "user-absent")
-        try:
-            hasher = StateHasher(session, out)
-            s = session.cs(action="start", scene=sid)
-            s = session.settle(f"starting {sid}", 600)
-            if not check(s["on"] and s["scene"] == sid, f"{sid}: a take at its first frame ({s['message']})"):
-                continue
-            session.cs(action="pause")
-            s = session.settle(f"{sid}: a pause")
-            start = s["first"] + LEAD
-            session.cs(action="seek", frame=start)
-            s = session.settle(f"{sid}: frame {start}")
-            if not check(s["frame"] == start,
-                         f"{sid}: the take at its frame {LEAD} (frame {s['frame']}, first {s['first']})"):
-                continue
-            frames = []
-            for _ in range(FRAMES):
-                session.cs(action="step", frames=1)
-                session.settle(f"{sid}: a step")
-                if state:
-                    frames.append(hasher.frame())
-            ran = session.cs()["take_event"]
-            recorded[sid] = {"frames": frames, "event_frames": ran["frames"], "ids": ran["ids"],
-                             "places": ran["places"]}
-            # 0x1000 is any room entry script, 0x2000 any door script ((source << 12) | the last EVT file's number).
-            check(all(any(i == w or (w >= 0x1000 and i >> 12 == w >> 12) for i in ran["ids"]) for w in wants),
-                  f"{sid}: its events ran ({ran['frames']} frames, events {[hex(i) for i in ran['ids']]}, "
-                  f"wants {[hex(i) for i in wants]})")
-            log = session.text()
-            clean = clean and "[crash]" not in log and " refused" not in log
-        finally:
-            session.close()
-    check(clean, "no crash, no script refused")
+        r = play(out, content, f"identity-{sid}", sid, wants, state)
+        if r:
+            recorded[sid] = r
     if args.record:
         if not check(not failures and len(recorded) == len(SCENES), "a recording of every scene"):
             return
         BASELINE.mkdir(parents=True, exist_ok=True)
         for sid, r in recorded.items():
-            (BASELINE / f"{sid}.json").write_text(json.dumps(r))
+            kept = json.loads(json.dumps(delta(r["frames"])))
+            if not check(undelta(kept) == r["frames"], f"{sid}: its recording gives every frame back (delta, then undelta)"):
+                return
+            (BASELINE / f"{sid}.json").write_text(json.dumps({**r, "frames": kept, "format": FORMAT}))
         RECORDED_FROM.write_text(made_from + "\n")
         print(f"recorded {len(recorded)} scenes into {BASELINE} from main {made_from}")
         return
@@ -350,20 +556,20 @@ def identity(out, content):
         if not check(path.exists(), f"{sid}: a recording from main's binary ({path})"):
             continue
         want = json.loads(path.read_text())
+        if not check(want.get("format") == FORMAT, f"{sid}: the recording is in this hasher's format ({want.get('format')}, "
+                     f"wants {FORMAT}; re-record it: see the identity line above)"):
+            continue
+        want["frames"] = undelta(want["frames"])
         if not compared[sid]:
             check(r["ids"] == want["ids"] and r["places"] == want["places"],
                   f"{sid}: the same events and script places as main's (events {r['ids']}, {r['places']} places; "
                   f"main {want['ids']}, {want['places']})")
             continue
-        first = next((i for i, (a, b) in enumerate(zip(r["frames"], want["frames"])) if a != b), -1)
-        where = ""
-        if first >= 0:
-            a, b = r["frames"][first], want["frames"][first]
-            where = f": first at frame {first + 1}, " + ", ".join(sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k)))
-        check(first == -1 and len(r["frames"]) == len(want["frames"]) and r["ids"] == want["ids"]
-              and r["event_frames"] == want["event_frames"],
-              f"{sid}: {len(r['frames'])} frames' state identical to main's{where} "
-              f"(events {r['ids']}, {r['event_frames']} event frames; main {want['ids']}, {want['event_frames']})")
+        if r["frames"] and want["frames"]:
+            alone = one_sided(r["frames"][0], want["frames"][0])
+            print(f"{sid}: {len(alone)} statics only one build has (not compared): {', '.join(alone[:20])}"
+                  + (", ..." if len(alone) > 20 else ""), flush=True)
+        compare(sid, r, want, "main's")
 
 
 def wait_log(session, needle, guard=300):
@@ -517,6 +723,8 @@ def main():
     if "identity" in lanes:
         identity(out, content)
     if not args.record:
+        if "repeat" in lanes:
+            repeat(out, content)
         if "corrupt" in lanes:
             refused_on_corrupt_base(out, tree)
         if "door" in lanes:

@@ -36,6 +36,7 @@ unsigned pc_vsync_count(void);
 void pc_rpc_set_paused(int value);
 void pc_rpc_request_step(long vsyncs);
 int pc_rpc_is_paused(void);
+int pc_rpc_steps_owed(void);
 int pc_snapshot_mark_slot(int slot, char* error, int size) __attribute__((weak));
 int pc_snapshot_rewind_slot(int slot, char* error, int size) __attribute__((weak));
 void pc_snapshot_drop_slot(int slot) __attribute__((weak));
@@ -124,6 +125,14 @@ struct Take {
     int event_frames = 0, dialogue_frames = 0;
     std::vector<int> event_ids;
     std::vector<long long> event_places; // (id, thread, offset), at most 4096
+    // each frame counted, in frame order, with how many ids and places the take had before it: a log cut at a frame takes back what
+    // the frames from there added (truncate_at), and a frame run live again (a seek rewinds over the frame about to run) counts once
+    struct EventNote {
+        int frame;
+        bool dialogue;
+        size_t ids, places;
+    };
+    std::vector<EventNote> event_notes;
 } take;
 bool slot_used[TAKE_SLOTS];
 bool playing = false;
@@ -415,9 +424,22 @@ void on_frame(int f)
     }
 }
 /* Frames from f on dropped (the boundary f is kept): what plays from here is live and logged anew. */
+/* The frames from f on that the event was counted in are taken back: what they added to the ids and places, and the counts. */
+void unnote_events(int f)
+{
+    while (!take.event_notes.empty() && take.event_notes.back().frame >= f) {
+        const Take::EventNote& n = take.event_notes.back();
+        take.event_frames--;
+        take.dialogue_frames -= n.dialogue;
+        take.event_ids.resize(n.ids);
+        take.event_places.resize(n.places);
+        take.event_notes.pop_back();
+    }
+}
 void truncate_at(int f)
 {
     cutscene::sequencer_truncate(std::max(f, take.first));
+    unnote_events(std::max(f, take.first) + 1); /* (frame f is the one on show: its vsync was counted, and it does not run again) */
     if (f >= take.head)
         return;
     f = std::max(f, take.first);
@@ -463,8 +485,10 @@ bool start_seek(int target, std::string* why)
         return false;
     }
     /* The frame f about to run is not logged yet when it is live: it is not part of the take. */
-    if (f >= take.replay_end && take.head == f + 1)
+    if (f >= take.replay_end && take.head == f + 1) {
+        unnote_events(f); /* (it runs again, live, after the rewind: counted then) */
         truncate_at(f);
+    }
     take.replay_end = take.head;
     landing = true;
     char error[160] = "";
@@ -936,13 +960,15 @@ void recipe_service(bool vsync)
 }
 
 /* The event's work in a take (live frames): frames it ran, the events seen, the script places it was at. */
-void note_event()
+void note_event(int f)
 {
     cutscene::EventInfo e = cutscene::event_info();
-    if (!e.running)
+    if (!e.running || (!take.event_notes.empty() && f <= take.event_notes.back().frame))
         return;
+    const bool dialogue = pc_battle_event_waiting && (pc_battle_event_waiting() & 0x20);
+    take.event_notes.push_back({ f, dialogue, take.event_ids.size(), take.event_places.size() });
     take.event_frames++;
-    if (pc_battle_event_waiting && (pc_battle_event_waiting() & 0x20))
+    if (dialogue)
         take.dialogue_frames++;
     if (std::find(take.event_ids.begin(), take.event_ids.end(), e.id) == take.event_ids.end())
         take.event_ids.push_back(e.id);
@@ -1046,7 +1072,7 @@ void service(bool vsync)
         auto_advance(f);
         if (f >= take.head - 1 && f >= take.replay_end) {
             cutscene::sequencer_sample(f, cutscene::event_info());
-            if (!take.rolling) note_event();
+            if (!take.rolling) note_event(f);
         }
     }
     if (landing) {
@@ -1369,8 +1395,9 @@ Status status()
         s.message += "; lighting override error: " + look_error();
     if (*pc_photo_last_error())
         s.message += std::string("; last photo error: ") + pc_photo_last_error();
+    /* (A step asked for is busy until its frames have run: the status of the request after it can come before them.) */
     s.busy = recipe.on || seek_target >= 0 || capture_left > 0 || repro_frame >= 0 || jump_state.pending
-        || jump_state.landing || landing || camera_warm_until >= 0;
+        || jump_state.landing || landing || camera_warm_until >= 0 || pc_rpc_steps_owed();
     return s;
 }
 
