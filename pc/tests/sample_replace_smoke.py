@@ -2,6 +2,7 @@
 """Round-trip a one-shot battle effect's live ADPCM through a plugin WAV."""
 import argparse
 import hashlib
+import math
 import os
 from pathlib import Path
 import struct
@@ -13,9 +14,15 @@ from rood_rpc import OUT, Game, save_copy
 from test_saves import default_save  # noqa: E402
 
 BANK = "SOUND/WAVE0200.DAT"
-INSTRUMENT = 162
-VOICE = 22
+BANK_ID = 200
 TAIL_FIELDS = 12
+SPAN = 600
+RATE = 44100           # the SPU's sample rate
+FIELD_RATE = 60        # fields a second (NTSC)
+RELEASE_MARGIN = 1     # fields past the replacement's end and its release that the voice may still read as sounding
+# The one-shot under test: the battle's first dry key of a bank-200 instrument after the warp, found by the first capture
+# (which the enemies do follows from everything before the fight, so it is found, not assumed): its voice and instrument
+TARGET = {}
 
 
 def chunk(name, data):
@@ -60,7 +67,76 @@ def assert_clean(log):
     return text
 
 
-def capture(out, options, label, *, dump=None, replaced=False, snapshot=None, disabled=False, ended=False):
+def bank_starts(game):
+    """{SPU start address: instrument number} for the bank's instruments (g_InstrumentInfo by name; the number as the
+    overrides and spu_sample_dump name it)."""
+    bank = next(bank for bank in game.call("spu_banks")["banks"] if bank["asset"] == BANK)
+    first, count = bank["first_instrument"], bank["instrument_count"]
+    starts = {}
+    for k in range(count):
+        address = game.value(f"g_InstrumentInfo[{first + k}].StartAddr")
+        if bank["address"] <= address < bank["end"]:
+            starts.setdefault(address, bank["declared_first"] + k)
+    return starts
+
+
+def voice_starts(game):
+    """Each voice's start address (the instrument it last keyed)."""
+    raw = game.data("pc_spu_regs", length=24 * 16)
+    return [struct.unpack_from("<8H", raw, voice * 16)[3] * 8 for voice in range(24)]
+
+
+def release_samples(adsr2):
+    """SPU samples the release phase of ADSR word 2 takes from full level to silence: the envelope's documented step (psx-spx
+    "Envelope Operation", as PsyX_SPUCore's StepGenericEnvelope runs it): -8 << max(0, 11 - shift) every 1 << max(0, shift - 11)
+    samples, exponential scaled by the level (and never stalling short of 0)."""
+    shift, exponential = adsr2 & 0x1F, bool(adsr2 & 0x20)
+    step, period = -8 << max(0, 11 - shift), 1 << max(0, shift - 11)
+    if not exponential:
+        return -(-0x7FFF // -step) * period
+    level, steps = 0x7FFF, 0
+    while level > 0:
+        scaled = int(step * level / 0x8000)
+        level += scaled if scaled else -1
+        steps += 1
+    return steps * period
+
+
+def silent_within_release(game, voice, short_samples):
+    """A replacement played once is followed by the instrument's release: the voice falls silent within the sample's own length,
+    then the release (the ADSR word 2 the voice keyed with, which is the instrument's: g_InstrumentInfo AdsrUpper), plus
+    RELEASE_MARGIN fields: silent by field `bound` after the key frame (field 0); and stays silent for as long as the voice keeps
+    that sound (until another sound keys it). The same replacement looped sounds until the game's own key-off (164: silent at
+    field 3, the bound 2). Returns the field it fell silent on and the bound. Steps TAIL_FIELDS fields."""
+    regs = struct.unpack_from("<8H", game.data("pc_spu_regs", length=24 * 16), voice * 16)
+    bank = next(bank for bank in game.call("spu_banks")["banks"] if bank["asset"] == BANK)
+    info = f"g_InstrumentInfo[{TARGET['instrument'] - bank['declared_first'] + bank['first_instrument']}]"
+    assert game.value(f"{info}.StartAddr") == regs[3] * 8
+    adsr2 = game.value(f"{info}.AdsrUpper")
+    assert regs[5] == adsr2, f"voice {voice} keyed with ADSR2 {regs[5]:#x}, the instrument's is {adsr2:#x}"
+    played = short_samples * 0x1000 / regs[2] + release_samples(adsr2)  # (the voice's pitch: 0x1000 a sample a sample)
+    bound = math.ceil(played * FIELD_RATE / RATE) + RELEASE_MARGIN
+    silent, field = None, 0
+    while field < TAIL_FIELDS:
+        spu = game.call("spu")
+        sounding = spu["sounding"] >> voice & 1
+        if voice_starts(game)[voice] != regs[3] * 8 or (silent is not None and spu["keyed"] >> voice & 1):
+            break  # another sound (or the same one keyed again) has the voice
+        if silent is None:
+            if not sounding:
+                silent = field
+            else:
+                assert field < bound, f"voice {voice} still sounds {field} fields after the short replacement keyed (bound {bound})"
+        else:
+            assert not sounding, f"voice {voice} sounded again at field {field} after falling silent at {silent}"
+        game.run(1)
+        field += 1
+    assert silent is not None, f"voice {voice} never fell silent after the short replacement (bound {bound}, {field} fields kept)"
+    game.run(TAIL_FIELDS - field)
+    return silent, bound
+
+
+def capture(out, options, label, *, dump=None, replaced=False, snapshot=None, disabled=False, short=0):
     wav = out / f"{label}.wav"
     log = wav.with_suffix(".log")
     game = launch_at("save_room", **options, audio=f"wav:{wav}", log=log)
@@ -70,41 +146,64 @@ def capture(out, options, label, *, dump=None, replaced=False, snapshot=None, di
         assert game.call("settings", get="sample_replace")["line"] == setting
         if disabled:
             assert game.call("settings", apply=setting, get="sample_replace")["line"] == setting
-        assert (INSTRUMENT in listed(game)) == replaced
-        if dump:
-            frames = game.call("spu_sample_dump", bank=200, instrument=INSTRUMENT, path=str(dump))["frames"]
-            assert frames == 2632 and dump.stat().st_size == frames * 2
+        assert bool(listed(game)) == replaced
+        if TARGET:
+            assert (TARGET["instrument"] in listed(game)) == replaced
 
         fight(game)
         game.call("skip_charging", mode="off", reset=True)
         start = game.status()["vsync"]
         first = recorded(game)
-        # The vsync the one-shot keys on (it follows from the room the save's list puts the battle in, so it is found, not
-        # assumed): `left` is the frame just before it, the voice's start address then the instrument's.
-        for _ in range(600):
+        starts = bank_starts(game)
+        before = voice_starts(game)
+        # The vsync the one-shot keys on: `left` is the frame just before it, the voice's start address then the instrument's
+        # (the first capture takes the first dry one-shot of the bank; the others wait for that voice and instrument)
+        found = None
+        for _ in range(SPAN - TAIL_FIELDS - 1):
             left = recorded(game)
             saved_at = game.run(1)["vsync"]
-            regs = struct.unpack("<8H", game.data("pc_spu_regs", length=16, offset=VOICE * 16))
-            if regs[3] * 8 == 0x1C5A0:
+            now = voice_starts(game)
+            changed = [voice for voice in range(24) if now[voice] != before[voice]]
+            before = now
+            if TARGET:
+                if TARGET["voice"] in changed and starts.get(now[TARGET["voice"]]) == TARGET["instrument"]:
+                    found = TARGET["voice"], TARGET["instrument"]
+                    break
+                continue
+            reverb = game.call("spu")["reverb_voices"]
+            dry = [voice for voice in changed if now[voice] in starts and not reverb & (1 << voice)]
+            if dry:
+                found = dry[0], starts[now[dry[0]]]
                 break
+        assert found, "the battle keyed no dry instrument of the bank" if not TARGET else \
+            f"the battle did not key instrument {TARGET['instrument']} on voice {TARGET['voice']}"
+        voice, instrument = found
         saved_frame = recorded(game)
         spu = game.call("spu")
-        assert regs[3] * 8 == 0x1C5A0, "the battle did not key on the expected instrument"
-        assert bool(spu["sounding"] & (1 << VOICE)) != ended
-        assert not spu["reverb_voices"] & (1 << VOICE)
+        assert spu["sounding"] & (1 << voice)
+        assert not spu["reverb_voices"] & (1 << voice)
+        if not TARGET:
+            TARGET.update(voice=voice, instrument=instrument, vsync=saved_at - start)
+        if dump:
+            frames = game.call("spu_sample_dump", bank=BANK_ID, instrument=instrument, path=str(dump))["frames"]
+            assert frames > 0 and dump.stat().st_size == frames * 2
         if snapshot:
             game.call("snapshot", action="save", path=str(snapshot))
-        # The original dry voice has reached End+Mute by the fifth field.
-        game.run(4)
-        right = recorded(game)
-        game.run(TAIL_FIELDS - 4)
+        if short:
+            TARGET["release"] = silent_within_release(game, voice, short)
+            right = None
+        else:
+            # The original dry voice has reached End+Mute by the fifth field.
+            game.run(4)
+            right = recorded(game)
+            game.run(TAIL_FIELDS - 4)
         saved_end = recorded(game)
-        game.run(start + 600 - game.status()["vsync"])
+        game.run(start + SPAN - game.status()["vsync"])
         last = recorded(game)
     finally:
         game.close()
     text = assert_clean(log)
-    return read_pcm(wav, first, last), (left - first, right - first), text, (saved_at, saved_frame - first, saved_end - first)
+    return read_pcm(wav, first, last), (left - first, right and right - first), text, (saved_at, saved_frame - first, saved_end - first)
 
 
 def resume(out, options, snapshot, at, label, replaced):
@@ -113,7 +212,7 @@ def resume(out, options, snapshot, at, label, replaced):
     game = Game.launch(**options, snapshot=snapshot, audio=f"wav:{wav}", log=log)
     try:
         assert game.status()["vsync"] == at
-        assert (INSTRUMENT in listed(game)) == replaced
+        assert (TARGET["instrument"] in listed(game)) == replaced
         assert recorded(game) == 0
         assert game.run(TAIL_FIELDS)["vsync"] == at + TAIL_FIELDS
         frames = recorded(game)
@@ -143,10 +242,11 @@ def check(card, out):
     }.items()}
     env["ROOD_TEST_SAMPLE_DUMP"] = "1"
     options = dict(card=play_card, headless="null", fast=True, extra_env=env)
-    wav = out / "plugins" / "sample-test" / "audio" / "samples" / Path(BANK).name / f"{INSTRUMENT}.wav"
-    wav.parent.mkdir(parents=True)
     dump = out / "original.pcm"
     original, window, _, _ = capture(out, options, "original", dump=dump)
+    print(f"ok: the one-shot is instrument {TARGET['instrument']} on voice {TARGET['voice']}, {TARGET['vsync']} vsyncs into the fight")
+    wav = out / "plugins" / "sample-test" / "audio" / "samples" / Path(BANK).name / f"{TARGET['instrument']}.wav"
+    wav.parent.mkdir(parents=True)
     pcm = dump.read_bytes()
     write_wav(wav, pcm, stereo=True)
     round_trip, _, _, _ = capture(out, options, "round-trip", replaced=True)
@@ -184,9 +284,11 @@ def check(card, out):
     write_wav(wav, short + short[start * 2:] * 200)
     expanded, _, _, _ = capture(out, options, "expanded", replaced=True)
     write_wav(wav, short)
-    short_once, _, _, _ = capture(out, options, "short-once", replaced=True, ended=True)
+    short_once, _, _, _ = capture(out, options, "short-once", replaced=True, short=end)
     assert looped == expanded and looped != short_once
     print(f"ok: smpl [{start}, {end}) repeats match expanded PCM and resume bit-identically")
+    silent, bound = TARGET["release"]
+    print(f"ok: played once, the short replacement's voice is silent {silent} field(s) after its key (within its release: {bound})")
 
     wav.write_bytes(b"not a WAV")
     invalid, _, log, _ = capture(out, options, "invalid")

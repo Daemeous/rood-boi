@@ -92,7 +92,7 @@ def motion(frames, directory, miss):
 
 
 def matrix(args, scenes, pairs):
-    if not args.card.is_file():
+    if not args.card.exists():
         print("SKIP: no test card")
         return 77
     ok = True

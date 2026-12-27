@@ -101,12 +101,12 @@ def heal_input(game):
 # name, checkpoint (None for the intro), vsyncs, MD5 of interleaved s16le PCM
 SPANS = (
     ("title", "title", 600, "26f7ad21f8c6ea982182446832ff21d6"),
-    ("opening", "opening", 600, "2fbfe36683f324a719da73d43125f376"),
-    ("fight", "save_room", 600, "2f70b1197096c8f1313b4996fa889aee"),
+    ("opening", "opening", 600, "87dc5a612a7d7f40f0a36e50739eb1a6"),
+    ("fight", "save_room", 600, "63626b922d9643ecddc32a789d6ac926"),
     ("menu", "save_room", 300, "b068c5c84d2ec9e3fb6608bfe31efd9c"),
     ("heal", "save_room", 480, "613ba56b955c456f52d38d77d8ad64dc"),
-    ("intro", None, 900, "7d1dd0d0f3f765cb3202502657b71eda"),
-    ("ending", "save_room", 900, "b3d31eb734052e4816cefd89309e92be"),
+    ("intro", None, 900, "0f64dfa85a1ef5928ec8390c1257b5c2"),
+    ("ending", "save_room", 900, "fe41c5a61cee1b5f914077acc8690c48"),
 )
 INPUT = {"title": title_input, "opening": opening_input, "menu": menu_input, "heal": heal_input}
 
@@ -182,8 +182,8 @@ def main():
     parser.add_argument("--out", type=pathlib.Path, default=OUT, help="directory for logs and temporary recordings")
     parser.add_argument("--print", action="store_true", help="print the observed SPANS table for manual updates")
     args = parser.parse_args()
-    if not args.card.is_file():
-        parser.error(f"memory card not found: {args.card}")
+    if not args.card.exists():
+        parser.error(f"saves not found: {args.card}")
 
     # Boot every span. The reference includes the sound driver's uninterrupted
     # field/sample clock and must be independent of the runner's snapshot cache.

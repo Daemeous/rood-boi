@@ -772,9 +772,9 @@ int pc_sound_bank_status_json(char* out, int size)
     for (unsigned i = 0; i < view.bank_count; ++i) {
         const struct pc_sound_bank_entry* bank = &view.banks[i];
         append_json(out, size, &used,
-            "%s{\"kind\":\"%s\",\"slot\":%d,\"first_instrument\":%u,\"instrument_count\":%u,"
+            "%s{\"kind\":\"%s\",\"slot\":%d,\"first_instrument\":%u,\"instrument_count\":%u,\"declared_first\":%u,"
             "\"address\":%u,\"end\":%u,\"size\":%u,\"akao_id\":%d,\"asset_id\":%d,\"asset\":",
-            i ? "," : "", bank->kind, bank->slot, bank->first_instrument, bank->instrument_count,
+            i ? "," : "", bank->kind, bank->slot, bank->first_instrument, bank->instrument_count, bank->declared_first,
             bank->address, bank->address + bank->size, bank->size, bank->akao_id, bank->asset_id);
         /* bank_asset only resolves names of the form SOUND/WAVE####.DAT. */
         if (bank->asset)

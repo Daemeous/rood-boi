@@ -82,7 +82,8 @@ def capture(name, checkpoint, card, scratch):
         game.close()
 
     from_log = logged_banks(scratch / f"{name}-banks.log")
-    if status["banks"] != from_log:
+    # (the log has no declared_first: the first instrument's number as the bank declares it, which overrides name)
+    if [{k: v for k, v in bank.items() if k != "declared_first"} for bank in status["banks"]] != from_log:
         raise RpcError(f"RPC banks {status['banks']} differ from loader log {from_log}")
     check_free_ranges(status)
     print(f"{name}: {len(from_log)} banks match the loader log, {len(status['free_ranges'])} free ranges")
@@ -161,8 +162,8 @@ def main():
     parser.add_argument("--card", type=pathlib.Path, default=default_save())
     parser.add_argument("--out", type=pathlib.Path, default=OUT)
     args = parser.parse_args()
-    if not args.card.is_file():
-        parser.error(f"memory card not found: {args.card}")
+    if not args.card.exists():
+        parser.error(f"saves not found: {args.card}")
 
     os.environ["ROOD_TEST_SNAPSHOTS"] = "0"
     out = args.out.resolve()

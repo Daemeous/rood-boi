@@ -16,7 +16,7 @@ so this is the one game test that writes by address (RPC raw, ROOD_RPC_RAW=1; ps
 keeps the out-of-range read). With it in place the fix is
 proved both ways: off, the band stands in the gap; on, it does not.
 
-Data > LOAD > card 1 > the first file, Circle (the load runs), the presents after it (RPC present_screenshot), from two places (the save
+Data > LOAD > card 1 > the first file, Circle (the load runs), the presents from two frames before its completion flash (RPC present_screenshot), from two places (the save
 room and another room), at 16:9 1280 x 720 and 4:3 960 x 720:
  - the gap above the slot (between the list's bar and the slot) never jumps by more than RISE over its last 4 frames once the
    flash runs (the band is a jump of BAND or more for two frames);
@@ -47,7 +47,10 @@ import classic_parity as cp  # noqa: E402
 # padding in this layout, written with the strongest colour a signed byte gives, 128 (the entry is -colour)
 TABLE = "rood_ovl_menu_menu7_prg:_cursorFileOpSaturation"
 AFTER = (16, bytes([0x80]))
-FRAMES = 70
+COUNTER = "rood_ovl_menu_menu7_prg:_fileProgressCounter"  # (0 idle, counting up while the file step runs, -16 .. -1 the flash)
+FRAMES = 70  # from LEAD frames before the flash: the whole fade and its last step
+LEAD = 2
+WAIT = 600   # the most frames from Circle to the flash
 RISE = 10   # what the fixed fade's gap may jump by (it measures 0)
 BAND = 15   # what the game's own read must jump by (the injected byte measures about 21 to 27: the band is a thin strip of the crop)
 GAP = (0.283, 0.319, 0.30, 0.85)  # rows y0..y1 and columns x0..x1, of the picture
@@ -91,16 +94,22 @@ def run(out, name, wide, fix, room):
         # object: the one raw write here (the control below fails if it did not land, the fixed run's flat gap needs it)
         g.raw_write(g.field(TABLE, length=0).address + AFTER[0], AFTER[1])
         g.press("circle", vsyncs=2, settle=0)
-        series = []
-        for k in range(FRAMES):
+        # The flash begins when the file step does (MENU7's counter goes to -16), after the select sound and its beat
+        # (pc_file_cue_hold): the series starts two frames before it, so the fade's onset is in the frames spike() skips
+        series, onset, k = [], None, 0
+        while onset is None or k < onset + FRAMES - LEAD:
+            assert k < WAIT + FRAMES, "the load's completion flash did not begin"
             g.run(1)
+            if onset is None and g.value(COUNTER) < 0:
+                onset = k
             path = d / f"{k:03d}.png"
             g.present_screenshot(path)
             a = np.asarray(Image.open(path).convert("RGB")).astype(float)
             h, w, _ = a.shape
             gap = a[int(h * GAP[0]):int(h * GAP[1]), int(w * GAP[2]):int(w * GAP[3])]
             series.append(float(gap.mean()))
-        return series
+            k += 1
+        return series[onset - LEAD:]
     finally:
         g.close()
 

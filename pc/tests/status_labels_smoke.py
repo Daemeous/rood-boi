@@ -263,7 +263,7 @@ def main():
     parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path(os.environ.get("ROOD_OUT", "pc/build/status_labels")))
     parser.add_argument("--shots", help="keep an image of each label here (game imagery: keep it out of git)")
     args = parser.parse_args()
-    if not args.card.is_file():
+    if not args.card.exists():
         print("SKIP: no test card")
         return 77
     shots = pathlib.Path(args.shots).resolve() if args.shots else None
