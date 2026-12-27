@@ -15,12 +15,15 @@ At 1280 x 720, over the vsyncs after Circle opens Items (each present read back,
     while 0.4 of the light is left), down to DIP_DEPTH of what it was; then the menu's picture comes in;
   - original: the same check fails (its hue drifts past HUE_SLACK as the picture's blue is added, and it never gets that
     dark): the test's own sanity.
-Over the vsyncs after Cross closes Items (the target, RPC gpu_dump, at the internal resolution):
+Over the vsyncs after Cross closes Items (each present read back, as the player sees it):
   - plain and original: the HUD's digits (the field's, behind the menu) are smooth font text in every fade frame: the
-    share of scale x scale blocks of one exact colour (a PS1-resolution picture of them: every block) stays near the
-    rest frame's (BLOCK_SLACK). The original fade blends in the previous screen, which was a PS1-resolution copy of the
-    frame (the live text smooth over its blocky one: "113 . 113"); it is sampled from the render-target capture now
-    (gpu_hw.c WINDOW_CAPTURE), as is every screen copy of the game's.
+    share of 3 x 3 window-pixel blocks (a PS1 pixel at 720 lines) of one exact colour among the digits' inked ones (a
+    PS1-resolution picture of them: every block) stays near the rest frame's (BLOCK_SLACK). The digits are font text
+    drawn at the window's resolution in the present pass, not in the render target, so they are read from the present.
+    The original fade blends in the previous screen, which was a PS1-resolution copy of the frame (the live text smooth
+    over its blocky one: "113 . 113"); it is sampled from the render-target capture now (gpu_hw.c WINDOW_CAPTURE), as
+    is every screen copy of the game's, and the HUD's text is not in it. The digits must show (white ink, a quarter of
+    the rest frame's or more) in at least SHOWN_FRAMES of the frames read, so the check is not of frames without them.
 
     python3 pc/tests/menu_fade_smoke.py [--out DIR]
 """
@@ -44,7 +47,9 @@ HUE_SLACK = 0.012    # the chromaticity's drift while the frame still has light
 DIP_DEPTH = 0.2      # the darkest frame's brightness, of the first's (plain: about 0.1; the original's about 0.6)
 BRIGHT_SLACK = 0.5   # brightness may wobble by this much (of 255) between frames of the fall
 BLOCK_SLACK = 0.2    # a fade frame's HUD digits in uniform blocks, over the rest frame's
-HUD_BOX = (20, 6, 40, 16)  # the HUD's digits (PS1 pixels: x, y, w, h in the displayed frame buffer)
+HUD_BOX = (90, 30, 150, 36)  # the HUD's HP digits in the 1280 x 720 window (x, y, w, h: "156 . 253" right of "HP")
+HUD_BLOCK = 3              # window pixels a PS1 pixel (720 lines / 240)
+SHOWN_FRAMES = 3           # closing frames the digits must show in (the fade brings them in over its second half)
 SETTINGS = "ui_upscale mmpx\nui_text font\nui_text_overlay auto\nwidescreen 1\naa msaa2+fxaa\ninternal_resolution 3\n"
 
 failures = []
@@ -79,14 +84,26 @@ def entry_fade(lights):
     return falls, drift, bright[least] / max(bright[0], 1e-6), bright
 
 
-def blocks(path, k, display_x):
-    """The share of k x k blocks (PS1 pixels) of the HUD's digits with ink that are one exact colour."""
-    im = np.asarray(Image.open(path)).astype(np.int32)
+def blocks(path):
+    """The share of the HUD's digits' blocks (HUD_BLOCK window pixels square) with ink that are one exact colour."""
+    im = np.asarray(Image.open(path).convert("RGB")).astype(np.int32)
     x, y, w, h = HUD_BOX
-    c = im[y * k:(y + h) * k, (display_x + x) * k:(display_x + x + w) * k].reshape(h, k, w, k, 3)
+    k = HUD_BLOCK
+    w, h = w // k, h // k
+    c = im[y:y + h * k, x:x + w * k].reshape(h, k, w, k, 3)
     spread = (c.max(axis=(1, 3)) - c.min(axis=(1, 3))).max(axis=-1)
     inked = c.max(axis=(1, 3, 4)) > 24
     return float(((spread == 0) & inked).sum() / max(int(inked.sum()), 1))
+
+
+def ink(path):
+    """The HUD box's white pixels (the digits' ink; every channel over 150)."""
+    x, y, w, h = HUD_BOX
+    return int((np.asarray(Image.open(path).convert("RGB"))[y:y + h, x:x + w].min(axis=-1) > 150).sum())
+
+
+def shown(frames, rest):
+    return sum(ink(p) * 4 >= ink(rest) for p in frames)
 
 
 class Session:
@@ -125,7 +142,7 @@ class Session:
         return paths
 
     def closing(self):
-        """Cross on Items; the target (PPM) at each vsync after it, and the VRAM X of the frame shown."""
+        """Cross on Items; the present at each vsync after it, and at rest."""
         g = self.game
         self.cp.items_ready(g)
         g.run(40)
@@ -133,13 +150,12 @@ class Session:
         frames = []
         for k in range(FRAMES):
             g.run(1)
-            path = self.out / f"close_{k:02d}.ppm"
-            g.call("gpu_dump", path=str(path))
-            frames.append((path, g.call("ui_upscale")["display"][0]))
+            frames.append(self.out / f"close_{k:02d}.png")
+            g.present_screenshot(frames[-1])
         g.run(40)
-        path = self.out / "rest.ppm"
-        g.call("gpu_dump", path=str(path))
-        return frames, (path, g.call("ui_upscale")["display"][0])
+        rest = self.out / "rest.png"
+        g.present_screenshot(rest)
+        return frames, rest
 
     def close(self):
         self.game.close()
@@ -155,8 +171,7 @@ def lane(out, name, menu_fade):
         lights = [light(p) for p in s.opening()]
         falls, drift, depth, bright = entry_fade(lights)
         s.cp.items_ready(s.game)
-        closing = s.closing()
-        return falls, drift, depth, bright, closing, s.game.call("graphics")["scale"]
+        return falls, drift, depth, bright, s.closing()
     finally:
         s.close()
 
@@ -172,20 +187,24 @@ def main():
     plain = lane(out, "plain", "plain")
     if plain is None:
         return 0
-    falls, drift, depth, bright, (frames, rest), k = plain
+    falls, drift, depth, bright, (frames, rest) = plain
     check(falls, f"plain: the field's brightness falls to its least without rising (frames {[round(b, 1) for b in bright[:14]]})")
     check(drift <= HUE_SLACK, f"plain: the field keeps its colour while it dims (chromaticity drift {drift:.4f}, at most {HUE_SLACK})")
     check(depth <= DIP_DEPTH, f"plain: the field dims to black ({depth:.2f} of the first frame's light, at most {DIP_DEPTH})")
-    base = blocks(rest[0], k, rest[1])
-    worst = max(blocks(p, k, x) for p, x in frames)
+    base = blocks(rest)
+    worst = max(blocks(p) for p in frames)
+    check(shown(frames, rest) >= SHOWN_FRAMES and ink(rest) > 0,
+          f"plain: the HUD's digits show in {shown(frames, rest)} closing frames (at least {SHOWN_FRAMES})")
     check(worst <= base + BLOCK_SLACK,
           f"plain: the HUD's digits are smooth text in every closing fade frame ({worst:.2f} of their blocks uniform, "
           f"at rest {base:.2f})")
 
     original = lane(out, "original", "original")
-    falls, drift, depth, bright, (frames, rest), k = original
-    base = blocks(rest[0], k, rest[1])
-    worst = max(blocks(p, k, x) for p, x in frames)
+    falls, drift, depth, bright, (frames, rest) = original
+    base = blocks(rest)
+    worst = max(blocks(p) for p in frames)
+    check(shown(frames, rest) >= SHOWN_FRAMES and ink(rest) > 0,
+          f"original: the HUD's digits show in {shown(frames, rest)} closing frames (at least {SHOWN_FRAMES})")
     check(worst <= base + BLOCK_SLACK,
           f"original: the HUD's digits are smooth text in every closing fade frame too: the previous screen the game "
           f"blends in is the target at its own resolution ({worst:.2f} of their blocks uniform, at rest {base:.2f})")

@@ -9,9 +9,11 @@ same held picture presented with ui_text_snap 0 and 1 (RPC graphics ui_text_snap
  - the pictures differ (snap draws), and by little: the letters' ink centroids (connected components of the list's text, paired by
    position) move less than one window pixel each, and on average less than half a one: a glyph moves by under half a window
    pixel in x and y, no more;
- - the thin strokes (components at most 7 window pixels wide and as tall as a capital: l, I): the spread of their peak
-   brightness is not more than with snap off (a guard. Snap fixes where a letter starts; a stroke narrower than a window pixel
-   stays dim whatever the pixel it lands on, because the glyph's CLUT ramp follows its coverage: not the subject here);
+ - the thin strokes (components at most 7 window pixels wide and as tall as a capital: l, I), at least three with each
+   setting, from the equipment list ("Ashley Riot" and the save's names) and the INFORMATION heading below (the screen's
+   own, in the same white face: its two I's are there whatever the save holds): the spread of their peak brightness is not
+   more than with snap off (a guard. Snap fixes where a letter starts; a stroke narrower than a window pixel stays dim
+   whatever the pixel it lands on, because the glyph's CLUT ramp follows its coverage: not the subject here);
  - snap 0 reproduces the picture the build drew before the setting (the same frame twice with the setting off: the same pixels).
 --out keeps the frames (game imagery: keep it out of git)."""
 import argparse
@@ -136,7 +138,13 @@ def main():
                                                               f"mean {mean_shift:.2f})")
         line = 26 * w / 1920.0  # a letter's height in this window (the list's text is about 26 pixels tall at 1080p)
         thin = lambda cs: [c[4] for c in cs if c[2] <= 7 * w / 1920.0 and 0.8 * line <= c[3] <= 1.15 * line]
-        ta, tb = thin(a), thin(b)
+        # (the list's names are the save's: the pinned saves' early equipment has one l in them besides "Ashley Riot"'s,
+        # a later save more. The INFORMATION heading is the screen's own, in the list's white, so the guard has strokes to
+        # compare whatever the save; the slot labels' face is smaller, its I dimmer by its size (135 against 241), which would
+        # set the spread, not the snap)
+        information = (0, int(h * 0.75), int(w * 0.4), h)
+        strokes = lambda img: [c for r in (region, information) for c in components(img.mean(axis=2), r, 120)]
+        ta, tb = thin(strokes(off)), thin(strokes(on))
         print(f"      {tag}: thin strokes: snap 0 {len(ta)} (peak std {np.std(ta) if ta else 0:.1f}), snap 1 {len(tb)} "
               f"(peak std {np.std(tb) if tb else 0:.1f})", flush=True)
         check(len(ta) >= 3 and len(tb) >= 3, f"{tag}: thin strokes found ({len(ta)}, {len(tb)})")
