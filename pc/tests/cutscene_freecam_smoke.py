@@ -44,7 +44,10 @@ from checkpoints import launch_at  # noqa: E402
 
 HALL, COURTYARD = "room-001-00-s000", "room-002-00-s000"
 CARD = 4200  # the hall's take: the credits card "Art Direction ... / Character Design ..."
-CLOSE_UP = 1150  # the courtyard's take: Ashley close up, the far floor slab behind him
+# The courtyard's close-up (Ashley close up, the far floor slab behind him): the frames after its event's thread 0 reaches
+# this script place, which the loads before it do not move (a frame count does: immediate disc loads, e683b804c, brought
+# the shot 28 frames sooner).
+CLOSE_UP_PLACE, CLOSE_UP_AFTER = 928, 32
 # The courtyard's moon and sky as the lighting packs' generated layer gives them (2/0 is open to the sky).
 MOON = {"azimuth": 279, "elevation": 35, "color": [0.582, 0.655, 0.886], "intensity": 0.7, "angle": 2}
 # source manual: these colours, not the game's own (dark) sky of the courtyard, so the baked shadow is
@@ -138,6 +141,20 @@ def main():
 
     def stats():
         return game.call("render_stats")
+
+    def at_place(name, place, after, first=600, last=2400):
+        """The take at `after` frames past the first frame whose event thread 0 is at script `place`."""
+        def place_at(frame):
+            cs(action="seek", frame=frame)
+            threads = {x["thread"]: x["offset"] for x in settle()["event"]["threads"]}
+            return threads.get(0)
+        scene(name, first)
+        coarse = next((f for f in range(first, last, 10) if place_at(f) == place), None)
+        if coarse is None:
+            raise RpcError(f"{name}: its event never reached script place {place}")
+        reached = next(f for f in range(max(first, coarse - 9), coarse + 1) if place_at(f) == place)
+        scene(name, reached + after)
+        return reached
 
     def native():
         path = out / "native.ppm"
@@ -338,7 +355,8 @@ def main():
 
         # ---- the baked shadow: the far floor slab the PS1 baked dark stays dark ----
         game.call("graphics", widescreen=False)
-        scene(COURTYARD, CLOSE_UP)
+        reached = at_place(COURTYARD, CLOSE_UP_PLACE, CLOSE_UP_AFTER)
+        print(f"      (the close-up: script place {CLOSE_UP_PLACE} at frame {reached}, the shot at {reached + CLOSE_UP_AFTER})")
         game.call("environment", sun=MOON, sky=SKY)
         # The surfaces' light alone: the haze in front of the slab (lit by the same moon) is the air's, not the slab's.
         game.call("room_settings", haze_density=0)
@@ -347,13 +365,15 @@ def main():
         game.call("graphics", view_mode=4)  # the vertex light, halved
         game.wait_presents(6)
         baked = view("slab-vertex-light").max(axis=2) / 127.5
+        game.call("graphics", view_mode=5)  # the normals (n * 0.5 + 0.5)
+        game.wait_presents(6)
+        normals = view("slab-normals")[:, :, :3] / 127.5 - 1.0
         game.call("graphics", view_mode=0)
-        rows = np.zeros(baked.shape, bool)
-        rows[34:56] = True  # the slab's band above the near floor, behind Ashley
-        slab = rows & (baked < 0.12) & (reference.max(axis=2) < 12)
-        floor = np.zeros(baked.shape, bool)
-        floor[150:200, 0:60] = True  # the moonlit near floor, left of Ashley
-        floor &= baked > 0.3
+        drawn = np.abs(np.linalg.norm(normals, axis=2) - 1.0) < 0.2  # the void, black, decodes to length 1.7
+        level = drawn & (np.abs(normals[:, :, 1]) > 0.9)  # the floor's surfaces (the courtyard is open: no ceiling)
+        # the slab: the floor the PS1 baked dark (and dark in its picture); the near floor: the floor it lit
+        slab = level & (baked < 0.12) & (reference.max(axis=2) < 12)
+        floor = level & (baked > 0.3)
         check(slab.sum() > 1500 and floor.sum() > 1000, f"the slab's dark-baked pixels ({slab.sum()}) and the "
               f"near floor's ({floor.sum()})")
         game.wait_presents(20)
