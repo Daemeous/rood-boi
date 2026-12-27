@@ -133,7 +133,23 @@ vec3 pg_none(vec3 c)
     }
     return min(c, vec3(1.0));
 }
+vec3 pg_tonemap_channels(vec3 c, float mode, float white);
+// The curves bend the brightest channel, and the colour is scaled by what they did to it: its ratios are
+// kept (pc/docs/Post_Processing.md, step 9). Bent channel by channel, a warm sunlit face turns pale (R and G
+// meet at the shoulder while B lags) and its texture's colour goes with it, while a relief's dip, darkening
+// all three, comes back down the curve with its colour: the bump showing where the texture no longer does.
+// Past white the colour goes on toward the channel-by-channel result (white), done at 4 x white, so a light
+// far brighter than the display still reads as white. None (the original picture) keeps its own shoulder, and
+// Reinhard already keeps the ratios (on luminance).
 vec3 pg_tonemap(vec3 c, float mode, float white)
+{
+    if (mode < 0.5 || (mode > 3.5 && mode < 4.5)) return pg_tonemap_channels(c, mode, white);
+    float m = max(c.r, max(c.g, c.b));
+    if (m <= 1e-6) return vec3(0.0);
+    vec3 kept = c * (pg_tonemap_channels(vec3(m), mode, white).g / m);
+    return mix(kept, pg_tonemap_channels(c, mode, white), smoothstep(white, 4.0 * white, m));
+}
+vec3 pg_tonemap_channels(vec3 c, float mode, float white)
 {
     if (mode < 0.5) return pg_none(c);
     if (mode < 1.5) return pg_aces(c, white);

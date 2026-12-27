@@ -767,7 +767,7 @@ suites = ["particles_smoke", "ctest"]
 [[rule]]
 paths = ["pc/src/post*", "pc/src/post_*.inc", "pc/assets/post/*", "pc/shaders/vulkan/bloom*",
          "pc/shaders/vulkan/post_*", "pc/shaders/vulkan/blur.frag", "pc/shaders/vulkan/dof*"]
-suites = ["post_smoke", "dof_smoke", "dof_subject_smoke", "dof_face_smoke", "dof_range_smoke", "dof_handover_smoke", "dof_loading_smoke", "aa_smoke", "transition_fade_smoke", "tunables_smoke"]
+suites = ["post_smoke", "tonemap_ratio_smoke", "dof_smoke", "dof_subject_smoke", "dof_face_smoke", "dof_range_smoke", "dof_handover_smoke", "dof_loading_smoke", "aa_smoke", "transition_fade_smoke", "tunables_smoke"]
 
 [[rule]]
 paths = ["pc/tests/dof_face_smoke.py", "pc/plugins/rood.photo/data.lua"]
