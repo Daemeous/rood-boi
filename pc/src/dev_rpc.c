@@ -4233,7 +4233,53 @@ static void handle_method(int peer, const char* request)
          * counters again. */
         extern int pc_images_json(char*, int, int, int, int, int) __attribute__((weak));
         long long on = -1, reset = 0, from = 0, limit = 0;
-        int table = 0;
+        int table = 0, allocations = 0;
+        if (params && member(params, "allocations"))
+            bool_value(member(params, "allocations"), &allocations);
+        if (params && (member(params, "place") || member(params, "unplace") || allocations)) {
+            /* The images the host places (images.h, T5 S4): {allocations: true} lists them; {place: {name, w, h, kind, depth, x, y}} places
+             * one ({handle}); {unplace: handle} frees one. A refusal is an RPC error with the reason, never a fault. */
+            /* (weak: the studio links this unit without the game's images, boot_sdk.c) */
+            extern int pc_image_place(const char*, int, int, pc_image_kind, int, int, int, const char**) __attribute__((weak));
+            extern int pc_image_unplace(int, const char**) __attribute__((weak));
+            extern int pc_image_allocations_json(char*, int) __attribute__((weak));
+            const char* why = NULL;
+            const char* place = member(params, "place");
+            if (!pc_image_place) {
+                fail(peer, id, -32000, "no images in this build");
+                return;
+            }
+            long long handle = 0;
+            if (place) {
+                char name[64] = "";
+                long long w = 0, h = 0, kind = PC_IMAGE_TEXTURE, depth = 0, x = -1, y = -1;
+                string_value(member(place, "name"), name, sizeof name);
+                number_value(member(place, "w"), &w), number_value(member(place, "h"), &h);
+                number_value(member(place, "kind"), &kind), number_value(member(place, "depth"), &depth);
+                number_value(member(place, "x"), &x), number_value(member(place, "y"), &y);
+                if (w < 0 || w > 1024 || h < 0 || h > 512 || x < -1 || x > 1024 || y < -1 || y > 512 || kind < 0 || kind > 255 || depth < 0
+                    || depth > 255)
+                    why = "a size, place, kind or depth out of range";
+                else
+                    handle = pc_image_place(name, (int)w, (int)h, (pc_image_kind)kind, (int)depth, (int)x, (int)y, &why);
+            } else if (member(params, "unplace")) {
+                number_value(member(params, "unplace"), &handle);
+                if (handle <= 0 || handle > 0x7FFFFFFF)
+                    why = "no image";
+                else if (!pc_image_unplace((int)handle, &why))
+                    handle = 0;
+            }
+            if (why) {
+                fail(peer, id, -32000, why);
+                return;
+            }
+            if (allocations)
+                pc_image_allocations_json(result, (int)sizeof result);
+            else
+                snprintf(result, sizeof result, "{\"handle\":%lld}", handle);
+            reply(peer, id, result);
+            return;
+        }
         if (params && member(params, "table"))
             bool_value(member(params, "table"), &table);
         if (table) {

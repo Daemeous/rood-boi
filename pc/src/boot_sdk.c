@@ -96,12 +96,53 @@ int pc_vram_read(RECT* r, u_long* p)
     pc_vram_read_area(r->x, r->y, r->w, r->h, p);
     return 0;
 }
-/* Images by name (T5 slice 6): the game asks for an image by its name and size and gets a handle (an index into the host's table of
- * homes, image_homes.h, + 1: 0 is none); it writes the image's words by handle at image-space places, and its draws name the handle. The
- * host turns a handle into the place it has for now (pc_image_homes: temporary placement), the page and palette words of the draws included. */
+/* Images by name (T5 slice 6): the game asks for an image by its name and size and gets a handle; it writes the image's words by handle at
+ * image-space places, and its draws name the handle. The host turns a handle into the place it has for now, the page and palette words of the
+ * draws included. Two kinds of image share the handles: the pinned homes (image_homes.h: the images that always lie in one place, handle = index
+ * + 1, a table of their own in read-only data) and the images the host places (pc_image_alloc: the loaders that choose a place at run time;
+ * handle = generation << 16 | (homes + slot + 1), past the homes, so a handle kept past its image's free names no image). */
 #include "images.h"
 #include "image_homes.h"
 extern void abort(void) __attribute__((noreturn));
+enum { PC_IMAGE_HOMES = (int)(sizeof pc_image_homes / sizeof pc_image_homes[0]), PC_IMAGE_LIVE = 256, PC_IMAGE_NAME = 40 };
+/* The images the host placed: game state (this unit's statics are saved with the game's, in rood_state_bss: a save state, a rewind and an
+ * engine reload bring the table back with the handles the game holds). Nothing in it is an address: the name is held inline. */
+static struct {
+    char name[PC_IMAGE_NAME];
+    pc_image_kind kind;
+    unsigned char depth;
+    short x, y, w, h;
+    unsigned short generation; /* moves at every alloc of the slot: 1 the first */
+    unsigned char live;
+} pc_image_live[PC_IMAGE_LIVE];
+/* A placed image as a home (its name pointing at the table's own copy), made when it is looked up: host memory, never saved. */
+static pc_image_home pc_image_live_home[PC_IMAGE_LIVE] __attribute__((section(".data.rood_host")));
+static const pc_image_home* pc_image_slot_home(int slot)
+{
+    pc_image_home* h = &pc_image_live_home[slot];
+    *h = (pc_image_home){ pc_image_live[slot].name, pc_image_live[slot].kind, pc_image_live[slot].depth, pc_image_live[slot].x,
+        pc_image_live[slot].y, pc_image_live[slot].w, pc_image_live[slot].h };
+    return h;
+}
+static pc_image pc_image_slot_handle(int slot) { return (int)((unsigned)pc_image_live[slot].generation << 16) | (PC_IMAGE_HOMES + slot + 1); }
+/* Every image there is now, one at a time: i below PC_IMAGE_HOMES is a pinned home, then the placed images in table order. The one walk
+ * the names are looked up by (pc_image_named, pc_image_home_at: the state digest by name, the Lua HUD's places). 0 past the last. */
+static pc_image pc_image_walk(int i, const pc_image_home** home)
+{
+    if (i < 0)
+        return 0;
+    if (i < PC_IMAGE_HOMES) {
+        *home = &pc_image_homes[i];
+        return i + 1;
+    }
+    i -= PC_IMAGE_HOMES;
+    for (int slot = 0; slot < PC_IMAGE_LIVE; ++slot)
+        if (pc_image_live[slot].live && i-- == 0) {
+            *home = pc_image_slot_home(slot);
+            return pc_image_slot_handle(slot);
+        }
+    return 0;
+}
 static void pc_image_fail(const char* what, const char* name)
 {
     static int said __attribute__((section(".data.rood_host")));
@@ -114,16 +155,35 @@ static void pc_image_fail(const char* what, const char* name)
     if (test)
         abort(); /* (a test run stops at the first image the game names wrongly) */
 }
+/* The place of `image`, or NULL (and `*why`) for none: no image, or a placed image's handle from before its slot was freed. */
+static const pc_image_home* pc_image_find(pc_image image, const char** why)
+{
+    int index = (image & 0xFFFF) - 1, slot = index - PC_IMAGE_HOMES;
+    *why = NULL;
+    if (image <= 0 || index < 0 || (index < PC_IMAGE_HOMES && image >> 16)) {
+        *why = "no image";
+        return NULL;
+    }
+    if (index < PC_IMAGE_HOMES)
+        return &pc_image_homes[index];
+    if (slot >= PC_IMAGE_LIVE || !pc_image_live[slot].live || pc_image_live[slot].generation != (unsigned)image >> 16) {
+        *why = "a handle from before its image was freed";
+        return NULL;
+    }
+    return pc_image_slot_home(slot);
+}
 static const pc_image_home* pc_image_home_of(pc_image image)
 {
-    if (image <= 0 || image > (int)(sizeof pc_image_homes / sizeof pc_image_homes[0]))
-        return NULL;
-    return &pc_image_homes[image - 1];
+    const char* why;
+    const pc_image_home* home = pc_image_find(image, &why);
+    if (home == NULL && image > 0)
+        pc_image_fail(why, NULL);
+    return home;
 }
 int pc_image_home_at(int i, const char** name, int* x, int* y, int* w, int* h)
 {
-    const pc_image_home* home = pc_image_home_of(i + 1);
-    if (home == NULL)
+    const pc_image_home* home;
+    if (!pc_image_walk(i, &home))
         return 0;
     *name = home->name, *x = home->x, *y = home->y, *w = home->w, *h = home->h;
     return 1;
@@ -131,14 +191,109 @@ int pc_image_home_at(int i, const char** name, int* x, int* y, int* w, int* h)
 pc_image pc_image_named(const char* name)
 {
     static int last __attribute__((section(".data.rood_host"))); /* (the draws of a screen name the same few images again and again) */
-    int i, n = (int)(sizeof pc_image_homes / sizeof pc_image_homes[0]);
-    if (last > 0 && strcmp(pc_image_homes[last - 1].name, name) == 0)
+    const char* why;
+    const pc_image_home* home = last > 0 ? pc_image_find(last, &why) : NULL;
+    pc_image image;
+    int i;
+    if (home != NULL && strcmp(home->name, name) == 0)
         return last;
-    for (i = 0; i < n; ++i)
-        if (strcmp(pc_image_homes[i].name, name) == 0)
-            return last = i + 1;
+    for (i = 0; (image = pc_image_walk(i, &home)) != 0; ++i)
+        if (strcmp(home->name, name) == 0)
+            return last = image;
     pc_image_fail("no image of this name", name);
     return 0;
+}
+pc_image pc_image_place(const char* name, int w, int h, pc_image_kind kind, int depth, int x, int y, const char** why)
+{
+    int i, slot = -1;
+    *why = NULL;
+    if (name == NULL || !name[0] || strlen(name) >= PC_IMAGE_NAME)
+        *why = "no name, or a name too long";
+    else if (w <= 0 || h <= 0 || x < 0 || y < 0 || x >= 1024 || y >= 512 || w > 1024 - x || h > 512 - y)
+        *why = "no place in the space for it (until the draws carry handles, T8, the image goes where the loader asks)";
+    else if (kind < PC_IMAGE_TEXTURE || kind > PC_IMAGE_PICTURE)
+        *why = "no such kind of image";
+    else if (kind == PC_IMAGE_TEXTURE ? depth < 0 || depth > 2 : depth != 0)
+        *why = "no such texel size";
+    for (i = 0; !*why && i < PC_IMAGE_HOMES; ++i) {
+        const pc_image_home* e = &pc_image_homes[i];
+        if (strcmp(e->name, name) == 0)
+            *why = "a pinned image has this name";
+        else if (x < e->x + e->w && e->x < x + w && y < e->y + e->h && e->y < y + h)
+            *why = "the place is a pinned image's home";
+    }
+    for (i = 0; !*why && i < PC_IMAGE_LIVE; ++i) {
+        if (!pc_image_live[i].live) {
+            slot = slot < 0 ? i : slot;
+            continue;
+        }
+        if (strcmp(pc_image_live[i].name, name) == 0)
+            *why = "an image of this name is placed already";
+        else if (x < pc_image_live[i].x + pc_image_live[i].w && pc_image_live[i].x < x + w && y < pc_image_live[i].y + pc_image_live[i].h
+                 && pc_image_live[i].y < y + h)
+            *why = "the place is another placed image's";
+    }
+    if (!*why && slot < 0)
+        *why = "no free slot in the table of placed images";
+    if (*why)
+        return 0;
+    memcpy(pc_image_live[slot].name, name, strlen(name) + 1);
+    pc_image_live[slot].kind = kind, pc_image_live[slot].depth = (unsigned char)depth;
+    pc_image_live[slot].x = (short)x, pc_image_live[slot].y = (short)y, pc_image_live[slot].w = (short)w, pc_image_live[slot].h = (short)h;
+    pc_image_live[slot].generation = (unsigned short)(pc_image_live[slot].generation % 0x7FFF + 1);
+    pc_image_live[slot].live = 1;
+    return pc_image_slot_handle(slot);
+}
+int pc_image_unplace(pc_image image, const char** why)
+{
+    const pc_image_home* home = pc_image_find(image, why);
+    if (home == NULL)
+        return 0;
+    if ((image & 0xFFFF) <= PC_IMAGE_HOMES) {
+        *why = "a pinned image is not freed";
+        return 0;
+    }
+    pc_image_live[(image & 0xFFFF) - 1 - PC_IMAGE_HOMES].live = 0;
+    return 1;
+}
+pc_image pc_image_alloc(const char* name, int w, int h, pc_image_kind kind, int depth, int hint_x, int hint_y)
+{
+    const char* why;
+    pc_image image = pc_image_place(name, w, h, kind, depth, hint_x, hint_y, &why);
+    if (!image)
+        pc_image_fail(why, name);
+    return image;
+}
+void pc_image_free(pc_image image)
+{
+    const char* why;
+    if (!pc_image_unplace(image, &why))
+        pc_image_fail(why, NULL);
+}
+int pc_image_allocations_json(char* out, int size)
+{
+    int n = pc_format(out, size, "{\"pinned\":%d,\"live\":[", PC_IMAGE_HOMES), first = 1;
+    for (int i = 0; i < PC_IMAGE_LIVE && n < size; ++i) {
+        char name[PC_IMAGE_NAME * 6 + 1]; /* (the name as a JSON string's contents: six characters a byte at most) */
+        int k = 0;
+        if (!pc_image_live[i].live)
+            continue;
+        for (const unsigned char* c = (const unsigned char*)pc_image_live[i].name; *c; ++c)
+            if (*c == '"' || *c == '\\')
+                name[k++] = '\\', name[k++] = (char)*c;
+            else if (*c < 0x20)
+                k += pc_format(name + k, (int)sizeof name - k, "\\u%04x", *c);
+            else
+                name[k++] = (char)*c;
+        name[k] = 0;
+        n += pc_format(out + n, size - n, "%s{\"name\":\"%s\",\"handle\":%d,\"generation\":%u,\"kind\":%d,\"depth\":%d,\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}",
+            first ? "" : ",", name, pc_image_slot_handle(i), pc_image_live[i].generation, (int)pc_image_live[i].kind, pc_image_live[i].depth,
+            pc_image_live[i].x, pc_image_live[i].y, pc_image_live[i].w, pc_image_live[i].h);
+        first = 0;
+    }
+    if (n < size)
+        n += pc_format(out + n, size - n, "]}");
+    return n;
 }
 pc_image pc_image_create(const char* name, int w, int h)
 {

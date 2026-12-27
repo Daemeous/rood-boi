@@ -1867,7 +1867,7 @@ static uint64_t layout_key(void) { return &pc_snapshot_layout_key ? pc_snapshot_
  * statics' layout moved with it, which the layout key also says), and a state is valid for one build of the game's code anyway. */
 #define OLD_FORMAT "save state format changed: make a new state"
 #define MAGIC "ROODSNAP"
-#define VERSION 39 /* The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. (38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.) */
+#define VERSION 40 /* The images the host places (boot_sdk.c pc_image_live, T5 S4) are game state: a save state from before them is refused, not loaded without them. (39: The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. 38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.) */
 #define STACK_REGION 1u
 
 /* The name and section belong to the game's region, independent of its

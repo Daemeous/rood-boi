@@ -9,7 +9,13 @@ loaders give must be among the owners (uploads that are held back by the classic
 
 With the field menu open (MAINMENU's row printer loaded and its menu rows set up) a classic panel draws scrolled end rows with the game's stepped end lines (d.menu_item, MAINMENU's row printer: its glyph sprites) in every colour the game has and past it (0..9) and
 an unavailable one: their CLUTs lie along the font images' CLUT rows (interfaceImages.h vs_fontRowClut: colours 4..7 are font2's), so the
-game goes on (a CLUT outside an image stops a test run) and the log names no image fault."""
+game goes on (a CLUT outside an image stops a test run) and the log names no image fault.
+
+At the title the images the host places (images.h pc_image_alloc, T5 S4) are tried through RPC `images {place, unplace, allocations}`: an image
+takes a handle with its slot's generation and is listed (a name with quotes as it is) and its name is in the state digest by image name; a
+second image of its name, a place another placed image or a pinned home holds, a place past the space's edge, a size past an int and a pinned
+image's name are refused; a handle from before its image's free is refused and the next image in the slot has another; a rewind brings back the table as it was
+marked (the table is game state); at every stage no image the host placed is left (nothing places one yet)."""
 import argparse
 import os
 import pathlib
@@ -23,7 +29,7 @@ os.environ.pop("ROOD_TEST_SNAPSHOT_DIR", None)  # (the table sees the writes of 
 import checkpoints  # noqa: E402
 from audio_golden_smoke import fight  # noqa: E402
 from test_saves import default_save  # noqa: E402
-from rood_rpc import Game, save_copy  # noqa: E402
+from rood_rpc import Game, RpcError, save_copy  # noqa: E402
 
 # (scroll rows: the end rows of a list, with the game's own stepped end lines (menu_end_fade 0), their words set by the row printer's glyph
 # sprites, 58EC.c vs_mainMenu_renderRowLabel)
@@ -65,12 +71,55 @@ def main():
         check(table["dropped"] == 0, f"{name}: the table held every image")
         missing = STAGES[name] - names
         check(not missing, f"{name}: the loaders' names are owners (missing: {sorted(missing)})")
+        placed = game.call("images", allocations=True)
+        check(placed["pinned"] > 0 and placed["live"] == [], f"{name}: the homes are pinned and no image is placed ({placed})")
+
+    def refused(game, why, **params):
+        try:
+            game.call("images", **params)
+        except RpcError as error:
+            return why in str(error)
+        return False
+
+    def placing(game):
+        a = game.call("images", place={"name": "test.placed", "w": 64, "h": 256, "kind": 1, "depth": 0, "x": 640, "y": 256})["handle"]
+        live = game.call("images", allocations=True)["live"]
+        check(a > 0 and [(e["name"], e["handle"], e["generation"]) for e in live] == [("test.placed", a, 1)],
+              f"placing: an image takes a handle of generation 1 and is listed ({a}, {live})")
+        check(refused(game, "placed already", place={"name": "test.placed", "w": 4, "h": 4, "kind": 1, "x": 512, "y": 0}),
+              "placing: a second image of a placed image's name is refused")
+        check(refused(game, "another placed image", place={"name": "test.over", "w": 64, "h": 64, "kind": 1, "x": 672, "y": 300}),
+              "placing: a place another placed image holds is refused")
+        check(refused(game, "pinned image has this name", place={"name": "interface.icons", "w": 4, "h": 4, "kind": 1, "x": 512, "y": 0}),
+              "placing: a pinned image's name is refused")
+        check(refused(game, "a pinned image's home", place={"name": "test.over", "w": 4, "h": 4, "kind": 1, "x": 32, "y": 256}),
+              "placing: a place a pinned home holds (interface.grid0's) is refused")
+        check(refused(game, "no place in the space", place={"name": "test.over", "w": 100, "h": 4, "kind": 1, "x": 1000, "y": 0})
+              and refused(game, "out of range", place={"name": "test.over", "w": 1 << 40, "h": 4, "kind": 1, "x": 0, "y": 0}),
+              "placing: a place past the space's edge, and a size past an int, are refused")
+        odd = 'test."quoted"\\name'
+        c = game.call("images", place={"name": odd, "w": 4, "h": 4, "kind": 1, "x": 512, "y": 0})["handle"]
+        names = [e["name"] for e in game.call("images", allocations=True)["live"]]
+        check(odd in names, f"placing: a name with quotes and a backslash is listed as it is ({names})")
+        game.call("images", unplace=c)
+        digests = game.call("snapshot", action="hash", images=True)["images_by_name"]
+        check("test.placed" in digests, f"placing: the state digest by image name has the placed image ({sorted(digests)[:8]}...)")
+        game.call("snapshot", action="mark")
+        game.call("images", unplace=a)
+        check(refused(game, "before its image was freed", unplace=a), "placing: a handle from before its image's free is refused")
+        b = game.call("images", place={"name": "test.placed", "w": 64, "h": 256, "kind": 1, "depth": 0, "x": 640, "y": 256})["handle"]
+        check(b != a and b & 0xFFFF == a & 0xFFFF, f"placing: the next image in the slot has another generation ({a:#x}, then {b:#x})")
+        game.call("snapshot", action="rewind")
+        live = game.call("images", allocations=True)["live"]
+        check([(e["name"], e["handle"]) for e in live] == [("test.placed", a)], f"placing: a rewind brings the table back as marked ({live})")
+        game.call("images", unplace=a)
 
     (out / "settings.cfg").write_text("ui_menus 0\nmenu_end_fade 0\n")  # (the classic look: the rows' panel draws with the game's own row printer)
     game = Game.launch(card=str(out / "card1.mcd"), fast=True, log=out / "game.log", extra_env={"ROOD_SETTINGS": str(out / "settings.cfg")})
     try:
         checkpoints.title(game)
         stage(game, "title")
+        placing(game)
         end = checkpoints.CHECKPOINTS["save_room"][1]
         game.press("start", vsyncs=4, settle=90)
         for _ in range(2):  # Continue, the newest save
