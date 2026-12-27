@@ -25,6 +25,7 @@ shaders), on a copy of pc/shaders/vulkan as ROOD_SHADERS, in the save room:
 import argparse
 import os
 import pathlib
+import re
 import shutil
 import sys
 import time
@@ -260,7 +261,9 @@ def main():
 
         # A stage that needs more than its pipeline's layout: refused, the last good code stays.
         g5 = status(game)["generation"]
-        save(scaled, original.replace(MAIN, "layout(binding = 30) uniform sampler2D extra_tex;\n" + MAIN
+        # The added binding: one past scaled.frag's highest (a fixed number is taken as the stage grows).
+        unused = max(int(n) for n in re.findall(r"binding\s*=\s*(\d+)", original)) + 1
+        save(scaled, original.replace(MAIN, f"layout(binding = {unused}) uniform sampler2D extra_tex;\n" + MAIN
                                       + "    color = texture(extra_tex, uv);\n    return;\n"))
         end = time.monotonic() + 5
         while time.monotonic() < end and not status(game)["errors"]:
@@ -271,8 +274,8 @@ def main():
         # The error banner is the only change: a band at the bottom of the window.
         rows = np.nonzero((image != first).any(2).any(1))[0]
         banner = len(rows) > 0 and rows.min() >= image.shape[0] * 0.85
-        check("binding 30" in e.get("message", "") and s["generation"] == g5 and s["overridden"] == [] and banner,
-              f"an added binding is refused, nothing applied, the picture as it was but the error banner at the "
+        check(f"binding {unused}" in e.get("message", "") and s["generation"] == g5 and s["overridden"] == [] and banner,
+              f"an added binding ({unused}) is refused, nothing applied, the picture as it was but the error banner at the "
               f"bottom ({e.get('message')}, {s['generation'] - g5}, rows {rows.min() if len(rows) else None}.."
               f"{rows.max() if len(rows) else None} differ)")
         save(scaled, original)

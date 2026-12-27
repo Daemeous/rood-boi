@@ -184,9 +184,15 @@ static void keeps_the_contract(const std::string& shaders, const std::string& sc
                           shader_compiler::reflect(r.spirv.data(), r.spirv.size()))
                     : "compile failed: " + r.log;
     };
+    // The added binding: one past scaled.frag's highest (a fixed number is taken as the stage grows).
+    unsigned unused = 0;
+    for (const auto& b : contract.bindings)
+        unused = std::max(unused, (unsigned)b.first + 1);
+    const std::string added = "binding " + std::to_string(unused);
     std::string why = variant("extra.frag", "void main() {\n",
-        "layout(binding = 31) uniform sampler2D extra_tex;\nvoid main() {\n    color = texture(extra_tex, uv);\n    return;\n");
-    check(why.find("binding 31") != std::string::npos, "an added binding breaks it: " + why);
+        "layout(binding = " + std::to_string(unused)
+            + ") uniform sampler2D extra_tex;\nvoid main() {\n    color = texture(extra_tex, uv);\n    return;\n");
+    check(why.find(added) != std::string::npos, "an added binding (" + std::to_string(unused) + ") breaks it: " + why);
     why = variant("retyped.frag", "void main() {\n",
         "layout(binding = 23, rgba8) uniform readonly image2D retyped;\nvoid main() {\n"
         "    color = imageLoad(retyped, ivec2(0));\n    return;\n");
