@@ -8961,7 +8961,12 @@ static GLuint hw_target(void)
         && !open->triangle_count && !open->ui_count;
     if (paused_bake)
         keep_paused_text();
+    const int overlay_was = overlay_on;
     overlay_update(); /* (for this view: whether the next frame's text is held back) */
+    /* The in-between image is drawn once (below), its composed UI holding the frame's text for the window or drawn into it as the overlay
+     * was: when that changes, it is drawn again (a paused game's toggle showed the image composed before it, the text still held back). */
+    if (overlay_on != overlay_was)
+        force_replay = 1, ui_image.valid = 0;
     flush();
     ms_end(); /* MSAA: the frame complete in the target */
     pc_ui_upscale_frame(pc_hw_scale); /* a presented image: the 2D cache's clock (and its atlas) */

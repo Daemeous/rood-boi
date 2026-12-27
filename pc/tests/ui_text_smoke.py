@@ -706,7 +706,52 @@ def run_overlay(work, card, shots):
     check(max(differ) == 0, f"openings: the list of saves with one in two dropped is the picture with all kept at each of "
           f"{len(differ)} game frames (pixels differing: {differ})")
     run_msaa_restart(work, card, extra)
+    run_paused_field_toggle(work, card, extra)
     run_glyph_restart(work, card, extra)
+
+
+def run_paused_field_toggle(work, card, extra):
+    """The game paused in the field, no menu, the overlay turned off and on again: the frame on the display is presented again with the text
+    it held drawn into it, so only the HUD's text changes (its corner: HP / MP and their numbers, top left), nothing of the scene, and turned on
+    again it is the first picture exactly. In the save room and in Snowfly Forest (zone 40 room 0), whose sparkles (the game's weather) fill
+    the view. The toggle comes right after the steps that reach the room, the picture an in-between of the last two frames: that image is
+    drawn once, and was not drawn again when the overlay turned off, so its text stayed held for the window (nothing changed). (Reported once
+    as the whole scene a little off, about 170k pixels, the sparkles different: not seen since.)"""
+    copy = work / "card.mcd"
+    for label, room in (("save room", None), ("snowfly", (40, 0))):
+        save_copy(card, copy)
+        game = launch(work, copy, f"overlay-paused-{label.replace(' ', '-')}", extra, checkpoint="save_room")
+        try:
+            game.call("graphics", ui_text="font", ui_text_overlay="auto")
+            game.run(60)
+            if room:
+                game.call("room_goto", zone=room[0], room=room[1], enemies=False, scripts=False)
+                for _ in range(90):
+                    game.run(20)
+                    if game.call("room_goto", action="status")["phase"] in (0, 4):
+                        break
+                game.run(60)
+            st = game.state()
+            here = (st["zone"], st["room"])
+            on = present(game, work, f"paused-{label}-on")
+            held = game.call("ui_text")["overlay"]
+            game.call("graphics", ui_text_overlay="off")
+            off = present(game, work, f"paused-{label}-off")
+            game.call("graphics", ui_text_overlay="auto")
+            again = present(game, work, f"paused-{label}-again")
+        finally:
+            game.close()
+        log_clean(game, f"overlay-paused-{label}")
+        vx, vy, vw, vh = held["view"]
+        hud = np.zeros(on.shape[:2], bool)
+        hud[vy:vy + vh // 6, vx:vx + vw // 2] = True
+        diff = np.any(on != off, axis=2)
+        outside = int((diff & ~hud).sum())
+        check((room is None or here == room) and held["held"] > 0 and diff[hud].any() and outside == 0,
+              f"paused {label}: the overlay turned off changes only the HUD's text ({held['held']} triangles held, {int(diff.sum())} pixels, "
+              f"{outside} outside its corner; room {here})")
+        changed = int(np.any(on != again, axis=2).sum())
+        check(changed == 0, f"paused {label}: turned off and on again, the first picture ({changed} pixels changed)")
 
 
 def run_msaa_restart(work, card, extra):
