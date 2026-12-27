@@ -381,10 +381,8 @@ int pc_scene_triangle_at(const float p[3], float slack)
     return best;
 }
 
-/* A restored game (a rewind, a resumed state): the camera of the frame before it is the abandoned timeline's, whatever frame that
- * was. Whatever asks the game's camera (the rain's hidden drops) then finds none until the next frame sets it, as in a new process. */
-void pc_scene_forget_camera(void) { camera_valid = 0; }
-/* A mark keeps the camera of its moment (state_rewind.c): a rewind puts it back (the frame it lands in sets it only later). */
+/* A mark and a save state keep the camera of their moment (state_rewind.c, snapshot.c CHUNK_CAMERA): a restore puts it back (the frame it
+ * lands in sets it only later; a screen that draws no world, the Map, sets none). */
 typedef struct {
     float rotation[3][3], translation[3], h, ofx, ofy;
     unsigned facing;

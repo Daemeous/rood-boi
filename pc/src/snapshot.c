@@ -535,7 +535,9 @@ extern void pc_texmem_state_restore(const uint16_t* image) __attribute__((weak))
 extern void pc_hwc_resync(void) __attribute__((weak));
 extern void pc_hwc_resync_texmem(const uint16_t* image) __attribute__((weak)); /* hw_cmd.c: the same from a state's texture memory */
 extern void pc_hw_forget_timeline(void) __attribute__((weak)); /* gpu_hw.c: what the host held for the frame the game was in */
-extern void pc_scene_forget_camera(void) __attribute__((weak)); /* scene_capture.c */
+extern int pc_scene_camera_state_size(void) __attribute__((weak)); /* scene_capture.c: the game camera of the moment (CHUNK_CAMERA) */
+extern void pc_scene_camera_state_save(void* out) __attribute__((weak));
+extern void pc_scene_camera_state_load(const void* in) __attribute__((weak));
 extern void pc_gte_clear_projection_log(void) __attribute__((weak));
 extern void pc_photo_state_replaced(void) __attribute__((weak));
 extern void pc_save_picture_restored(void) __attribute__((weak)); /* save_picture.cpp */
@@ -1864,7 +1866,7 @@ static uint64_t layout_key(void) { return &pc_snapshot_layout_key ? pc_snapshot_
  * statics' layout moved with it, which the layout key also says), and a state is valid for one build of the game's code anyway. */
 #define OLD_FORMAT "save state format changed: make a new state"
 #define MAGIC "ROODSNAP"
-#define VERSION 40 /* The images the host places (boot_sdk.c pc_image_live, T5 S4) are game state: a save state from before them is refused, not loaded without them. (39: The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. 38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.) */
+#define VERSION 41 /* The game camera of the moment is kept (CHUNK_CAMERA): a state from before it is refused, as it would load the Map without its afterimage's frames. (40: The images the host places (boot_sdk.c pc_image_live, T5 S4) are game state: a save state from before them is refused, not loaded without them. (39: The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. 38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.) */
 #define STACK_REGION 1u
 
 /* The name and section belong to the game's region, independent of its
@@ -1890,8 +1892,11 @@ static int region_ids(const range* r, int count, uint32_t* ids)
  * (state_cells.h: 64 x 16 cells, the provider's own grid, all-zero cells absent), so a state holds the texture data and not the owner's array;
  * a load hands it to the owner (pc_texmem_state_restore) and the renderer's layers and palettes follow from it.
  * TEXT (retired): the printers' characters, now their items' tags (draw_items.h pc_item_text, saved state); an older state's is skipped.
+ * CAMERA: the game camera of the moment (scene_capture.c pc_scene_camera_state_save), as a rewind mark keeps it: a screen that draws no world
+ * (the Map) sets none, and the renderer keeps no frame without one (gpu_hw.c finish_recording), so the Map's afterimage read no frame of
+ * its own after a load and its picture settled at half.
  * No chunk holds the renderer's picture: what a primitive drew is the game's next frames' to draw again (gpu_hw.c pc_hw_resync). */
-enum { CHUNK_END, CHUNK_MEMORY, CHUNK_SPU, CHUNK_LOG, CHUNK_FOG, CHUNK_TEXMEM, CHUNK_TEXT };
+enum { CHUNK_END, CHUNK_MEMORY, CHUNK_SPU, CHUNK_LOG, CHUNK_FOG, CHUNK_TEXMEM, CHUNK_TEXT, CHUNK_CAMERA };
 typedef struct {
     char magic[8];
     uint32_t version, pointer_size;
@@ -2139,6 +2144,16 @@ static int write_file(const char* path, uintptr_t sp, char* error, int esize)
             ok = write_chunk(f, CHUNK_FOG, 0, NULL, fog, (uint64_t)size);
         }
         free(fog);
+    }
+    if (ok && pc_scene_camera_state_size) {
+        const int size = pc_scene_camera_state_size();
+        void* camera = malloc((size_t)size);
+        ok = camera != NULL;
+        if (ok) {
+            pc_scene_camera_state_save(camera);
+            ok = write_chunk(f, CHUNK_CAMERA, 0, NULL, camera, (uint64_t)size);
+        }
+        free(camera);
     }
     if (ok && pc_texmem_state_view) { /* (a buffer for the write only: the host keeps no copy of the texture memory's words) */
         uint8_t* cells = malloc(SC_HEAD + 1024 * 512 * 2);
@@ -2431,7 +2446,7 @@ static const char* prepare(const char* path, prepared* p)
     if (chunks && !pc_heap_commit(((size_t)hp->heap_capacity + 0xFFFu) & ~(size_t)0xFFFu))
         why = "the game heap cannot hold the state's capacity";
     range r[MAX_RANGES];
-    int n = ranges(r), have_texmem = 0, memory_regions = 0;
+    int n = ranges(r), have_texmem = 0, camera_chunk = 0, memory_regions = 0;
     uint32_t ids[MAX_RANGES];
     unsigned char seen[MAX_RANGES] = { 0 };
     char* stack_at = NULL;
@@ -2492,11 +2507,17 @@ static const char* prepare(const char* path, prepared* p)
             if (!state_cells_check((const uint8_t*)chunks[i].data, (size_t)c->size, 2))
                 why = "a damaged texture memory chunk";
             have_texmem = 1;
+        } else if (c->tag == CHUNK_CAMERA) {
+            if (!pc_scene_camera_state_size || c->size != (uint64_t)pc_scene_camera_state_size())
+                why = "a camera chunk of another size";
+            camera_chunk = 1;
         } else if (c->tag != CHUNK_SPU && c->tag != CHUNK_FOG && c->tag != CHUNK_TEXT && c->tag != CHUNK_LOG)
             why = "unknown chunk";
     }
     if (chunks && !why && pc_texmem_state_view && !have_texmem)
         why = "no texture memory chunk";
+    if (chunks && !why && pc_scene_camera_state_size && !camera_chunk)
+        why = "no camera chunk";
     if (chunks && !why && !stack)
         why = "the game stack is not at its fixed address";
     if (chunks && !why && hp->reserved == RESUME_STACK && !stack_at)
@@ -2582,6 +2603,8 @@ static char* apply(prepared* p, const char* path, int replay_log, size_t* stack_
         } else if (c->tag == CHUNK_FOG) {
             if (pc_fog_state_load && !pc_fog_state_load(data, (int)c->size))
                 fprintf(stderr, "[snapshot] the interactive fog's state does not fit: it starts at rest\n");
+        } else if (c->tag == CHUNK_CAMERA) {
+            pc_scene_camera_state_load(data); /* (its size checked when the file was read) */
         } else if (c->tag == CHUNK_LOG && replay_log) {
             fprintf(stderr, "[snapshot] the log of the run that saved %s:\n", path);
             fwrite(data, 1, (size_t)c->size, stderr);
@@ -2605,8 +2628,6 @@ static char* apply(prepared* p, const char* path, int replay_log, size_t* stack_
         pc_save_picture_restored(); /* (a save's picture asked for in the abandoned timeline) */
     if (pc_hw_forget_timeline)
         pc_hw_forget_timeline();
-    if (pc_scene_forget_camera)
-        pc_scene_forget_camera(); /* (a resumed state keeps no camera: the next frame sets it) */
     if (pc_gte_clear_projection_log)
         pc_gte_clear_projection_log();
     if (have_texmem && pc_hwc_resync_texmem) /* (the renderer's store is rebuilt from the state's cells; what a primitive drew is the game's to draw again) */

@@ -30,8 +30,10 @@ rewound run, in the same process), then resume the state in a second process and
     16 ... 1), where an image of the frame in flight (a hold ending a frame early) would not (its text off by whole glyphs). It does not reach 0: the rounded halving has two resting values a level apart (x = floor(x / 2) + c
     rests at 2c and 2c + 1), so which one a pixel keeps depends on its history. A run from a state that restored the picture at the 1x grid
     kept such pixels too (385 of them on this Map, the same check);
-  - loaded: the hold only. A run in a new process differs from the saved one apart from pictures (Status: the edges of Ashley's figure,
-    about 3400 pixels, all the burst; the Map: one pixel), the same with a restored picture; the numbers are printed.
+  - loaded: as rewound, the same bounds. A state keeps the game camera of its moment as a mark does (snapshot.c CHUNK_CAMERA): the Map
+    draws no world and sets none, and the renderer keeps no frame without one (gpu_hw.c finish_recording). Loaded without it, the
+    afterimage read no kept frame of its own and the Map settled at half its brightness (559582 pixels off by up to 128 levels, every
+    image), and Status' figure differed at its edges (about 3400 pixels).
 
     python3 pc/tests/picture_state_smoke.py [--card pc/build/test-saves] [--out DIR] [--scene map,status,logo] [--pics DIR]
 
@@ -117,8 +119,6 @@ def compare(scene, how, saved, loaded, fresh, steps):
     channel = [int(np.max(np.abs(s.astype(int) - l.astype(int)))) for s, l in zip(saved, loaded)]
     after, levels = differ[held:], channel[held:]
     print(f"  {scene} {how}: held {held}; pixels that differ from the saved run after it: {after}; largest channel difference {levels}", flush=True)
-    if fresh:
-        return
     start, most = SETTLE[scene]
     if start:  # (the afterimage's history: from the first image after the hold, each game frame's difference is half the one before)
         halves = [(levels[i], levels[i + VSYNCS]) for i in range(0, start, VSYNCS)]
