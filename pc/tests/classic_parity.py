@@ -3985,18 +3985,32 @@ def file_state_proof(g, check, label, kinds, ticks=120):
     g.digest("record", ticks=ticks, masks=masks)
     g.until(lambda: g.digest("result")["recorded"] >= ticks, guard=ticks, what="the digest recorded")
     drawn = {k: stats()[k]["drawn"] - n for k, n in drawn.items()}
+    host_flags_clear(g, check, f"{label}, rood.classic drawing")
     g.rewind()
     g.call("settings", apply=[f"hud_classic_{k} 0" for k in kinds])
     fallback = {k: stats()[k]["fallback"] for k in kinds}
     g.digest("compare")
     g.until(lambda: g.digest("result")["ticks"] >= ticks, guard=ticks, what="the digest compared")
     result = g.digest("result")
+    host_flags_clear(g, check, f"{label}, the game drawing")
     fallback = {k: stats()[k]["fallback"] - n for k, n in fallback.items()}
     g.call("settings", apply=[f"hud_classic_{k} 1" for k in kinds])
     check(all(drawn[k] > 0 and fallback[k] > 0 for k in kinds) and result.get("error") == 0
           and result.get("first_tick") == -1 and result.get("ticks") == result.get("recorded"),
           f"state parity, {label}: {result.get('ticks')} of {result.get('recorded')} vsyncs the same (rood.classic "
           f"drew {drawn}, the game {fallback}; first difference {result.get('first_tick')} {result.get('first_pages')})")
+
+
+HW_HIDDEN = 1024  # (draw_items.h PC_ITEM_HW_HIDDEN: a present pass took the item, by its settings)
+
+
+def host_flags_clear(g, check, label):
+    """No item of the saved item list (all of it: the items past the count are saved bytes too) carries a presenter's host flag
+    (PC_ITEM_HW_HIDDEN: a window's, the hand's, a fade's or screen art's present pass took it): it depends on the presenters' settings,
+    and the item list is the game's memory. The draws at once given back (pc_frame_immediate, the kept runs) leave it as it was."""
+    flagged = [i for i, row in enumerate(g.table("pc_item_frame.item[0]", g.info("pc_item_frame.item")["count"], "flags"))
+               if row["flags"] & HW_HIDDEN]
+    check(not flagged, f"{label}: no saved item keeps a presenter's host flag ({len(flagged)} do: {flagged[:8]})")
 
 
 def file_rest_proofs(g, check, label):
@@ -4008,6 +4022,12 @@ def file_rest_proofs(g, check, label):
         g.rewind()
         default_and_fallback(g, kind, check)
     file_state_proof(g, check, label, FILE_KINDS)
+    for claimed in (1, 0):  # (closed: the list's fade-out, a tile the fade presenter takes, pc_screen_fade_immediate)
+        g.rewind()
+        g.call("settings", apply=[f"hud_classic_{k} {claimed}" for k in FILE_KINDS])
+        g.press("cross", vsyncs=3, settle=60)
+        host_flags_clear(g, check, f"{label}, closed ({'rood.classic' if claimed else 'the game'} drawing)")
+    g.call("settings", apply=[f"hud_classic_{k} 1" for k in FILE_KINDS])
     g.rewind()
 
 

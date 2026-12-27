@@ -17,6 +17,8 @@ extern void pc_present(void);
 extern void pc_vram_upload(int, int, int, int, const void*, pc_upload_role);
 extern void pc_vram_frame_read(int, int, int, int, void*);
 extern void pc_store_image_debug(int, int, int, int, const void*);
+extern void pc_frame_immediate_read(int x, int y, int w, int h); /* draw_items.c: the immediate census */
+extern void pc_frame_immediate_overwritten(int x, int y, int w, int h);
 extern void pc_vram_clear(int, int, int, int, int, int, int);
 extern void pc_vram_rect(int, int, int, int, int, int, int);
 extern void pc_unimplemented(const char*);
@@ -73,6 +75,7 @@ void pc_surface_upload(const RECT* rect, const void* pixels, pc_upload_role role
     if (pc_classic_immediate_load && pc_classic_immediate_load(rect->x, rect->y, rect->w, rect->h, pixels))
         return;
     pc_vram_upload(rect->x, rect->y, rect->w, rect->h, pixels, role);
+    pc_frame_immediate_overwritten(rect->x, rect->y, rect->w, rect->h);
 }
 void pc_texture_upload(const RECT* rect, const void* pixels, const char* name)
 {
@@ -91,6 +94,7 @@ extern void pc_vram_read_area(int, int, int, int, void*);
 int pc_vram_read(RECT* r, u_long* p)
 {
     pc_store_image_debug(r->x, r->y, r->w, r->h, __builtin_return_address(0));
+    pc_frame_immediate_read(r->x, r->y, r->w, r->h);
     if (pc_classic_immediate_store)
         pc_classic_immediate_store(r->x, r->y, r->w, r->h);
     pc_vram_read_area(r->x, r->y, r->w, r->h, p);
@@ -463,6 +467,7 @@ unsigned short pc_image_palette_word(pc_image image, int x, int y)
 int pc_frame_read_area(int x, int y, int w, int h, void* p)
 {
     pc_store_image_debug(x, y, w, h, __builtin_return_address(0));
+    pc_frame_immediate_read(x, y, w, h);
     if (pc_classic_immediate_store)
         pc_classic_immediate_store(x, y, w, h);
     pc_vram_frame_read(x, y, w, h, p);
@@ -486,6 +491,7 @@ static int ticks;
 extern void pc_vsync_boundary(void) __attribute__((weak));
 extern void pc_hwc_vsync_boundary(void) __attribute__((weak)); /* hw_cmd.c: the renderer's side of the boundary */
 void pc_loading_screen_vsync(void); /* draw_items.c */
+void pc_frame_immediate_vsync(void); /* draw_items.c */
 void pc_loading_screen_end(void);
 /* Advance the game field clock and enter the host field step. */
 static int pc_load_trace_on(void);
@@ -496,6 +502,7 @@ __attribute__((noinline, optimize("no-optimize-sibling-calls"))) void pc_vblank_
     if (pc_load_trace_on())
         pc_load_slow_check();
     ++ticks;
+    pc_frame_immediate_vsync(); /* (the immediate census's vsyncs) */
     pc_loading_screen_vsync(); /* (the loading screen's record in this vsync's frame: the game draws none while it loads) */
     if (pc_hwc_vsync_boundary)
         pc_hwc_vsync_boundary();
@@ -651,15 +658,16 @@ void vs_main_setDrawArea(int frame, const RECT* clip, int tpage, int bg, int r, 
     if (pc_undrawn_debug < 0)
         pc_undrawn_debug = getenv("ROOD_UNDRAWN_DEBUG") && *getenv("ROOD_UNDRAWN_DEBUG") == '1';
     if (bg)
-        pc_vram_clear(x, y, width, height, r, g, b);
+        pc_vram_clear(x, y, width, height, r, g, b), pc_frame_immediate_overwritten(x, y, width, height);
     else if (pc_undrawn_debug)
         pc_draw_area_clear(255, 0, 255);
 }
-void pc_draw_immediate_packet(void* p)
+int pc_draw_immediate_packet(void* p)
 {
     if (pc_classic_immediate_draw && pc_classic_immediate_draw(p))
-        return;
+        return 1;
     pc_draw_packet(p, 0);
+    return 0;
 }
 /* Each drawn ordering table ends a frame for the GTE's projection log
  * (widescreen 2D/3D classification in the hardware rasterizer). */

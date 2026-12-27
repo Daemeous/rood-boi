@@ -1210,7 +1210,7 @@ static void _pcFileMenuEnd(int framebuf)
 }
 #endif
 
-static void _drawFileMenu(int framebuf)
+static __attribute__((noinline)) void _drawFileMenu(int framebuf) /* (not inlined: a site of its own for the immediate census) */
 {
     int _[2];
     fileMenuElements_t* element;
@@ -1351,7 +1351,7 @@ static void _drawFileMenu(int framebuf)
 #endif
 }
 
-static void _drawFileMenuBg(void)
+static __attribute__((noinline)) void _drawFileMenuBg(void) /* (not inlined: a site of its own for the immediate census) */
 {
 #ifdef ROOD_PC
     pc_draw_area_background(PC_VIEW_BACKGROUND_SIDE_MATTE);
@@ -1365,6 +1365,23 @@ static void _drawFileMenuBg(void)
     _pcFileMenuEnd(0);
 #endif
 }
+#ifdef ROOD_PC
+/* The file screen's draws at once are drawn as items (pc_frame_immediate_keep, B7), not as packets lowered for the frame buffer. */
+static void _pcFileMenuKept(int framebuf)
+{
+    pc_frame_immediate_keep(1);
+    _drawFileMenu(framebuf);
+    pc_frame_immediate_keep(0);
+}
+static void _pcFileMenuBgKept(void)
+{
+    pc_frame_immediate_keep(1);
+    _drawFileMenuBg();
+    pc_frame_immediate_keep(0);
+}
+#define _drawFileMenu _pcFileMenuKept
+#define _drawFileMenuBg _pcFileMenuBgKept
+#endif
 
 /* The list: every save of both folders newest first (a save the codec cannot read is a row of its own, last), and in
  * save mode a NEW row first while a file number is free. */

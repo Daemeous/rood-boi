@@ -413,6 +413,9 @@ void pc_frame_immediate(int first);
 /* The items from `first` on, a run (pc_frame_run_end), drawn at once in the order the run made them, as one packet through DrawPrim, then
  * given back. */
 void pc_frame_immediate_run(int first);
+/* Draws at once drawn as items (B7): between pc_frame_immediate_keep(1) and (0) they are runs drawn by the item walk at the scope's end (or
+ * before an upload or clear changes the memory they sample), not packets lowered for the frame buffer. */
+void pc_frame_immediate_keep(int on);
 /* Place immediate draws until the next hold. PC_LAYER_DEFAULT clears it. */
 void pc_frame_hold_layer(pc_view_layer layer);
 pc_view_placement pc_frame_immediate_placement(void);

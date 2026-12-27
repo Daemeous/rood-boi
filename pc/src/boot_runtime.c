@@ -342,6 +342,12 @@ static void draw_area_where(const int clip[4], const int offset[2])
     area_unnamed = 1;
     draw_area = (pc_hwc_draw_area) { -1, { clip[0], clip[1], clip[2], clip[3] }, { offset[0], offset[1] }, { clip[0], clip[1], clip[2], clip[3] } };
 }
+/* Where the drawing area draws in VRAM (the immediate census, draw_items.c): a vertex's place is origin + the vertex; the area's box. */
+void pc_draw_area_vram(int origin[2], int clip[4])
+{
+    origin[0] = draw_area.clip[0] - draw_area.local[0] + draw_area.offset[0], origin[1] = draw_area.clip[1] - draw_area.local[1] + draw_area.offset[1];
+    memcpy(clip, draw_area.clip, 4 * sizeof clip[0]);
+}
 /* The drawing area, named by the frame in use that holds it whole (-1: none) and in that frame's units; the renderer has it (a record when
  * it changed, or was not sent since a restore) before the primitive drawn in it. */
 static const pc_hwc_draw_area* area_now(void)
@@ -806,8 +812,11 @@ static uint32_t palette_rows_changed(int x, int y, int w, int h, const uint16_t*
     }
     return changed;
 }
+extern void pc_frame_kept_flush(void) __attribute__((weak)); /* draw_items.c: the draws at once kept as items drawn first */
+#define KEPT_FLUSH() (pc_frame_kept_flush ? pc_frame_kept_flush() : (void)0)
 static void vram_transfer(int x, int y, int w, int h, void* data, int write, int fenced, pc_upload_role role)
 {
+    KEPT_FLUSH();
     if (x < 0 || y < 0 || w < 0 || h < 0 || x + w > 1024 || y + h > 512) {
         fprintf(stderr, "VRAM transfer: %d,%d %dx%d\n", x, y, w, h);
         pc_unimplemented("VRAM rectangle out of bounds");
@@ -866,6 +875,7 @@ void pc_vram_read_area(int x, int y, int w, int h, void* data) { vram_transfer(x
  * Out-of-range requests are logged once, not rejected. */
 void pc_vram_clear(int x, int y, int w, int h, int r, int g, int b)
 {
+    KEPT_FLUSH();
     stream_event(3, x, y, w, h, (int[]) { r, g, b }, 3 * sizeof(int));
     static int reported;
     if ((x < 0 || y < 0 || w < 0 || h < 0 || x + w > 1024 || y + h > 512) && !reported++)
@@ -892,6 +902,7 @@ void pc_vram_clear(int x, int y, int w, int h, int r, int g, int b)
  * ClearImage draws one for areas that aren't 64-pixel aligned). */
 void pc_vram_rect(int x, int y, int w, int h, int r, int g, int b)
 {
+    KEPT_FLUSH();
     stream_event(4, x, y, w, h, (int[]) { r, g, b }, 3 * sizeof(int));
     int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
     int x1 = x + w > 1024 ? 1024 : x + w, y1 = y + h > 512 ? 512 : y + h;
@@ -1866,6 +1877,7 @@ void pc_draw_area_clear(int r, int g, int b)
 }
 void pc_draw_area_background(pc_view_background background)
 {
+    KEPT_FLUSH();
     pc_hwc_frame_background(background, area_now());
 }
 /* The command word of the sprite or polygon the hardware path is being
@@ -2159,6 +2171,7 @@ extern int render_translucent_marker(const uint32_t*, uint32_t*, int*, int*) __a
 extern void pc_hw_native_translucent(uint32_t, int, int, int, int, const int*, pc_tex_window, int) __attribute__((weak));
 extern int pc_hw_suppress __attribute__((weak)); /* gpu_hw.c: the packet is left out of the hardware picture */
 extern int pc_frame_drawing_hidden __attribute__((weak)); /* draw_items.c */
+extern int pc_frame_drawing_immediate __attribute__((weak)); /* draw_items.c: the item drawn is a kept draw at once */
 extern pc_view_placement pc_frame_drawing_placement __attribute__((weak));
 extern int pc_frame_drawing_opacity __attribute__((weak));
 extern pc_view_placement pc_frame_immediate_placement(void) __attribute__((weak));
@@ -2335,6 +2348,7 @@ extern int pc_photo_hide_game2d __attribute__((weak));
 extern int pc_photo_game2d_slots __attribute__((weak));
 void pc_draw_packet(void* data, int chain)
 {
+    KEPT_FLUSH();
     uint64_t cost = pc_cost_begin();
     if (chain == 1) {
         ot_layers_begin(data);
@@ -2541,7 +2555,7 @@ static void draw_packet(void* data, int chain)
               stream_record(4, v, 10); }
             pc_hwc_native_translucent(list, first, count, area_now(), texture_window, (int)mask_set);
         }
-        pc_gpu_immediate = !chain;
+        pc_gpu_immediate = !chain || (chain == 2 && &pc_frame_drawing_immediate && pc_frame_drawing_immediate); /* (a kept draw at once: draw_items.c) */
         drawing_tag = chain ? p : NULL; /* (the frame's copy: what follows it is the frame's next entry) */
         walk_precise = en ? attr->precise : -2;
         commands(p + 1, tag >> 24);
