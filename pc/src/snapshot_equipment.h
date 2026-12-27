@@ -33,15 +33,18 @@ static inline int snapshot_weapon_models(char* arena, const char* free_root,
     size_t seen_count = 0;
     for (size_t i = 0; i < SNAPSHOT_WEAPON_SLOTS; i++) {
         char* field = slots + i * sizeof(uintptr_t);
-        uintptr_t saved;
+        uintptr_t saved, none;
+        if (snapshot_heap_payload_taken(field, 0, &none))
+            continue;
         memcpy(&saved, field, sizeof saved);
         if (!saved)
             continue;
-        if (encode && saved < base)
-            return 0;
         size_t offset = encode ? saved - base : saved - 1;
-        if (offset >= units * VS_HEAP_UNIT)
+        if ((encode && saved < base) || offset >= units * VS_HEAP_UNIT) {
+            if (snapshot_heap_payload_taken(field, 1, &none))
+                continue; /* (a restarted heap's scrub took it) */
             return 0;
+        }
         saved = encode ? offset + 1 : base + offset;
         memcpy(field, &saved, sizeof saved);
         if (!active)

@@ -101,18 +101,35 @@ static inline int snapshot_heap_list_check(char* arena, char* root, size_t units
     return snapshot_heap_list_transform(arena, root, units, 0, 0, 0, 0);
 }
 
+/* Set while snapshot.c scrubs the heap's old places (scrub_old_heap): each payload link is shown to it before it is
+ * read (refused 0) and again if it does not encode (refused 1); a link it takes (1) is read as none, so the walk goes
+ * on and finds every one. (static: snapshot.c's own.) */
+static _Thread_local int (*snapshot_heap_scrub)(char* field, int refused);
+
+static inline int snapshot_heap_payload_taken(char* field, int refused, uintptr_t* id)
+{
+    if (!snapshot_heap_scrub || !snapshot_heap_scrub(field, refused))
+        return 0;
+    const uintptr_t none = 0;
+    memcpy(field, &none, sizeof none);
+    *id = 0;
+    return 1;
+}
+
 static inline int snapshot_heap_payload_id(char* field, uintptr_t base, size_t units, int encode, uintptr_t* id)
 {
     uintptr_t value;
+    if (snapshot_heap_payload_taken(field, 0, id))
+        return 1;
     memcpy(&value, field, sizeof value);
     *id = value;
     if (encode && value) {
         if (value <= base || (value - base) % VS_HEAP_UNIT)
-            return 0;
+            return snapshot_heap_payload_taken(field, 1, id);
         *id = (value - base) / VS_HEAP_UNIT;
     }
     if (*id >= units)
-        return 0;
+        return snapshot_heap_payload_taken(field, 1, id);
     value = encode || !*id ? *id : base + *id * VS_HEAP_UNIT;
     memcpy(field, &value, sizeof value);
     return 1;

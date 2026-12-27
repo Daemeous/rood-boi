@@ -68,7 +68,9 @@ static inline int snapshot_event_cursor(char* field, uintptr_t heap, size_t heap
     uintptr_t subroutine, int encode)
 {
     const uintptr_t module_flag = UINTPTR_MAX / 2 + 1;
-    uintptr_t value;
+    uintptr_t value, none;
+    if (snapshot_heap_payload_taken(field, 0, &none))
+        return 1; /* (a restarted heap's scrub took it: an inactive thread's cursor goes to none, 0) */
     memcpy(&value, field, sizeof value);
     if (!value)
         return 1;
@@ -78,7 +80,7 @@ static inline int snapshot_event_cursor(char* field, uintptr_t heap, size_t heap
         else if (value >= subroutine && value - subroutine < SNAPSHOT_EVENT_SUBROUTINE_BYTES)
             value = module_flag | (value - subroutine);
         else
-            return 0;
+            return snapshot_heap_payload_taken(field, 1, &none);
     } else if (value & module_flag) {
         value &= ~module_flag;
         if (value >= SNAPSHOT_EVENT_SUBROUTINE_BYTES)

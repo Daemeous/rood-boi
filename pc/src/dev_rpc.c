@@ -778,6 +778,7 @@ extern int pc_snapshot_available(void);
 extern int pc_snapshot_point(const char* path, char* error, int size);
 extern int pc_snapshot_hash(char* out, int size, int encoded);
 extern int pc_snapshot_census(char* out, int size, int limit);
+extern size_t pc_snapshot_stale_links(int* complete), pc_snapshot_heap_links(int* complete);
 extern int pc_snapshot_ranges(char* out, int size, int dump, const char* path);
 extern const char* pc_snapshot_autosave_path(void);
 extern void pc_snapshot_restart(const char* path, int paused);
@@ -1810,6 +1811,13 @@ static void handle_method(int peer, const char* request)
                 else
                     result[used - 1] = '}', result[used] = 0;
             }
+            reply(peer, id, result);
+        } else if (!strcmp(action, "stale")) {
+            int complete = 0, previewed = 0;
+            const size_t stale = pc_snapshot_stale_links(&complete);
+            const size_t heap_links = pc_snapshot_heap_links(&previewed);
+            snprintf(result, sizeof result, "{\"stale\":%zu,\"heap_links\":%zu,\"complete\":%s}", stale, heap_links,
+                complete && previewed ? "true" : "false");
             reply(peer, id, result);
         } else if (!strcmp(action, "census")) {
             long long limit = 200;

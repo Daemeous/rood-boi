@@ -1544,6 +1544,31 @@ void pc_frame_rewind(int count)
     marker_count = kept;
 }
 
+/* The heap started over (vs_main_initHeap, from pc_snapshot_heap_restarted) with this frame's book naming places in the old
+ * one, [lo, hi): a table made over the old heap goes, with every marker placed in it; a marker whose packet was there goes
+ * (as a rewind drops its markers, the rest kept in order, zero past the count); a splice there goes. The items already
+ * drawn stay: they are copies, and the frame draws them as it would have (a soft reset's last frame); what the book can
+ * no longer do is find a packet in the old heap by its place. */
+void pc_frame_heap_restarted(uintptr_t lo, uintptr_t hi)
+{
+#define IN_OLD_HEAP(p) ((uintptr_t)(p) >= lo && (uintptr_t)(p) < hi)
+    for (int t = 0; t < TABLES; t++)
+        if (tables[t].base && IN_OLD_HEAP(tables[t].base))
+            tables[t].base = NULL, tables[t].n = 0, tables[t].reverse = 0;
+    int kept = 0;
+    for (int i = 0; i < marker_count; i++) {
+        if (IN_OLD_HEAP(markers[i].packet) || IN_OLD_HEAP(markers[i].entry))
+            continue; /* (an entry in a table made over the old heap is in the old heap) */
+        markers[kept++] = markers[i];
+    }
+    memset(&markers[kept], 0, (size_t)(marker_count - kept) * sizeof markers[0]);
+    marker_count = kept;
+    for (size_t i = 0; i < sizeof splice_of / sizeof *splice_of; i++)
+        if (IN_OLD_HEAP(splice_of[i].at) || IN_OLD_HEAP(splice_of[i].head))
+            splice_of[i].at = NULL, splice_of[i].head = NULL;
+#undef IN_OLD_HEAP
+}
+
 int pc_frame_is_placed(int index)
 {
     return index >= 0 && index < pc_item_frame.count && (pc_item_frame.item[index].flags & PC_ITEM_PLACED) != 0;

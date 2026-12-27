@@ -1001,76 +1001,92 @@ static void link_locations(const range* ranges, int count, link_location* out)
     }
 }
 
-/* vs_main_initHeap started the heap over: every place in it is gone, those past the new capacity too (a grown heap
- * shrinks back), and these words that still name one are cleared (a pointer to static data is left as it is):
- *  - each owner's pointer slot (PC_SNAPSHOT_POINTERS; a word that may hold an id, PC_SNAPSHOT_ID_OR_POINTER, is its
- *    owner's to rewrite). The title's card screen (MENU7) is never shut down before INITBTL starts the heap over;
- *    a Game Over or a soft reset leaves the field's, the battle's and the menus' slots set;
- *  - the codec's one-word links below: the menus' rows, texts and background, the GIM image set, the field's
- *    workspaces, the model and sequence files and the effects' current instance, pool and file;
- *  - the sound files and the sequencer's tables in them (vs_main_soundData's file links, the primary and pushed music
- *    configs) and the music and sound effect channels' cursors and identity (a stopped channel keeps them). INITBTL
- *    resets the sound before it starts the heap over; a soft reset does not, and the title reads none of them.
- * Their owners set each again before reading it: INITBTL and the room load set the field's, the battle's and the
- * sound's; the menus set theirs when they open; MENU7 loads the card data when its screen opens. A soft reset with the
- * heap grown, then the title, Continue and New Game, run with these words poisoned instead of cleared without a fault
- * (snapshot_stale_slots_smoke's path). */
-static void clear_heap_word(void* word)
-{
-    const uintptr_t lo = ROOD_HEAP_BASE, hi = lo + ROOD_HEAP_RESERVE;
-    uintptr_t value;
-    memcpy(&value, word, sizeof value);
-    if (value >= lo && value < hi)
-        memset(word, 0, sizeof value);
-}
+/* A restarted heap's scrub (pc_snapshot_heap_restarted, scrub_old_heap): the codec's walk of a state taken now, each
+ * link it reads shown to scrub_take (its place in the live state found from the image's). */
+typedef struct {
+    char** images;
+    const range* r;
+    int n;
+    int restart;      /* every heap place a link holds is taken (a restart's view: nothing lives in the heap); else only
+                       * those that would not encode are */
+    int write;        /* (with restart) the heap was just started over: a taken link is set to its owner's mark for none in
+                       * the live state; else nothing live changes */
+    size_t stale;     /* links found holding such a place */
+    uintptr_t absent; /* the word a scrubbed link is set to: its owner's mark for none (0 but for a few) */
+    size_t refusals;  /* the families that refused (the walk goes on past each: scrub_refused) */
+    const char* first_refusal;
+} scrub_state;
+static _Thread_local scrub_state* scrub;
 
-static void clear_channel_heap_words(char* channels, size_t count)
+/* A link the walk reads (refused 0) or could not encode (refused 1), at `field` in the image: taken (1, read as none
+ * and, after a restart, set to its owner's mark in the live state) when its live word is a place in the heap's
+ * reservation that is gone. */
+static int scrub_take(char* field, int refused)
 {
-    const snapshot_channel_layout* layout = &pc_snapshot_channel_layout;
-    for (size_t i = 0; i < count; i++) {
-        char* channel = channels + i * layout->bytes;
-        for (size_t k = 0; k < sizeof layout->data_links / sizeof *layout->data_links; k++)
-            clear_heap_word(channel + layout->data_links[k]);
-        clear_heap_word(channel + layout->sound_identity);
+    if (!refused && !scrub->restart)
+        return 0;
+    for (int i = 0; i < scrub->n; i++) {
+        char* image = scrub->images[i];
+        if (!image || field < image || field + sizeof(uintptr_t) > image + scrub->r[i].size)
+            continue;
+        char* live = scrub->r[i].start + (field - image);
+        uintptr_t value;
+        memcpy(&value, live, sizeof value);
+        if (value < ROOD_HEAP_BASE || value - ROOD_HEAP_BASE >= ROOD_HEAP_RESERVE)
+            return 0; /* (not a heap place: read as it is, or a refusal of another kind, the save's to report) */
+        ++scrub->stale;
+        if (scrub->write)
+            memcpy(live, &scrub->absent, sizeof scrub->absent);
+        const uintptr_t none = 0;
+        memcpy(field, &none, sizeof none);
+        return 1;
     }
+    return 0;
 }
+static int scrub_payload(char* field, int refused) { return scrub_take(field, refused); }
 
+/* A family's refusal (memory_links, heap_objects): a save's answer; a scrub's walk notes it and goes on to the next
+ * family, so that one refusal leaves no owner after it unchecked. (A missing root or a broken allocator list is still
+ * an answer: nothing past it can be read.) */
+static void scrub_refused(const char* why)
+{
+    if (!scrub->refusals++)
+        scrub->first_refusal = why;
+}
+#define REFUSE(why)                    \
+    do {                               \
+        const char* refusal_ = (why);  \
+        if (!scrub)                    \
+            return refusal_;           \
+        scrub_refused(refusal_);       \
+    } while (0)
+
+typedef enum { SCRUB_COUNT, SCRUB_PREVIEW, SCRUB_RESTART } scrub_mode;
+static size_t scrub_old_heap(scrub_mode mode, int* complete);
+
+/* vs_main_initHeap started the heap over: every place in it is gone, those past the new capacity too (a grown heap
+ * shrinks back). Every link the codec knows that still names one is set to its owner's mark for none (0 but for the
+ * navigation's sections): the codec's own walk finds them (scrub_old_heap), the same tables a save encodes from, so an
+ * owner the codec learns is covered without a list here. A pointer to static data is left as it is; a word that may hold
+ * an id (PC_SNAPSHOT_ID_OR_POINTER) is its owner's to rewrite. Their owners set each again before reading it: INITBTL
+ * and the room load set the field's, the battle's and the sound's; the menus set theirs when they open; MENU7 loads the
+ * card data when its screen opens. The title's card screen is never shut down before INITBTL starts the heap over, and
+ * a Game Over or a soft reset leaves the field's, the battle's, the menus' and the sound's links set. A soft reset with
+ * the heap grown, then the title, Continue and New Game, run with these words poisoned instead of cleared without a
+ * fault (snapshot_stale_slots_smoke's path); snapshot_stale_links_smoke checks none is left. */
+extern void pc_frame_heap_restarted(uintptr_t lo, uintptr_t hi) __attribute__((weak)); /* draw_items.c */
 void pc_snapshot_heap_restarted(void)
 {
-    for (const pc_snapshot_pointer_field* f = POINTER_FIELDS_START; f < POINTER_FIELDS_STOP; f++) {
-        if (!f->field || f->id_or_pointer)
-            continue;
-        for (unsigned k = 0; k < f->count; k++)
-            clear_heap_word((char*)f->field + k * (size_t)f->stride);
-    }
-    /* (the codec's one-word links to a heap block: their owners set each again before reading it, see below) */
-    static const int one_word[] = {
-        LINK_MENU_ITEMS, LINK_MENU_STRINGS, LINK_MENU_ROW_TYPES, LINK_MENU_BACKGROUND, LINK_MENU_ITEM_HELP,
-        LINK_MENU_INVENTORY_TEXT, LINK_MENU_LIST_TEXT, LINK_MENU_SORT_TEXT, LINK_STATUS_MODIFIER_TARGET, LINK_GIM_LAYERS,
-        LINK_FIELD_COLLISION_TILE, LINK_FIELD_PALETTES, LINK_FIELD_PRIMITIVES_START, LINK_FIELD_PRIMITIVES_END,
-        LINK_FIELD_WEATHER, LINK_FIELD_FLOATING_LABELS, LINK_FIELD_PLACED_LABELS, LINK_FIELD_ACTION_STATE,
-        LINK_EVENT_CAMERA, LINK_MODEL_SHP_FILE, LINK_MODEL_WEP_FILE, LINK_SEQUENCE_WORK, LINK_SEQUENCE_PRIMARY,
-        LINK_FX_CURRENT, LINK_FX_POOL, LINK_FX_FREE, LINK_FX_FILE,
-    };
-    link_field fields[LINK_COUNT];
-    link_field_table(fields);
-    for (size_t i = 0; i < sizeof one_word / sizeof *one_word; i++)
-        if (fields[one_word[i]].address && fields[one_word[i]].size == sizeof(void*))
-            clear_heap_word((void*)fields[one_word[i]].address);
-    if (&pc_snapshot_sound_file_layout) {
-        const snapshot_sound_file_layout* sound = &pc_snapshot_sound_file_layout;
-        for (size_t k = 0; k < sizeof sound->config_links / sizeof *sound->config_links; k++) {
-            clear_heap_word((char*)&vs_audio_seqPrimaryMusicConfig + sound->config_links[k]);
-            clear_heap_word((char*)&g_PushedMusicConfig + sound->config_links[k]);
-        }
-        for (size_t k = 0; k < sizeof sound->file_links / sizeof *sound->file_links; k++)
-            clear_heap_word((char*)&vs_main_soundData + sound->file_links[k]);
-    }
-    if (&pc_snapshot_channel_layout) {
-        clear_channel_heap_words((char*)&g_ActiveMusicChannels, SNAPSHOT_MUSIC_CHANNELS);
-        clear_channel_heap_words((char*)&vs_audio_seqSavedMusicChannels, SNAPSHOT_MUSIC_CHANNELS);
-        clear_channel_heap_words((char*)&vs_audio_soundEffectsChannels, SNAPSHOT_SOUND_EFFECT_CHANNELS);
-    }
+    /* (the frame's draw book is this frame's, kept consistent by its owner: its places in the old heap go together) */
+    if (pc_frame_heap_restarted)
+        pc_frame_heap_restarted(ROOD_HEAP_BASE, ROOD_HEAP_BASE + ROOD_HEAP_RESERVE);
+    int complete = 0, after = 0;
+    const size_t cleared = scrub_old_heap(SCRUB_RESTART, &complete);
+    const size_t left = scrub_old_heap(SCRUB_PREVIEW, &after);
+    fprintf(stderr, "[snapshot] heap started over: %zu links into the old heap cleared, %zu left\n", cleared, left);
+    if (!complete || !after)
+        fprintf(stderr, "[snapshot] heap started over: the codec's walk stopped short (the refusal above), the links past it"
+                        " not checked\n");
 }
 
 extern const snapshot_loot_layout pc_snapshot_loot_layout __attribute__((weak));
@@ -1096,7 +1112,7 @@ static const char* heap_objects(char** fields, int encode)
         if (!snapshot_event_buffers(fields[LINK_HEAP], fields[LINK_HEAP_HEAD],
                 fields[LINK_EVENT_SCRIPT], fields[LINK_EVENT_VIBRATION], fields[LINK_EVENT_SKIP],
                 ROOD_HEAP_BASE, pc_snapshot_skip_opcode_handlers(), active, encode))
-            return "invalid battle event buffer links";
+            REFUSE("invalid battle event buffer links");
     }
     if (&_lootListHead && &vs_menu_frameworkLootLists && &pc_snapshot_loot_layout) {
         if (!fields[LINK_LOOT_HEAD] || !fields[LINK_LOOT_MENU] || !fields[LINK_IN_GAME])
@@ -1104,7 +1120,7 @@ static const char* heap_objects(char** fields, int encode)
         if (!snapshot_loot_list(fields[LINK_HEAP], fields[LINK_HEAP_HEAD],
                 fields[LINK_LOOT_HEAD], fields[LINK_LOOT_MENU], ROOD_HEAP_BASE,
                 pc_snapshot_loot_layout, active, encode))
-            return "invalid battle loot links";
+            REFUSE("invalid battle loot links");
     }
     if (vs_battle_actors && &vs_battle_characterState && &pc_snapshot_actor_layout) {
         if (!fields[LINK_ACTOR_ROSTER] || !fields[LINK_PLAYER] || !fields[LINK_IN_GAME])
@@ -1112,7 +1128,7 @@ static const char* heap_objects(char** fields, int encode)
         if (!snapshot_actor_links(fields[LINK_HEAP], fields[LINK_HEAP_HEAD],
                 fields[LINK_ACTOR_ROSTER], fields[LINK_PLAYER], ROOD_HEAP_BASE,
                 pc_snapshot_actor_layout, active, encode))
-            return "invalid battle actor links";
+            REFUSE("invalid battle actor links");
     }
     if (&pc_snapshot_weapon_layout) {
         if (!fields[LINK_WEAPONS] || !fields[LINK_WEAPON_BUFFERS] || !fields[LINK_IN_GAME])
@@ -1121,7 +1137,7 @@ static const char* heap_objects(char** fields, int encode)
         if (!snapshot_weapon_models(fields[LINK_HEAP], fields[LINK_HEAP_HEAD], fields[LINK_WEAPONS],
                 fields[LINK_WEAPON_BUFFERS], ROOD_HEAP_BASE, units,
                 pc_snapshot_weapon_layout, active, encode))
-            return "invalid equipment model links";
+            REFUSE("invalid equipment model links");
     }
     return NULL;
 }
@@ -1138,8 +1154,12 @@ static int named_memory_link(void* context, char* field)
 {
     named_link_context* links = context;
     uintptr_t value;
+    if (scrub && scrub_take(field, 0))
+        return 1;
     memcpy(&value, field, sizeof value);
     if (snapshot_region_pointer(field, links->refs, links->count, links->encode))
+        return 1;
+    if (scrub && scrub_take(field, 1))
         return 1;
     links->refused_value = value;
     return 0;
@@ -1254,7 +1274,14 @@ static int navigation_pointer(char* field, uintptr_t absent, named_link_context*
     if (!field)
         return 0;
     memcpy(&value, field, sizeof value);
-    return value == absent || named_memory_link(links, field);
+    if (value == absent)
+        return 1;
+    if (scrub)
+        scrub->absent = absent; /* (its owner's mark for none: what a scrubbed word is set to) */
+    const int ok = named_memory_link(links, field);
+    if (scrub)
+        scrub->absent = 0;
+    return ok;
 }
 
 static int navigation_links(char** fields, named_link_context* links)
@@ -1479,6 +1506,21 @@ static int effect_pool(char** fields, named_link_context* links)
            effect_instances(fields[LINK_FX_SECONDARY], arena, free_root, units, particle_base, count, layout, links);
 }
 
+/* A heap payload link read through a copy, so that `field` (its word in the image) is left for a later pass to encode as a
+ * place: a restarted heap's scrub is shown the image's word, not the copy's. */
+static int heap_payload_copy(char* field, size_t units, uintptr_t* id)
+{
+    *id = 0;
+    if (scrub && scrub_take(field, 0))
+        return 1;
+    uintptr_t pointer;
+    memcpy(&pointer, field, sizeof pointer);
+    if (snapshot_heap_payload_id((char*)&pointer, ROOD_HEAP_BASE, units, 1, id))
+        return 1;
+    *id = 0;
+    return scrub && scrub_take(field, 1);
+}
+
 static int actor_model_roots(char** fields, named_link_context* links, int resume_kind)
 {
     char* roots = fields[LINK_MODEL_ROOTS];
@@ -1495,9 +1537,8 @@ static int actor_model_roots(char** fields, named_link_context* links, int resum
         /* The menu loader allocates its actor and companion outside the battle roster. */
         const unsigned slots[] = { 1, 16 };
         for (size_t i = 0; i < sizeof slots / sizeof *slots; ++i) {
-            uintptr_t pointer, id;
-            memcpy(&pointer, roots + slots[i] * sizeof pointer, sizeof pointer);
-            if (!snapshot_heap_payload_id((char*)&pointer, ROOD_HEAP_BASE, units, 1, &id))
+            uintptr_t id;
+            if (!heap_payload_copy(roots + slots[i] * sizeof(uintptr_t), units, &id))
                 return 0;
             if (id && !snapshot_actor_model_data(arena, free_root, units, ROOD_HEAP_BASE,
                     arena + id * VS_HEAP_UNIT, snapshot_heap_payload_size(arena, free_root, units, id),
@@ -1518,9 +1559,8 @@ static int gim_layer_links(char** fields, named_link_context* links)
     if (!links->encode && !named_memory_link(links, root))
         return 0;
     const size_t units = snapshot_heap_capacity() / VS_HEAP_UNIT - 1;
-    uintptr_t pointer, id;
-    memcpy(&pointer, root, sizeof pointer);
-    if (!snapshot_heap_payload_id((char*)&pointer, ROOD_HEAP_BASE, units, 1, &id))
+    uintptr_t id;
+    if (!heap_payload_copy(root, units, &id))
         return 0;
     if (id) {
         char* gim = fields[LINK_HEAP] + id * VS_HEAP_UNIT;
@@ -1558,6 +1598,9 @@ static int pointer_fields(char** images, const range* regions, int count, named_
             fprintf(stderr, "[snapshot] pointer field %p is in no saved region\n", f->field);
             return 0;
         }
+        scrub_state* const scrubbing = scrub;
+        if (f->id_or_pointer)
+            scrub = NULL; /* (an id or a place: its owner's to rewrite after a restart) */
         for (unsigned k = 0; k < f->count; k++) {
             char* word = images[i] + offset + k * (size_t)f->stride;
             if (!named_memory_link(links, word) && !f->id_or_pointer) {
@@ -1568,6 +1611,7 @@ static int pointer_fields(char** images, const range* regions, int count, named_
                 return 0;
             } /* (an id is kept: it lies in no region, and its high word names none) */
         }
+        scrub = scrubbing;
     }
     return 1;
 }
@@ -1585,18 +1629,25 @@ static const char* memory_links(char** images, const link_location* locations,
         !combat_dispatch_links(fields[LINK_ATTACK_PREREQUISITES], _attackPrerequisiteFunctions,
             sizeof(_attackPrerequisiteFunctions), encode) ||
         !combat_dispatch_links(fields[LINK_HIT_MEDIATORS], _actionEffectMediators, sizeof(_actionEffectMediators), encode))
-        return "invalid combat dispatch callback";
+        REFUSE("invalid combat dispatch callback");
     if (sizeof(uintptr_t) == sizeof(uint64_t)) {
         for (int i = 0; i < count; i++)
             links.refs[i] = (snapshot_region_ref) { (uintptr_t)regions[i].start, regions[i].size, ids[i] };
         if (!pointer_fields(images, regions, count, &links))
-            return "invalid pointer field (PC_SNAPSHOT_POINTERS)";
-        if (pc_snapshot_draw_book_links && (!fields[LINK_DRAW_BOOK] ||
-            !pc_snapshot_draw_book_links(fields[LINK_DRAW_BOOK], named_memory_link, &links)))
-            return "invalid frame draw links";
+            REFUSE("invalid pointer field (PC_SNAPSHOT_POINTERS)");
+        /* (a restart leaves the frame's draw book to its owner, pc_frame_heap_restarted: it is not scrubbed a word at a
+         * time; a count still reads it) */
+        scrub_state* const scrubbing = scrub;
+        if (scrub && scrub->write)
+            scrub = NULL;
+        const int book = !pc_snapshot_draw_book_links || (fields[LINK_DRAW_BOOK] &&
+            pc_snapshot_draw_book_links(fields[LINK_DRAW_BOOK], named_memory_link, &links));
+        scrub = scrubbing;
+        if (!book)
+            REFUSE("invalid frame draw links");
         if (&vs_scratch && vs_render_legacyOrderingTables && vs_render_legacyPrimitiveBuffers &&
             &vs_render_legacyCurrentOrderingTable && !render_buffer_links(fields, &links))
-            return "invalid frame buffer or scratch link";
+            REFUSE("invalid frame buffer or scratch link");
 
         if (&pc_snapshot_room_layout) {
             const snapshot_room_layout* layout = &pc_snapshot_room_layout;
@@ -1616,32 +1667,32 @@ static const char* memory_links(char** images, const link_location* locations,
                 else
                     snprintf(refusal, sizeof refusal, "invalid room or zone links: %s+%#zx holds %#llx, in no saved region",
                         object, links.refused_offset, (unsigned long long)links.refused_value);
-                return refusal;
+                REFUSE(refusal);
             }
         }
         if (vs_actors_sharedSequenceData && (!named_pointer_array(fields[LINK_SEQUENCE_BANKS],
                 SHARED_SEQUENCE_BANKS, &links) ||
             !animation_stream_links(fields[LINK_SEQUENCE_STREAMS], &links) ||
             !named_pointer_array(fields[LINK_SEQUENCE_FILE], 1, &links)))
-            return "invalid shared sequence link";
+            REFUSE("invalid shared sequence link");
 
         /* SHP and WEP loaders retain their last buffer address after
          * release. Encode the reference without requiring a live block. */
         for (int field = LINK_MODEL_SHP_FILE; field <= LINK_SEQUENCE_PRIMARY; field++) {
             if (fields[field] && !named_pointer_array(fields[field], 1, &links))
-                return "invalid model or sequence file buffer link";
+                REFUSE("invalid model or sequence file buffer link");
         }
 
         if (vs_field_gimmickInstances &&
             !named_pointer_array(fields[LINK_GIMMICK_MODELS], SNAPSHOT_ACTOR_SLOTS, &links))
-            return "invalid room prop model roster link";
+            REFUSE("invalid room prop model roster link");
 
         for (int field = LINK_MENU_ITEMS; field <= LINK_STATUS_MODIFIER_TARGET; field++) {
             if (fields[field] && !named_pointer_array(fields[field], 1, &links)) {
                 static _Thread_local char refusal[120];
                 snprintf(refusal, sizeof refusal, "invalid game menu buffer link: link %d holds %#llx, in no saved region",
                     field - LINK_MENU_ITEMS, (unsigned long long)links.refused_value);
-                return refusal;
+                REFUSE(refusal);
             }
         }
 
@@ -1658,7 +1709,7 @@ static const char* memory_links(char** images, const link_location* locations,
                 static _Thread_local char refusal[140];
                 snprintf(refusal, sizeof refusal, "invalid sound file or sequencer config link: %s+%#zx holds %#llx, in no saved region",
                     object, links.refused_offset, (unsigned long long)links.refused_value);
-                return refusal;
+                REFUSE(refusal);
             }
         }
         if (&pc_snapshot_channel_layout) {
@@ -1673,17 +1724,17 @@ static const char* memory_links(char** images, const link_location* locations,
                 static _Thread_local char refusal[140];
                 snprintf(refusal, sizeof refusal, "invalid audio channel data link: %s+%#zx holds %#llx, in no saved region",
                     object, links.refused_offset, (unsigned long long)links.refused_value);
-                return refusal;
+                REFUSE(refusal);
             }
         }
         if (&pc_snapshot_room_effect_layout && !room_effect_links(fields[LINK_ROOM_EFFECTS], &links))
-            return "invalid room effect script link";
+            REFUSE("invalid room effect script link");
         if (&pc_snapshot_nav_layout && !navigation_links(fields, &links))
-            return "invalid battle navigation link";
+            REFUSE("invalid battle navigation link");
 
         for (int field = LINK_FIELD_COLLISION_TILE; field <= LINK_EVENT_CAMERA; field++) {
             if (fields[field] && !named_pointer_array(fields[field], 1, &links))
-                return "invalid field workspace link";
+                REFUSE("invalid field workspace link");
         }
     }
 
@@ -1692,14 +1743,14 @@ static const char* memory_links(char** images, const link_location* locations,
             return "missing asset catalog or disc queue";
         snapshot_catalog assets = { pc_asset_count, pc_asset_path };
         if (!snapshot_queue_catalog(fields[LINK_CD_QUEUE], assets, encode))
-            return "invalid disc queue asset ID";
+            REFUSE("invalid disc queue asset ID");
     }
     if (_opcodeFunctionTable && (!fields[LINK_EVENT_OPCODES] ||
         !snapshot_event_opcodes(fields[LINK_EVENT_OPCODES], _opcodeFunctionTable, encode)))
-        return "invalid battle event opcode link";
+        REFUSE("invalid battle event opcode link");
     if (pc_snapshot_skip_opcode_handlers && (!fields[LINK_EVENT_SKIP_OPCODES] ||
         !snapshot_event_opcodes(fields[LINK_EVENT_SKIP_OPCODES], pc_snapshot_skip_opcode_handlers(), encode)))
-        return "invalid alternate battle event opcode link";
+        REFUSE("invalid alternate battle event opcode link");
     if (vs_event_threadCursors) {
         const struct {
             int field;
@@ -1716,7 +1767,7 @@ static const char* memory_links(char** images, const link_location* locations,
             if (!cursor || !&vs_event_specialSubroutineScript ||
                 !snapshot_event_cursors(cursor, cursors[i].count, ROOD_HEAP_BASE, snapshot_heap_capacity(),
                     (uintptr_t)&vs_event_specialSubroutineScript, encode))
-                return "invalid battle event cursor link";
+                REFUSE("invalid battle event cursor link");
         }
         /* These aliases can survive the free until the next room or event
          * installs a replacement. Only the allocation position is saved. */
@@ -1726,7 +1777,7 @@ static const char* memory_links(char** images, const link_location* locations,
             uintptr_t id;
             if (!fields[roots[i]] ||
                 !snapshot_heap_payload_id(fields[roots[i]], ROOD_HEAP_BASE, units, encode, &id))
-                return "invalid room or chained event buffer link";
+                REFUSE("invalid room or chained event buffer link");
         }
     }
     if (!&heapA || !&heapB)
@@ -1740,9 +1791,11 @@ static const char* memory_links(char** images, const link_location* locations,
         /* Past the blocks' end (one unit short of the capacity) the heap is zero (vs_main_initHeap clears a grown heap's
          * old layout there; _growHeap zeroes what it adds). */
         const size_t end = (snapshot_heap_capacity() / VS_HEAP_UNIT - 1) * VS_HEAP_UNIT;
-        for (size_t i = end; i < snapshot_heap_capacity(); i++)
-            if (fields[LINK_HEAP][i])
-                return "the heap holds bytes past its blocks' end";
+        size_t i = end;
+        while (i < snapshot_heap_capacity() && !fields[LINK_HEAP][i])
+            i++;
+        if (i < snapshot_heap_capacity())
+            REFUSE("the heap holds bytes past its blocks' end");
     } else {
         size_t units = snapshot_heap_capacity() / VS_HEAP_UNIT - 1;
         if (!snapshot_heap_list_check(fields[LINK_HEAP], fields[LINK_HEAP_HEAD], units) ||
@@ -1751,27 +1804,27 @@ static const char* memory_links(char** images, const link_location* locations,
     }
     if (sizeof(uintptr_t) == sizeof(uint64_t) && vs_actors_actorRecords &&
         (!fields[LINK_MODEL_ROOTS] || !actor_model_roots(fields, &links, resume_kind)))
-        return "invalid actor model or menu preview link";
+        REFUSE("invalid actor model or menu preview link");
     if (sizeof(uintptr_t) == sizeof(uint64_t) && &vs_render_gimLayers && &pc_snapshot_gim_layout &&
         !gim_layer_links(fields, &links))
-        return "invalid GIM image set link";
+        REFUSE("invalid GIM image set link");
     if (resume_kind == RESUME_EFFECTS && !effect_pool(fields, &links))
-        return "invalid active effect pool links";
+        REFUSE("invalid active effect pool links");
     /* Idle effects: the last instance and the particle pool's free list are read while effects are idle (a particle
      * drawn after its effect ends takes the instance as its parent; the pool's release splices onto the free list):
      * places. */
     if (resume_kind != RESUME_EFFECTS && sizeof(uintptr_t) == sizeof(uint64_t)) {
         if (fields[LINK_FX_CURRENT] && !named_pointer_array(fields[LINK_FX_CURRENT], 1, &links))
-            return "invalid idle effect pool link";
+            REFUSE("invalid idle effect pool link");
         if (fields[LINK_FX_FREE] && !named_pointer_array(fields[LINK_FX_FREE], 1, &links))
-            return "invalid idle effect pool link";
+            REFUSE("invalid idle effect pool link");
     }
     const char* why = heap_objects(fields, encode);
     if (why)
-        return why;
+        return why; /* (a missing root: a scrub's heap_objects goes on past a refusal) */
     if (&pc_snapshot_ai_layout && sizeof(uintptr_t) == sizeof(uint64_t)) {
         if (!ai_callback_table(fields[LINK_AI_CALLBACK_TABLE], &links))
-            return "invalid battle AI callback table";
+            REFUSE("invalid battle AI callback table");
         int active = 0;
         if (!fields[LINK_AI_STATES] || !fields[LINK_AI_GRID] || !fields[LINK_IN_GAME])
             return "missing AI state roots";
@@ -1780,7 +1833,7 @@ static const char* memory_links(char** images, const link_location* locations,
                 snapshot_heap_capacity() / VS_HEAP_UNIT - 1, fields[LINK_AI_STATES],
                 fields[LINK_AI_GRID], ROOD_HEAP_BASE, pc_snapshot_ai_layout,
                 active, encode, named_memory_link, ai_callback_link, &links))
-            return "invalid AI state data link";
+            REFUSE("invalid AI state data link");
     }
     if (!encode && !allocator_links(fields, 0))
         return "invalid heap allocator links";
@@ -2007,6 +2060,54 @@ static int encoded_images(const range* r, const uint32_t* ids, int n, int resume
         }
     return ok;
 }
+
+/* The codec's links into a heap that is gone. Walks a state taken now as a save does, from the encoder's own tables,
+ * every link it reads shown to scrub_take. With `restart` (vs_main_initHeap just started the heap over: nothing lives
+ * in it yet) every link holding a place in the heap's reservation is set to its owner's mark for none (0 but for a
+ * few), again until a walk finds none (a cleared root can stop a walk short of no more, but a walk that stopped early
+ * can find more); without, nothing changes and only the links that would not encode are counted. The count found. */
+static int resume_kind_now(void);
+static size_t scrub_old_heap(scrub_mode mode, int* complete)
+{
+    *complete = 0;
+    if (sizeof(uintptr_t) != sizeof(uint64_t))
+        return 0;
+    range r[MAX_RANGES];
+    const int n = ranges(r);
+    uint32_t ids[MAX_RANGES];
+    if (!region_ids(r, n, ids))
+        return 0;
+    char* images[MAX_RANGES] = { 0 };
+    scrub_state state = { .images = images, .r = r, .n = n, .restart = mode != SCRUB_COUNT,
+        .write = mode == SCRUB_RESTART };
+    size_t total = 0;
+    for (int pass = 0; pass < 8; pass++) {
+        state.stale = 0, state.refusals = 0, state.first_refusal = NULL;
+        if (pc_sound_lock)
+            pc_sound_lock(); /* the audio thread ticks the driver: not while its state is walked */
+        scrub = &state;
+        snapshot_heap_scrub = scrub_payload;
+        *complete = encoded_images(r, ids, n, resume_kind_now(), images) && !state.refusals;
+        if (state.first_refusal && mode == SCRUB_RESTART)
+            fprintf(stderr, "[snapshot] %s (and %zu more refused)\n", state.first_refusal, state.refusals - 1);
+        snapshot_heap_scrub = NULL;
+        scrub = NULL;
+        if (pc_sound_lock && pc_sound_unlock)
+            pc_sound_unlock();
+        for (int i = 0; i < n; i++)
+            free(images[i]), images[i] = NULL;
+        total += state.stale;
+        if (mode != SCRUB_RESTART || !state.stale)
+            break;
+    }
+    return total;
+}
+
+/* RPC snapshot {action: "stale"}, nothing changed (scrub_old_heap): how many links the codec knows name a place in the
+ * heap's reservation that would not encode (0 whenever the game is sound, after a soft reset too), and how many hold
+ * any place in it (what a restart now would clear); each with whether its walk went through every owner. */
+size_t pc_snapshot_stale_links(int* complete) { return scrub_old_heap(SCRUB_COUNT, complete); }
+size_t pc_snapshot_heap_links(int* complete) { return scrub_old_heap(SCRUB_PREVIEW, complete); }
 
 /* How a state taken now resumes (the header's kind): at the phase loop when the field waits there, with the effect pool
  * encoded when effects are live and relocatable; on the saved stack otherwise. */

@@ -214,6 +214,8 @@ def main():
               f"nothing of the old layout is left past the blocks' end, up to the old capacity and all that is committed "
               f"({h['past_end_nonzero']} nonzero bytes in {h['committed'] - h['blocks_end']:#x})")
         saves(g, out / "title.snap", "at the title after the soft reset")
+        check("walk stopped short" not in log.read_text(errors="replace"),
+              "the restart's walk of the codec's links went through every owner")
         continue_game(g)
         saves(g, out / "continued.snap", "after Continue")
     finally:

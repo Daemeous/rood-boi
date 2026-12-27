@@ -25,8 +25,12 @@ static inline uintptr_t snapshot_loot_id(uintptr_t address, uintptr_t base, int 
 static inline int snapshot_loot_link(char* link, uintptr_t base, int encode, uintptr_t* id)
 {
     uintptr_t value;
+    if (snapshot_heap_payload_taken(link, 0, id))
+        return 1;
     memcpy(&value, link, sizeof value);
     *id = snapshot_loot_id(value, base, encode);
+    if (*id >= LOOT_HEAP_UNITS && snapshot_heap_payload_taken(link, 1, id))
+        return 1;
     if (*id >= LOOT_HEAP_UNITS)
         return 0;
     value = encode || !*id ? *id : base + *id * VS_HEAP_UNIT;

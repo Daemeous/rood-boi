@@ -311,6 +311,14 @@ def suites(args, mode="egl"):
               + (["--card", str(args.save)] if args.save.exists() else []), 600,
               note="save states: booting to each test checkpoint and resuming its snapshot give identical "
                    "game state and frames; makes the checkpoints' save states (first job)"),
+        *([Suite("snapshot_stale_links_smoke", [PY, str(TESTS / "snapshot_stale_links_smoke.py"), "--card", str(args.save)], 300,
+                 note="after a heap starts over the codec knows no link into the old one (snapshot stale: 0), with the "
+                      "heap as it was and with 15-7 loaded into a grown heap, at the title and after Continue")]
+          if args.save.exists() else []),
+        *([Suite("snapshot_heap_restart_smoke", [PY, str(TESTS / "snapshot_heap_restart_smoke.py"), "--card", str(args.save)], 300,
+                 note="a heap started over leaves no link into the old one: room 15-7 loaded into a grown heap, a soft "
+                      "reset, and every save at the title encodes (props' roster, navigation, actors), then Continue")]
+          if args.save.exists() else []),
         Suite("snapshot_stale_slots_smoke", [PY, str(TESTS / "snapshot_stale_slots_smoke.py")]
               + (["--card", str(args.save)] if args.save.exists() else []), 300,
               note="stale slots are not state: draw markers past the count, and free disc-queue destinations "
@@ -1901,7 +1909,7 @@ CHECKPOINT_SUITES = {
     "light_actors_smoke", "fixture_lighting_smoke", "sky_smoke", "game_sky_smoke", "sky_native_smoke", "weather_native_smoke", "prims_native_smoke", "effects_world_smoke", "effects_world_attached_smoke", "effects_stage_native_smoke", "effects_particles_native_smoke", "actor_action_smoke", "effects_native_census_smoke", "weather_box_smoke", "bubbles_native_smoke", "glow_stability_smoke", "lighting_presets_smoke",
     "gi_lag_smoke", "texture_animation_smoke", "save_menu_smoke", "screen_owner_smoke", "scanline_sides_smoke", "ui_text_snap_smoke", "menu_open_scale_smoke", "menu_open_slide_smoke", "camera_stick_close_smoke", "camera_stick_sphere_smoke", "camera_stick_action_smoke", "camera_return_smoke", "fps_camera_smoke", "file_flash_smoke", "effect_opcode_smoke", "narrowed_2d_smoke", "range_disk_smoke", "weapon_slots_smoke", "ui_menus_smoke",
     "end_screen_font_smoke", "ui_lines_smoke", "wire_sphere_smoke", "menu_tint_classic_smoke", "ui_text_smoke", "ui_text_columns_smoke", "ui_text_info_align_smoke", "menu_list_end_fade_smoke", "menu_row_align_smoke", "info_box_smoke", "menu_edges_smoke", "menu_edges_screens_smoke", "menu_edges_tour_smoke", "button_prompts_smoke", "button_roles_symbols_smoke", "coplanar_order_smoke", "actor_room_order_smoke", "atmosphere_smoke", "baked_lighting_defaults_smoke",
-    "void_fog_smoke", "snapshot_census_smoke", "snapshot_route_census_smoke",
+    "void_fog_smoke", "snapshot_census_smoke", "snapshot_route_census_smoke", "snapshot_heap_restart_smoke", "snapshot_stale_links_smoke",
     "fog_sim_smoke", "fog_volume_smoke", "particles_smoke", "save_point_glow_smoke", "emissive_smoke", "emissive_colour_map_smoke", "ui_ashley_smoke", "ui_ashley_stability_smoke",
     "ui_equip_smoke",
     "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "quick_sort_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "post_smoke", "tonemap_ratio_smoke", "dof_smoke", "dof_subject_smoke", "dof_face_smoke", "dof_range_smoke", "dof_handover_smoke", "occlusion_smoke", "occlusion_soft_smoke", "see_through_walls_smoke", "see_player_smoke", "wall_pieces_smoke", "walls_classic_smoke",
