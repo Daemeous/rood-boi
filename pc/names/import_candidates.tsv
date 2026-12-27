@@ -234,7 +234,7 @@ vs_battle_chainAbilityAnimationSide	-	2148485592	4
 vs_battle_chainAbilityOffsets	-	2148449724	16
 vs_battle_characterWidths	-	2148448272	380
 vs_battle_criticalHitOccurred	-	2148473356	4
-vs_battle_cursorBrightnessAnimation	-	2148450928	16
+vs_battle_cursorBrightnessAnimation	-	2148450928	20
 vs_battle_defenseAbilityOffsets	-	2148449740	16
 vs_battle_doorEntered	-	2148473790	2
 vs_battle_doorStrings	-	2148449756	1148
@@ -735,8 +735,6 @@ vs_render_framebufferEffectUsesPreviousFrame	-	2148473408	4
 vs_render_glyphPixelExpansion	-	2148448652	32
 vs_render_legacyActorTextureSlots	-	2148484776	192
 vs_render_legacyTexturePageReservations	-	2148473256	32
-vs_render_legacyUploadRectCursor	-	2148450944	4
-vs_render_legacyUploadRects	-	2148487632	64
 vs_render_statGaugeColors	-	2148449284	16
 vs_render_viewportHeight	-	2147868634	2
 vs_render_viewportWidth	-	2147868630	2
