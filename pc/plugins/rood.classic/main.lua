@@ -1915,8 +1915,8 @@ M.draw.file_element = function(e, d)
   d.image_store(f.palette, 0, 0, pic.clut_w, 1) -- (the row's palette kept, the location palette in its place; d.image_restore puts it back)
   d.image_load(f.location_palette, 0, 0, pic.clut_w, 1, f.cluts[(location < 0 or location >= 32) and 2 or 1])
   local fade = (8 - outer) << 19
-  if f.picture ~= 0 then -- the save's own picture of its room: a 15-bit sprite from its cell (MENU7 _pcBindPictures); its CLUT word 0x8000 | cell
-    -- names the full-size picture the renderer shows in its place (save_picture.h), the cell's texels where it has none
+  if f.picture ~= 0 then -- the save's own picture of its room (MENU7 _pcBindPictures): a 15-bit sprite whose CLUT word 0x8000 | cell names
+    -- the full-size picture the renderer holds for the cell (save_picture.h); it reads no texels, and a cell holding none draws nothing
     file_sprite(d, (f.x - 64) | y, f.picture_u | (f.picture_v << 8) | ((0x8000 | (f.picture - 1)) << 16), pic.w | (pic.h << 16),
       f.picture_page | fade)
   elseif location < 0 then

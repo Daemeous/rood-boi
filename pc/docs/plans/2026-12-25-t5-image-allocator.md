@@ -41,6 +41,13 @@ RPC `images` listing allocations with their generation. S4b: GIM (load, activate
 `gim_text_smoke` and the GIM routes' build_compare. S4c: effects and ETM/SHP (shared with A7's plan). The HUD's raw
 words on the interface images convert alongside S4b, since they need no allocator.
 
+A7 follow-ups, after A7-3a (the save list's pictures as the renderer's own textures):
+- An image drawn by handle must not outlive its pages' reservation. Game Over gives its GIM picture's page up (gim.9 in
+  0x1F) at its start and goes on drawing it, so a live image sits on a page the game's table calls free, and the copy a
+  shared image's claim moves into a lent page is the same. A later load that takes that page faults on it or would
+  overwrite it. The root: the image's life is not tied to the use that draws it. Release it when Game Over stops drawing
+  it, or have the image hold its page in the table while it lives.
+
 ## Decisions
 - A shared image's claim of its fixed home (`pc_image_create`) moves an image drawn by handle that still lies there into a
   free lent page (0x19-0x1F, unreserved, no image or home there), keeping its place in its page; with none free it faults by

@@ -52,10 +52,15 @@ struct Pending {
     bool have = false, requested = false;
     bool drew = false; /* the capture's frames went offscreen (Waiting): its tail follows */
     int width = 0, height = 0;
+    unsigned token = 0; /* pc_save_picture_begin's for it: the game keeps it, so a state put back says whether its timeline holds this capture */
     std::vector<unsigned char> png;
-    std::vector<unsigned char> rgb; /* the stored picture, for the row copy */
+    std::vector<unsigned char> rgb; /* the stored picture, for the row's picture layer */
 } pending;
-std::map<int, std::vector<uint16_t>> rows; /* by slot * 256 + file */
+unsigned next_token; /* (host memory: a token is never given twice in a run, so a state of another timeline names no capture of this one) */
+/* What each cell's picture layer shows (pc_save_picture_bind's key; -1 nothing yet: host memory, so a rewind or a state leaves the
+ * layers to be set again from the saves) and whether it holds a picture. */
+int bound_key[PC_SAVE_PICTURE_CELLS] = { -1, -1, -1, -1, -1 };
+bool bound_has[PC_SAVE_PICTURE_CELLS];
 
 /* ---- the cameras: one per save location (the save point's id, point + 1) ---- */
 struct View {
@@ -288,13 +293,6 @@ void on_frame(void*, const unsigned char* rgba, int w, int h)
         fprintf(stderr, "[save] could not encode the room's picture\n");
 }
 
-void to_row(const unsigned char* rgb, int w, int h, uint16_t* out)
-{
-    unsigned char small[PC_SAVE_PICTURE_W * PC_SAVE_PICTURE_H * 3];
-    resample(rgb, w, h, w * 3, 3, 0, 0, w, h, PC_SAVE_PICTURE_W, PC_SAVE_PICTURE_H, small);
-    for (int i = 0; i < PC_SAVE_PICTURE_W * PC_SAVE_PICTURE_H; ++i)
-        out[i] = 0x8000 | (small[i * 3] >> 3) | (small[i * 3 + 1] >> 3) << 5 | (small[i * 3 + 2] >> 3) << 10;
-}
 } // namespace
 
 /* The capture's game frames draw the hidden room from the location's camera, and the window shows the image it showed last meanwhile
@@ -331,18 +329,22 @@ extern "C" int pc_save_picture_wanted(void) { return pc_save_picture && pc_windo
 
 extern "C" int pc_save_picture_tail_frames(void) { return pending.drew ? std::max(1, pc_save_picture_settle + 1) : 0; }
 
-extern "C" void pc_save_picture_begin(int location)
+extern "C" int pc_save_picture_begin(int location)
 {
+    pending.token = ++next_token;
+    if (!pending.token)
+        pending.token = ++next_token;
     pending.have = false;
     pending.png.clear();
     pending.rgb.clear();
     pending.frames = pending.still = 0;
     pending.drew = false;
     pending.state = Done;
-    if (!pc_save_picture_wanted())
-        return;
-    pending.location = location;
-    pending.state = Armed;
+    if (pc_save_picture_wanted()) {
+        pending.location = location;
+        pending.state = Armed;
+    }
+    return (int)pending.token;
 }
 
 extern "C" int pc_save_picture_poll(void)
@@ -409,15 +411,23 @@ extern "C" void pc_save_picture_clear(void)
     pending = Pending();
 }
 
+extern "C" void pc_save_picture_unbind(void)
+{
+    for (int cell = 0; cell < PC_SAVE_PICTURE_CELLS; ++cell)
+        bound_key[cell] = -1;
+}
+
 extern "C" void pc_save_picture_restored(void)
 {
-    pc_save_picture_clear();
+    if (pending.state == Armed || pending.state == Waiting)
+        pc_save_picture_clear(); /* (a capture under way: dropped, and what it hid comes back) */
+    pc_save_picture_unbind();
     tail = 0;
 }
 
 extern "C" void pc_save_picture_cache_clear(void)
 {
-    rows.clear();
+    pc_save_picture_unbind();
     for (int cell = 0; cell < PC_SAVE_PICTURE_CELLS; ++cell)
         pc_hw_picture_set(cell, nullptr, 0, 0);
 }
@@ -431,13 +441,11 @@ extern "C" void pc_save_picture_revert(void)
         return;
     pc_native_save_picture_write(previous.slot, previous.file, previous.had ? previous.png.data() : nullptr,
         previous.had ? previous.png.size() : 0);
-    rows.erase(previous.slot * 256 + previous.file);
     previous.slot = -1;
 }
 
-extern "C" int pc_save_picture_commit(int slot, int file, unsigned short* width, unsigned short* height)
+extern "C" int pc_save_picture_commit(int token, int slot, int file, unsigned short* width, unsigned short* height)
 {
-    rows.erase(slot * 256 + file);
     previous.slot = -1;
     if (pc_native_save_can_write(slot)) {
         unsigned char* bytes = nullptr;
@@ -449,7 +457,7 @@ extern "C" int pc_save_picture_commit(int slot, int file, unsigned short* width,
         free(bytes);
         previous.slot = slot, previous.file = file;
     }
-    if (!pending.have) {
+    if (!pending.have || !token || (unsigned)token != pending.token) {
         pc_native_save_picture_write(slot, file, nullptr, 0);
         return 0;
     }
@@ -461,39 +469,8 @@ extern "C" int pc_save_picture_commit(int slot, int file, unsigned short* width,
     return 1;
 }
 
-extern "C" int pc_save_picture_row(int slot, int file, unsigned short* out)
-{
-    auto it = rows.find(slot * 256 + file);
-    if (it == rows.end()) {
-        std::vector<uint16_t> pixels;
-        unsigned char* bytes = nullptr;
-        size_t size = 0;
-        if (pc_native_save_picture_read(slot, file, &bytes, &size) == 0) {
-            std::string png(reinterpret_cast<char*>(bytes), size);
-            free(bytes);
-            std::vector<uint8_t> rgba;
-            int w = 0, h = 0;
-            std::string error;
-            if (pngio::decode_rgba(png, &w, &h, &rgba, &error) && w > 0 && h > 0) {
-                std::vector<unsigned char> rgb((size_t)w * h * 3);
-                for (size_t i = 0; i < (size_t)w * h; ++i)
-                    memcpy(&rgb[i * 3], &rgba[i * 4], 3);
-                pixels.resize(PC_SAVE_PICTURE_W * PC_SAVE_PICTURE_H);
-                to_row(rgb.data(), w, h, pixels.data());
-            } else {
-                fprintf(stderr, "[save] picture of save %d: %s\n", file, error.c_str());
-            }
-        }
-        it = rows.emplace(slot * 256 + file, std::move(pixels)).first;
-    }
-    if (it->second.empty())
-        return 0;
-    memcpy(out, it->second.data(), PC_SAVE_PICTURE_W * PC_SAVE_PICTURE_H * sizeof(uint16_t));
-    return 1;
-}
-
 /* The picture at full size and colour into the cell's layer of the renderer's host pictures (hw_calls.h pc_hw_picture_set). */
-extern "C" int pc_save_picture_show(int cell, int slot, int file)
+static int show(int cell, int slot, int file)
 {
     unsigned char* bytes = nullptr;
     size_t size = 0;
@@ -510,9 +487,9 @@ extern "C" int pc_save_picture_show(int cell, int slot, int file)
     return 1;
 }
 
-extern "C" int pc_save_picture_show_pending(int cell)
+static int show_pending(int cell, int token)
 {
-    if (!pending.have)
+    if (!pending.have || !token || (unsigned)token != pending.token)
         return 0;
     std::vector<unsigned char> rgba((size_t)pending.width * pending.height * 4, 255);
     for (size_t i = 0; i < (size_t)pending.width * pending.height; ++i)
@@ -521,14 +498,17 @@ extern "C" int pc_save_picture_show_pending(int cell)
     return 1;
 }
 
-extern "C" void pc_save_picture_hide(int cell) { pc_hw_picture_set(cell, nullptr, 0, 0); }
-
-extern "C" int pc_save_picture_pending_row(unsigned short* out)
+extern "C" int pc_save_picture_bind(int cell, int key, int slot, int file, int pending_token)
 {
-    if (!pending.have)
+    if (cell < 0 || cell >= PC_SAVE_PICTURE_CELLS)
         return 0;
-    to_row(pending.rgb.data(), pending.width, pending.height, out);
-    return 1;
+    if (bound_key[cell] != key) {
+        bound_has[cell] = pending_token ? show_pending(cell, pending_token) : slot >= 0 && show(cell, slot, file);
+        if (!bound_has[cell])
+            pc_hw_picture_set(cell, nullptr, 0, 0);
+        bound_key[cell] = key;
+    }
+    return bound_has[cell];
 }
 
 /* BATTLE func_8007ACB0 (the game's view matrix): the camera the capture draws from, in place of the game's (world units << 12). */

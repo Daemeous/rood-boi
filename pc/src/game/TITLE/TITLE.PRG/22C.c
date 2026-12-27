@@ -152,12 +152,11 @@ static saveFileInfo_t* _saveFileInfo;
 
 #define PC_LIST_MAX 200
 /* The list the file screens show: one row per save, the newest first, and in save mode a NEW row before them. A row's
- * info, and where its file is (the folder, the file number). The rows' pictures are drawn from small copies of the
- * saves' own (pc/src/save_picture.cpp), one cell of VRAM for each of the five row elements. */
+ * info, and where its file is (the folder, the file number). The rows' pictures are the saves' own, one
+ * picture cell (save_picture.h pc_save_picture_bind) for each of the five row elements. */
 static saveFileInfo_t _pcFiles[PC_LIST_MAX + 1];
 static unsigned char _pcSlots[PC_LIST_MAX + 1], _pcFileNo[PC_LIST_MAX + 1];
 static int _pcCount, _pcNewRow, _pcNewFile;
-static int _pcCellKey[PC_SAVE_PICTURE_CELLS], _pcCellHas[PC_SAVE_PICTURE_CELLS];
 
 static u_int _getNewestSaveFile(void)
 {
@@ -345,7 +344,7 @@ static int _saveFile(int portFile)
     /* the room's picture goes first: the JSON says it is there */
     {
         unsigned short width = 0, height = 0;
-        _nativePendingSave.picture.present = pc_save_picture_commit(slot, file, &width, &height);
+        _nativePendingSave.picture.present = pc_save_picture_commit(0, slot, file, &width, &height); /* (the title takes no picture) */
         _nativePendingSave.picture.width = width;
         _nativePendingSave.picture.height = height;
     }
@@ -441,6 +440,7 @@ typedef struct {
     short h;
     char text[32];
 } fileMenuElements_t;
+static int _pcBindCell(int j, fileMenuElements_t* element);
 
 static fileMenuElements_t _fileMenuElements[10];
 static char _2[8] __attribute__((unused));
@@ -967,7 +967,7 @@ static void _drawFileMenuElement(fileMenuElements_t* element)
                 locationClut = _mcData->locationCluts[0];
             }
             pc_image_write(location_palette, 0, 0, 256, 1, locationClut);
-            if (element->picture != 0) {
+            if (element->picture != 0 && _pcBindCell(element->picture - 1, element)) {
                 int cellPage, cellU, cellV;
                 cellPage = pc_save_picture_cell_page(element->picture - 1, &cellU, &cellV);
                 _drawSprt((element->x - 64) | y, cellU | (cellV << 8) | (int)((unsigned)PC_SAVE_PICTURE_CLUT(element->picture - 1) << 16), vs_getWH(64, 32),
@@ -1165,7 +1165,7 @@ static void _pcFileElement(fileMenuElements_t* element)
     if (slot < PC_LIST_MAX) {
         record.number = _pcFileNo[slot];
     }
-    if (element->picture != 0) {
+    if (element->picture != 0 && _pcBindCell(element->picture - 1, element)) {
         record.picture = 1;
         record.picture_page = pc_save_picture_cell_page(element->picture - 1, &record.picture_u, &record.picture_v) | 0x100;
     }
@@ -1398,10 +1398,6 @@ static int _pcBuildList(void)
     pc_save_card_probe(0);
     pc_save_card_probe(1);
     pc_save_picture_cache_clear();
-    for (i = 0; i < PC_SAVE_PICTURE_CELLS; ++i) {
-        _pcCellKey[i] = -1;
-        _pcCellHas[i] = 0;
-    }
     memset(_pcFiles, 0, sizeof _pcFiles);
     _pcNewRow = 0;
     _pcNewFile = 0;
@@ -1465,6 +1461,16 @@ static char* _pcFirstLine(int which, int offset)
  * its element (and its highlight) as the list scrolls; the rows seen are the three from page. */
 #define _PC_ELEMENT(row) (&_fileMenuElements[5 + (row) % 5])
 
+/* Cell j's picture (save_picture.h pc_save_picture_bind: the renderer's own texture of it) for the element's row: 1 when it has one. */
+static int _pcBindCell(int j, fileMenuElements_t* element)
+{
+    int row = element->slotId;
+    int isNew = _pcNewRow != 0 && row == 0;
+    int key = _pcSlots[row] * 256 + _pcFileNo[row] + (isNew ? 1 << 20 : 0);
+    int inUse = _pcFiles[row].summary.base.slotState >= slotStateInUse;
+    return pc_save_picture_bind(j, key, inUse ? _pcSlots[row] : -1, _pcFileNo[row], 0); /* (the title takes no picture: its NEW row has none) */
+}
+
 static void _pcBindPictures(void)
 {
     int j;
@@ -1474,31 +1480,7 @@ static void _pcBindPictures(void)
         if (element->state == fileMenuElementStateInactive || element->slotId >= PC_LIST_MAX) {
             continue;
         }
-        {
-            int row = element->slotId;
-            int isNew = _pcNewRow != 0 && row == 0;
-            int key = _pcSlots[row] * 256 + _pcFileNo[row] + (isNew ? 1 << 20 : 0);
-            if (_pcCellKey[j] != key) {
-                u_short pixels[PC_SAVE_PICTURE_W * PC_SAVE_PICTURE_H];
-                int has = isNew ? pc_save_picture_pending_row(pixels)
-                                : (_pcFiles[row].summary.base.slotState >= slotStateInUse
-                                    && pc_save_picture_row(_pcSlots[row], _pcFileNo[row], pixels));
-                if (has) {
-                    pc_image_write(pc_image_named(PC_SAVE_PICTURES), pc_save_picture_cell_x(j), pc_save_picture_cell_y(j), PC_SAVE_PICTURE_W,
-                        PC_SAVE_PICTURE_H, pixels);
-                    if (isNew) {
-                        pc_save_picture_show_pending(j);
-                    } else {
-                        pc_save_picture_show(j, _pcSlots[row], _pcFileNo[row]);
-                    }
-                } else {
-                    pc_save_picture_hide(j);
-                }
-                _pcCellKey[j] = key;
-                _pcCellHas[j] = has;
-            }
-            element->picture = _pcCellHas[j] ? j + 1 : 0;
-        }
+        element->picture = _pcBindCell(j, element) ? j + 1 : 0;
     }
 }
 
@@ -2040,9 +2022,7 @@ static int _showSaveFilesMenu(int initFlag)
                 if (saveId == 0) {
                     _pcNewRow = 0;
                 }
-                for (i = 0; i < PC_SAVE_PICTURE_CELLS; ++i) {
-                    _pcCellKey[i] = -1;
-                }
+                pc_save_picture_unbind(); /* (the save just written has a new picture) */
                 _pcBindPictures();
                 vs_main_playSfxDefault(0x7E, VS_SFX_FILEOPCOMPLETE);
                 saveSuccessful = 1;

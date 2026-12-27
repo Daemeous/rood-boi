@@ -10,7 +10,8 @@ row writes the save and its picture file (a PNG, the size and version in the JSO
 of the same room with the HUD and the save point shown; deleting the picture (an old save) leaves the save loading
 from Continue; the saves list in the dev panel's order (newest first). While the picture is taken the window presents at every
 vsync and only frames a run without it presents; the menu's fade holds for it and opens whole after, holds for none with
-save_picture 0, and a rewind during the wait leaves no hold behind (the Status menu's fade opens whole).
+save_picture 0, and a rewind during the wait leaves no hold behind (the Status menu's fade opens whole). A rewind on the save list
+keeps the NEW row's picture, and the save made after it has its picture.
 --out keeps frames for looking (game imagery: keep it out of git)."""
 import argparse
 import json
@@ -274,6 +275,45 @@ def rewind_checks(cards, out, check):
         game.close()
 
 
+def rewind_list_checks(cards, out, check):
+    """The picture just taken is the game's to name (its token, MENU7 _pcPictureToken): on the save list a rewind of a second whose
+    timeline holds the capture keeps the NEW row's picture drawn, and the save made after it has its picture."""
+    saves = out / "saves-rewind-list"
+    imported = out / "import-rewind-list.mcd"
+    save_copy(cards.card1, imported)
+    env = {"ROOD_CARD1": "", "ROOD_CARD2": "", "ROOD_SAVE_DIR": str(saves), "ROOD_SAVE_IMPORT1": str(imported), "ROOD_SAVE_IMPORT2": ""}
+    game = launch(out, "rewind-list", env)
+
+    def box(path):  # the list's first row's picture box (the NEW row's, saving), in the 960 x 720 window
+        return np.asarray(Image.open(path).convert("RGB").crop((4, 236, 188, 326)), dtype=np.float32)
+    try:
+        checkpoints._drive(game, "save_room", checkpoints.CHECKPOINTS["save_room"][1])
+        game.run(60)
+        menu = menu7_driver(game, "L", out, modern=False)
+        menu.open_data()
+        writes = menu.writes()
+        menu.chooser(0)
+        menu.file_rows(0)
+        game.run(30)
+        game.present_screenshot(out / "rewind-list-before.png")
+        game.mark()
+        game.run(60)
+        game.rewind()  # (a second back: the list, its capture in the timeline)
+        game.run(30)
+        game.present_screenshot(out / "rewind-list-after.png")
+        a, b = box(out / "rewind-list-before.png"), box(out / "rewind-list-after.png")
+        check(float(a.std()) > 12, f"the NEW row shows the picture just taken (box spread {a.std():.1f})")
+        check(float(np.abs(a - b).mean()) < 1.0, f"after the rewind the NEW row's picture is still drawn ({np.abs(a - b).mean():.2f} levels apart)")
+        menu.confirm_pad()
+        menu.wait(lambda: menu.writes() > writes, "the save written")
+    finally:
+        game.close()
+    jsons = sorted((saves / "slot1").glob("*.json"), key=lambda p: p.stat().st_mtime)
+    doc = json.loads(jsons[-1].read_text()) if jsons else {}
+    pngs = [p for p in (saves / "slot1").glob("*.png") if jsons and p.stem.startswith(jsons[-1].stem)]
+    check(doc.get("picture") is not None and len(pngs) == 1, f"the save made after the rewind has its picture ({doc.get('picture')}, {[p.name for p in pngs]})")
+
+
 CAMERAS = ROOT / "pc/assets/save_pictures/cameras.json"
 
 
@@ -381,6 +421,7 @@ def extra_checks(cards, out, check):
     cameras_checks(on, out, check, cards)
     no_hold_checks(cards, out, check)
     rewind_checks(cards, out, check)
+    rewind_list_checks(cards, out, check)
 
     # At 4K the list's row shows the stored picture itself: detail well beyond its 64 x 32 copy.
     big = save_once(cards, out, "big", "save_picture 1\n", "3840x2160", list_shot=True)

@@ -36,7 +36,6 @@ WHO = {
     "vs_actors_textureOverlayMove": ("actor texture overlay copy", "step", "K4 frame or image op"),
     "vs_actors_stepTextureScrolling": ("actor texture scroll", "step", "K4 frame or image op"),
     "vs_event_restoreScriptTextureRectangle": ("actor texture-map frames (DR_MOVE items)", "step", "K4 frame or image op"),
-    "vs_render_queueTextureRectangleMove": ("a texture rectangle copy queued by the draw code", "step", "K4 frame or image op"),
     # rooms
     "vs_field_uploadRoomPalettes": ("the room's three 256-colour palettes and the gimmick palette block", "once", "K4"),
     "vs_field_finishTiledBackgroundLoad": ("the room backdrop's tiles and palette", "once", "K4"),

@@ -1253,7 +1253,6 @@ functions = [
     { addr = 0x800AAA68, name = "vs_actors_setActorRotationMotion", zig = "vs_actors_setActorRotationMotion.vs_actors_setActorRotationMotion" },
     { addr = 0x800AAA88, name = "vs_actors_setActorRotation", zig = "vs_actors_setActorRotation.vs_actors_setActorRotation" },
     { addr = 0x800AABD0, name = "vs_actors_scaleActorToOverTime", zig = "vs_actors_scaleActorToOverTime.vs_actors_scaleActorToOverTime" },
-    { addr = 0x800AAC80, name = "vs_render_queueTextureRectangleMove", zig = "vs_render_queueTextureRectangleMove.vs_render_queueTextureRectangleMove" },
     { addr = 0x800AACDC, name = "vs_event_restoreScriptTextureRectangle", zig = "vs_event_restoreScriptTextureRectangle.vs_event_restoreScriptTextureRectangle" },
     { addr = 0x800AAD4C, name = "vs_actors_setTextureAnimation", zig = "vs_actors_setTextureAnimation.vs_actors_setTextureAnimation" },
     { addr = 0x800AAE9C, name = "vs_actors_stepTextureAnimations", zig = "vs_actors_stepTextureAnimations.vs_actors_stepTextureAnimations" },

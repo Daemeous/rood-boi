@@ -1,9 +1,7 @@
-/* The picture a save keeps of its room (pc/src/save_picture.cpp), and the small copy of it the file screens'
- * rows draw. The game's own screens call these (MENU7 260.c, TITLE 22C.c); the settings are data
+/* The picture a save keeps of its room (pc/src/save_picture.cpp), and the file screens' rows that show it. The game's own screens call these (MENU7 260.c, TITLE 22C.c); the settings are data
  * (save_picture* keys: the settings RPC, the developer overlay's Saves panel). */
 #ifndef ROOD_SAVE_PICTURE_H
 #define ROOD_SAVE_PICTURE_H
-#include "images.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -21,22 +19,23 @@ extern float pc_save_picture_dx, pc_save_picture_dy; /* the frame's place in the
 extern float pc_save_picture_light_radius;   /* world units around the save point's sigil within which its baked light is left out of the capture */
 extern float pc_save_picture_light_strength; /* 0..1: how much of it (1: the floor there takes the room's own floor colour) */
 
-/* The row pictures: this many small pictures at a time (one per list row element), each 64 x 32 15-bit texels
- * the file element draws as a sprite. */
+/* The row pictures: this many at a time (one per list row element), each drawn as a 64 x 32 sprite. */
 enum { PC_SAVE_PICTURE_CELLS = 5, PC_SAVE_PICTURE_W = 64, PC_SAVE_PICTURE_H = 32 };
 
 /* The room's picture for a save at this save location (the save point's id, point + 1): asks for it (the HUD, the
  * game's 2D layer, the save point and the characters hidden meanwhile; drawn from the location's camera in
  * pc/assets/save_pictures/cameras.json, the player's own where the table has none) and keeps it for the next save.
- * Poll each game frame until it returns 1 (taken, or given up on). */
-void pc_save_picture_begin(int location);
+ * Poll each game frame until it returns 1 (taken, or given up on). Returns the capture's token (never 0, never given twice in a run):
+ * the game keeps it in its state and names the picture by it (pc_save_picture_bind, pc_save_picture_commit), so a state put back
+ * whose timeline holds the capture still has its picture, and one that does not (before it, or another run's) has none. */
+int pc_save_picture_begin(int location);
 /* DATA chosen at a save point (MAINMENU C48.c): 1 when a picture would be taken (the setting on, and a Vulkan window to draw the capture),
  * so the menu's fade holds where it covers the field for it (58EC.c pc_mainmenu_picture_hold). */
 int pc_save_picture_wanted(void);
 /* After pc_save_picture_poll returned 1: the game frames the capture's last presents still go offscreen (the fade holds through them). */
 int pc_save_picture_tail_frames(void);
-/* The game's state was put back (a rewind or a save state: state_rewind.c, snapshot.c): a picture asked for or
- * under way is dropped, and what it hid comes back. */
+/* The game's state was put back (a rewind or a save state: state_rewind.c, snapshot.c): a capture under way is dropped, and what it hid
+ * comes back; a picture taken is kept, for a state whose token names it; the cells are set again at their next bind. */
 void pc_save_picture_restored(void);
 /* BATTLE's view matrix: the capture's camera (position and look-at, world units << 12), 1 while one is in force. */
 int pc_save_picture_camera(int* position, int* look_at);
@@ -54,33 +53,29 @@ int pc_save_picture_poll(void);
 int pc_save_picture_ready(void); /* a picture is kept */
 void pc_save_picture_clear(void);
 
-/* A save's picture file, written beside its JSON before it: 1 when there is one (the size), 0 when the save has none
- * (a file of an earlier save there is removed). */
-int pc_save_picture_commit(int slot, int file, unsigned short* width, unsigned short* height);
+/* A save's picture file, written beside its JSON before it: 1 when there is one (the size), 0 when the save has none (a file of an
+ * earlier save there is removed): the picture taken for `token` (pc_save_picture_begin's; 0: none). */
+int pc_save_picture_commit(int token, int slot, int file, unsigned short* width, unsigned short* height);
 
 /* The save's JSON then failed to write: the picture file as it was before the commit comes back. */
 void pc_save_picture_revert(void);
 
-/* A row's small picture (64 x 32, 0x8000 | RGB 5-5-5): 1, or 0 when the file has none (or cannot be read). */
-int pc_save_picture_row(int slot, int file, unsigned short* out);
-int pc_save_picture_pending_row(unsigned short* out);
+/* The rows' pictures are the renderer's own textures, held outside the texture space (hw_calls.h pc_hw_picture_set: the host pictures),
+ * one layer a cell, at the stored size and full colour. pc_save_picture_bind: cell `cell` shows the picture of save (slot, file), or the
+ * picture taken for `pending_token` (pc_save_picture_begin's, the NEW row; 0 for a save's row; slot -1: none), `key` naming what that is (it is set again only when the key changes; 1 when the
+ * cell has a picture). pc_save_picture_unbind: every cell set again at its next bind (the save just written changed its picture; a
+ * rewind or a state put back, pc_save_picture_restored). pc_save_picture_cache_clear: every cell emptied (a list made again).
+ * A sprite shows the cell's picture over its 64 x 32 texel box when its CLUT word is PC_SAVE_PICTURE_CLUT(cell) and its page word
+ * pc_save_picture_cell_page's: direct colour, no texels read (the u, v of the box's corner: 0, 0); a cell holding none draws nothing. */
+int pc_save_picture_bind(int cell, int key, int slot, int file, int pending_token);
+void pc_save_picture_unbind(void);
 void pc_save_picture_cache_clear(void);
-
-/* A cell's picture at the stored size and full colour, for the renderer to draw in place of the 64 x 32 copy: a sprite with the CLUT word
- * PC_SAVE_PICTURE_CLUT(cell) shows it (the copy stays its texels where the renderer has none). 1 when it was handed over. */
-int pc_save_picture_show(int cell, int slot, int file);
-int pc_save_picture_show_pending(int cell);
-void pc_save_picture_hide(int cell);
 #define PC_SAVE_PICTURE_CLUT(cell) (0x8000 | (cell))
-
-/* The row pictures' image (pc/src/images.h: 2 x 3 cells of 64 x 32), cell `cell`'s place in it, and the cell's page word (its depth bits
- * included) and first texel's u, v for a draw. */
-#define PC_SAVE_PICTURES "card.save_pictures"
-static inline int pc_save_picture_cell_x(int cell) { return (cell & 1) * PC_SAVE_PICTURE_W; }
-static inline int pc_save_picture_cell_y(int cell) { return (cell >> 1) * PC_SAVE_PICTURE_H; }
 static inline unsigned short pc_save_picture_cell_page(int cell, int* u, int* v)
 {
-    return pc_image_page_word_at(pc_image_named(PC_SAVE_PICTURES), pc_save_picture_cell_x(cell), pc_save_picture_cell_y(cell), 0, u, v);
+    (void)cell;
+    *u = 0, *v = 0;
+    return 2 << 7;
 }
 
 #ifdef __cplusplus

@@ -610,8 +610,8 @@ and Save go straight to a list of every save, newest first, each with a picture 
 migration inputs, converted once; File > Memory cards (or the `card` RPC) imports or exports a card for emulators
 (`pc/src/memory_card.c`). Plan: `plans/2026-12-04-t22-native-saves.md`.
 
-**Status.** Native, with residue: the save list's pictures are an image by name (`card.save_pictures`), placed for now
-by the host's temporary table (`image_homes.h`) until the texture space goes (T5); and the tests still feed the game card images
+**Status.** Native, with residue: the save list's pictures are the renderer's own textures, outside the texture space (`save_picture.h`
+`pc_save_picture_bind`, the host pictures of `hw_calls.h`); the tests still feed the game card images
 (`memory_card.c`, `run.py`, `checkpoints.py`), N7 in `plans/2026-12-22-off-the-ps1-remaining.md`.
 
 ## T23. Threading

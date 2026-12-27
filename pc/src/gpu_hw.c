@@ -841,7 +841,7 @@ void pc_hw_picture_set_now(int layer, const unsigned char* rgba, int width, int 
         return;
     }
 #endif
-    picture_held[layer] = 0; /* (OpenGL and the CPU path keep the sprite's own texels) */
+    picture_held[layer] = 0; /* (OpenGL and the CPU path hold none: the sprite draws nothing) */
 }
 static int capture_taken; /* the primitive being drawn: a capture of the texels it samples is in place */
 extern unsigned pc_vsync_count(void);
@@ -3559,12 +3559,16 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         fprintf(stderr, "[gpu] mask-bit test is not mirrored by the hardware path yet\n");
     int ui = decision->ui, other = decision->other;
     int textured_early = (code & 4) != 0;
-    /* A host picture stands in for a 15-bit sprite's texels: its CLUT word has bit 15 set (a CLUT's y is at most 511, so a real one never
-     * does) and its low bits name the picture (pc_hw_picture_set). One not held here (OpenGL, the CPU path) leaves the sprite as it is. */
+    /* A host picture is a 15-bit sprite's texels: its CLUT word has bit 15 set (a CLUT's y is at most 511, so a real one never does) and its
+     * low bits name the picture (pc_hw_picture_set). The picture is all it shows (it has no texels in the texture space: the save list's
+     * rows, save_picture.h): one not held here draws nothing. */
     const int picture_layer = textured_early && ((tpage >> 7) & 3) == 2 && (clut & 0x8000)
         && (int)(clut & 0x7fff) < PICTURE_LAYERS && picture_held[clut & 0x7fff] ? (int)(clut & 0x7fff) : -1;
-    if (textured_early && (clut & 0x8000) && ((tpage >> 7) & 3) == 2)
+    if (textured_early && (clut & 0x8000) && ((tpage >> 7) & 3) == 2) {
+        if (picture_layer < 0)
+            return;
         clut = 0;
+    }
     if (picture_layer >= 0)
         ui = 0, window |= WINDOW_PICTURE;
     if (has_pending_translucent)
@@ -3708,7 +3712,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         memcpy(batch_clip, area, sizeof batch_clip);
     }
     tex_pure = 0;
-    if (textured) {
+    if (textured && picture_layer < 0) { /* (a host picture reads no texels: nothing of the texture space or the frame to note) */
         if (!ui_pass_fbo && !own_active)
             own_fold(); /* (a textured primitive drawn without pc_hw_sample_texture) */
         if (ui_pass_fbo) {

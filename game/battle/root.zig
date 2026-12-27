@@ -395,7 +395,6 @@ pub const vs_actors_setActorYawTurn = @import("vs_actors_setActorYawTurn.zig");
 pub const vs_actors_setActorRotationMotion = @import("vs_actors_setActorRotationMotion.zig");
 pub const vs_actors_setActorRotation = @import("vs_actors_setActorRotation.zig");
 pub const vs_actors_scaleActorToOverTime = @import("vs_actors_scaleActorToOverTime.zig");
-pub const vs_render_queueTextureRectangleMove = @import("vs_render_queueTextureRectangleMove.zig");
 pub const vs_event_restoreScriptTextureRectangle = @import("vs_event_restoreScriptTextureRectangle.zig");
 pub const vs_actors_setTextureAnimation = @import("vs_actors_setTextureAnimation.zig");
 pub const vs_actors_textureFrameMove = @import("vs_actors_textureFrameMove.zig");
