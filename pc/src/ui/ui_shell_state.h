@@ -18,17 +18,6 @@ struct Equip {
     bool has_pending = false; // quick shield step: pending_item is the weapon picked (for drawing)
     pc_ui_item pending_item = {};
 };
-// The pointer between two ticks (pc_ui_shell_mouse).
-struct Mouse {
-    int hover_kind = PC_UI_MOUSE_NONE, hover_index = 0;
-    int click_kind = PC_UI_MOUSE_NONE, click_index = 0;
-    float wheel = 0;
-    // System: a value the pointer changed (pc_ui_shell_system_value)
-    bool value = false, value_set = false, value_preview = false;
-    int value_row = 0, value_delta = 0;
-    double value_number = 0;
-};
-
 // Abilities screen: sub-tabs Chain / Defense / Break Arts (PC_UI_AB_*), modes PC_UI_ABM_*.
 struct Abil {
     int kind = PC_UI_AB_CHAIN;            // the sub-tab (kept as its kind: the shown set changes)
@@ -73,7 +62,6 @@ struct State {
     pc_ui_equipment model = {};
     pc_ui_request queue[QUEUE] = {};
     int q_head = 0, q_count = 0;
-    Mouse mouse;
     pc_ui_ashley ash = {};
     int ash_row = 0;         // PC_UI_ASH_*
     int ash_limb = -1;       // on the Condition row: the body part focused, -1 the panel (pc_ui_shell_ashley_limb)
@@ -94,8 +82,9 @@ struct State {
     pc_ui_magick mg_model = {};
     It it;
     pc_ui_items it_model = {};
-    int ash_shown = -1;      // effect chips the drawing fits, -1 all
-    float drag_x = 0, drag_y = 0; // model drag since the bridge last took it
+    // Not here: the pointer, the model drag and how many effect chips the drawing
+    // fits. The drawing hands them over (ui_shell.cpp, host memory); the State
+    // holds only what a tick applied, whatever the resolution, fonts or draw timing.
 };
 
 extern "C" State pc_ui_shell_state;
