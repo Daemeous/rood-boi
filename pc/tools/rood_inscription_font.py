@@ -7,13 +7,16 @@ Deterministic: the same Marcellus gives a byte-identical font. Our changes, all 
   - every letter's outline condensed (CONDENSE), then flattened and offset outward (heavier stems), corners mitred;
   - wedge serifs: a small triangle at every square stem corner on the baseline and the cap line;
   - flares that grow out of the strokes: at every sharp vertex at the top or bottom of a letter (the joins of M, N,
-    V, W ...) the letter's own two sides run on past the vertex to a point, bent a little; the top terminal of C
+    V, W ...), and over a short flat between two sides closing in on it (M's shoulders), the letter's own two sides run
+    on past it to a point (or, sides that meet too far off, a gable over the flat), bent a little out from the letter's
+    middle; no wedge serif at a corner a flare grows from; the top terminal of C
     swells and lifts into a hook above the cap line, tapering to a point; G's and S's swell into a blunt serif lifted
     barely above it;
   - + and - drawn with the figures' strokes;
   - A drawn anew from its outline (a thin side and a thick one meeting in a pointed apex above the cap line), R from
-    strokes (thick and thin, vertical stress; a short straight leg), and the figures 0-9 likewise, lining and tabular
-    (the rings of 0, 6, 8, 9 two ellipses each: the counter widest at its middle);
+    a stem, a bowl and a straight leg rooted on the bowl's lower hairline (its foot cut level), and the figures 0-9,
+    lining and tabular, from rings and bands (curved strokes between two ellipses, cut straight across: the counter
+    widest at its middle), straight strokes as polygons and hairline bars, joined edge to edge or inside the ink;
   - tight spacing: side bearings scaled down.
 The result is renamed (Marcellus is a Reserved Font Name), keeps the original copyright with a line for ours, and
 ships with the OFL text. Needs fontTools (any recent version)."""
@@ -50,10 +53,11 @@ SWELL_LEAN = 35      # ... its point this far out past the terminal
 SWELL_BACK = 0.9     # ... how far back along the arm the swelling starts, times the terminal's height
 VERTEX_ANGLE = 75    # degrees: a vertex sharper than this at a letter's top or bottom grows an overshoot
 SPACING = 0.55       # side bearings kept
-STEM = 205           # A, R: a vertical stroke's width
-HAIR = 62            # ... a horizontal one's
-FIG_STEM = 195       # figures: a vertical stroke's width
-FIG_HAIR = 100       # ... a horizontal one's
+STEM = 234           # A, R: a vertical stroke's width (as Marcellus' stems are once offset: I, T, L)
+HAIR = 158           # ... a horizontal one's (as E's and T's arms)
+THIN = 178           # ... a thin upright one's (as U's and N's)
+FIG_STEM = 222       # figures: a vertical stroke's width
+FIG_HAIR = 140       # ... a horizontal one's
 FIG_W = 860          # figures' outline width (tabular)
 FIG_ADV = 1000       # figures' advance (tabular)
 SIGN = 680           # + and -: their arms' reach (with the figures' strokes; the pictures they fill are small)
@@ -220,19 +224,41 @@ def meet(a0, a1, b0, b1):
     return (a0[0] + d1[0] * t, a0[1] + d1[1] * t)
 
 
-def overshoot(contours, p, direction):
+def overshoot(contours, p, direction, curl):
     """A vertex's pointed overshoot: the letter's two sides, taken SPUR_DEPTH and twice that inside the vertex at p,
-    run on past it (direction +1 up, -1 down) until they meet in a point at most SPUR_LEN beyond, bent a little."""
+    run on past it (direction +1 up, -1 down) until they meet in a point at most SPUR_LEN beyond, bent a little (curl:
+    -1..1, out from the letter's middle). Sides that meet no nearer (a shoulder: a stem and a diagonal, a flat top
+    between them) end in a point too: the outer one runs straight on to it, the inner one bends across; a shoulder in
+    the letter's middle closes in a gable half that far on. The letter's corners stay inside."""
     y1, y2 = p[1] - direction * SPUR_DEPTH, p[1] - direction * 2 * SPUR_DEPTH
     r1, r2 = bracket(contours, p[0], y1), bracket(contours, p[0], y2)
     if not r1 or not r2 or r1[1] - r1[0] > 6 * SPUR_DEPTH:
         return None
-    tip = meet((r2[0], y2), (r1[0], y1), (r2[1], y2), (r1[1], y1))
+    left, right = (r1[0], y1), (r1[1], y1)
+    bent = curl * SPUR_CURL * SPUR_LEN
+    tip = meet((r2[0], y2), left, (r2[1], y2), right)
     reach = (tip[1] - p[1]) * direction if tip else 0
     if not tip or reach < 0 or reach > SPUR_LEN:
-        tip = ((r1[0] + r1[1]) / 2, p[1] + direction * SPUR_LEN)
-    tip = (tip[0] + SPUR_CURL * SPUR_LEN, tip[1])
-    left, right = (r1[0], y1), (r1[1], y1)
+        y = p[1] + direction * 0.5 * SPUR_LEN
+
+        def along(a, b):  # (side a -> b run on to the height y)
+            return (b[0] + (a[0] - b[0]) * (y - b[1]) / (a[1] - b[1]), y) if abs(a[1] - b[1]) > 1e-6 else (b[0], y)
+        if abs(curl) > 0.2:  # (an outer shoulder: its outer side runs straight on to the point, the inner one bends to it)
+            sides = [((r2[0], y2), left), ((r2[1], y2), right)]
+            outer, inner = sides if curl < 0 else sides[::-1]
+            y = p[1] + direction * SPUR_LEN
+            tip = along(*outer)
+            y = p[1]
+            turn = along(*inner)
+            y = p[1] + direction * 0.45 * SPUR_LEN
+            bend = along(*inner)
+            side = bez(turn, bend, tip, n=8)
+            pts = [left, tip] + side[::-1][1:] + [right] if curl < 0 else [left] + side + [right]
+            return clockwise(dedupe(pts))
+        lt, rt = along((r2[0], y2), left), along((r2[1], y2), right)
+        tip = ((lt[0] + rt[0]) / 2 + bent, p[1] + direction * SPUR_LEN)
+        return clockwise(dedupe([left, lt, tip, rt, right]))
+    tip = (tip[0] + bent, tip[1])
     sag = 0.08 * (r1[1] - r1[0])  # the sides bow in a little: a flare, not a cone
     lmid = ((left[0] + tip[0]) / 2 + sag, (left[1] + tip[1]) / 2)
     rmid = ((right[0] + tip[0]) / 2 - sag, (right[1] + tip[1]) / 2)
@@ -314,7 +340,7 @@ def draw_A():
     """A, from its outline: a thin left side and a thick right one meeting in a pointed apex SPUR_LEN above the cap
     line, a crossbar, wedge feet."""
     w = 1300 * CONDENSE
-    lw, rw = STEM * 0.45, STEM * 1.05
+    lw, rw = THIN * 1.06, STEM * 1.06  # (across, a leaning stroke is wider)
     tip = (w * 0.5 + SPUR_CURL * SPUR_LEN, CAP + 0.8 * SPUR_LEN)
     lo, li = (90 - lw / 2, 0), (90 + lw / 2, 0)
     ri, ro = (w - 90 - rw / 2, 0), (w - 90 + rw / 2, 0)
@@ -327,20 +353,47 @@ def draw_A():
     return cs, w + 40
 
 
+def poly(pts):
+    return clockwise(dedupe(pts))
+
+
+def rect(x0, y0, x1, y1):
+    return poly([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+
+
+def band_ends(cx, cy, rx, ry, a, stem, hair):
+    """A band's cut at angle a (degrees): its outside point and its inside point."""
+    c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+    return (cx + (rx + stem / 2) * c, cy + (ry + hair / 2) * s), (cx + (rx - stem / 2) * c, cy + (ry - hair / 2) * s)
+
+
+def band(cx, cy, rx, ry, a0, a1, stem=FIG_STEM, hair=FIG_HAIR):
+    """A curved stroke along the ellipse (rx, ry) about (cx, cy), from angle a0 to a1 (degrees, either way): its outside
+    and its inside both ellipses (stem thick across its sides, hair across its top and bottom, as a ring's), its ends
+    cut straight across it."""
+    outer = arc(cx, cy, rx + stem / 2, ry + hair / 2, a0, a1, step=3)
+    inner = arc(cx, cy, rx - stem / 2, ry - hair / 2, a0, a1, step=3)
+    return poly(outer + inner[::-1])
+
+
 def draw_R():
-    stem_x = 140 + STEM / 2
-    bw = 380 * CONDENSE
-    cs = []
-    cs += stroke(line((stem_x, 0), (stem_x, CAP)))
-    bowl = ([(stem_x, CAP - HAIR / 2), (stem_x + bw, CAP - HAIR / 2)]
-            + arc(stem_x + bw, CAP * 0.74, 330 * CONDENSE, CAP * 0.26 - HAIR / 2, 90, -90)[1:] + [(stem_x, CAP * 0.48 + HAIR / 2)])
-    cs += stroke(bowl)
-    leg = stem_x + R_LEG * CONDENSE
-    cs += stroke(line((stem_x + 0.8 * bw, CAP * 0.48), (leg, 0)), stem=STEM * 1.0, hair=STEM * 0.85)  # straight leg
-    cs.append(clockwise([(stem_x - 190, 0), (stem_x + 190, 0), (stem_x, SERIF_RISE)]))
-    cs.append(clockwise([(stem_x - 190, CAP), (stem_x, CAP - SERIF_RISE), (stem_x + 60, CAP)]))
-    cs.append(clockwise([(leg - 120, 0), (leg + 130, 0), (leg - 30, 120)]))  # the leg's foot
-    return cs, int(leg + 170)
+    """R: a stem, a bowl (straight hairlines from the stem into a half ellipse), and a straight leg rooted on the
+    bowl's lower hairline, its foot cut level with a wedge serif out to the right."""
+    sx, bw = 140 + STEM / 2, 380 * CONDENSE
+    top, root = CAP - HAIR / 2, CAP * 0.48  # (the hairlines' centres)
+    cy, ry, rx = (top + root) / 2, (top - root) / 2, 330 * CONDENSE
+    cs = [rect(sx - STEM / 2, 0, sx + STEM / 2, CAP),
+          rect(sx, CAP - HAIR, sx + bw, CAP), rect(sx, root - HAIR / 2, sx + bw, root + HAIR / 2),
+          band(sx + bw, cy, rx, ry, 90, -90, stem=STEM * 0.95, hair=HAIR)]
+    leg, lw, lx = sx + R_LEG * CONDENSE, STEM * 1.05, sx + 0.62 * bw
+    yt = root + HAIR / 2  # (the leg's top: on the hairline's top edge, inside the bowl's ink)
+    cs.append(poly([(lx, yt), (lx + lw, yt), (leg + lw / 2, 0), (leg - lw / 2, 0)]))
+    h = 130  # the foot's serif: from the leg's right edge, this high, out along the baseline
+    ex = leg + lw / 2 - (lx + lw - (leg + lw / 2)) * -h / yt
+    cs.append(poly([(ex, h), (leg + lw / 2 + 120, 0), (leg, 0)]))
+    cs.append(poly([(sx - 190, 0), (sx + 190, 0), (sx, SERIF_RISE)]))
+    cs.append(poly([(sx - 190, CAP), (sx, CAP - SERIF_RISE), (sx + 60, CAP)]))
+    return cs, int(leg + lw / 2 + 170)
 
 
 def ring(cx, cy, rx, ry, stem=FIG_STEM, hair=FIG_HAIR):
@@ -351,47 +404,77 @@ def ring(cx, cy, rx, ry, stem=FIG_STEM, hair=FIG_HAIR):
     return [clockwise(outer), clockwise(inner)[::-1]]
 
 
+def cap_tall(contours):
+    """A, R: as tall as the letters whose outlines were offset (WEIGHT past the baseline and past the cap line)."""
+    k = (CAP + 2 * WEIGHT) / CAP
+    return [[(x, y * k - WEIGHT) for x, y in c] for c in contours]
+
+
 def draw_figure(d):
+    """The figures from bands (curved strokes cut straight across, as the rings), straight strokes as polygons, and
+    hairline bars, joined edge to edge or overlapping inside the ink (one letter, no seam): lining, tabular."""
     W, H = FIG_W, CAP
     adv = FIG_ADV
     m = (adv - W) / 2
-    T = FIG_STEM / 2
-    Hh = FIG_HAIR / 2
+    T, Hh, S = FIG_STEM / 2, FIG_HAIR / 2, FIG_STEM
 
     def X(x):
         return m + x
 
-    paths, cs = [], []
+    cs = []
     if d == "0":
         cs += ring(X(W / 2), H / 2, W / 2 - T, H / 2 - Hh + 12)
     elif d == "1":
-        paths += [line((X(W / 2), 0), (X(W / 2), H)), line((X(W / 2), H), (X(W / 2 - 230), H - 210)),
-                  line((X(W / 2 - 240), Hh), (X(W / 2 + 240), Hh))]
+        cx = X(W / 2)
+        tip = (cx - 290, H - 300)  # the flag: from the stem's top down to a point, its lower edge back into the stem
+        cs += [rect(cx - T, 0, cx + T, H), rect(cx - 250, 0, cx + 250, FIG_HAIR),
+               poly(bez((cx + T, H), (cx - 70, H - 40), tip, n=12) + bez(tip, (cx - 170, H - 300), (cx - T, H - 330), n=12)[1:])]
     elif d == "2":
-        paths += [arc(X(W / 2), H * 0.70, W / 2 - T, H * 0.30 - Hh, 165, -35) + [(X(T), Hh), (X(W), Hh)]]
+        cx, cy, rx, ry = X(W / 2), H * 0.70, W / 2 - T, H * 0.30 - Hh
+        cs.append(band(cx, cy, rx, ry, 160, -45))
+        out, inn = band_ends(cx, cy, rx, ry, -45, S, FIG_HAIR)
+        cs.append(poly([inn, out, (X(240), Hh), (X(0), Hh)]))  # the diagonal, from the bowl's cut to the base
+        cs += [rect(X(0), 0, X(W), FIG_HAIR), poly([(X(W), 0), (X(W), FIG_HAIR + 90), (X(W) - 90, FIG_HAIR)])]
     elif d == "3":
-        paths += [arc(X(W / 2), H * 0.76, W * 0.42, H * 0.24 - Hh, 150, -90),
-                  arc(X(W / 2 - 20), H * 0.27, W / 2 - T, H * 0.27 - Hh, 90, -150)]
+        mid = H * 0.545  # the middle hairline's centre: the bowls meet on it
+        cu, ru = (H - Hh + mid) / 2, (H - Hh - mid) / 2
+        cl, rl = (mid + Hh) / 2, (mid - Hh) / 2
+        cs += [band(X(W / 2), cu, W * 0.40, ru, 150, -90), band(X(W / 2 - 20), cl, W / 2 - T, rl, 90, -150)]
+        xl, xr = X(W / 2 - 0.22 * W), X(W / 2)
+        cs.append(poly([(xl, mid), (xl + 70, mid + Hh), (xr, mid + Hh), (xr, mid - Hh), (xl + 70, mid - Hh)]))
     elif d == "4":
-        top = H - Hh  # (its apex's mitre no higher than the other figures' tops)
-        paths += [[(X(W * 0.70), top), (X(T * 0.4), H * 0.30), (X(W), H * 0.30)], line((X(W * 0.70), top), (X(W * 0.70), 0))]
+        sx, yc, dw = X(W * 0.70), H * 0.30, FIG_HAIR * 1.7
+        x0 = X(0)
+
+        def diag(y):  # (the diagonal's outer edge: from the bar's left end up to the stem's top left)
+            return x0 + (y - yc) * (sx - T - x0) / (H - yc)
+        meet_y = yc + (sx - T - x0 - dw) / (sx - T - x0) * (H - yc)
+        cs += [rect(sx - T, 0, sx + T, H), rect(sx - 180, 0, sx + 180, FIG_HAIR),
+               poly([(x0, yc), (sx - T, H), (sx - T, meet_y), (x0 + dw, yc)]),
+               poly([(diag(yc - Hh), yc - Hh), (X(W), yc - Hh), (X(W), yc + Hh), (diag(yc + Hh), yc + Hh)])]
     elif d == "5":
-        paths += [line((X(W * 0.25), H - Hh), (X(W * 0.92), H - Hh)),
-                  line((X(W * 0.25), H - Hh), (X(W * 0.20), H * 0.56)),
-                  [(X(W * 0.20), H * 0.56)] + arc(X(W / 2 - 20), H * 0.30, W / 2 - T, H * 0.30 - Hh, 125, -150)]
+        xl, xr = X(W * 0.14), X(W * 0.92)
+        cx, cy, rx, ry = X(W / 2 - 10), H * 0.30, W / 2 - T + 10, H * 0.30 - Hh
+        vc = xl + T  # (the upright's centre: where the bowl starts from it)
+        a = math.degrees(math.acos(max(-1.0, min(1.0, (vc - cx) / rx))))
+        out, inn = band_ends(cx, cy, rx, ry, a, S, FIG_HAIR)
+        cs += [rect(xl, H - FIG_HAIR, xr, H), poly([(xr, H), (xr, H - 170), (xr - 70, H - FIG_HAIR)]),
+               poly([(xl, H), (xl + S, H), inn, out]), band(cx, cy, rx, ry, a, -150)]
     elif d == "6":
+        rt = W * 0.47
         cs += ring(X(W / 2), H * 0.31, W / 2 - T, H * 0.31 - Hh)
-        paths.append(bez((X(T), H * 0.33), (X(T), H * 0.85), (X(W * 0.45), H - Hh), (X(W * 0.88), H * 0.93)))
+        cs.append(band(X(T + rt), H * 0.31, rt, H * 0.69 - Hh, 180, 55))
     elif d == "7":
-        paths += [[(X(W * 0.05), H - Hh), (X(W), H - Hh), (X(W * 0.38), 0)]]
+        x0, foot, dw = X(W * 0.04), X(W * 0.38), S * 1.1
+        cs += [rect(x0, H - FIG_HAIR, X(W), H), poly([(x0, H), (x0 + 70, H - FIG_HAIR), (x0, H - 160)]),
+               poly([(X(W) - dw, H), (X(W), H), (foot + dw / 2, 0), (foot - dw / 2, 0)])]
     elif d == "8":
         cs += ring(X(W / 2), H * 0.76, W * 0.40, H * 0.24 - Hh)
         cs += ring(X(W / 2), H * 0.27, W / 2 - T, H * 0.27 - Hh)
     elif d == "9":
+        rt = W * 0.47
         cs += ring(X(W / 2), H * 0.69, W / 2 - T, H * 0.31 - Hh)
-        paths.append(bez((X(W - T), H * 0.67), (X(W - T), H * 0.15), (X(W * 0.55), Hh), (X(W * 0.12), H * 0.07)))
-    for p in paths:
-        cs += stroke(p, stem=FIG_STEM, hair=FIG_HAIR)
+        cs.append(band(X(W - T - rt), H * 0.69, rt, H * 0.69 - Hh, 0, -125))
     return cs, adv
 
 
@@ -438,7 +521,7 @@ def letter_contours(font, name):
                     if abs(dy) > 50 and abs(dx) < 0.18 * abs(dy) and (dy > 0) == (up > 0):
                         other = c[(2 * i - j) % n]
                         out_x = SERIF_LEN if other[0] < p[0] else -SERIF_LEN
-                        extra.append(wedge((p[0] - math.copysign(WEIGHT, out_x), p[1]), out_x + math.copysign(WEIGHT, out_x), up))
+                        extra.append(("wedge", p, wedge((p[0] - math.copysign(WEIGHT, out_x), p[1]), out_x + math.copysign(WEIGHT, out_x), up)))
     char = chr({v: k for k, v in font.getBestCmap().items()}.get(name, 32))
     # overshoots: sharp vertices at the letter's top or bottom
     for c in src:
@@ -461,18 +544,49 @@ def letter_contours(font, name):
                 extra.append(("spur", p, +1, ang))
             elif p[1] <= ymin + 40 and a[1] > p[1] and b[1] > p[1]:
                 extra.append(("spur", p, -1, ang))
+    # ... and short flat tops (bottoms) between two sides that close in towards them (M's shoulders: a stem and a
+    # diagonal): the same overshoot over the flat, so both shoulders of a letter are alike
+    for c in src:
+        n = len(c)
+        for line_y, d in ((ymax, +1), (ymin, -1)):
+            on = [abs(q[1] - line_y) <= 4 for q in c]
+            if all(on) or not any(on):
+                continue
+            start = next(i for i in range(n) if on[i] and not on[i - 1])
+            i = start
+            while True:
+                if on[i] and not on[i - 1]:
+                    j = i
+                    while on[(j + 1) % n]:
+                        j = (j + 1) % n
+                    x0, x1 = sorted((c[i][0], c[j][0]))
+                    if 40 <= x1 - x0 <= 140:  # (a shoulder's flat: an arm's end, X's, is wider)
+                        xm = (x0 + x1) / 2
+                        r1 = bracket(src, xm, line_y - d * SPUR_DEPTH)
+                        r2 = bracket(src, xm, line_y - d * 2 * SPUR_DEPTH)
+                        if r1 and r2 and (r1[1] - r1[0]) < 0.92 * (r2[1] - r2[0]):
+                            extra.append(("spur", (xm, line_y), d, 180.0))
+                i = (i + 1) % n
+                if i == start:
+                    break
     spurs = [e for e in extra if isinstance(e, tuple) and e[0] == "spur"]
-    others = [e for e in extra if not (isinstance(e, tuple) and e[0] == "spur")]
+    wedges = [e for e in extra if isinstance(e, tuple) and e[0] == "wedge"]
+    others = [e for e in extra if not isinstance(e, tuple)]
     # one per vertex: the sharpest within 120 units
     spurs.sort(key=lambda e: (e[3], e[1][0], e[1][1]))
     kept = []
     for s in spurs:
         if all(math.dist(s[1], k[1]) > 120 for k in kept):
             kept.append(s)
+    mid, half = (xmin + xmax) / 2, max((xmax - xmin) / 2, 1)
     for _, p, d, _a in kept:
-        o = overshoot(out, (p[0], p[1] + d * WEIGHT), d)
+        curl = max(-1.0, min(1.0, (p[0] - mid) / (0.5 * half)))  # (out from the middle; a middle vertex straight)
+        o = overshoot(out, (p[0], p[1] + d * WEIGHT), d, curl)
         if o:
             others.append(o)
+            # (no wedge serif at a corner the overshoot grows from)
+            wedges = [w for w in wedges if not (abs(w[1][1] - p[1]) <= 4 and abs(w[1][0] - p[0]) <= 220)]
+    others += [w[2] for w in wedges]
     if char in TERMINAL_HOOK + TERMINAL_SWELL:  # the top terminal: the outer edge of the top arm's end, at the right
         up = [p for p in allpts if p[1] > 0.6 * CAP and p[0] > xmax - 0.35 * (xmax - xmin)]
         if up:
@@ -498,8 +612,10 @@ def build(out_dir):
             continue
         if c == "A":
             contours, adv = draw_A()
+            contours = cap_tall(contours)
         elif c == "R":
             contours, adv = draw_R()
+            contours = cap_tall(contours)
         elif c.isdigit():
             contours, adv = draw_figure(c)
         elif c in "+-":

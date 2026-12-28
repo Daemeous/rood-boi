@@ -77,7 +77,11 @@ static int tc_flatten(const tc_shape* s, float step, tc_seg** out)
     for (int i = 0; i < s->n; i++) {
         const tc_pt* c = s->c[i].p;
         float l = tc_len(tc_sub(c[1], c[0])) + tc_len(tc_sub(c[2], c[1])) + tc_len(tc_sub(c[3], c[2]));
-        int m = (int)ceilf(l / step);
+        const tc_pt chord = tc_sub(c[3], c[0]);
+        const float cl = tc_len(chord), bend = 1e-4f * (cl > 1e-6f ? cl : 1.0f);
+        const int straight = cl > 1e-6f && fabsf(tc_cross(chord, tc_sub(c[1], c[0]))) / cl <= bend
+                          && fabsf(tc_cross(chord, tc_sub(c[2], c[0]))) / cl <= bend;
+        int m = straight ? 1 : (int)ceilf(l / step); /* (a line: one segment, its distance the same) */
         m = m < 1 ? 1 : m > 1024 ? 1024 : m;
         tc_pt a = c[0];
         for (int j = 1; j <= m; j++) {
@@ -104,16 +108,59 @@ static int tc_winding(const tc_seg* seg, int ns, float x, float y)
     }
     return w;
 }
+/* Segment a's parameters where it crosses the other segments (strictly inside both), sorted, into t (at most max). */
+static int tc_crossings(const tc_seg* seg, int ns, int a, float* t, int max)
+{
+    const tc_seg g = seg[a];
+    const float gx0 = fminf(g.x0, g.x1), gx1 = fmaxf(g.x0, g.x1), gy0 = fminf(g.y0, g.y1), gy1 = fmaxf(g.y0, g.y1);
+    const tc_pt p = { g.x0, g.y0 }, r = { g.x1 - g.x0, g.y1 - g.y0 };
+    int n = 0;
+    for (int k = 0; k < ns && n < max; k++) {
+        const tc_seg h = seg[k];
+        if (k == a || fmaxf(h.x0, h.x1) < gx0 || fminf(h.x0, h.x1) > gx1 || fmaxf(h.y0, h.y1) < gy0 || fminf(h.y0, h.y1) > gy1)
+            continue;
+        const tc_pt q = { h.x0, h.y0 }, e = { h.x1 - h.x0, h.y1 - h.y0 };
+        const float den = tc_cross(r, e);
+        if (fabsf(den) < 1e-12f)
+            continue; /* (parallel: a shared edge is classified whole) */
+        const float u = tc_cross(tc_sub(q, p), r) / den, v = tc_cross(tc_sub(q, p), e) / den;
+        if (v > 1e-5f && v < 1.0f - 1e-5f && u >= 0.0f && u <= 1.0f)
+            t[n++] = v;
+    }
+    for (int i = 1; i < n; i++) /* (insertion sort: few) */
+        for (int j = i; j > 0 && t[j - 1] > t[j]; j--) {
+            const float x = t[j];
+            t[j] = t[j - 1], t[j - 1] = x;
+        }
+    return n;
+}
 static void tc_distance(const tc_shape* s, int W, int H, int F, float band, float* d)
 {
     tc_seg* seg;
     int ns = tc_flatten(s, 1.0f / 16.0f, &seg);
-    /* the union's edge only: a segment with ink on both sides (inside an overlapping contour: a stroke's end under
-     * another, a spur's root) is no edge, and its distance would draw a seam */
-    tc_seg* edge = malloc(sizeof *edge * (size_t)(ns ? ns : 1));
-    int ne = 0;
+    /* the union's edge only: overlapping contours (a stroke's end under another, a spur's root) cut each other's segments
+     * where they cross, and a piece with ink on both sides is no edge (its distance would draw a seam inside the letter) */
+    tc_seg* piece = NULL;
+    int np = 0, piece_cap = 0;
     for (int k = 0; k < ns; k++) {
+        float t[64];
+        const int n = tc_crossings(seg, ns, k, t, 64);
         const tc_seg g = seg[k];
+        float t0 = 0.0f;
+        for (int i = 0; i <= n; i++) {
+            const float t1 = i < n ? t[i] : 1.0f;
+            if (t1 > t0) {
+                TC_GROW(piece, np, piece_cap);
+                piece[np++] = (tc_seg){ g.x0 + (g.x1 - g.x0) * t0, g.y0 + (g.y1 - g.y0) * t0, g.x0 + (g.x1 - g.x0) * t1,
+                    g.y0 + (g.y1 - g.y0) * t1 };
+            }
+            t0 = t1;
+        }
+    }
+    tc_seg* edge = malloc(sizeof *edge * (size_t)(np ? np : 1));
+    int ne = 0;
+    for (int k = 0; k < np; k++) {
+        const tc_seg g = piece[k];
         float ex = g.x1 - g.x0, ey = g.y1 - g.y0, l = sqrtf(ex * ex + ey * ey);
         if (l <= 0)
             continue;
@@ -172,7 +219,7 @@ static void tc_distance(const tc_shape* s, int W, int H, int F, float band, floa
             d[(size_t)Y * W + X] = wind ? dd : -dd;
         }
     }
-    free(xs), free(ws), free(seg), free(edge);
+    free(xs), free(ws), free(seg), free(piece), free(edge);
 }
 
 #endif

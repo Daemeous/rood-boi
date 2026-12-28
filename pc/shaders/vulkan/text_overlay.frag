@@ -37,8 +37,10 @@ void main() {
     vec3 texel;
     float w = max(max(footprint.x, footprint.y), 1.0 / 256.0);
     d += text_darken(t, w, vec3(pc.darken_amount, pc.darken_full, pc.darken_none));
+    bool direct = (t & 0x40000000u) != 0u;
     float alpha = text_colour(t, d, w, v_slot, texel, t);
     if (alpha < 0.002 || t == 0u) discard;
+    if (direct) texel = text_direct_rgb(ui_atlas, v_uv * float(s), lo * s, (hi + 1) * s - 1, o, texel);
     bool semi = (flags & 4u) != 0u && (t & 0x8000u) != 0u;
     if ((pc.pass == 4 && semi) || (pc.pass == 5 && !semi) || (pc.pass == 6 && (semi || alpha * v_fade < 1.0))) discard;
     vec3 c = pc.pass == 6 ? vec3(0.6, 0.0, 0.6) // (scaled.frag show_depth's UI magenta)

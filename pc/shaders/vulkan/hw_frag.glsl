@@ -128,8 +128,10 @@ void main() {
                 float d = text_distance(ui_atlas, v_uv * float(pc.ui_scale), lo * pc.ui_scale, (hi + 1) * pc.ui_scale - 1, o);
                 float w = max(max(footprint.x, footprint.y), 1.0 / 64.0);
                 d += text_darken(t, w * pc.darken_target, vec3(pc.darken_amount, pc.darken_full, pc.darken_none));
+                bool direct = (t & 0x40000000u) != 0u;
                 text_alpha = text_colour(t, d, w, v_res.y, texel, t);
                 if (text_alpha < 0.002) discard;
+                if (direct) texel = text_direct_rgb(ui_atlas, v_uv * float(pc.ui_scale), lo * pc.ui_scale, (hi + 1) * pc.ui_scale - 1, o, texel);
             }
         } else {
             ivec2 q = ivec2(floor(v_uv + 0.0001));

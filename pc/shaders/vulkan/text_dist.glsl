@@ -25,6 +25,24 @@ float text_distance(usampler2D atlas, vec2 p, ivec2 lo, ivec2 hi, ivec2 o) {
     return mix(mix(d00, d10, f.x), mix(d01, d11, f.x), f.y);
 }
 
+// A direct texel's colour (icons, the end screen's pictures: pc_ui_dist_direct) at point p, bilinear between the four nearest direct
+// texels as text_distance weighs them: an edge between two colours inside a picture (its fill into its outline) drawn smooth, not in
+// the atlas's texels. `own`: the nearest texel's (kept where no neighbour is direct).
+vec3 text_direct_rgb(usampler2D atlas, vec2 p, ivec2 lo, ivec2 hi, ivec2 o, vec3 own) {
+    p -= 0.5;
+    ivec2 b = ivec2(floor(p));
+    vec2 f = p - vec2(b);
+    vec3 sum = vec3(0.0);
+    float weight = 0.0;
+    for (int k = 0; k < 4; k++) {
+        ivec2 d = ivec2(k & 1, k >> 1);
+        uint u = texelFetch(atlas, clamp(b + d, lo, hi) + o, 0).r;
+        float w = (d.x != 0 ? f.x : 1.0 - f.x) * (d.y != 0 ? f.y : 1.0 - f.y);
+        if ((u & 0xc0000000u) == 0xc0000000u) { sum += rgb((u >> 14) & 0x7fffu) * w; weight += w; }
+    }
+    return weight > 0.0 ? sum / weight : own;
+}
+
 // Stem darkening (ui_text_stem_darkening; pc_ui_text_darken_shift is the CPU twin): the distance (PS1 pixels) added to text texel t drawn with edges w PS1
 // pixels wide, so its strokes grow by `p.x` output pixels (half on each side) at `p.y` pixels per em and below, by none from `p.z` up, linearly between.
 // The texel's em (PS1 pixels, bits 18-14 of a ramp, outlined or label texel; 0: not lettering) over w is its size on screen in pixels per em.
@@ -56,7 +74,7 @@ float text_colour(uint t, float d, float w, uint slot, out vec3 colour, out uint
     float body = clamp(0.5 + d / w, 0.0, 1.0), outer = clamp(0.5 + (d + 1.0) / w, 0.0, 1.0);
     if ((t & 0x40000000u) != 0u) { // a direct colour (icons)
         word = ((t >> 14) & 0x7fffu) | (((t >> 29) & 1u) << 15);
-        colour = rgb(word);
+        colour = rgb(word); // (the callers then blend it between texels: text_direct_rgb)
         return word == 0u ? 0.0 : body;
     }
     uint mode = (t >> 28) & 3u, hi = (t >> 23) & 15u, lo = (t >> 19) & 15u;
