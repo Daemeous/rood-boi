@@ -12,31 +12,18 @@ const pendingMusicId = psx.Global(c_int, "vs_field_pendingZoneMusicId");
 const pendingMusicSlot = psx.Global(c_int, "vs_field_pendingZoneMusicSlot");
 
 pub fn begin(id: c_int) void {
-    const zone = v.g._zoneContext();
     pendingMusicId.ptr().* = 0;
-    if (zone.zndCdFile == 0) {
+    if (v.g._zoneContext().zndCdFile == 0) {
         loadZnd(id);
     }
-    // ROOD_PC: while the old music fades out under this wait (loadZnd's fade, or the door's earlier one) the waits are heard: on an audio
-    // device they stay real vblanks (pc/src/game/SLUS_010.40/main.c pc_room_load_audible).
-    const musicOn = musicFadeEnabled();
-    const heard = musicOn and c.vs_main_getCurrentMusicId() != psx.at(psx.GlobalMany(u8, "vs_field_zoneMusicIds").ptr(), id).*;
-    c.pc_load_mark(if (heard) "znd wait (music fades)" else "znd wait");
-    if (heard) c.pc_room_load_audible(1);
-}
-
-pub fn loaded() bool {
-    return c.vs_main_cdSlotLoaded(v.g._zoneContext().zndCdFile) != 0;
 }
 
 /// orig: _finishLoadZnd (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// Queues zone file `id` unless one is queued, waits for it, frees its queue slot, hands its enemies, textures and
-/// map list to their loaders, frees it, and switches the music to the zone's (when the music is on, vs_audio_zoneMusicSwitchEnabled).
+/// Frees the zone file's read (queued by `begin`: a read is in when it is queued), hands its enemies, textures and map list to
+/// their loaders, frees it, and switches the music to the zone's (when the music is on, vs_audio_zoneMusicSwitchEnabled).
 pub fn finishLoadZnd(_: c_int) callconv(.c) void {
     const zone = v.g._zoneContext();
     const musicOn = musicFadeEnabled();
-    c.pc_room_load_audible(0);
-    c.pc_load_mark("znd wait done");
     c.vs_main_freeCdQueueSlot(zone.zndCdFile);
     zone.zndCdFile = 0;
     if (v.g.vs_state_sceneTimer().resetScope == 1) {
@@ -93,8 +80,7 @@ pub fn stepMusicLoad() bool {
         pendingMusicSlot.ptr().* = c.vs_main_loadMusicSlot(musicId, 3);
     }
     const slot = pendingMusicSlot.ptr().*;
-    if (slot != 0 and c.vs_main_clearMusicLoadSlot(3) != 0)
-        return false;
+    if (slot != 0) c.vs_main_clearMusicLoadSlot(3);
 
     v.g._zoneContext().musicSlot = slot;
     pendingMusicId.ptr().* = 0;

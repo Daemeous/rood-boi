@@ -666,6 +666,10 @@ paths = ["pc/src/game/SLUS_010.40/main.c", "pc/src/boot_sdk.c", "pc/src/project_
 suites = ["load_screen_smoke", "room_load_smoke", "title_fade_smoke", "opening_smoke", "quit_smoke"]
 
 [[rule]]
+paths = ["game/battle/load_etm.zig", "game/battle/process_object_data_queue.zig"]
+suites = ["etm_load_fail_smoke"]
+
+[[rule]]
 paths = ["pc/src/game/TITLE/*"]
 suites = ["title_fade_smoke", "skip_intro_smoke", "opening_smoke", "input:*", "snapshot_equivalence",
           "interp_menu_2d_smoke", "widescreen_smoke", "save_menu_smoke", "movie_smoke", "classic_parity_vulkan"]

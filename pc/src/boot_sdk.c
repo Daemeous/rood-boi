@@ -605,8 +605,8 @@ void pc_load_mark(const char* label)
     pc_format(line, sizeof line, "[load] %-28s tick=%d ms=%.0f", label, ticks, t - t0);
     pc_log_line(line);
 }
-/* ROOD_LOAD_TRACE=1: the life of a queue slot, "[queue] <A|E|R|L|F> <file> slot=<n> tick=<vsyncs> ..." (allocated, enqueued with its place
- * in line, read, Loaded, freed): the latency every wait of the game on a file is made of (main.c's queue, plans/2026-11-29-t9-disc-assets.md). */
+/* ROOD_LOAD_TRACE=1: the life of a queue slot, "[queue] <A|E|R|F> <file> slot=<n> tick=<vsyncs> ..." (allocated, enqueued, read, freed:
+ * main.c's queue, plans/2026-11-29-t9-disc-assets.md). */
 void pc_queue_trace(const char* event, const char* file, int slot, int detail)
 {
     char line[160];

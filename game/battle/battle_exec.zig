@@ -55,20 +55,15 @@ const Phase = enum(c_int) {
     ashley_load_poll,
     ashley_load_wait,
     zone_load,
-    zone_load_poll,
-    zone_load_wait,
-    zone_sound_poll,
+    // (the numbers are kept: a saved game holds the phase. 4, 5, 9 and 10 were the zone's and room's read polls, 11, 12 and 16 the
+    // story scene's sound waits: a read is in when it is queued, so none of them waited)
+    zone_sound_poll = 6,
     zone_sound_wait,
     room_load,
-    room_load_poll,
-    room_load_wait,
-    room_story_poll,
-    room_story_wait,
-    room_actors_poll,
+    room_actors_poll = 13,
     room_actors_wait,
     frame,
-    story_wait,
-    field_wait,
+    field_wait = 17,
     // (18 and 22 were the second controller's frame step: a phase in a save state keeps its number)
     room_unload = 19,
     room_fade,
@@ -85,8 +80,7 @@ const lastActorPlacement = psx.Global(v.func_8006EBF8_t, "vs_battle_lastActorPla
 extern fn vs_boot_stepAshleyEquipment() c_int;
 extern fn vs_main_beginGametimeFieldWait(c_int) c_int;
 extern fn vs_main_endGametimeFieldWait() void;
-extern fn pc_story_frame_waiting() c_int;
-extern fn pc_story_room_load_step() c_int;
+extern fn pc_story_room_load_step() void;
 
 fn setPhase(phase: Phase) void {
     battlePhase.ptr().* = @intFromEnum(phase);
@@ -638,33 +632,19 @@ pub fn battleExec() callconv(.c) void {
                 setPhase(.ashley_load_poll);
             },
             .zone_load => {
-                zone_load.begin(v.g.vs_field_pendingDestinationDoor().zndId);
-                setPhase(.zone_load_poll);
+                const id = v.g.vs_field_pendingDestinationDoor().zndId;
+                zone_load.begin(id);
+                c._finishLoadZnd(id);
+                setPhase(.zone_sound_poll);
             },
             .room_load => {
-                room_load.begin(v.g.vs_field_pendingDestinationDoor().mpdId);
-                setPhase(.room_load_poll);
-            },
-            .zone_load_poll, .room_load_poll => {
-                const zone = phase == .zone_load_poll;
-                if (if (zone) zone_load.loaded() else room_load.loaded()) {
-                    if (zone) {
-                        c._finishLoadZnd(v.g.vs_field_pendingDestinationDoor().zndId);
-                        setPhase(.zone_sound_poll);
-                    } else {
-                        c.vs_field_finishRoomLoad(v.g.vs_field_pendingDestinationDoor().mpdId);
-                        setPhase(.room_story_poll);
-                    }
-                } else if (vs_main_beginGametimeFieldWait(0) != 0) {
-                    setPhase(if (zone) .zone_load_wait else .room_load_wait);
-                    return;
-                } else {
-                    vs_main_endGametimeFieldWait();
-                }
-            },
-            .zone_load_wait, .room_load_wait => {
-                vs_main_endGametimeFieldWait();
-                setPhase(if (phase == .zone_load_wait) .zone_load_poll else .room_load_poll);
+                const id = v.g.vs_field_pendingDestinationDoor().mpdId;
+                room_load.begin(id);
+                c.vs_field_finishRoomLoad(id);
+                pc_story_room_load_step();
+                c.pc_room_warp_room_loaded();
+                c.vs_field_spawnRoomActors();
+                setPhase(.room_actors_poll);
             },
             .zone_sound_poll => {
                 if (zone_load.stepMusicLoad()) {
@@ -679,22 +659,6 @@ pub fn battleExec() callconv(.c) void {
             .zone_sound_wait => {
                 vs_main_endGametimeFieldWait();
                 setPhase(.zone_sound_poll);
-            },
-            .room_story_poll => {
-                if (pc_story_room_load_step() != 0) {
-                    c.pc_room_warp_room_loaded();
-                    c.vs_field_spawnRoomActors();
-                    setPhase(.room_actors_poll);
-                } else if (vs_main_beginGametimeFieldWait(0) != 0) {
-                    setPhase(.room_story_wait);
-                    return;
-                } else {
-                    vs_main_endGametimeFieldWait();
-                }
-            },
-            .room_story_wait => {
-                vs_main_endGametimeFieldWait();
-                setPhase(.room_story_poll);
             },
             .room_actors_poll => {
                 if (room_actors.step()) {
@@ -714,11 +678,6 @@ pub fn battleExec() callconv(.c) void {
             },
             .frame => {
                 c.pc_story_frame();
-                if (pc_story_frame_waiting() != 0) {
-                    fieldsRemaining.ptr().* = vs_main_beginGametimeFieldWait(0);
-                    setPhase(.story_wait);
-                    continue;
-                }
                 if (!prepareFrame()) {
                     if (transitionFinished()) setPhase(.room_unload);
                     continue;
@@ -727,16 +686,12 @@ pub fn battleExec() callconv(.c) void {
                 fieldsRemaining.ptr().* = vs_main_beginGametimeFieldWait(v.g.vs_gametime_tickspeed().*);
                 setPhase(.field_wait);
             },
-            .story_wait, .field_wait, .room_fade_wait => {
+            .field_wait, .room_fade_wait => {
                 if (fieldsRemaining.ptr().* > 0) {
                     fieldsRemaining.ptr().* -= 1;
                     return;
                 }
                 vs_main_endGametimeFieldWait();
-                if (phase == .story_wait) {
-                    setPhase(.frame);
-                    continue;
-                }
                 if (phase == .room_fade_wait) {
                     field_frame.draw(room_unload.fadeOrderingTable());
                     roomFadeBuffers.ptr().* -= 1;

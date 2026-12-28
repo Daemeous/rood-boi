@@ -235,15 +235,13 @@ def main():
                   f"delay 0: the loads keep presenting (one of at least {MIN_TICKS}, {SUM_TICKS} in all)")
             check("loading screen shown (delay)" not in labels, "delay 0: no NOW LOADING picture over a room change")
     arrived, alive, log = run_case(args.card, out, "device", {"load_screen": "auto"}, device=True)
-    got, labels = entries(log)
+    got, _ = entries(log)
     print("  device: " + ", ".join(f"{z}/{r}: {t} vblanks {ms} ms" for (z, r), (t, ms) in zip(ROOMS, got)), flush=True)
     if not args.report:
-        # with a device the old music's fade-out is heard by the wall clock: the waits under it (the zone file's, while the music changes) stay
-        # real vblanks. The fade starts with the door's own (real) frames and the music stops as the zone file is ready, so on this disc the
-        # file is there at once: the room entries keep at most a vblank, and the rule saw the music change (its mark) in the zone changes.
+        # with a device the sound runs by the wall clock (its own thread): the room entries still skip their waits, the zone file being in when
+        # it is queued (no wait under the old music's fade-out is left to be heard).
         check(all(arrived) and len(got) == len(ROOMS) and alive, "device: every room entry reaches its room")
-        check(all(t <= 2 for t, _ in got), "device: a room entry keeps at most 2 real vblanks (the waits under a music fade-out)")
-        check(sum(1 for l in labels if l == "znd wait (music fades)") >= 2, "device: the zone files' waits under a music change are marked audible")
+        check(all(t == 0 for t, _ in got), "device: a room entry keeps no real vblank")
     if not args.report:
         for room, diffs in same_state(args.card, out):
             check(not any(diffs), f"auto: zone {room[0]} room {room[1]} reaches the state always does at {STATE_OFFSETS} vsyncs after the load"

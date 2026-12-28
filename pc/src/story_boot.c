@@ -85,8 +85,6 @@ void pc_story_cancel(void)
 /* The take is under way (or it gave up): idle again. */
 void pc_story_done(void) { phase = STORY_IDLE; }
 
-static int roomSoundSlot;
-static int roomSoundWaits;
 
 static void apply(void)
 {
@@ -97,8 +95,6 @@ static void apply(void)
     memcpy(&vs_state_savedEntryDoor, door, sizeof door);
     pc_game_phase = 0; /* (an idle demo is a game now) */
     story_log("[story] starting in zone %d room %d%s", door[0], door[1], event >= 0 ? " (then its event)" : "");
-    roomSoundSlot = 0;
-    roomSoundWaits = 0;
     phase = STORY_BOOTING;
     ++boots;
 }
@@ -115,69 +111,49 @@ void pc_story_title_exit(int start_state)
  * game starts it afresh (does not return). */
 static int idle_frames; /* frames the room has had no event (a trigger's scene waits for that) */
 static void start_event(void);
-static int releasingSoundSlot;
-
-int pc_story_frame_waiting(void)
-{
-    return releasingSoundSlot != 0;
-}
-
 void pc_story_frame(void)
 {
-    if (!releasingSoundSlot) {
-        if (phase == STORY_LOADED && event >= 0) {
-            /* Some rooms are dark until the scene event starts and never reach the field trigger. */
-            idle_frames = vs_event_playbackPhase == 0 && vs_event_roomChangeState == 0 ? idle_frames + 1 : 0;
-            if (idle_frames >= 60)
-                start_event();
-            return;
-        }
-        if (phase != STORY_PENDING || vs_event_roomChangeState != 0)
-            return;
-        apply();
-        releasingSoundSlot = 1;
+    unsigned slot;
+
+    if (phase == STORY_LOADED && event >= 0) {
+        /* Some rooms are dark until the scene event starts and never reach the field trigger. */
+        idle_frames = vs_event_playbackPhase == 0 && vs_event_roomChangeState == 0 ? idle_frames + 1 : 0;
+        if (idle_frames >= 60)
+            start_event();
+        return;
     }
+    if (phase != STORY_PENDING || vs_event_roomChangeState != 0)
+        return;
+    apply();
 
     /* The battle restart replaces the heap. Release each sound set before
-     * rebuilding it, waiting one field when its queue still owns it. */
-    while (releasingSoundSlot <= 3) {
-        if (vs_main_freeSfxQueueSlot(releasingSoundSlot) == 1)
-            return;
-        vs_main_freeSfx(releasingSoundSlot);
-        ++releasingSoundSlot;
+     * rebuilding it (its read, in when it was queued, then the set). */
+    for (slot = 1; slot <= 3; ++slot) {
+        vs_main_freeSfxQueueSlot(slot);
+        vs_main_freeSfx(slot);
     }
-    releasingSoundSlot = 0;
     vs_main_freeMusic(1);
     vs_main_jumpToBattle();
 }
 
-/* The room loader polls the scene's existing sound requests between fields. */
-int pc_story_room_load_step(void)
+/* The room loader loads the scene's sound sets (each read is in when it is queued). */
+void pc_story_room_load_step(void)
 {
-    if (phase != STORY_BOOTING)
-        return 1;
-    while (roomSoundSlot < 3) {
-        int slot = roomSoundSlot + 1;
-        if (sounds[roomSoundSlot] <= 0) {
-            ++roomSoundSlot;
-            continue;
-        }
-        if (roomSoundWaits == 0)
-            vs_main_loadSfxSlot(sounds[roomSoundSlot], slot);
-        if (vs_main_freeSfxQueueSlot(slot) == 1 && ++roomSoundWaits < 600)
-            return 0;
+    int i;
 
-        story_log("[story] sound set %d in slot %d%s", sounds[roomSoundSlot], slot,
-            roomSoundWaits >= 600 ? ": not loaded" : "");
-        ++roomSoundSlot;
-        roomSoundWaits = 0;
+    if (phase != STORY_BOOTING)
+        return;
+    for (i = 0; i < 3; ++i) {
+        if (sounds[i] <= 0)
+            continue;
+        vs_main_loadSfxSlot(sounds[i], i + 1);
+        vs_main_freeSfxQueueSlot(i + 1);
+        story_log("[story] sound set %d in slot %d", sounds[i], i + 1);
     }
     if (sounds[3] > 0)
         vs_main_setCurrentSfx(sounds[3]);
-    roomSoundSlot = 0;
     phase = STORY_LOADED;
     story_log("[story] zone %d room %d loaded", vs_field_pendingDestinationDoor.zndId, vs_field_pendingDestinationDoor.mpdId);
-    return 1;
 }
 
 /* room_warp.c pc_room_warp_poll (the field, where triggers start events):

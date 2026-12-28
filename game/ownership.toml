@@ -1829,7 +1829,7 @@ unit = "pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c"
 functions = [
     { addr = 0x800B66E4, name = "vs_battle_script_43_44_nop", zig = "vs_battle_script_43_44_nop.vs_battle_script_43_44_nop" },
     { addr = 0x800B66EC, name = "vs_event_scriptYieldFrame", zig = "vs_event_scriptYieldFrame.vs_event_scriptYieldFrame" },
-    { addr = 0x800B66F4, name = "vs_event_scriptWaitForEventFile", zig = "vs_event_scriptWaitForEventFile.vs_event_scriptWaitForEventFile" },
+    { addr = 0x800B66F4, name = "vs_event_scriptWaitForEventFile", zig = "vs_battle_script_43_44_nop.vs_battle_script_43_44_nop" },
     { addr = 0x800B6724, name = "vs_battle_script_0C_waitGimLoad", zig = "vs_battle_script_0C_waitGimLoad.vs_battle_script_0C_waitGimLoad" },
     { addr = 0x800B6744, name = "vs_event_scriptBeginSkippableCutscene", zig = "vs_event_scriptBeginSkippableCutscene.vs_event_scriptBeginSkippableCutscene" },
     { addr = 0x800B6868, name = "vs_event_scriptEndCutsceneAndJump", zig = "vs_event_scriptEndCutsceneAndJump.vs_event_scriptEndCutsceneAndJump" },

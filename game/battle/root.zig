@@ -1548,7 +1548,6 @@ pub const script_play_menu_select_sfx = @import("script_play_menu_select_sfx.zig
 pub const set_state_flag = @import("set_state_flag.zig");
 pub const vector_add = @import("vector_add.zig");
 pub const vector_subtract = @import("vector_subtract.zig");
-pub const vs_event_scriptWaitForEventFile = @import("vs_event_scriptWaitForEventFile.zig");
 pub const vs_event_scriptInitActorDialogBox = @import("vs_event_scriptInitActorDialogBox.zig");
 pub const vs_event_scriptReleaseGimImageSet = @import("vs_event_scriptReleaseGimImageSet.zig");
 pub const vs_event_scriptSetDialogTransitionDuration = @import("vs_event_scriptSetDialogTransitionDuration.zig");

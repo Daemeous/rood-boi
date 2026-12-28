@@ -1078,11 +1078,7 @@ int vs_ending_exec(void)
             break;
         case endingReadIllustration:
             vs_main_endGametimeFieldWait();
-            if (!vs_main_cdSlotLoaded(_illustrationSlot)) {
-                _endingFieldsRemaining = vs_main_beginGametimeFieldWait(0);
-                break;
-            }
-            vs_main_freeCdQueueSlot(_illustrationSlot);
+            vs_main_freeCdQueueSlot(_illustrationSlot); /* (in: a read is in when it is queued) */
             if (++_illustration < 16) {
                 _endingPhase = endingQueueIllustration;
             } else {
@@ -1679,10 +1675,7 @@ static int vs_ending_loadClearResultsStep(void)
 
     } else if (_submenuState == 1) {
 
-        if (!vs_main_cdSlotLoaded(cdSlot)) {
-            return 0;
-        }
-
+        /* (the file is in: a read is in when it is queued; the step stays, as the original's poll) */
         for (i = 0; i < 3; ++i) {
 
             _parseTim(timData + i * 0x8220, &sp10);
@@ -1758,10 +1751,7 @@ static int vs_ending_loadClearResultsStep(void)
 
     } else if (_submenuState == 3) {
 
-        if (!vs_main_cdSlotLoaded(cdSlot)) {
-            return 0;
-        }
-
+        /* (the file is in: a read is in when it is queued; the step stays, as the original's poll) */
         _parseTim(timData, &sp10);
 
         if (sp10.paddr != NULL) {

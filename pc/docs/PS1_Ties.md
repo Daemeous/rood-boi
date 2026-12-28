@@ -59,9 +59,9 @@ of the game's data.
   a file, each read of its own file (two of the game's reads name a file and its companion: each is read from its own),
   and the two streams (the intro movie, the ending's music) are read by sector index as they are needed. There is no
   emulated CD drive.
-- **What is still PS1-shaped about loading.** The game's queue's shape: 32 slots, held by pointer in the game's state
-  (a file is read and Loaded when it is asked for; the owner chose immediate loads, 2026-12-22), and game loops that wait for
-  their loads by polling each frame. The waits no longer sleep: with `load_screen auto` (the default) a load finishes
+- **What is still PS1-shaped about loading.** The game's queue's shape: 32 slots, held by handle in the game's state
+  (a file is read when it is asked for; the owner chose immediate loads, 2026-12-22, and the polls that waited for a load
+  are gone, C8 S7), and the steps those polls stood in, which the loaders still take a call or a field each. The waits no longer sleep: with `load_screen auto` (the default) a load finishes
   as soon as its work is done and NOW LOADING appears only if it is still going after `load_screen_delay` (0.5 s);
   `load_screen always` gives the original picture and waits.
 
@@ -320,8 +320,8 @@ textures as assets (T5).
 (`vs_main_DiscRead`: its pool slot and the slot's generation), and a slot is `{asset, sector in the file, size}`;
 `pc_asset_read(asset, sector, size, dest)` is the one reader. No overlay file is read (T10: its module is opened; the
 queue refuses such a read by name), and the main menu's background is a read of its own file
-(`vs_main_loadMenuBackground`). The game asks `vs_main_cdSlotLoaded` / `Dispatched`; a read is Loaded when it is
-queued. A read never runs on past its file's last sector (the reader stops the game with the file's name); the one read
+(`vs_main_loadMenuBackground`). A read is in when it is queued, so the game no longer asks whether it is: its polls are
+gone (the sound bank still asks `vs_main_cdSlotDispatched`, for the sound chip's transfer); the steps they took stay. A read never runs on past its file's last sector (the reader stops the game with the file's name); the one read
 the original made across two files laid out together (the memory card screen's data and its text) reads each file by
 name. A full queue stops the game with a named error. Streams are read by asset and sector index (`pc_asset_stream_sector`).
 
@@ -336,9 +336,9 @@ spawns) comes two fields a file sooner. Needs the player's disc image or the ext
 **Status.** Mostly native (plan `plans/2026-11-29-t9-disc-assets.md`, steps 1 to 7 slice b and the disc-sector reads,
 2026-12-06; 2026-12-22: no read across files, no dead error state, a named error for a full queue, the latency no longer a
 setting). Native (2026-12-22): the owner chose immediate loads (D2 in `plans/2026-12-22-off-the-ps1-remaining.md`), so
-a file is read and Loaded when it is asked for; the queue's passes, its line, the Reading and Enqueued states and the
-charge-skip pump's early read are gone. Left, as residue of other rows: the 32 slots held by pointer (handles: C8 S4,
-after the save-state work, done in C8 S4) and the per-frame polling. The disc's own records of files are spans by the
+a file is read when it is asked for; the queue's passes, its line, the Reading, Enqueued and Loaded states, the
+charge-skip pump's early read and the game's polls of its reads (C8 S7) are gone; the slots are held by handle (C8 S4).
+Left: the steps the polls stood in (kept by D2: removing them changes the frame steps). The disc's own records of files are spans by the
 time the game reads them (C8 S6); the executable's model tables still count sectors from a first file
 (`vs_main_assetAfter`), for the named records of N4.
 

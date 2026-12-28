@@ -5,8 +5,7 @@
 
 enum vs_main_CdQueueState {
     vs_main_CdQueueStateFree = 0,
-    vs_main_CdQueueStateAllocated = 1,
-    vs_main_CdQueueStateLoaded = 4,
+    vs_main_CdQueueStateAllocated = 1, /* held: read when it was enqueued (no poll asks whether it is in) */
     vs_main_CdQueueStateDispatched = 7,
 };
 

@@ -8009,13 +8009,11 @@ extern void pc_work_ticks_new_field(void); /* boot_runtime.c */
 extern void pc_frame_kept_close(void); /* draw_items.c */
 extern void pc_frame_boundary(void); /* draw_items.c */
 extern void pc_audio_frame(void);       /* audio_libspu.c */
-extern int pc_audio_device_clocked(void); /* audio_output.c */
 extern int pc_load_clock_due(void);   /* 1 when load_screen_delay has passed since it */
 void pc_load_mark(const char*); /* boot_sdk.c: the ROOD_LOAD_TRACE log */
 static int _loadPhase __attribute__((section(".data.rood_host")));
 static int _loadShown __attribute__((section(".data.rood_host")));
 static int _loadSkipped __attribute__((section(".data.rood_host")));
-static int _loadAudible __attribute__((section(".data.rood_host"))); /* 1: waits that play sound on a device's clock (pc_room_load_audible) */
 static int _loadRoom __attribute__((section(".data.rood_host"))); /* 1: a room-to-room load (pc_room_load_begin): no picture, the screen stays black */
 static void _showLoadingPicture(void);
 #endif
@@ -8088,7 +8086,6 @@ static void _loadBegin(void)
     _loadShown = 0;
     _loadSkipped = 0;
     _loadRoom = 0;
-    _loadAudible = 0;
     pc_load_clock_begin();
 }
 
@@ -8096,11 +8093,6 @@ static void _loadBegin(void)
  * sound slots and the object-data queue's drain wait for vblanks as the PS1's reads did (about 22 vblanks per room entry). The same
  * load as the title's into the game: while it runs its waits are not slept (_loadSkipsVSync), it ends at the first field frame. Past
  * load_screen_delay the waits are real vblanks again so the window presents (the screen is still the transition's black: no picture). */
-/* The room load's waits during which the sound that is playing is still heard to change (the old music's fade-out while the zone file loads:
- * finish_load_znd.zig). With an audio device the sound runs by the wall clock (its own thread), where no field can be added, so these waits
- * stay real vblanks there; the other sound's clock is the fields, and each skipped wait runs one (_loadSkipsVSync). */
-void pc_room_load_audible(int on) { _loadAudible = on; }
-
 void pc_room_load_begin(void)
 {
     _loadBegin();
@@ -8134,9 +8126,6 @@ static int _loadSkipsVSync(void)
      * slept, whatever the host's timing: a load shorter than the delay takes the same vblanks on every run (a wall-clock rule here would
      * make the vsync of the game's first frame vary with the machine's load). The count is a guard against a loop that never ends. */
     if (_loadShown || ++_loadSkipped > 2000) {
-        return 0;
-    }
-    if (_loadRoom && _loadAudible && pc_audio_device_clocked()) {
         return 0;
     }
     if (_loadRoom) {
@@ -9616,15 +9605,6 @@ vs_main_DiscRead vs_main_allocateDataSlot(vs_main_FileSpan const* file)
     return _allocateCdQueueSlot(file->asset, file->sector, file->size);
 }
 
-/* A read no longer held is not Loaded, as the original's freed slot was not: the game's poll keeps waiting. Only a held read's
- * slot is looked at, never one reused since. */
-int vs_main_cdSlotLoaded(vs_main_DiscRead read)
-{
-    vs_main_CdQueueSlot const* slot = _liveDiscRead(read);
-
-    return slot && slot->state == vs_main_CdQueueStateLoaded;
-}
-
 /* The sound bank's slot is handed to the sound chip's transfer once Loaded; its transfer ends the slot's life. */
 int vs_main_cdSlotDispatched(vs_main_DiscRead read)
 {
@@ -9643,8 +9623,8 @@ void vs_main_freeCdQueueSlot(vs_main_DiscRead read)
     slot->state = vs_main_CdQueueStateFree;
 }
 
-/* A file is read when it is asked for: the slot is Loaded at once (the host's reads are synchronous), and the game's waits for its
- * loads find it there. The priority enqueue is the same (nothing waits in line). */
+/* A file is read when it is asked for (the host's reads are synchronous), so the game asks nothing more of it before freeing it:
+ * the slot stays Allocated, and no Loaded state is kept. The priority enqueue is the same (nothing waits in line). */
 void vs_main_cdEnqueue(vs_main_DiscRead read, void* dest)
 {
     vs_main_CdQueueSlot* slot = _discRead(read, "enqueued");
@@ -9652,8 +9632,6 @@ void vs_main_cdEnqueue(vs_main_DiscRead read, void* dest)
 
     pc_queue_trace("E", pc_asset_path(slot->asset), index, 0);
     _readSlot(slot, index, dest);
-    pc_queue_trace("L", pc_asset_path(slot->asset), index, 0);
-    slot->state = vs_main_CdQueueStateLoaded;
 }
 
 void vs_main_cdEnqueuePriority(vs_main_DiscRead read, void* dest) { vs_main_cdEnqueue(read, dest); }
@@ -9836,34 +9814,22 @@ int vs_main_loadMusicSlot(int id, int targetSlot)
     return 0;
 }
 
-int vs_main_clearMusicLoadSlot(u_int slot)
+/* Frees a music file's read. It returned 1 while the read was not yet in, for the caller to wait: a read is in when it is queued. */
+void vs_main_clearMusicLoadSlot(u_int slot)
 {
-    if ((slot - 1) < 4) {
-        if (vs_main_soundData.musicQueueSlot[slot - 1] != 0) {
-            if (vs_main_cdSlotLoaded(vs_main_soundData.musicQueueSlot[slot - 1])) {
-                vs_main_freeCdQueueSlot(
-                    vs_main_soundData.musicQueueSlot[slot - 1]);
-                vs_main_soundData.musicQueueSlot[slot - 1] = VS_DISC_READ_NONE;
-                return 0;
-            }
-            return 1;
-        }
+    if ((slot - 1) < 4 && vs_main_soundData.musicQueueSlot[slot - 1] != VS_DISC_READ_NONE) {
+        vs_main_freeCdQueueSlot(vs_main_soundData.musicQueueSlot[slot - 1]);
+        vs_main_soundData.musicQueueSlot[slot - 1] = VS_DISC_READ_NONE;
     }
-    return 0;
 }
 
-int vs_main_clearMusicLoadQueue(void)
+void vs_main_clearMusicLoadQueue(void)
 {
-    int i;
-    int ret;
+    u_int i;
 
-    ret = 0;
-    i = 0;
-    do {
-        ret |= vs_main_clearMusicLoadSlot(++i);
-    } while (i < 4);
-
-    return ret;
+    for (i = 1; i <= 4; ++i) {
+        vs_main_clearMusicLoadSlot(i);
+    }
 }
 
 int vs_main_freeMusic(int slotId)
@@ -10320,20 +10286,13 @@ int vs_main_loadSfxSlot(int id, u_int slot)
     return 0;
 }
 
-int vs_main_freeSfxQueueSlot(u_int slot)
+/* Frees a sound set's read (as vs_main_clearMusicLoadSlot: no wait is left). */
+void vs_main_freeSfxQueueSlot(u_int slot)
 {
-    if ((slot - 1) < 3) {
-        if (vs_main_soundData.sfxQueueSlot[slot - 1] != VS_DISC_READ_NONE) {
-            if (vs_main_cdSlotLoaded(vs_main_soundData.sfxQueueSlot[slot - 1])) {
-                vs_main_freeCdQueueSlot(
-                    vs_main_soundData.sfxQueueSlot[slot - 1]);
-                vs_main_soundData.sfxQueueSlot[slot - 1] = VS_DISC_READ_NONE;
-                return 0;
-            }
-            return 1;
-        }
+    if ((slot - 1) < 3 && vs_main_soundData.sfxQueueSlot[slot - 1] != VS_DISC_READ_NONE) {
+        vs_main_freeCdQueueSlot(vs_main_soundData.sfxQueueSlot[slot - 1]);
+        vs_main_soundData.sfxQueueSlot[slot - 1] = VS_DISC_READ_NONE;
     }
-    return 0;
 }
 
 int vs_main_setCurrentSfx(int id)
@@ -10637,11 +10596,9 @@ int vs_main_processSoundQueue(void)
             }
             return 1;
         }
-        if (vs_main_cdSlotLoaded(vs_main_soundData.soundQueueSlot)) {
-            vs_main_cdSlotDispatch(vs_main_soundData.soundQueueSlot);
-            vs_audio_samplesLoadMusicBank(vs_main_soundData.soundData, 0);
-            return 1;
-        }
+        /* (not yet handed to the sound chip: the file is in, a read is in when it is queued) */
+        vs_main_cdSlotDispatch(vs_main_soundData.soundQueueSlot);
+        vs_audio_samplesLoadMusicBank(vs_main_soundData.soundData, 0);
         return 1;
     }
     return 0;

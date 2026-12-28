@@ -6,7 +6,7 @@ const v = @import("views_30DB0");
 const c = @import("c_30DB0");
 
 /// orig: _loadWep (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c)
-/// Finds the weapon model among the loaded ones or starts its CD read; returns -1 while the read is pending, else the parse result.
+/// Finds the weapon model among the loaded ones or starts its CD read; returns -1 while the load takes another step (the read's step stays, as the original's poll), else the parse result.
 pub fn loadWep(arg0: ?*v.vs_battle_objectData) callconv(.c) c_int {
     const obj = arg0.?;
     if (obj.modelId == 0 or obj.modelId >= 0x80) {
@@ -60,11 +60,7 @@ pub fn loadWep(arg0: ?*v.vs_battle_objectData) callconv(.c) c_int {
     }
 
     if (!skipToParse) {
-        // case 1: wait for the read; once it is done, release its slot and move on.
-        const slot = v.g._wepCdSlot().*;
-        if (c.vs_main_cdSlotLoaded(slot) == 0) {
-            return -1;
-        }
+        // case 1: the read is in (a read is in when it is queued): release its slot and move on.
         c.vs_main_freeCdQueueSlot(v.g._wepCdSlot().*);
         v.g._loadShpState().* = 2;
         return -1;

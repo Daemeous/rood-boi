@@ -6,7 +6,7 @@ const v = @import("views_6F014");
 const c = @import("c_6F014");
 
 /// orig: _loadfile (pc/src/game/BATTLE/BATTLE.PRG/6F014.c)
-/// Queues a CD read of `size` bytes of file `asset` into buf, or once it has loaded frees its slot and reports done.
+/// Queues a CD read of `size` bytes of file `asset` into buf, or at the next call frees its slot (a read is in when it is queued) and reports done.
 fn loadFile(asset: c_int, size: c_int, buf: ?*anyopaque) c_int {
     if (v.g.vs_effects_resourceReadSlot().* == 0) {
         const slot = c.vs_main_allocateAssetSlot(asset, size);
@@ -15,14 +15,9 @@ fn loadFile(asset: c_int, size: c_int, buf: ?*anyopaque) c_int {
         return 1;
     }
 
-    const slot = v.g.vs_effects_resourceReadSlot().*;
-    if (c.vs_main_cdSlotLoaded(slot) != 0) {
-        c.vs_main_freeCdQueueSlot(slot);
-        v.g.vs_effects_resourceReadSlot().* = 0;
-        return 0;
-    }
-
-    return 1;
+    c.vs_main_freeCdQueueSlot(v.g.vs_effects_resourceReadSlot().*);
+    v.g.vs_effects_resourceReadSlot().* = 0;
+    return 0;
 }
 
 /// orig: vs_effects_loadEffectPackage (pc/src/game/BATTLE/BATTLE.PRG/6F014.c)

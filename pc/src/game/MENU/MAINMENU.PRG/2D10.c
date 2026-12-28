@@ -1178,15 +1178,9 @@ int vs_mainMenu_loadItemText(int load)
         return 1;
     }
 
-    if (vs_main_cdSlotLoaded(workshopTextSlot)) {
-
-        vs_main_freeCdQueueSlot(workshopTextSlot);
-
-        workshopTextLoading = 0;
-        return 1;
-    }
-
-    return 0;
+    vs_main_freeCdQueueSlot(workshopTextSlot); /* (in: a read is in when it is queued) */
+    workshopTextLoading = 0;
+    return 1;
 }
 
 int vs_mainMenu_ensureItemTextUnloaded(void)

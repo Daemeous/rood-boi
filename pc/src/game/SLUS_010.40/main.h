@@ -518,7 +518,6 @@ void vs_main_freeHeapR(void*);
 void vs_main_freeHeap(void*);
 void* vs_main_allocHeapR(u_int);
 void* vs_main_allocHeap(u_int);
-int vs_main_cdSlotLoaded(vs_main_DiscRead); /* the read's file is in (reads are immediate: Loaded from its enqueue on) */
 int vs_main_cdSlotDispatched(vs_main_DiscRead);
 void vs_main_cdSlotDispatch(vs_main_DiscRead);
 vs_main_FileSpan vs_main_spanOfSector(u_int sector, int size); /* the file an actor record's sector is in, and the sector in it */
@@ -534,7 +533,7 @@ void vs_main_loadMenuBackground(void);
 void vs_main_cdEnqueue(vs_main_DiscRead read, void* dest);
 void vs_main_cdEnqueuePriority(vs_main_DiscRead read, void* dest);
 int vs_main_loadMusicSlot(int id, int targetSlot);
-int vs_main_clearMusicLoadQueue(void);
+void vs_main_clearMusicLoadQueue(void);
 void vs_main_playSfx(int arg0, long id, int arg2, int arg3);
 void vs_main_playSfxDefault(int, int);
 #ifdef ROOD_PC
@@ -605,6 +604,6 @@ void vs_main_resetGame(void);
 int vs_main_processSoundQueue(void);
 int vs_main_setCurrentSfx(int id);
 int vs_main_freeSfx(u_int);
-int vs_main_freeSfxQueueSlot(u_int slot);
-int vs_main_clearMusicLoadSlot(u_int);
+void vs_main_freeSfxQueueSlot(u_int slot);
+void vs_main_clearMusicLoadSlot(u_int);
 int vs_main_loadSfxSlot(int, u_int);

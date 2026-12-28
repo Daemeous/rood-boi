@@ -80,22 +80,22 @@ pub fn vs_event_updateEventPlayback() callconv(.c) c_int {
         return 2;
     }
     if (state.* == 3) {
-        if (c.vs_main_cdSlotLoaded(v.g.vs_event_eventFileDiscRequest().*) != 0) {
-            c.vs_main_freeCdQueueSlot(v.g.vs_event_eventFileDiscRequest().*);
-            const chained = v.g.vs_event_isChainedEventLoaded().* != 0;
-            if (chained) {
-                // The chained file's bytes are not copied over: its document is compiled into the buffer below.
-                c.vs_main_freeHeapR(v.g.vs_event_chainedEventBuffer().*);
-                v.g.vs_event_isChainedEventLoaded().* = 0;
-            }
-            const script = c.pc_event_script(0, v.g._evtFile().*, @ptrCast(v.g.vs_event_scriptBuffer().*), 0x1800);
-            if (script == null) {
-                refuse(state, chained);
-                return 2;
-            }
-            c.vs_event_initializeEventScriptData(script);
-            state.* = 4;
+        // the file is in (a read is in when it is queued); the step stays, as the original's poll
+        c.vs_main_freeCdQueueSlot(v.g.vs_event_eventFileDiscRequest().*);
+        v.g.vs_event_eventFileDiscRequest().* = 0;
+        const chained = v.g.vs_event_isChainedEventLoaded().* != 0;
+        if (chained) {
+            // The chained file's bytes are not copied over: its document is compiled into the buffer below.
+            c.vs_main_freeHeapR(v.g.vs_event_chainedEventBuffer().*);
+            v.g.vs_event_isChainedEventLoaded().* = 0;
         }
+        const script = c.pc_event_script(0, v.g._evtFile().*, @ptrCast(v.g.vs_event_scriptBuffer().*), 0x1800);
+        if (script == null) {
+            refuse(state, chained);
+            return 2;
+        }
+        c.vs_event_initializeEventScriptData(script);
+        state.* = 4;
         return 2;
     }
     c.vs_event_updateEventCameraOrigin();

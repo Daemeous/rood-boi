@@ -10,10 +10,6 @@ pub fn begin(id: c_int) void {
         c._loadMpd(id);
 }
 
-pub fn loaded() bool {
-    return c.vs_main_cdSlotLoaded(v.g._zoneContext().mpdCdFile) != 0;
-}
-
 /// orig: vs_field_finishRoomLoad (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Loads the battle room from its MPD and sets up the scene, the camera and the screen transition.
 pub fn vs_field_finishRoomLoad(_: c_int) callconv(.c) void {

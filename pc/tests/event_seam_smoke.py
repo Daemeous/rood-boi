@@ -49,7 +49,9 @@ ap.add_argument("--binary", help="the game to run (default: this build's)")
 ap.add_argument("--main", help="with --record: the main commit the binary was built from (default: the main this "
                 "branch is on)")
 ap.add_argument("--out")
-ap.add_argument("--lanes", default="identity,repeat,corrupt,door,oversize,layer,chain")
+ap.add_argument("--lanes", default="words,identity,repeat,corrupt,door,oversize,layer,chain")
+ap.add_argument("--words-against", help="words lane: also read its words with another build's symbols (one whose statics "
+                "moved): the same words read there are equal")
 args = ap.parse_args()
 if args.binary:
     os.environ["ROOD_BINARY"] = str(pathlib.Path(args.binary).resolve())
@@ -160,26 +162,30 @@ class Session:
 # Host statics among the saved statics that hold pointers to the host's own data (disc paths, names, a host unit's
 # own state): not game state, and an engine change moves what they point to. Left out of the comparison.
 HOST_POINTER_STATICS = ("pc_import_regions", "pc_text_sources", "vcen_names", "host")
+# Host statics among the saved statics that hold the host's own machine state, not the game's: main.c's `_phaseJump` is the
+# __builtin_setjmp buffer of the phase loop (a code address inside main.c and a stack pointer), which moves with any change to
+# main.c's code. Left out of the comparison by name, as HOST_POINTER_STATICS are.
+HOST_MACHINE_STATICS = ("_phaseJump",)
+MASKED_STATICS = HOST_POINTER_STATICS + HOST_MACHINE_STATICS
 
 
 class Symbols:
     """The executable's symbols. The game's code and read-only data are pinned at fixed addresses, but a change to
     the game's code moves its functions and its constants, and the game's state holds pointers to both (handler
-    tables, callbacks, an effect's source table): a word that is exactly the address of a function of the game's
-    code, or the start of an object of its read-only data, is hashed as that symbol's name. A local name several
-    units use (an overlay's `source.0`) is told apart by its place among the symbols of that name, the same in every
-    build. A word inside the game's read-only data that starts no object (a menu's table of its strings points into
-    the strings the compiler pooled, which have no symbols, and a string added anywhere before them moves them) is
-    hashed as what it points at: the object it lies in and its offset there, or in the pool the string it points at
-    (its bytes up to the NUL: the linker merges a string into the tail of a longer one, and which longer one holds it
-    changes as strings are added or go). Zig's unnamed constants (__anon_N, numbered
-    as the compiler makes them) are named by their bytes. The game's statics (the saved state's sections and the
-    overlays') move too: a word inside a static is hashed as the static's name and the offset in it, and a
-    range of statics is hashed static by static (split), each under its name; a local name (`spare.56`, numbered as
-    the compiler makes them) is told apart by its place among the statics of that name in its section.
-    HOST_POINTER_STATICS are left out. Every
-    other word is compared as it is (a host data address, or an address inside a function, is not named: the game's
-    numbers, a CLUT's coordinates, land on one in one build and not the other)."""
+    tables, callbacks, an effect's source table); the game's statics (the saved state's sections and the overlays')
+    move too, and the state points into them. A range of statics is hashed static by static (split), each under its
+    name; a local name (`spare.56`, numbered as the compiler makes them) is told apart by its place among the statics
+    of that name in its section. MASKED_STATICS are left out.
+
+    A word whose value lies in the game's code, its read-only data or its saved sections may be an address of the
+    game's, or one of its numbers (a picture's pixels, a CLUT's colours) that lands there in one build and not in
+    another. Such a word is left out of the hash and kept as a word of its own: its offset, its value, and what it names
+    (name): the function or constant it starts (a name several units use, an overlay's `source.0`, told apart by its
+    place among the symbols of that name; Zig's unnamed constants, __anon_N, by their bytes), what it points at inside
+    the read-only data (the object and offset, or in the pool of the strings the compiler merged, the string's bytes up
+    to the NUL), the static it starts or the static and offset it lies at; None inside a function or between statics.
+    Two readings of such a word are equal when the value is the same or when both name the same thing (same_word).
+    Every other word is compared as it is (a host address, one of the game's numbers)."""
 
     def __init__(self, binary):
         import numpy as np
@@ -201,6 +207,7 @@ class Symbols:
             if len(parts) > 5 and (parts[1] in ("rood_state_data", "rood_state_bss") or parts[1].startswith("rood_ovl_")):
                 held.append((int(parts[3], 16), int(parts[3], 16) + int(parts[5], 16), parts[1]))
         held.sort()
+        self.held = np.array([(h[0], h[1]) for h in held], dtype=np.uint64)
         self.rodata = rodata
         for line in sections.stdout.splitlines():
             parts = line.replace("[ ", "[").split()
@@ -213,7 +220,7 @@ class Symbols:
         self.masks, masked = [], set()
         for line in nm.stdout.splitlines():
             parts = line.split()
-            if len(parts) == 4 and parts[3] in HOST_POINTER_STATICS:
+            if len(parts) == 4 and parts[3] in MASKED_STATICS:
                 self.masks.append((int(parts[0], 16), int(parts[1], 16)))
                 masked.add(parts[3])
             if len(parts) not in (3, 4):
@@ -246,8 +253,6 @@ class Symbols:
             n = place[(section[2], base)] = place.get((section[2], base), -1) + 1
             statics.append((address, end, f"{section[2]}:{base}#{n}"))
         self.statics = statics
-        self.static_starts = np.array([a for a, _, _ in statics], dtype=np.uint64)
-        self.static_ends = np.array([e for _, e, _ in statics], dtype=np.uint64)
         seen = {}
         for address in sorted(constants):
             name = min(constants[address])
@@ -261,14 +266,13 @@ class Symbols:
             if sizes.get(address):
                 self.objects.append((address, address + sizes[address], rows[address]))
         self.object_starts = [o[0] for o in self.objects]
-        if masked != set(HOST_POINTER_STATICS):
-            raise RpcError(f"{binary}: host statics {sorted(set(HOST_POINTER_STATICS) - masked)} not found")
-        self.addresses = np.array(sorted(rows), dtype=np.uint64)
-        self.keys = np.array([int.from_bytes(hashlib.sha256(rows[a].encode()).digest()[:8], "little")
-                              for a in sorted(rows)], dtype=np.uint64)
+        if masked != set(MASKED_STATICS):
+            raise RpcError(f"{binary}: host statics {sorted(set(MASKED_STATICS) - masked)} not found")
+        self.rows, self.text = rows, text
+        self.static_list = [a for a, _, _ in statics]
 
     def pointee(self, address):
-        """The key of a word inside the read-only data that starts no object: what it points at."""
+        """What a word inside the read-only data that starts no object points at."""
         import bisect
         i = bisect.bisect_right(self.object_starts, address) - 1
         if i >= 0 and address < self.objects[i][1]:
@@ -278,56 +282,77 @@ class Symbols:
             at = address - self.rodata[0]
             end = self.rodata_bytes.find(b"\0", at)
             what = f"str:{self.rodata_bytes[at:end if end >= 0 else len(self.rodata_bytes)].hex()}"
-        return int.from_bytes(hashlib.sha256(what.encode()).digest()[:8], "little")
-
-    def key(self, what):
-        return int.from_bytes(hashlib.sha256(what.encode()).digest()[:8], "little")
+        return what
 
     def normal(self, data, start):
-        """The range at `start` with every aligned word that is a named address replaced by its name."""
+        """The range at `start` with every aligned word that may be an address of the game's (one in its code, its read-only
+        data or its saved sections) zeroed and listed as a word of its own: [byte offset in the range, value, what it names
+        or None] (see the class)."""
         import numpy as np
         whole = len(data) // 8 * 8
         words = np.frombuffer(data[:whole], dtype=np.uint64).copy()
-        at = np.searchsorted(self.addresses, words)
-        at[at == len(self.addresses)] = 0
-        named = self.addresses[at] == words
-        words[named] = self.keys[at[named]]
-        inside = ~named & (words >= self.rodata[0]) & (words < self.rodata[1])
-        for i in np.nonzero(inside)[0]:
-            words[i] = self.pointee(int(words[i]))
-        static = np.searchsorted(self.static_starts, words, side="right") - 1
-        held = ~named & ~inside & (static >= 0)
-        held[held] &= words[held] < self.static_ends[static[held]]
-        for i in np.nonzero(held)[0]:
-            first, _, name = self.statics[static[i]]
-            words[i] = self.key(f"{name}+{int(words[i]) - first}")
-        for address, size in self.masks:
-            low, high = max(address, start), min(address + size, start + whole)
+        section = np.searchsorted(self.held[:, 0], words, side="right") - 1
+        held = section >= 0
+        held[held] &= words[held] < self.held[section[held], 1]
+        address = held | ((words >= self.text[0]) & (words < self.text[1])) | ((words >= self.rodata[0]) & (words < self.rodata[1]))
+        for low, size in self.masks:
+            low, high = max(low, start), min(low + size, start + whole)
             if low < high:
                 words[(low - start) // 8:(high - start + 7) // 8] = 0
-        return words.tobytes() + data[whole:]
+                address[(low - start) // 8:(high - start + 7) // 8] = False
+        listed = []
+        for i in np.nonzero(address)[0]:
+            listed.append([8 * int(i), int(words[i]), self.name(int(words[i]))])
+            words[i] = 0
+        return words.tobytes() + data[whole:], listed
+
+    def name(self, value):
+        """What an address of the game's names, the same in every build: a function or a constant it starts, what it points
+        at in the read-only data (pointee), the static it starts or the static and offset it lies at; None for one inside
+        a function or between statics."""
+        import bisect
+        if value in self.rows:
+            return self.rows[value]
+        if self.rodata[0] <= value < self.rodata[1]:
+            return self.pointee(value)
+        n = bisect.bisect_right(self.static_list, value) - 1
+        if n >= 0 and value < self.statics[n][1]:
+            first, _, static = self.statics[n]
+            return static if value == first else f"{static}+{value - first}"
+        return None
 
     def split(self, data, start):
         """The range at `start` (normal) as {name: hash}: each static in it under its name, the bytes between them (any there
         are: which there are depends on the layout alone, never on what they hold) under the name of the static before
         ("+after"), and a range that holds no static (the heap) whole, under "*"."""
         import bisect
-        data = self.normal(data, start)
+        data, listed = self.normal(data, start)
         end = start + len(data)
-        first = bisect.bisect_left(self.static_starts.tolist(), start) if len(self.statics) else 0
+        first = bisect.bisect_left(self.static_list, start) if len(self.statics) else 0
         out, at, before = {}, start, "*"
+        words = iter(listed + [[len(data), 0, None]])
+        word = next(words)
+
+        def part(low, high):
+            """[low, high)'s hash, and with its words of their own (offsets from low) [hash, words]."""
+            nonlocal word
+            own = []
+            while word[0] < high - start:
+                own.append([word[0] - (low - start), word[1], word[2]])
+                word = next(words)
+            digest = hashlib.sha256(data[low - start:high - start]).hexdigest()[:16]
+            return [digest, own] if own else digest
+
         for i in range(first, len(self.statics)):
             low, high, name = self.statics[i]
             if low >= end:
                 break
-            gap = data[at - start:low - start]
-            if gap:
-                out[before + "+after"] = hashlib.sha256(gap).hexdigest()[:16]
-            out[name] = hashlib.sha256(data[low - start:min(high, end) - start]).hexdigest()[:16]
+            if low > at:
+                out[before + "+after"] = part(at, low)
+            out[name] = part(low, min(high, end))
             at, before = min(high, end), name
-        rest = data[at - start:]
-        if rest or not out:
-            out[before + "+after" if out else "*"] = hashlib.sha256(rest).hexdigest()[:16]
+        if end > at or not out:
+            out[before + "+after" if out else "*"] = part(at, end)
         return out
 
 
@@ -357,7 +382,7 @@ class StateHasher:
 
 
 # A recording keeps each frame as what changed since the frame before (a frame's statics are a few thousand names; few change).
-FORMAT = 3
+FORMAT = 4  # (4: a word that may be an address of the game's kept as a word of its own, _phaseJump left out)
 
 
 def delta(frames):
@@ -398,10 +423,32 @@ def undelta(frames):
     return out
 
 
+def same_word(a, b):
+    """Two readings of a word of its own ([offset, value, what it names or None], Symbols): the same value, or the same
+    thing named in both (a word named in one build only is equal only by its value)."""
+    return a[1] == b[1] or (a[2] is not None and a[2] == b[2])
+
+
+def unlike(name, a, b):
+    """Why two readings of a name (a hash, or [hash, words of their own]) differ: [] if they do not. The hash of the rest
+    first; then each word of its own that differs, with its offset and both readings."""
+    (ha, wa), (hb, wb) = (x if isinstance(x, list) else [x, []] for x in (a, b))
+    out = [name] if ha != hb else []
+    wa, wb = {w[0]: w for w in wa}, {w[0]: w for w in wb}
+    for off in sorted(set(wa) | set(wb)):
+        x, y = wa.get(off), wb.get(off)
+        if x and y and same_word(x, y):
+            continue
+        read = [f"{w[1]:#x} ({w[2] or 'names nothing'})" if w else "not an address" for w in (x, y)]
+        out.append(f"{name}+{off}: {read[0]} vs {read[1]}")
+    return out
+
+
 def differ(a, b, every=False):
-    """The names two frames hold different hashes for, in the ranges and names both have; every: also each name (or range)
+    """What two frames hold differently, in the ranges and names both have (unlike); every: also each name (or range)
     only one of them has (two frames of one build: the same layout, so the same names)."""
-    names = sorted(f"{r}:{k}" if k != "*" else r for r in set(a) & set(b) for k in set(a[r]) & set(b[r]) if a[r][k] != b[r][k])
+    names = sorted(x for r in set(a) & set(b) for k in set(a[r]) & set(b[r])
+                   for x in unlike(f"{r}:{k}" if k != "*" else r, a[r][k], b[r][k]))
     return sorted(names + one_sided(a, b)) if every else names
 
 
@@ -713,6 +760,44 @@ def chain_runs(out, tree):
         session.close()
 
 
+def words():
+    """The rule for words of their own (Symbols, same_word) on words made up in one static: a pointer into another static and a
+    number in that static's address range. Read again unchanged they are equal; the pointer moved to another offset of
+    its static differs, and the number changed by one differs. With --words-against, the same words written with the
+    other build's addresses (its statics moved) are equal: the pointer names the same static and offset, the number has
+    the same value; and so is a number that is a function's address in one build (a CLUT's colours can be)."""
+    def made(symbols, pointer, number, third=0):
+        statics = {name: (low, high) for low, high, name in symbols.statics}
+        target = statics["rood_ovl_battle_battle_prg_bss:vs_battle_roomData#0"]
+        holder = statics["rood_ovl_battle_battle_prg_data:vs_render_actorCameraMatrix#0"]
+        data = bytearray(holder[1] - holder[0])
+        struct.pack_into("<QQQ", data, 0, target[0] + pointer, number(target[0]), third)
+        return symbols.split(bytes(data), holder[0])
+
+    own = Symbols(rood_rpc.BINARY)
+    function = next(a for a, name in sorted(own.rows.items()) if own.text[0] <= a < own.text[1] and name == "vs_main_memcpy")
+    base = made(own, 4, lambda at: at + 16, function)
+    held = base.get("rood_ovl_battle_battle_prg_data:vs_render_actorCameraMatrix#0")
+    check(isinstance(held, list) and len(held[1]) == 3, f"words: a pointer into a static, a number in its range and a function's address are "
+          f"kept as words of their own ({held})")
+    check(not differ({"r": base}, {"r": made(own, 4, lambda at: at + 16, function)}), "words: read again, the same words are equal")
+    moved = differ({"r": base}, {"r": made(own, 12, lambda at: at + 16, function)})
+    check(moved == ["r:rood_ovl_battle_battle_prg_data:vs_render_actorCameraMatrix#0+0: "
+                    f"{held[1][0][1]:#x} (rood_ovl_battle_battle_prg_bss:vs_battle_roomData#0+4) vs {held[1][0][1] + 8:#x} (rood_ovl_battle_battle_prg_bss:vs_battle_roomData#0+12)"],
+          f"words: a pointer moved to another offset of its static differs, named with both readings ({moved})")
+    bumped = differ({"r": base}, {"r": made(own, 4, lambda at: at + 17, function)})
+    check(len(bumped) == 1 and bumped[0].startswith("r:rood_ovl_battle_battle_prg_data:vs_render_actorCameraMatrix#0+8: "),
+          f"words: a number in a static's range changed by one differs ({bumped})")
+    if args.words_against:
+        other = Symbols(pathlib.Path(args.words_against).resolve())
+        number = held[1][1][1]
+        theirs = made(other, 4, lambda at: number, function)
+        where = [next(low for low, _, name in x.statics if name == "rood_ovl_battle_battle_prg_bss:vs_battle_roomData#0") for x in (own, other)]
+        check(where[0] != where[1] and not differ({"r": base}, {"r": theirs}),
+              f"words: read with {args.words_against}'s symbols (vs_battle_roomData at {where[1]:#x}, not {where[0]:#x}), the pointer to the same static and offset "
+              f"and the unchanged numbers are equal ({differ({'r': base}, {'r': theirs})})")
+
+
 def main():
     out = pathlib.Path(args.out) if args.out else OUT / "event_seam"
     shutil.rmtree(out, ignore_errors=True)
@@ -720,6 +805,8 @@ def main():
     content = out / "content"
     tree = import_tree(out, content)
     lanes = args.lanes.split(",")
+    if "words" in lanes:
+        words()
     if "identity" in lanes:
         identity(out, content)
     if not args.record:

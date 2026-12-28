@@ -390,32 +390,23 @@ static int _initMemcard(int init)
     }
 
     switch (_initMemcardState) {
-    case none:
-        if (vs_main_cdSlotLoaded(_initMemcardCdQueueSlot)) {
-            vs_main_freeCdQueueSlot(_initMemcardCdQueueSlot);
-            pc_image_write(pc_image_create("card.sheet", 224, 256), 0, 0, 224, 256, _spmcimg);
-            _initMemcardState = queueReady;
-        }
+    case none: /* (the picture is in: a read is in when it is queued) */
+        vs_main_freeCdQueueSlot(_initMemcardCdQueueSlot);
+        pc_image_write(pc_image_create("card.sheet", 224, 256), 0, 0, 224, 256, _spmcimg);
+        _initMemcardState = queueReady;
         return 0;
     case queueReady:
-        // MCMAN.BIN must immediately follow MCDATA.BIN on the disk
+        // the data and its text (MCMAN.BIN) after it: main.c reads each from its own file
         _initMemcardCdQueueSlot = vs_main_allocateAssetSlot(VS_MCDATA_BIN_ASSET, VS_MCDATA_BIN_SIZE + VS_MCMAN_BIN_SIZE);
         vs_main_cdEnqueue(_initMemcardCdQueueSlot, _mcData);
         _initMemcardState = enqueued;
-        break;
-    case enqueued:
-        break;
-    default:
-        return 0;
-    }
-
-    if (vs_main_cdSlotLoaded(_initMemcardCdQueueSlot)) {
+        /* (the files are in: a read is in when it is queued) */
         vs_main_freeCdQueueSlot(_initMemcardCdQueueSlot);
         vs_main_enableReset(0);
-
         return 1;
+    default: /* (enqueued: done, the read freed) */
+        return 0;
     }
-    return 0;
 }
 
 static char* _memoryCardMessage; /* (defined with the file menu's state below) */
@@ -2194,26 +2185,21 @@ static int _loadIntroSaveFile(int action)
     void* new_var2;
     vs_Gametime_t gametime;
     int asset;
-    vs_Gametime_t* new_var;
 
     switch (action) {
     case 0:
-        new_var = &gametime;
-        if (vs_main_cdSlotLoaded(_opmcimgSlot)) {
-            vs_main_freeCdQueueSlot(_opmcimgSlot);
-            gametime.t = vs_main_gametime.t;
-            pc_game_save intro;
-            if (pc_game_save_from_intro(_opMcImg, VS_OPMCIMG1_BIN_SIZE, &intro) == 0) {
-                pc_game_save_apply_state(&intro);
-                pc_resident_invalidate();
-            }
-            vs_main_gametime.t = gametime.t;
-            new_var2 = _opMcImg;
-            vs_main_freeHeapR(new_var2);
-            _opMcImg = NULL;
-            return 1;
+        vs_main_freeCdQueueSlot(_opmcimgSlot); /* (in: a read is in when it is queued) */
+        gametime.t = vs_main_gametime.t;
+        pc_game_save intro;
+        if (pc_game_save_from_intro(_opMcImg, VS_OPMCIMG1_BIN_SIZE, &intro) == 0) {
+            pc_game_save_apply_state(&intro);
+            pc_resident_invalidate();
         }
-        return 0;
+        vs_main_gametime.t = gametime.t;
+        new_var2 = _opMcImg;
+        vs_main_freeHeapR(new_var2);
+        _opMcImg = NULL;
+        return 1;
     case 1: // First combat in courtyard
         asset = VS_OPMCIMG1_BIN_ASSET;
         break;
@@ -2279,13 +2265,11 @@ static int _initGameOver(int arg0)
         return 0;
     }
     switch (state) {
-    case 0:
-        if (vs_main_cdSlotLoaded(queueSlot)) {
-            vs_main_freeCdQueueSlot(queueSlot);
-            vs_battle_renderImage(vs_getXY(832, 256), gameOverBin, vs_getWH(24, 128), PC_IMAGE_TEXTURE, "game_over.words");
-            vs_battle_renderImage(vs_getXY(832, 384), _menuItemTextClut, vs_getWH(48, 1), PC_IMAGE_PALETTE, "game_over.text_palette");
-            state = 1;
-        }
+    case 0: /* (the file is in: a read is in when it is queued) */
+        vs_main_freeCdQueueSlot(queueSlot);
+        vs_battle_renderImage(vs_getXY(832, 256), gameOverBin, vs_getWH(24, 128), PC_IMAGE_TEXTURE, "game_over.words");
+        vs_battle_renderImage(vs_getXY(832, 384), _menuItemTextClut, vs_getWH(48, 1), PC_IMAGE_PALETTE, "game_over.text_palette");
+        state = 1;
         return 0;
     case 1:
         vs_main_freeHeapR(gameOverBin);

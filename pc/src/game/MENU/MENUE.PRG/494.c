@@ -315,10 +315,7 @@ static int _showMenu(void)
             vs_menu_frameworkMenuMemory.cursorMemories[4] + vs_menu_frameworkMenuMemory.cursorMemories[5];
         vs_mainMenu_dismissInformationBox();
         break;
-    case loadSubMenu:
-        if (!vs_main_cdSlotLoaded(_helpAssetsCdQueue)) {
-            break;
-        }
+    case loadSubMenu: /* (the files are in: a read is in when it is queued) */
         vs_main_freeCdQueueSlot(_helpAssetsCdQueue);
         _copySprites(_helpAssets + 2, _helpAssets[0]);
         _copyCluts(_helpAssets + ((_helpAssets[0] << 5) + 2), _helpAssets[1]);
@@ -329,9 +326,6 @@ static int _showMenu(void)
         _showMenuState = initSubMenu;
         break;
     case initSubMenu:
-        if (!vs_main_cdSlotLoaded(_helpTextCdQueue)) {
-            break;
-        }
         vs_main_freeCdQueueSlot(_helpTextCdQueue);
         vs_battle_initTextBox(0, 0, 8, 0x34, 0x19, 0xA, 8, 0x34);
         _scrollPosition =

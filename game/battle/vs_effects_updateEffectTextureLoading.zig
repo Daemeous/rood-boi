@@ -5,7 +5,7 @@ const image = common.image;
 const v = @import("views_6F014");
 const c = @import("c_6F014");
 
-/// Starts or polls one CD read into `buf` (the static `_loadfile` of 6F014.c, carried here).
+/// Starts one CD read into `buf`, or at the next call frees it (a read is in when it is queued): the static `_loadfile` of 6F014.c, carried here.
 fn loadFile(asset: c_int, size: c_int, buf: ?*anyopaque) c_int {
     const cur = v.g.vs_effects_resourceReadSlot();
     if (cur.* == 0) {
@@ -14,13 +14,9 @@ fn loadFile(asset: c_int, size: c_int, buf: ?*anyopaque) c_int {
         return 1;
     }
 
-    if (c.vs_main_cdSlotLoaded(cur.*) != 0) {
-        c.vs_main_freeCdQueueSlot(cur.*);
-        cur.* = 0;
-        return 0;
-    }
-
-    return 1;
+    c.vs_main_freeCdQueueSlot(cur.*);
+    cur.* = 0;
+    return 0;
 }
 
 /// orig: vs_effects_updateEffectTextureLoading (pc/src/game/BATTLE/BATTLE.PRG/6F014.c)

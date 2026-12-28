@@ -181,10 +181,7 @@ fn queueModels(id: c_int, enemy: *v.mpdEnemySpawn, data: *v.vs_battle_charInitDa
 pub fn step(id: c_int, enemy: *v.mpdEnemySpawn, data: *v.vs_battle_charInitData, flags: c_int) bool {
     const zone = v.g._zoneContext();
     if (spawnPhase.ptr().* == @intFromEnum(Phase.zud_wait)) {
-        const slot = zone.zudDiscRequest;
-        if (c.vs_main_cdSlotLoaded(slot) == 0)
-            return false;
-        c.vs_main_freeCdQueueSlot(slot);
+        c.vs_main_freeCdQueueSlot(zone.zudDiscRequest);
         zone.zudDiscRequest = 0;
         zone.loadedZudIndexPlusOne = data.mpdIdentifer +% 1;
         spawnPhase.ptr().* = @intFromEnum(Phase.models);

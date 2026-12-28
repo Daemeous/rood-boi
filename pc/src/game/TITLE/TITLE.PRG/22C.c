@@ -380,32 +380,23 @@ static int _initMemcard(int init)
     }
 
     switch (state) {
-    case none:
-        if (vs_main_cdSlotLoaded(cdQueueSlot)) {
-            vs_main_freeCdQueueSlot(cdQueueSlot);
-            _titleImage("title.card_sheet", _spmcimg, 224, 256);
-            state = queueReady;
-        }
+    case none: /* (the picture is in: a read is in when it is queued) */
+        vs_main_freeCdQueueSlot(cdQueueSlot);
+        _titleImage("title.card_sheet", _spmcimg, 224, 256);
+        state = queueReady;
         return 0;
     case queueReady:
         // the data and its text (MCMAN.BIN) after it: main.c reads each from its own file
         cdQueueSlot = vs_main_allocateAssetSlot(VS_MCDATA_BIN_ASSET, VS_MCDATA_BIN_SIZE + VS_MCMAN_BIN_SIZE);
         vs_main_cdEnqueue(cdQueueSlot, _mcData);
         state = enqueued;
-        break;
-    case enqueued:
-        break;
-    default:
-        return 0;
-    }
-
-    if (vs_main_cdSlotLoaded(cdQueueSlot)) {
+        /* (the files are in: a read is in when it is queued) */
         vs_main_freeCdQueueSlot(cdQueueSlot);
         vs_main_enableReset(0);
-
         return 1;
+    default: /* (enqueued: done, the read freed) */
+        return 0;
     }
-    return 0;
 }
 
 static void _shutdownMemcard(void)

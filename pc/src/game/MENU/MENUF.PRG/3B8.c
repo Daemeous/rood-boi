@@ -162,32 +162,31 @@ int _initCongratulationsScreen(void)
         ++vs_battle_submenuState;
 
     } else if (vs_battle_submenuState == 1) {
-        if (vs_main_cdSlotLoaded(cdSlot)) {
+        /* (the file is in: a read is in when it is queued; the step stays, as the original's poll) */
+        for (i = 0; i < 3; ++i) {
+            TIM_IMAGE tim;
 
-            for (i = 0; i < 3; ++i) {
-                TIM_IMAGE tim;
+            vs_battle_parseTim(timData + i * 0x8220, &tim);
 
-                vs_battle_parseTim(timData + i * 0x8220, &tim);
-
-                if (tim.paddr != NULL) {
-                    _disWriteSheet(rankDis, i, &tim);
-                }
-
-                if (i == 0) {
-                    if (tim.caddr != NULL) {
-                        tim.caddr[0] = 0;
-
-                        _disWritePalette(rankDis, &tim, 128);
-                    }
-                }
+            if (tim.paddr != NULL) {
+                _disWriteSheet(rankDis, i, &tim);
             }
 
-            vs_main_freeCdQueueSlot(cdSlot);
-            vs_menu_resultsQueueResultsMusic();
+            if (i == 0) {
+                if (tim.caddr != NULL) {
+                    tim.caddr[0] = 0;
 
-            ++vs_battle_submenuState;
+                    _disWritePalette(rankDis, &tim, 128);
+                }
+            }
         }
-    } else if (vs_main_clearMusicLoadQueue() == 0) {
+
+        vs_main_freeCdQueueSlot(cdSlot);
+        vs_menu_resultsQueueResultsMusic();
+
+        ++vs_battle_submenuState;
+    } else {
+        vs_main_clearMusicLoadQueue(); /* (the music's reads: in when queued, no wait) */
         int strength;
         int intelligence;
         int agility;
@@ -295,28 +294,28 @@ int _initTimeAttackEnd(void)
         ++vs_battle_submenuState;
 
     } else if (state == 1) {
-        if (vs_main_cdSlotLoaded(cdSlot)) {
-            TIM_IMAGE tim;
+        /* (the file is in: a read is in when it is queued; the step stays, as the original's poll) */
+        TIM_IMAGE tim;
 
-            vs_battle_parseTim(timData, &tim);
+        vs_battle_parseTim(timData, &tim);
 
-            if (tim.paddr != NULL) {
-                _disWriteSheet(timeDis, 0, &tim);
-            }
-
-            if (tim.caddr != NULL) {
-                tim.caddr[0] = 0;
-
-                _disWritePalette(timeDis, &tim, 160);
-                vs_main_memcpy(_clutBuf, tim.caddr, sizeof _clutBuf);
-            }
-
-            vs_main_freeCdQueueSlot(cdSlot);
-            vs_menu_resultsQueueResultsMusic();
-
-            ++vs_battle_submenuState;
+        if (tim.paddr != NULL) {
+            _disWriteSheet(timeDis, 0, &tim);
         }
-    } else if (vs_main_clearMusicLoadQueue() == 0) {
+
+        if (tim.caddr != NULL) {
+            tim.caddr[0] = 0;
+
+            _disWritePalette(timeDis, &tim, 160);
+            vs_main_memcpy(_clutBuf, tim.caddr, sizeof _clutBuf);
+        }
+
+        vs_main_freeCdQueueSlot(cdSlot);
+        vs_menu_resultsQueueResultsMusic();
+
+        ++vs_battle_submenuState;
+    } else {
+        vs_main_clearMusicLoadQueue(); /* (the music's reads: in when queued, no wait) */
 
         vs_audio_playMusicSlot(2, 0x7F, 0);
 
@@ -401,30 +400,29 @@ int _initTimeAttackStart(void)
 
         ++vs_battle_submenuState;
     } else if (vs_battle_submenuState == 1) {
-        if (vs_main_cdSlotLoaded(cdSlot)) {
-            int i;
-            TIM_IMAGE tim;
+        /* (the file is in: a read is in when it is queued; the step stays, as the original's poll) */
+        int i;
+        TIM_IMAGE tim;
 
-            for (i = 0; i < 2; ++i) {
-                vs_battle_parseTim(timData + i * 0x8220, &tim);
+        for (i = 0; i < 2; ++i) {
+            vs_battle_parseTim(timData + i * 0x8220, &tim);
 
-                if (tim.paddr != NULL) {
-                    _disWriteSheet(attackDis, i, &tim);
-                }
-
-                if (i == 0) {
-                    if (tim.caddr != NULL) {
-                        tim.caddr[0] = 0;
-
-                        _disWritePalette(attackDis, &tim, 160);
-                    }
-                }
+            if (tim.paddr != NULL) {
+                _disWriteSheet(attackDis, i, &tim);
             }
 
-            vs_main_freeCdQueueSlot(cdSlot);
+            if (i == 0) {
+                if (tim.caddr != NULL) {
+                    tim.caddr[0] = 0;
 
-            ++vs_battle_submenuState;
+                    _disWritePalette(attackDis, &tim, 160);
+                }
+            }
         }
+
+        vs_main_freeCdQueueSlot(cdSlot);
+
+        ++vs_battle_submenuState;
     } else {
         vs_main_freeHeapR(timData);
         timData = NULL;
@@ -2399,45 +2397,44 @@ int _initCubePuzzleStart(void)
         ++vs_battle_submenuState;
 
     } else if (vs_battle_submenuState == 1) {
-        if (vs_main_cdSlotLoaded(_iqDisCdSlot)) {
-            int i;
-            TIM_IMAGE tim;
-            for (i = 0; i < 2; ++i) {
+        /* (the file is in: a read is in when it is queued; the step stays, as the original's poll) */
+        int i;
+        TIM_IMAGE tim;
+        for (i = 0; i < 2; ++i) {
 
-                vs_battle_parseTim(_iqDisData + i * 0x8220, &tim);
+            vs_battle_parseTim(_iqDisData + i * 0x8220, &tim);
 
-                if (tim.paddr != NULL) {
-                    _disWriteSheet(iqDis, i, &tim);
-                }
-
-                if (i == 0) {
-                    if (tim.caddr != NULL) {
-                        tim.caddr[0] = 0;
-
-                        _disWritePalette(iqDis, &tim, 160);
-                        vs_main_memcpy(_clutBuf, tim.caddr, sizeof _clutBuf);
-                    }
-                }
+            if (tim.paddr != NULL) {
+                _disWriteSheet(iqDis, i, &tim);
             }
 
-            _puzzleParTime = 600;
-            _puzzleRankCap = 1;
-            room = vs_battle_roomData.sectionF->rooms;
-            puzzleData = _iqDisData + 0x10440;
+            if (i == 0) {
+                if (tim.caddr != NULL) {
+                    tim.caddr[0] = 0;
 
-            for (i = 0; i < 64; ++i, ++puzzleData) {
-                if ((puzzleData->zoneId == room->zoneId)
-                    && (puzzleData->mapId == room->mapId)) {
-                    _puzzleParTime = puzzleData->par;
-                    _puzzleRankCap = puzzleData->rankCap;
-                    break;
+                    _disWritePalette(iqDis, &tim, 160);
+                    vs_main_memcpy(_clutBuf, tim.caddr, sizeof _clutBuf);
                 }
             }
-
-            vs_main_freeCdQueueSlot(_iqDisCdSlot);
-
-            ++vs_battle_submenuState;
         }
+
+        _puzzleParTime = 600;
+        _puzzleRankCap = 1;
+        room = vs_battle_roomData.sectionF->rooms;
+        puzzleData = _iqDisData + 0x10440;
+
+        for (i = 0; i < 64; ++i, ++puzzleData) {
+            if ((puzzleData->zoneId == room->zoneId)
+                && (puzzleData->mapId == room->mapId)) {
+                _puzzleParTime = puzzleData->par;
+                _puzzleRankCap = puzzleData->rankCap;
+                break;
+            }
+        }
+
+        vs_main_freeCdQueueSlot(_iqDisCdSlot);
+
+        ++vs_battle_submenuState;
     } else {
         vs_main_freeHeapR(_iqDisData);
         _iqDisData = NULL;
@@ -2490,27 +2487,26 @@ int _initCubePuzzleQuit(void)
         ++vs_battle_submenuState;
 
     } else if (vs_battle_submenuState == 1) {
-        if (vs_main_cdSlotLoaded(_escDisCdSLot)) {
-            for (i = 0; i <= 0; ++i) {
+        /* (the file is in: a read is in when it is queued; the step stays, as the original's poll) */
+        for (i = 0; i <= 0; ++i) {
 
-                vs_battle_parseTim(_escDisData + i * 0x8220, &tim);
+            vs_battle_parseTim(_escDisData + i * 0x8220, &tim);
 
-                if (tim.paddr != NULL) {
-                    _disWriteSheet(escDis, i, &tim);
-                }
-
-                if ((i == 0) && (tim.caddr != NULL)) {
-                    *tim.caddr = 0;
-
-                    _disWritePalette(escDis, &tim, 160);
-                    vs_main_memcpy(_clutBuf, tim.caddr, sizeof _clutBuf);
-                }
+            if (tim.paddr != NULL) {
+                _disWriteSheet(escDis, i, &tim);
             }
 
-            vs_main_freeCdQueueSlot(_escDisCdSLot);
+            if ((i == 0) && (tim.caddr != NULL)) {
+                *tim.caddr = 0;
 
-            ++vs_battle_submenuState;
+                _disWritePalette(escDis, &tim, 160);
+                vs_main_memcpy(_clutBuf, tim.caddr, sizeof _clutBuf);
+            }
         }
+
+        vs_main_freeCdQueueSlot(_escDisCdSLot);
+
+        ++vs_battle_submenuState;
     } else {
         vs_main_freeHeapR(_escDisData);
         _escDisData = NULL;

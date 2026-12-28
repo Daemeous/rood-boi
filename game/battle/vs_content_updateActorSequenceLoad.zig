@@ -127,11 +127,9 @@ fn startLoad(object: *v.vs_battle_objectData, actor: ?*v.D_800F4538_t, sectors: 
     return null;
 }
 
-/// Waits for the queued disc read: -1 while it is still loading, then frees the slot and moves on.
+/// Frees the queued disc read's slot (a read is in when it is queued) and moves on.
 fn waitForLoad() c_int {
-    const slot = v.g.vs_content_legacySequenceDiscRequest().*;
-    if (c.vs_main_cdSlotLoaded(slot) == 0) return -1;
-    c.vs_main_freeCdQueueSlot(slot);
+    c.vs_main_freeCdQueueSlot(v.g.vs_content_legacySequenceDiscRequest().*);
     v.g._loadShpState().* = 2;
     return -1;
 }
@@ -149,7 +147,7 @@ fn parseSequence(object: *v.vs_battle_objectData) c_int {
 }
 
 /// orig: vs_content_updateActorSequenceLoad (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c)
-/// Runs one step of loading an object's sequence data; returns -1 while the disc read is pending.
+/// Runs one step of loading an object's sequence data; returns -1 while the load takes another step (the read's step stays, as the original's poll).
 pub fn vs_content_updateActorSequenceLoad(object_: ?*v.vs_battle_objectData) callconv(.c) c_int {
     const object = object_.?;
     const actor = psx.at(v.g.vs_actors_actorRecords(), object.index).*;

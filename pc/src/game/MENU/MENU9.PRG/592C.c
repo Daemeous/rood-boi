@@ -187,11 +187,7 @@ int vs_menu9_parseZudFile(void)
     pc_nm_zud zud;
 
     if (_zudCdSlot != VS_DISC_READ_NONE) {
-        if (!vs_main_cdSlotLoaded(_zudCdSlot)) {
-            return 1;
-        }
-
-        vs_main_freeCdQueueSlot(_zudCdSlot);
+        vs_main_freeCdQueueSlot(_zudCdSlot); /* (in: a read is in when it is queued) */
         _zudCdSlot = VS_DISC_READ_NONE;
 
         pc_nm_zud_decode(&zud, _zudData);

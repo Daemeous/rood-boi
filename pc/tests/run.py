@@ -1810,6 +1810,10 @@ def suites(args, mode="egl"):
         Suite("load_screen_smoke", [PY, str(TESTS / "load_screen_smoke.py")], 400,
               note="NOW LOADING: auto loads straight through (no fixed waits, no picture; the restart fades out), always is the "
                    "original's picture and waits, a passed load_screen_delay shows the picture"),
+        *([Suite("etm_load_fail_smoke", [PY, str(TESTS / "etm_load_fail_smoke.py"), "--card", str(args.save)], 300,
+                 note="a failed ETM load (its texture page taken) leaves the loader idle, no read held and the heap as it was; "
+                      "the next ETM load runs (load_etm.zig)")]
+          if args.save.exists() else []),
         *([Suite("room_load_smoke", [PY, str(TESTS / "room_load_smoke.py"), "--card", str(args.save)], 900,
                  note="room-to-room loads are not waited out: warps through several rooms and zones take at most 4 vblanks "
                       "and 150 ms from the unloaded room to the first frame (auto), always is the original's 15 to 30 vblanks, "
@@ -1931,7 +1935,7 @@ def stale_binaries(selected):
 CHECKPOINT_SUITES = {
     "render_ids_parity_smoke", "item_frame_settings_smoke",
     "frame_space_smoke", "hw_calls_smoke", "probe_gi_smoke", "animation_smoke", "editor_cutaway_smoke", "editor_undo_smoke", "editor_selection_smoke", "editor_schema_smoke", "editor_transform_smoke", "barn_doors_smoke", "editor_handles_smoke", "facing_cutaway_smoke",
-    "camera_stick_smoke", "camera_stick_menus_smoke", "field_heal_smoke", "editor_snap_smoke", "editor_roomload_smoke", "editor_roomload_auto_smoke", "room_browser_smoke", "room_entry_sound_smoke", "room_load_smoke", "determinism_smoke", "route_continuation_smoke", "ending_smoke", "stream_smoke",
+    "camera_stick_smoke", "camera_stick_menus_smoke", "field_heal_smoke", "editor_snap_smoke", "editor_roomload_smoke", "editor_roomload_auto_smoke", "room_browser_smoke", "room_entry_sound_smoke", "room_load_smoke", "etm_load_fail_smoke", "determinism_smoke", "route_continuation_smoke", "ending_smoke", "stream_smoke",
     "light_actors_smoke", "fixture_lighting_smoke", "sky_smoke", "game_sky_smoke", "sky_native_smoke", "weather_native_smoke", "prims_native_smoke", "effects_world_smoke", "effects_world_attached_smoke", "effects_stage_native_smoke", "effects_particles_native_smoke", "actor_action_smoke", "effects_native_census_smoke", "weather_box_smoke", "bubbles_native_smoke", "glow_stability_smoke", "lighting_presets_smoke",
     "gi_lag_smoke", "texture_animation_smoke", "save_menu_smoke", "screen_owner_smoke", "scanline_sides_smoke", "ui_text_snap_smoke", "menu_open_scale_smoke", "menu_open_slide_smoke", "camera_stick_close_smoke", "camera_stick_sphere_smoke", "camera_stick_action_smoke", "camera_return_smoke", "fps_camera_smoke", "file_flash_smoke", "effect_opcode_smoke", "narrowed_2d_smoke", "range_disk_smoke", "weapon_slots_smoke", "ui_menus_smoke",
     "end_screen_font_smoke", "ui_lines_smoke", "wire_sphere_smoke", "menu_tint_classic_smoke", "ui_text_smoke", "ui_text_columns_smoke", "ui_text_info_align_smoke", "menu_list_end_fade_smoke", "menu_row_align_smoke", "info_box_smoke", "menu_edges_smoke", "menu_edges_screens_smoke", "menu_edges_tour_smoke", "button_prompts_smoke", "button_roles_symbols_smoke", "coplanar_order_smoke", "actor_room_order_smoke", "atmosphere_smoke", "baked_lighting_defaults_smoke",

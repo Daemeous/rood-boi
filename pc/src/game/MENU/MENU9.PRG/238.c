@@ -980,19 +980,16 @@ int _menuInput(void)
         _restoreCamera();
         return 2;
 
-    case 13:
-        if (vs_main_cdSlotLoaded(_monBinCdQueueSlot)) {
+    case 13: /* (the file is in: a read is in when it is queued) */
+        vs_main_freeCdQueueSlot(_monBinCdQueueSlot);
 
-            vs_main_freeCdQueueSlot(_monBinCdQueueSlot);
+        _enemyDescriptions = (u_short*)(_monBinData + 150);
 
-            _enemyDescriptions = (u_short*)(_monBinData + 150);
+        vs_mainMenu_initInformationBox();
+        _initEnemyList();
 
-            vs_mainMenu_initInformationBox();
-            _initEnemyList();
-
-            menuAnimState = 0;
-            ++_menuState;
-        }
+        menuAnimState = 0;
+        ++_menuState;
         break;
 
     case 14:
