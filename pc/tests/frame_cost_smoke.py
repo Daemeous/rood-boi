@@ -11,7 +11,11 @@ one), in the save room, unpaced:
     matching hashes almost nothing (unmatched textures are hashed again
     only when their VRAM changed, not every frame); loading.ppm is not
     written at all while standing (it used to be every 64th frame: a 10-40 ms hitch
-    every two seconds, issue 28);
+    every two seconds, issue 28); no glyph field is made on the drawing
+    thread meanwhile (ui_text's warm-up is the glyph worker's), and with a
+    save state the field costs what it does in a game booted to the save
+    room (at most 1.25 x + 0.5 ms; the warm-up on the frame cost a resumed
+    game 3-15 ms a vsync for its first seconds);
   - battle mode, the targeting sphere held: rows of the picture it samples
     are captures of the target (no copy, no read-back) (each read-back
     waited for the GPU's whole frame: the sphere and the menus dropped to
@@ -48,6 +52,34 @@ def measure(game, vsyncs):
     return perf.get("cpu_counts"), perf.get("cpu_sections", {})
 
 
+def field_window(game):
+    """Standing (300 vsyncs): the counters, and the glyph fields made on the drawing thread meanwhile (RPC ui_text
+    fields_render): no new text is drawn there, so any is ui_text's warm-up done on the frame instead of the glyph worker."""
+    before = game.call("ui_text").get("fields_render", 0)
+    window = measure(game, 300)
+    return window, game.call("ui_text").get("fields_render", 0) - before
+
+
+def booted_field(card, out, extra):
+    """The same standing field in a game booted to the checkpoint (no save state), its counters and drawn fields."""
+    env = {"ROOD_PERF": "1", "ROOD_GI": "0", "ROOD_LIGHTS": str(out / "lights-booted"), "ROOD_WINDOW": "960x720", **extra}
+    was = os.environ.get("ROOD_TEST_SNAPSHOTS")
+    os.environ["ROOD_TEST_SNAPSHOTS"] = "0"
+    try:
+        game = launch_at("save_room", card=str(card), fast=True, log=out / "booted.log", extra_env=env)
+    finally:
+        if was is None:
+            os.environ.pop("ROOD_TEST_SNAPSHOTS")
+        else:
+            os.environ["ROOD_TEST_SNAPSHOTS"] = was
+    try:
+        game.run(30)
+        game.call("graphics", interpolate=False)
+        return field_window(game)
+    finally:
+        game.close()
+
+
 def moment_both(game, result, name, vsyncs):
     """A moment's counters with the live frame (interpolation off), then with interpolated frames (what players see)."""
     result[name] = measure(game, vsyncs)
@@ -67,7 +99,8 @@ def play(card, out, name, extra):
     try:
         game.run(30)
         game.call("graphics", interpolate=False)  # (the live frame's counters; the replays' follow: moment_both)
-        result["field"] = measure(game, 300)
+        result["field"], result["field_fields"] = field_window(game)
+        result["resumed"] = game.checkpoint_resumed
         game.call("perf", reset=True)
         game.run(60)
         result["field_perf"] = game.call("perf", reset=True)  # (the Vulkan presenter's own sections, below)
@@ -92,6 +125,21 @@ def run(args, out, card):
     if not check(counts is not None, "RPC perf reports the game thread's counters (cpu_counts)"):
         return 1
     print(f"      field: {sections.get('vsync', 0):.3f} ms a vsync; {counts}")
+    # ui_text's glyph fields are made ahead of use on the glyph worker (glyph_worker.h), not on the frame: right after the
+    # checkpoint (a resumed game has made none yet) the drawing thread makes none while nothing new is drawn, and the field
+    # costs what it does in a game booted there (which made them during the boot).
+    check(new["field_fields"] == 0, f"standing after the checkpoint: no glyph field made on the drawing thread "
+          f"({new['field_fields']} made)")
+    if new["resumed"]:
+        (_, booted), booted_fields = booted_field(card, out, {"ROOD_PERF_STALL_MS": "0.001"})
+        resumed = sections.get("vsync", 0)
+        print(f"      field booted: {booted.get('vsync', 0):.3f} ms a vsync (resumed {resumed:.3f})")
+        check(booted_fields == 0, f"booted: no glyph field made on the drawing thread while standing ({booted_fields} made)")
+        check(resumed <= booted.get("vsync", 0) * 1.25 + 0.5,
+              f"the field right after a resumed checkpoint costs what a booted one does ({resumed:.2f} vs "
+              f"{booted.get('vsync', 0):.2f} ms a vsync; at most 1.25 x + 0.5)")
+    else:
+        print("      (booted at the checkpoint: no save state to compare with)")
     check(counts["readbacks"] == 0, f"standing: no read-back ({counts['readbacks']} a vsync)")
     check(counts["hashed_texels"] < 2000,
           f"standing: emissive matching hashes {counts['hashed_texels']:.0f} texels a vsync (< 2000)")

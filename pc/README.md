@@ -1550,8 +1550,12 @@ rectangle:
 | `labels` | words the game draws as images (below): HP, MP, COMMAND, MENU, INFORMATION, CAUTION, BATTLE MODE, ... | Chakra Petch Bold |
 
 Each glyph is a signed distance field (64 pixels per em) made with stb_truetype
-(from Dear ImGui), a few each frame ahead of use once the option is on (about
-2 s for every style; text shown before then makes its own, a few ms each), placed on
+(from Dear ImGui), made ahead of use once the option is on by a thread of its
+own at idle priority (`glyph_worker.c`: every style's set in about 1-4 s of
+CPU, never on a frame; text shown before then makes its own, a few ms each;
+RPC `ui_text` counts both, `fields_worker` and `fields_render`, and
+`{verify: true}` makes every field again on the drawing thread and compares
+the bytes), placed on
 the original glyph: the original's baseline and
 cap height (measured from the game's VRAM on its H; digits on 0; small
 capitals on its x), centred on the original glyph's ink, a per-style

@@ -3695,7 +3695,8 @@ static void handle_method(int peer, const char* request)
          * edge_margin, popup_scale, descender_lift, info_words, info_slack,
          * info_tracking, word_gap, line_slack, min_gap, box_margin,
          * unboxed_room, align_tolerance, align_edge, stem_darkening, darken_full,
-         * darken_none} a tunable, as the settings keys do. */
+         * darken_none} a tunable, as the settings keys do; {verify: true}
+         * checks the glyph fields (pc_ui_text_verify). */
         char style[32], text[300];
         if (params && string_value(member(params, "style"), style, sizeof style)) {
             static const char* const keys[] = { "font", "stretch", "slant", "embolden", "aspect", "small_caps",
@@ -3751,6 +3752,11 @@ static void handle_method(int peer, const char* request)
             int forget = 0;
             if (params && bool_value(member(params, "forget_signs"), &forget) && forget)
                 pc_ui_text_forget_signs();
+        }
+        {
+            int verify = 0; /* {verify: true}: every field made again on the drawing thread and compared ("verify" in the reply, next frame on) */
+            if (params && bool_value(member(params, "verify"), &verify) && verify)
+                pc_ui_text_verify();
         }
         /* {lines: PATH}: the lines laid out in the newest frame that drew
          * text (ui_text_layout line), as JSON into PATH. Tests. */

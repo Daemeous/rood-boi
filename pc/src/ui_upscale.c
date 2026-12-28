@@ -302,7 +302,7 @@ void pc_ui_upscale_frame(int scale)
     if (want && atlas_factor != want)
         make_atlas(want);
     if (PC_UI_DRAW_SETTING(text, pc_ui_text))
-        pc_ui_text_warm(2.0); /* glyph fields ahead of use, a little each frame */
+        pc_ui_text_warm(); /* glyph fields made ahead of use (on the glyph worker) */
     pc_ui_text_frame();
     frame_new_texels = 0;
     if (!frame_lookups_acc)

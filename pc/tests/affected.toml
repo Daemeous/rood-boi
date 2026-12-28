@@ -799,7 +799,12 @@ suites = ["text_fade_smoke", "ui_text_smoke", "menu_row_align_smoke", "ui_text_d
 
 [[rule]]
 paths = ["pc/src/ui_msdf.*", "pc/third_party/msdfgen/*", "pc/tests/ui_msdf_probe.cpp", "pc/tests/ui_text_msdf_smoke.py", "pc/tests/ui_text_snap_smoke.py"]
-suites = ["ui_text_msdf_smoke", "ui_text_snap_smoke", "ui_text_smoke", "ctest"]
+suites = ["ui_text_msdf_smoke", "ui_text_snap_smoke", "ui_text_smoke", "glyph_worker_tsan", "ctest"]
+
+# ---- the glyph worker (ui_text's fields made ahead of use) ----
+[[rule]]
+paths = ["pc/src/glyph_worker.*", "pc/tests/glyph_worker_tsan.*", "pc/src/ui_text.c", "pc/src/ui_upscale.c"]
+suites = ["glyph_worker_tsan", "frame_cost_smoke", "ui_text_smoke"]
 
 [[rule]]
 paths = ["pc/src/ui_bubbles.*", "pc/src/ui_draw_settings.h", "pc/src/ui_emotes.c"]

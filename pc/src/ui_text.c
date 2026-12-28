@@ -43,6 +43,7 @@
 #include "snapshot.h"
 #include "ui_labels.h"
 #include "ui_msdf.h"
+#include "glyph_worker.h"
 #include <math.h>
 #include <pthread.h>
 #include <stddef.h>
@@ -376,6 +377,7 @@ typedef struct {
     float* profile;            /* ui_text_layout line: per field row from profile_y0 up, the ink's left and
                                 * right (pairs; left > right: no ink), made at first use */
     int profile_y0, profile_rows;
+    int from_worker; /* made ahead of use by the glyph worker (else at first use, here) */
 } glyph_field;
 #define GLYPH_SLOTS 2048
 static glyph_field glyphs[GLYPH_SLOTS];
@@ -459,8 +461,42 @@ static const glyph_field* field(int style, unsigned codepoint)
     return field_of(style, PC_UI_DRAW_SETTING(styles, pc_ui_text_styles)[style].font, codepoint);
 }
 
-/* The field of `codepoint` in the font file `font`, cached under `slot` (a style, or PC_UI_TEXT_STYLES + the file's index for a font a line asks for). */
-static const glyph_field* field_of(int slot, const char* font, unsigned codepoint)
+/* The field of `codepoint` in `f` made into *g (g->sdf NULL: the font lacks it), with `msdf` its three channels too; *ms
+ * what it took. The one function fields are made with, at first use on the render thread and ahead of use on the glyph
+ * worker (glyph_worker.h): from the font (read only) and these arguments alone, so a field is the same bytes whichever
+ * made it. */
+static void field_make(const font_file* f, unsigned codepoint, int msdf, glyph_field* g, double* ms)
+{
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    int index = stbtt_FindGlyphIndex(&f->info, (int)codepoint), x0, y0, x1, y1;
+    if (index && stbtt_GetGlyphBox(&f->info, index, &x0, &y0, &x1, &y1)) {
+        g->sdf = stbtt_GetGlyphSDF(&f->info, f->scale, index, SDF_PAD, 128, SDF_SCALE, &g->w, &g->h, &g->xoff, &g->yoff);
+        if (g->sdf) {
+            if (msdf) /* (a glyph the generator cannot take keeps the single channel) */
+                g->msdf = msdf_of(&f->info, f->scale, index, g);
+            g->x0 = x0 * f->scale, g->x1 = x1 * f->scale, g->top = y1 * f->scale, g->bottom = y0 * f->scale;
+        }
+    }
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    *ms = (t1.tv_sec - t0.tv_sec) * 1e3 + (t1.tv_nsec - t0.tv_nsec) / 1e6;
+}
+
+/* The table's slot for `key`: its own, else the empty one it goes in (key 0), else NULL (the table is as full as it gets). */
+static glyph_field* glyph_slot(uint32_t key)
+{
+    unsigned s = (key * 2654435761u) >> 21 & (GLYPH_SLOTS - 1);
+    for (int probe = 0; probe < GLYPH_SLOTS; probe++, s = (s + 1) & (GLYPH_SLOTS - 1)) {
+        glyph_field* g = &glyphs[s];
+        if (g->key == key)
+            return g;
+        if (!g->key)
+            return glyph_count >= GLYPH_SLOTS * 3 / 4 ? NULL : g;
+    }
+    return NULL;
+}
+
+static void glyphs_follow_settings(void)
 {
     if (!pc_ui_published_settings())
         text_field_default();
@@ -468,45 +504,63 @@ static const glyph_field* field_of(int slot, const char* font, unsigned codepoin
         drop_glyphs();
         glyph_generation = PC_UI_DRAW_SETTING(text_generation, pc_ui_text_generation);
     }
-    uint32_t key = (uint32_t)(slot + 1) << 24 | (codepoint & 0xffffff);
-    unsigned s = (key * 2654435761u) >> 21 & (GLYPH_SLOTS - 1);
-    for (int probe = 0; probe < GLYPH_SLOTS; probe++, s = (s + 1) & (GLYPH_SLOTS - 1)) {
-        glyph_field* g = &glyphs[s];
-        if (g->key == key)
-            return g->sdf ? g : NULL;
-        if (g->key)
-            continue;
-        if (glyph_count >= GLYPH_SLOTS * 3 / 4)
-            return NULL;
-        g->key = key;
-        ++glyph_count;
-        font_file* f = font_for(font);
-        int index = f ? stbtt_FindGlyphIndex(&f->info, (int)codepoint) : 0;
-        if (!index)
-            return NULL;
-        int x0, y0, x1, y1;
-        if (!stbtt_GetGlyphBox(&f->info, index, &x0, &y0, &x1, &y1))
-            return NULL;
-        struct timespec t0, t1;
-        clock_gettime(CLOCK_MONOTONIC, &t0);
-        g->sdf = stbtt_GetGlyphSDF(&f->info, f->scale, index, SDF_PAD, 128, SDF_SCALE, &g->w, &g->h, &g->xoff,
-            &g->yoff);
-        clock_gettime(CLOCK_MONOTONIC, &t1);
-        stats.field_ms += (t1.tv_sec - t0.tv_sec) * 1e3 + (t1.tv_nsec - t0.tv_nsec) / 1e6;
-        if (!g->sdf)
-            return NULL;
-        if (PC_UI_DRAW_SETTING(text_field, pc_ui_text_field) == PC_UI_TEXT_FIELD_MSDF) { /* (a glyph the generator cannot take keeps the single channel) */
-            clock_gettime(CLOCK_MONOTONIC, &t0);
-            g->msdf = msdf_of(&f->info, f->scale, index, g);
-            clock_gettime(CLOCK_MONOTONIC, &t1);
-            stats.field_ms += (t1.tv_sec - t0.tv_sec) * 1e3 + (t1.tv_nsec - t0.tv_nsec) / 1e6;
-        }
-        g->x0 = x0 * f->scale, g->x1 = x1 * f->scale, g->top = y1 * f->scale, g->bottom = y0 * f->scale;
-        ++stats.glyphs;
-        return g;
-    }
-    return NULL;
 }
+
+/* The fields the worker made for this generation into the table. A glyph made at first use meanwhile keeps its slot
+ * (the same bytes, glyph_worker.h) and the worker's is freed: one entry a key, written by this thread alone. */
+static void warm_drop(void* made);
+static void glyphs_take_made(void)
+{
+    pc_glyph_made made[64];
+    int n;
+    while ((n = pc_glyph_worker_take(made, 64, glyph_generation)) > 0)
+        for (int i = 0; i < n; i++) {
+            glyph_field* m = made[i].made;
+            glyph_field* g = m ? glyph_slot(made[i].key) : NULL;
+            if (!g || g->key) {
+                if (m)
+                    warm_drop(m);
+                ++stats.fields_dropped;
+                continue;
+            }
+            *g = *m, g->key = made[i].key, g->from_worker = 1;
+            free(m);
+            ++glyph_count;
+            stats.field_ms += made[i].ms;
+            stats.glyphs += g->sdf != NULL;
+            ++stats.fields_worker;
+        }
+}
+
+/* The field of `codepoint` in the font file `font`, cached under `slot` (a style, or PC_UI_TEXT_STYLES + the file's index for a font a line asks for). */
+static const glyph_field* field_of(int slot, const char* font, unsigned codepoint)
+{
+    glyphs_follow_settings();
+    uint32_t key = (uint32_t)(slot + 1) << 24 | (codepoint & 0xffffff);
+    glyph_field* g = glyph_slot(key);
+    if (g && !g->key) { /* (the worker may have it made) */
+        glyphs_take_made();
+        g = glyph_slot(key);
+    }
+    if (!g)
+        return NULL;
+    if (g->key)
+        return g->sdf ? g : NULL;
+    g->key = key;
+    ++glyph_count;
+    font_file* f = font_for(font);
+    if (!f)
+        return NULL;
+    double ms;
+    field_make(f, codepoint, PC_UI_DRAW_SETTING(text_field, pc_ui_text_field) == PC_UI_TEXT_FIELD_MSDF, g, &ms);
+    stats.field_ms += ms;
+    ++stats.fields_render;
+    if (!g->sdf)
+        return NULL;
+    ++stats.glyphs;
+    return g;
+}
+
 /* Signed distance (field pixels, positive inside) at field point (x, y),
  * x right from the origin and y up from the baseline. */
 static float distance_at(const glyph_field* g, float x, float y)
@@ -3409,32 +3463,99 @@ int pc_ui_text_lines_json(char* out, int size)
     return used < size ? used : size - 1;
 }
 
-void pc_ui_text_warm(double budget_ms)
+/* The glyph worker's make and drop (glyph_worker.h): field_make from the item alone. */
+static void* warm_make(const pc_glyph_item* item, double* ms)
 {
-    static unsigned generation;
-    static int style, next; /* where the walk through the character sets stands */
-    if (generation != PC_UI_DRAW_SETTING(text_generation, pc_ui_text_generation))
-        generation = PC_UI_DRAW_SETTING(text_generation, pc_ui_text_generation), style = 0, next = 0;
-    struct timespec t0, t;
-    clock_gettime(CLOCK_MONOTONIC, &t0);
-    for (; style < PC_UI_TEXT_STYLES; style++, next = 0) {
+    glyph_field* g = calloc(1, sizeof *g);
+    if (g)
+        field_make(item->font, item->codepoint, item->msdf, g, ms);
+    return g;
+}
+static void warm_drop(void* made)
+{
+    glyph_field* g = made;
+    if (g->sdf)
+        stbtt_FreeSDF(g->sdf, NULL);
+    free(g->msdf);
+    free(g->profile);
+    free(g);
+}
+
+static int verify_asked;
+static long verify_compared = -1, verify_from_worker = -1, verify_differ = -1;
+void pc_ui_text_verify(void) { __atomic_store_n(&verify_asked, 1, __ATOMIC_RELEASE); }
+void pc_ui_text_verified(long* compared, long* from_worker, long* differ)
+{
+    *compared = __atomic_load_n(&verify_compared, __ATOMIC_ACQUIRE);
+    *from_worker = __atomic_load_n(&verify_from_worker, __ATOMIC_ACQUIRE);
+    *differ = __atomic_load_n(&verify_differ, __ATOMIC_ACQUIRE);
+}
+/* Every style's field in the table made again here and compared, bytes and box (the line fonts' slots are left out). */
+static void verify_fields(void)
+{
+    long compared = 0, from_worker = 0, differ = 0;
+    const int msdf = PC_UI_DRAW_SETTING(text_field, pc_ui_text_field) == PC_UI_TEXT_FIELD_MSDF;
+    for (int i = 0; i < GLYPH_SLOTS; i++) {
+        const glyph_field* g = &glyphs[i];
+        int style = (int)(g->key >> 24) - 1;
+        if (!g->key || !g->sdf || style < 0 || style >= PC_UI_TEXT_STYLES)
+            continue;
+        const font_file* f = font_for(PC_UI_DRAW_SETTING(styles, pc_ui_text_styles)[style].font);
+        glyph_field m = { 0 };
+        double ms;
+        if (f)
+            field_make(f, g->key & 0xffffff, msdf, &m, &ms);
+        int same = m.sdf && m.w == g->w && m.h == g->h && m.xoff == g->xoff && m.yoff == g->yoff && m.x0 == g->x0 && m.x1 == g->x1
+                && m.top == g->top && m.bottom == g->bottom && !memcmp(m.sdf, g->sdf, (size_t)g->w * (size_t)g->h)
+                && !m.msdf == !g->msdf && (!g->msdf || !memcmp(m.msdf, g->msdf, (size_t)g->w * (size_t)g->h * 3));
+        ++compared, from_worker += g->from_worker, differ += !same;
+        if (m.sdf)
+            stbtt_FreeSDF(m.sdf, NULL);
+        free(m.msdf);
+    }
+    __atomic_store_n(&verify_from_worker, from_worker, __ATOMIC_RELEASE);
+    __atomic_store_n(&verify_differ, differ, __ATOMIC_RELEASE);
+    __atomic_store_n(&verify_compared, compared, __ATOMIC_RELEASE);
+}
+
+void pc_ui_text_warm(void)
+{
+    static unsigned posted; /* the generation whose list the worker has */
+    glyphs_follow_settings();
+    glyphs_take_made();
+    if (__atomic_exchange_n(&verify_asked, 0, __ATOMIC_ACQ_REL))
+        verify_fields();
+    if (posted == glyph_generation)
+        return;
+    posted = glyph_generation;
+    /* What the styles can show (each style's character set, in the order a first use would likely ask), less what is
+     * made already; the fonts opened here (font_for: this thread's), kept until exit, so the worker's handles hold. */
+    static pc_glyph_item list[PC_UI_TEXT_STYLES * 189];
+    int count = 0;
+    const int msdf = PC_UI_DRAW_SETTING(text_field, pc_ui_text_field) == PC_UI_TEXT_FIELD_MSDF;
+    for (int style = 0; style < PC_UI_TEXT_STYLES; style++) {
         const pc_ui_text_style* st = &PC_UI_DRAW_SETTING(styles, pc_ui_text_styles)[style];
+        const font_file* f = font_for(st->font);
+        if (!f)
+            continue;
         int capitals = style == PC_UI_TEXT_INFO || style == PC_UI_TEXT_STATUS;
-        int count = capitals ? 0x5b - 0x21 : style == PC_UI_TEXT_DIGITS ? 10 : 189;
-        for (; next < count; next++) {
-            unsigned cp = capitals ? 0x21u + (unsigned)next
-                        : style == PC_UI_TEXT_DIGITS ? '0' + (unsigned)next
-                                                     : charset[next];
+        int n = capitals ? 0x5b - 0x21 : style == PC_UI_TEXT_DIGITS ? 10 : 189;
+        for (int next = 0; next < n; next++) {
+            unsigned cp = capitals ? 0x21u + (unsigned)next : style == PC_UI_TEXT_DIGITS ? '0' + (unsigned)next : charset[next];
             if (!cp)
                 continue;
-            field(style, st->small_caps ? upper(cp) : cp);
-            clock_gettime(CLOCK_MONOTONIC, &t);
-            if ((t.tv_sec - t0.tv_sec) * 1e3 + (t.tv_nsec - t0.tv_nsec) / 1e6 >= budget_ms) {
-                next++;
-                return;
-            }
+            cp = st->small_caps ? upper(cp) : cp;
+            uint32_t key = (uint32_t)(style + 1) << 24 | (cp & 0xffffff);
+            const glyph_field* g = glyph_slot(key);
+            int listed = 0;
+            for (int k = count - 1; k >= 0 && !listed && list[k].key >> 24 == (unsigned)style + 1; k--)
+                listed = list[k].key == key;
+            if (!g || g->key || listed)
+                continue;
+            list[count++] = (pc_glyph_item) { f, key, cp, msdf };
         }
     }
+    pc_glyph_worker_post(list, count, glyph_generation, warm_make, warm_drop);
 }
 
 /* ---- settings ----
@@ -3798,12 +3919,15 @@ int pc_ui_text_json(char* out, int size)
 {
     int used = snprintf(out, (size_t)size, "{\"ui_text\":\"%s\",\"layout\":\"%s\",\"bubble_align\":\"%s\",\"field\":\"%s\",\"snap\":%d,"
                                            "\"regions\":%ld,\"labels\":%ld,\"failed\":%ld,\"fonts\":%d,\"glyphs\":%d,"
-                                           "\"field_ms\":%.1f,\"styles\":[",
+                                           "\"field_ms\":%.1f,\"fields_render\":%ld,\"fields_worker\":%ld,\"fields_dropped\":%ld,\"worker_busy\":%d,"
+                                           "\"verify\":{\"compared\":%ld,\"from_worker\":%ld,\"differ\":%ld},\"styles\":[",
         pc_ui_text_names[pc_ui_text ? 1 : 0], pc_ui_text_layout_names[pc_ui_text_layout ? 1 : 0],
         pc_ui_text_bubble_align_names[pc_ui_text_bubble_align ? 1 : 0], pc_ui_text_field_names[pc_ui_text_field ? 1 : 0],
         pc_ui_text_snap ? 1 : 0, stats.regions, stats.labels, stats.failed,
         stats.fonts, stats.glyphs,
-        stats.field_ms);
+        stats.field_ms, stats.fields_render, stats.fields_worker, stats.fields_dropped, pc_glyph_worker_busy(),
+        __atomic_load_n(&verify_compared, __ATOMIC_ACQUIRE), __atomic_load_n(&verify_from_worker, __ATOMIC_ACQUIRE),
+        __atomic_load_n(&verify_differ, __ATOMIC_ACQUIRE));
     for (int i = 0; i < PC_UI_TEXT_STYLES && used < size; i++) {
         const pc_ui_text_style* st = &pc_ui_text_styles[i];
         const font_file* loaded = NULL;

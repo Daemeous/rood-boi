@@ -250,10 +250,16 @@ void pc_ui_text_label_line_placed(int line, float x0, float y0, float x1, float 
  * font's own and glyph by glyph's). */
 int pc_ui_text_lines_json(char* out, int size);
 
-/* Make the distance fields of the characters the styles can show, at most
- * `budget_ms` of CPU per call (once per presented frame while ui_text is
- * font), so text appearing later does not stall a frame making them. */
-void pc_ui_text_warm(double budget_ms);
+/* The distance fields of the characters the styles can show, made ahead of use on the glyph worker
+ * (glyph_worker.h) so text appearing later does not stall a frame making them: once per presented frame while
+ * ui_text is font, it takes what the worker made and, when the text settings changed, posts the new list. It makes
+ * no field itself. */
+void pc_ui_text_warm(void);
+/* RPC ui_text {verify: true}: the next pc_ui_text_warm makes every field in the table again on the drawing thread
+ * and compares the bytes; pc_ui_text_verified gives how many it compared, how many of those the worker had made, and
+ * how many differed (-1 each until it has run). */
+void pc_ui_text_verify(void);
+void pc_ui_text_verified(long* compared, long* from_worker, long* differ);
 
 /* A new presented frame (ui_upscale.c): the next layout starts the lines report afresh. */
 void pc_ui_text_frame(void);
@@ -344,6 +350,9 @@ typedef struct {
     long labels;          /* of those regions, fixed labels (text baked into images) */
     int fonts, glyphs;    /* fonts loaded, glyph distance fields made */
     double field_ms;      /* CPU time making them */
+    long fields_render;   /* fields made at first use on the drawing thread (a glyph the worker had not made yet) */
+    long fields_worker;   /* fields the glyph worker made ahead of use, taken into the table */
+    long fields_dropped;  /* the worker's fields a first use had made meanwhile (or no room): freed */
 } pc_ui_text_stats;
 void pc_ui_text_get_stats(pc_ui_text_stats* s);
 

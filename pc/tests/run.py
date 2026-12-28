@@ -416,6 +416,8 @@ def suites(args, mode="egl"):
           if args.save.exists() and args.renderer == "vulkan" else []),
         Suite("render_thread_tsan", [PY, str(TESTS / "render_thread_tsan.py")], 300,
               note="the renderer thread's mailbox under ThreadSanitizer, lockstep and async (order, copies, calls, drains)"),
+        Suite("glyph_worker_tsan", [PY, str(TESTS / "glyph_worker_tsan.py")], 600,
+              note="ui_text's glyph worker under ThreadSanitizer with real fields: the bytes a first use makes, replaced lists dropped, whole lists, a prompt stop"),
         Suite("render_exit_smoke", [PY, str(TESTS / "render_exit_smoke.py")], 300,
               note="every way the game ends with the renderer thread on (quit, exit(), SIGTERM/SIGINT/SIGHUP, a fatal signal): ends at once, thread stopped where the process tears down, no hang"),
         Suite("stack_selftest_smoke", [PY, str(TESTS / "stack_selftest_smoke.py")], 180,
