@@ -85,8 +85,6 @@ float pc_camera_stick_idle_reset;
 int pc_camera_stick_keys = 1;
 #define MENUS_DEFAULT "command magic arts abilities loot chest shortcut message"
 char pc_camera_stick_menus[256] = MENUS_DEFAULT;
-float pc_camera_stick_action_speed = 120.0f;
-float pc_camera_stick_action_zoom_min = 0.6f, pc_camera_stick_action_zoom_max = 1.5f;
 float pc_camera_stick_action_release = 0.35f;
 const char* const pc_camera_stick_menus_default = MENUS_DEFAULT;
 
@@ -149,7 +147,7 @@ static struct {
      * vsync of an action; a release easing from (from_yaw, from_zoom) over camera_stick_action_release. */
     unsigned act_vsync, act_last, act_arm_vsync;
     int act_seen, act_drawn, act_releasing, act_handovers, act_releases, act_steps;
-    float act_yaw, act_zoom, act_arm, act_hit, act_from_yaw, act_from_zoom, act_progress;
+    float act_yaw, act_zoom, act_arm, act_hit, act_from_yaw, act_from_zoom, act_to_zoom, act_progress, act_rate;
     /* The eye view (camera_stick.c "the eye view"): its weight (linear, eased), the vsync it stepped; whether it holds the
      * follow camera's yaw, the yaw (units) and pitch (degrees) it drives, the yaw written and the player's it hands back;
      * the head (its bones, the top one, the skeleton's bone count, its offset from the feet now, smoothed and averaged,
@@ -317,13 +315,13 @@ static void read_stick(float out[2])
         out[k] = out[k] > 1 ? 1 : out[k] < -1 ? -1 : out[k];
 }
 
-static void release_begin(void);
-/* The follow camera takes over the turn the stick gave an action's view, back in the field: its yaw turns by the orbit's
- * whole units (the view drawn the same), the rest of the orbit (under a unit) and the action's zoom ease back over
- * camera_stick_action_release. Not during an L1/R1 turn (it waits for the turn's end). */
+static void release_begin(float zoom);
+/* The follow camera takes over the turn and the zoom the stick gave an action's view, back in the field: its yaw turns by the
+ * orbit's whole units and its zoom becomes the view's (the view drawn the same), the rest of the orbit (under a unit) eases
+ * back over camera_stick_action_release. Not during an L1/R1 turn (it waits for the turn's end). */
 static void hand_over(pc_spherical_camera* camera)
 {
-    if (s.act_yaw == 0 || s.act_releasing || camera->delta.yaw)
+    if ((s.act_yaw == 0 && s.act_zoom == 1) || s.act_releasing || camera->delta.yaw)
         return;
     int units = (int)lrintf(s.act_yaw * (4096.0f / (2 * PI)));
     if (units) {
@@ -334,8 +332,16 @@ static void hand_over(pc_spherical_camera* camera)
         s.offset = 1;
     }
     s.act_yaw -= (float)units * (2 * PI / 4096.0f);
+    if (s.act_zoom != 1) {
+        s.zoom_applied *= s.act_zoom;
+        s.zoom = s.zoom_applied;
+        s.arm = (float)camera->values.distance * s.zoom_applied * (s.act_arm > 0 ? s.act_arm : 1); /* where the view is */
+        s.act_zoom = 1;
+        s.offset = 1;
+    }
+    s.rate = s.act_rate, s.act_rate = 0; /* the stick held on turns on at its speed */
     s.act_handovers++;
-    release_begin();
+    release_begin(1);
 }
 
 const pc_camera_eye pc_camera_eye_defaults = { .engaged = 0, .up = 0, .forward = 12, .fov = 60, .bob = 0.35f,
@@ -834,17 +840,22 @@ static float arm_hit(const float origin[3], const float direction[3], float from
  * the game's distance and back (a chest: twice). */
 static int zoom_holds(void) { return pc_camera_stick && !event_owned(); }
 
+/* The zoom's pitch, in the game's angle units: slightly steeper zoomed out, flatter zoomed in (pitch < 0: above). */
+static float zoom_pitch(float zoom)
+{
+    float lo = zoom_min(), hi = s.room_zoom_max > 1 ? s.room_zoom_max : 1.5f;
+    float u = zoom >= 1 ? (zoom - 1) / (hi > 1.001f ? hi - 1 : 1) : -(1 - zoom) / (1 - lo > 0.001f ? 1 - lo : 1);
+    u = u > 1 ? 1 : u < -1 ? -1 : u;
+    return -u * pc_camera_stick_zoom_pitch * (4096.0f / 360.0f);
+}
+
 /* The stick's zoom on the follow camera's values: the distance scaled by `zoom`, the pitch a little steeper zoomed out
  * (flatter in), and beyond the game's own distance the arm stopped short of the first solid room surface. `arm` is the
  * spring arm, pulled in at once and let out gradually over dt (0: none yet, the surface's limit at once). */
 static float zoom_values(pc_spherical_values* values, const int* look_at, float zoom, float* arm, float dt, float* hit)
 {
     float desired = values->distance * zoom;
-    /* Slightly steeper zoomed out, flatter zoomed in (pitch < 0: above). */
-    float lo = zoom_min(), hi = s.room_zoom_max > 1 ? s.room_zoom_max : 1.5f;
-    float u = zoom >= 1 ? (zoom - 1) / (hi > 1.001f ? hi - 1 : 1) : -(1 - zoom) / (1 - lo > 0.001f ? 1 - lo : 1);
-    u = u > 1 ? 1 : u < -1 ? -1 : u;
-    int pitch = values->pitch - (int)lrintf(u * pc_camera_stick_zoom_pitch * (4096.0f / 360.0f));
+    int pitch = values->pitch + (int)lrintf(zoom_pitch(zoom));
     if (pitch < -896)
         pitch = -896;
     if (pitch > 0)
@@ -952,10 +963,11 @@ void pc_camera_stick_frame(void* spherical_values, const int* look_at)
  * During an action (field mode 2 with camera modes 4-11: an attack, a chain, a defence, a break art, a spell, an item, the
  * enemies' alike; mode 4, a standalone effect) the game holds its camera and reads no turn input (CAMERA_INPUT_LOCKED): the
  * stick then turns and zooms the view drawn instead. Every view the game builds then (vs_render_buildCameraViewMatrix: the
- * battle's placement and the effect scripts' cameras) is orbited about its own look-at and its arm scaled, pulled in before
- * the room surfaces drawn; the game's camera values and the matrix the game reads (pc_camera_stick_game_view) stay its own.
+ * battle's placement and the effect scripts' cameras) is orbited about its own look-at and its arm scaled; the turn's
+ * speed, the zoom's range and pitch and the arm's stop before a surface (only past the game's own distance) are the follow
+ * camera's; the game's camera values and the matrix the game reads (pc_camera_stick_game_view) stay its own.
  * The cutaway walls, the MPD view triggers and the sky's scroll take the free view's yaw (pc_camera_stick_view_yaw).
- * When the action ends the field's first tick hands the turn to the follow camera (hand_over): the view goes on from where the
+ * When the action ends the field's first tick hands the turn and the zoom to the follow camera (hand_over): the view goes on from where the
  * stick left it. Where no field tick comes (a cutscene, a menu, the loot after a fight) the view eases back to the game's over
  * camera_stick_action_release; a cut of the game's own camera is a cut of the view too (the orbit is about its look-at). With
  * the stick untouched the orbit is 0 and the zoom 1: nothing changes. Only the stick turns the orbit, all the way round and
@@ -963,22 +975,18 @@ void pc_camera_stick_frame(void* spherical_values, const int* look_at)
  * in the field: no limit on the view's yaw pins it, and nothing but R3 or the release eases it back. */
 #define HANDOVER_WAIT 16 /* vsyncs after an action the orbit waits for the field's tick before it eases back */
 
-static void release_begin(void)
+static void release_begin(float zoom)
 {
     s.act_releasing = 1;
     s.act_from_yaw = s.act_yaw;
     s.act_from_zoom = s.act_zoom;
+    s.act_to_zoom = zoom;
     s.act_progress = 0;
     s.act_releases++;
 }
 
-static float action_zoom_limit(int high)
-{
-    float lo = pc_camera_stick_action_zoom_min, hi = pc_camera_stick_action_zoom_max;
-    lo = lo < 0.3f ? 0.3f : lo > 1 ? 1 : lo;
-    hi = hi < 1 ? 1 : hi > 4 ? 4 : hi;
-    return high ? hi : lo;
-}
+/* The follow camera's zoom, which the action's placements already carry (the view's zoom goes on from it). */
+static float placed_zoom(void) { return s.zoom_applied > 0.05f ? s.zoom_applied : 1; }
 
 static void action_step(int action, unsigned t)
 {
@@ -989,10 +997,11 @@ static void action_step(int action, unsigned t)
     if (action)
         s.act_last = t;
     if (action && pc_camera_stick) {
-        if (s.r3_latched) { /* R3: back to the game's view */
+        if (s.r3_latched) { /* R3, as in the field: the game's yaw and distance */
             s.r3_latched = 0;
-            if (s.act_yaw != 0 || s.act_zoom != 1)
-                release_begin();
+            s.act_rate = 0;
+            if (s.act_yaw != 0 || s.act_zoom * placed_zoom() != 1)
+                release_begin(1 / placed_zoom());
         }
         float v[2];
         read_stick(v);
@@ -1005,29 +1014,33 @@ static void action_step(int action, unsigned t)
         if (x || (y && pc_camera_stick_zoom))
             s.act_releasing = 0; /* the stick takes the view again */
         if (!s.act_releasing) {
-            /* Right turns as the follow camera's stick does (its yaw falls). */
-            s.act_yaw = remainderf(s.act_yaw - x * pc_camera_stick_action_speed * (PI / 180) * dt, 2 * PI);
+            /* The follow camera's turn and zoom (tick): its speed, its easing, its range. */
+            float target = -x * pc_camera_stick_speed * (4096.0f / 360.0f), k = dt / 0.06f;
+            s.act_rate += (target - s.act_rate) * (k > 1 ? 1 : k);
+            if (!x && fabsf(s.act_rate) < 4)
+                s.act_rate = 0;
+            s.act_yaw = remainderf(s.act_yaw + s.act_rate * dt * (2 * PI / 4096.0f), 2 * PI);
             if (pc_camera_stick_zoom && y) {
-                float z = s.act_zoom * exp2f(y * pc_camera_stick_zoom_speed * dt), lo = action_zoom_limit(0),
-                      hi = action_zoom_limit(1);
-                s.act_zoom = z < lo ? lo : z > hi ? hi : z;
+                room_limits();
+                float z = s.act_zoom * placed_zoom() * exp2f(y * pc_camera_stick_zoom_speed * dt), lo = zoom_min(), hi = zoom_max();
+                s.act_zoom = (z < lo ? lo : z > hi ? hi : z) / placed_zoom();
             }
             s.act_steps++;
             return;
         }
-    } else if (!s.act_releasing && (s.act_yaw != 0 || s.act_zoom != 1)
-        && (!pc_camera_stick || t - s.act_last > HANDOVER_WAIT || s.act_yaw == 0)) {
-        release_begin(); /* no field tick takes it over (or only the zoom is left) */
+    } else if (!s.act_releasing && (s.act_yaw != 0 || s.act_zoom != 1) && (!pc_camera_stick || t - s.act_last > HANDOVER_WAIT)) {
+        s.act_rate = 0;
+        release_begin(1); /* no field tick takes it over */
     }
     if (s.act_releasing) {
         float time = pc_camera_stick_action_release;
         s.act_progress = time > 0.001f ? s.act_progress + dt / time : 1;
         if (s.act_progress >= 1) {
-            s.act_yaw = 0, s.act_zoom = 1, s.act_releasing = 0;
+            s.act_yaw = 0, s.act_zoom = s.act_to_zoom, s.act_releasing = 0;
         } else {
             float k = 0.5f - 0.5f * cosf(s.act_progress * PI); /* eased in and out */
             s.act_yaw = s.act_from_yaw * (1 - k);
-            s.act_zoom = s.act_from_zoom + (1 - s.act_from_zoom) * k;
+            s.act_zoom = s.act_from_zoom + (s.act_to_zoom - s.act_from_zoom) * k;
         }
     }
 }
@@ -1305,9 +1318,7 @@ int pc_camera_stick_view(int action, int* position, int* look_at)
     if (!s.act_seen || t != s.act_vsync)
         action_step(action, t);
     s.act_drawn = 0;
-    /* Back at the game's view, the arm (pulled in before a surface) still lets out to its length. */
-    int settled = s.act_yaw == 0 && s.act_zoom == 1;
-    if (settled && (s.act_arm <= 0 || s.act_arm >= 1)) {
+    if (s.act_yaw == 0 && s.act_zoom == 1) {
         s.act_arm = 0;
         return 0;
     }
@@ -1316,21 +1327,35 @@ int pc_camera_stick_view(int action, int* position, int* look_at)
     /* The yaw sense of vs_battle_syncCameraAnglesFromPosition (atan2 of x over z): the orbit adds act_yaw to it. */
     double c = cos(s.act_yaw), sn = sin(s.act_yaw);
     double d[3] = { (dx * c + dz * sn) * s.act_zoom, dy * s.act_zoom, (dz * c - dx * sn) * s.act_zoom };
+    if (s.act_zoom != 1) { /* the zoom's pitch, as the follow camera's (zoom_values) */
+        double flat = sqrt(d[0] * d[0] + d[2] * d[2]), arm = sqrt(flat * flat + d[1] * d[1]), pitch = atan2(d[1], flat);
+        double low = -896 * (2 * PI / 4096), to = pitch + (zoom_pitch(placed_zoom() * s.act_zoom) - zoom_pitch(placed_zoom())) * (2 * PI / 4096);
+        if (flat > 1 && pitch <= 0 && pitch >= low) {
+            to = to < low ? low : to > 0 ? 0 : to;
+            d[0] *= arm * cos(to) / flat, d[2] *= arm * cos(to) / flat, d[1] = arm * sin(to);
+        }
+    }
     double length = sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) / 4096;
+    /* The game's own distance: what the placement had before the follow camera's zoom in. */
+    double base = length / s.act_zoom / (placed_zoom() < 1 ? placed_zoom() : 1);
     double placed = length;
     s.act_hit = -1;
-    if (pc_camera_stick_collision && length > 1) {
+    /* As the follow camera's arm (zoom_values): only the part zoomed out beyond the game's own distance stops before a
+     * surface, so a turn past a wall near the look-at never pulls the view in. The cutaway walls take the view's yaw. */
+    if (pc_camera_stick_collision && length > base + 1) {
         float o[3] = { look_at[0] / 4096.0f, look_at[1] / 4096.0f, look_at[2] / 4096.0f };
         float dir[3] = { (float)(d[0] / 4096 / length), (float)(d[1] / 4096 / length), (float)(d[2] / 4096 / length) };
-        const float margin = 48;
-        s.act_hit = settled ? -1 : free_arm_hit(o, dir, 64, (float)length + margin);
+        const float margin = 64;
+        s.act_hit = free_arm_hit(o, dir, (float)base, (float)length + margin);
         /* The arm as a share of its length (the game's own arm changes under it): in at once, out gradually. */
-        float limit = s.act_hit > 0 ? fmaxf(0.25f, (s.act_hit - margin) / (float)length) : 1;
+        float limit = s.act_hit > 0 ? fmaxf((float)(base / length), (s.act_hit - margin) / (float)length) : 1;
         limit = limit > 1 ? 1 : limit;
         if (s.act_arm <= 0 || limit < s.act_arm)
             s.act_arm = limit;
         else if (s.act_arm_vsync != t)
             s.act_arm = fminf(limit, s.act_arm + 1500 / (float)length * (float)(t - s.act_arm_vsync > 4 ? 4 : t - s.act_arm_vsync) / (float)pc_clock_field_rate());
+        /* (the zoom eased in under a short arm: never nearer than the game's own distance) */
+        s.act_arm = fmaxf(s.act_arm, (float)(base / length));
         s.act_arm_vsync = t;
         placed = length * s.act_arm;
     } else {
@@ -1424,7 +1449,7 @@ int pc_camera_stick_json(char* out, int size)
         "\"offset\":%d,\"ticks\":%d,\"turns\":%d,\"resets\":%d,\"vsyncs_since_tick\":%u,\"stick_yaw\":%d,"
         "\"first_person\":%d,\"fp_looks\":%d,\"fp_step\":[%d,%d],\"menus\":\"%s\",\"menu\":%s%s%s,"
         "\"menu_allowed\":%d,\"menu_ticks\":%d,\"menu_places\":%d,\"vsyncs_since_menu\":%u,"
-        "\"action_speed\":%g,\"action_zoom_min\":%g,\"action_zoom_max\":%g,\"action_release\":%g,"
+        "\"action_release\":%g,"
         "\"event\":{\"owned\":%d,\"steps\":%d},"
         "\"action\":{\"yaw\":%g,\"zoom\":%g,\"drawn\":%d,\"releasing\":%d,\"arm\":%g,\"hit\":%g,\"handovers\":%d,"
         "\"releases\":%d,\"steps\":%d,\"vsyncs_since_action\":%u}}",
@@ -1437,8 +1462,7 @@ int pc_camera_stick_json(char* out, int size)
         s.ticks, s.turns, s.resets, s.ticked ? t - s.last_tick : 0, s.stick_yaw_valid ? s.stick_yaw : -1,
         first_person(), s.fp_looks, s.fp_yaw, s.fp_pitch, pc_camera_stick_menus, s.menu_context ? "\"" : "",
         s.menu_context ? s.menu_context : "null", s.menu_context ? "\"" : "", s.menu_allowed, s.menu_ticks,
-        s.menu_places, s.menu_ticks ? t - s.menu_vsync : 0, pc_camera_stick_action_speed,
-        pc_camera_stick_action_zoom_min, pc_camera_stick_action_zoom_max, pc_camera_stick_action_release,
+        s.menu_places, s.menu_ticks ? t - s.menu_vsync : 0, pc_camera_stick_action_release,
         event_owned(), s.ev_steps, s.act_yaw * (180 / PI), s.act_zoom, s.act_drawn, s.act_releasing, s.act_arm, s.act_hit, s.act_handovers,
         s.act_releases, s.act_steps, s.act_last ? t - s.act_last : 0);
 }

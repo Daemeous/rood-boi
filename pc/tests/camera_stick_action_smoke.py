@@ -25,6 +25,17 @@ Checks, per action:
     drawn. Before, a step that showed more of what lies past the room's built geometry than the game's own view did was
     refused and the orbit eased back toward the game's view against the stick: in this room a spell's or an item's effect
     (camera mode 7) held it still for its whole length.
+  - the zoom: the stick's zoom during the action, times the follow camera's, is the follow camera's own afterwards (before, it
+    eased back to the zoom the action began with);
+  - an action begun in the field afterwards waits for the game's camera to reach it, from wherever the player's zoom has it: with
+    a zoom kept it is released a frame or two sooner or later, as with any zoom made in the field. So the zooming run is
+    compared up to that action, and a run with the turn alone through all of it;
+  - the distance: held through, the eye stays at the game's own distance from the look-at (nothing zoomed out), within 5%, in the
+    wall lane: zone 48 room 4, a Cure Root on Ashley at the Continue place, a wall 236 units from the look-at on one side. Before,
+    the turn past that wall pulled the view in to a quarter of the distance in one vsync (the action's arm stopped before
+    any drawn surface near the look-at; the field's follow camera never comes nearer than the game's own distance). This
+    lane is judged on the held run alone: the room's ambient particles draw random numbers by where the view faces, as they
+    do for a turn in the field, so its random index is not the same with the stick as without.
 --main BINARY (a build of main) runs each action's no-stick lane there too: every vsync's view matrix, game state (modes,
 camera, actors, random index) and VRAM digest (RPC snapshot hash; its heap, statics and overlay hashes take in host state and
 code, which differ between builds) must equal this build's. --out keeps the logs."""
@@ -48,7 +59,11 @@ from test_saves import default_save  # noqa: E402
 ROOM = (9, 18)
 STICK = [1.0, 0.35]  # right (the orbit) and a little down (zoom out)
 STICK_VSYNCS = 50
+TURN = [1.0, 0.0]  # the turn alone
 HELD = [1.0, 0.0]  # the stick held right through the action (the orbit alone)
+WALL_ROOM = (48, 4)  # where the warp leaves Ashley a wall is 236 units from the look-at
+ZOOM_KEEP = 0.02  # the zoom after the action against the one the stick left
+DISTANCE_KEEP = 0.05  # of the game's distance (the camera's own move lags the matrix by a step)
 HELD_SHARE = 0.5  # of the orbit speed's turn each game frame
 AFTER = 60  # vsyncs sampled back in the field
 TURNED = 30  # degrees: the stick's eye at least this far round from the game's
@@ -113,7 +128,7 @@ def lane(g, confirm, stick, hashes=False):
         rows.append(row)
         execmode, cammode = row["game"]["modes"]
         if stick and not pressed and execmode == 2 and cammode >= 4:
-            g.call("input", right_stick=STICK, vsyncs=STICK_VSYNCS)
+            g.call("input", right_stick=stick, vsyncs=STICK_VSYNCS)
             pressed = True
         if execmode == 1 and v > 20:
             field = v if field is None else field
@@ -131,7 +146,10 @@ def held_lane(g, confirm):
         g.run(1)
         a = g.call("camera_stick")["action"]
         modes = (g.data("vs_battle_execMode", 1)[0], g.data("_cameraMode", 1)[0])
-        rows.append({"modes": modes, "yaw": a["yaw"], "steps": a["steps"], "drawn": a["drawn"], "releasing": a["releasing"],
+        look = [x / 4096 for x in struct.unpack("<3i", g.data("vs_view.camera.lookAt", 12))]
+        place = [x / 4096 for x in struct.unpack("<3i", g.data("vs_view.camera.position", 12))]
+        rows.append({"distance": math.dist(eye_of(g.data("vs_view.viewMatrix", 32)), look), "game_distance": math.dist(place, look),
+                     "modes": modes, "yaw": a["yaw"], "steps": a["steps"], "drawn": a["drawn"], "releasing": a["releasing"],
                      "vsync": v})
         if modes[0] == 1 and v > 20:
             break
@@ -152,6 +170,10 @@ def judge_held(name, rows, speed):
             want = -speed * (r["vsync"] - rows[last]["vsync"]) / 59.94
             steps.setdefault(r["modes"][1], []).append((turn, want, r["drawn"]))
         last = i
+    off = [(r["vsync"], round(r["distance"]), round(r["game_distance"])) for r in rows
+           if acting(r["modes"]) and r["drawn"] and abs(r["distance"] / r["game_distance"] - 1) > DISTANCE_KEEP]
+    check(not off, f"{name}, held: the view turns at the game's own distance ({len(off)} vsyncs off by more than "
+          f"{DISTANCE_KEEP:.0%}{': vsync, eye, game ' + str(off[:3]) if off else ''})")
     total = sum(len(x) for x in steps.values())
     check(total > 20, f"{name}, held: the orbit stepped through the action ({total} game frames, camera modes {sorted(steps)})")
     for mode, xs in sorted(steps.items()):
@@ -198,12 +220,18 @@ def judge(name, still, moved):
           f"{len(wrong)} not)")
     # After it: only the camera turned by the handover; the modes, actors and random index stay the same.
     rest = lambda r: {k: v for k, v in r["game"].items() if k != "camera"}
-    after = [i for i in range(action, n) if rest(a[i]) != rest(b[i])]
-    check(not after, f"{name}: back in the field the modes, actors and random index the same as without the stick ({n - action} vsyncs"
+    until = next((i for i in range(action, n) if 2 in (a[i]["game"]["modes"][0], b[i]["game"]["modes"][0])), n)  # the next action
+    after = [i for i in range(action, until) if rest(a[i]) != rest(b[i])]
+    check(not after, f"{name}: back in the field the modes, actors and random index the same as without the stick ({until - action} vsyncs"
           f"{'; first differs at ' + str(after[0]) if after else ''})")
     end = b[-1]["stick"]["action"]
     check(end["handovers"] >= 1 and abs(end["yaw"]) < 0.1, f"{name}: back in the field the follow camera took the turn over "
           f"(handovers {end['handovers']}, orbit left {end['yaw']:.3f} degrees)")
+    zoom = lambda r: r["stick"]["zoom_applied"] * r["stick"]["action"]["zoom"]
+    left, kept = zoom(b[action - 1]), [zoom(r) for r in b[action:]]
+    check(abs(left / zoom(b[0]) - 1) > ZOOM_KEEP and all(abs(z / left - 1) <= ZOOM_KEEP for z in kept) and end["zoom"] == 1,
+          f"{name}: the zoom the stick set during the action is the follow camera's after it ({zoom(b[0]):.3f} before, {left:.3f} at its "
+          f"end, {min(kept):.3f}..{max(kept):.3f} back in the field)")
     yaw_a = struct.unpack("<i", bytes.fromhex(a[-1]["game"]["camera"][3])[:4])[0]
     yaw_b = struct.unpack("<i", bytes.fromhex(b[-1]["game"]["camera"][3])[:4])[0]
     check((yaw_b - yaw_a) % 4096 != 0, f"{name}: the follow camera's yaw turned by the orbit ({yaw_a} -> {yaw_b})")
@@ -215,6 +243,17 @@ def judge(name, still, moved):
     worst_a = max(steps(a, field_a - 30, field_a + 30), default=0)
     check(worst_b <= worst_a * 1.5 + SLACK, f"{name}: the view moves on smoothly across the release (largest step "
           f"{worst_b:.1f} units against the game camera's own {worst_a:.1f})")
+
+
+def judge_turned(name, still, turned):
+    """The turn alone: the game the same every vsync sampled, the action, the field and an action begun there alike."""
+    (a, field_a), (b, field_b) = still, turned
+    n, action = min(len(a), len(b)), min(field_a or 0, field_b or 0)
+    part = lambda r, i: {k: v for k, v in r["game"].items() if i < action or k != "camera"}
+    off = [i for i in range(n) if part(a[i], i) != part(b[i], i)]
+    check(action > 0 and any(r["stick"]["action"]["drawn"] for r in b) and not off, f"{name}, the turn alone: the game's modes, actors "
+          f"and random index the same every vsync, and its camera through the action ({n} vsyncs, {action} of the action"
+          f"{'; first differs at ' + str(off[0]) if off else ''})")
 
 
 def main_lane(binary, name, drive, out):
@@ -247,7 +286,7 @@ def attack(out, hashes=False, binary=None):
         g.close()
 
 
-def room_runner(out, cls=None):
+def room_runner(out, cls=None, room=None):
     """The casters' room with an enemy near (skip_charging_smoke's), as a runner on its snapshot."""
     import skip_charging_smoke as smoke
     from checkpoints import launch_at
@@ -258,7 +297,7 @@ def room_runner(out, cls=None):
     snap = out / "room.snap"
     g = launch_at("save_room", card=card, fast=True, log=out / "boot.log", extra_env=env)
     try:
-        census.warp(g, *smoke.ROOM, enemies=True)
+        census.warp(g, *(room or smoke.ROOM), enemies=True)
         g.run(smoke.APPROACH - 60)
         g.call("snapshot", action="save", path=str(snap))
     finally:
@@ -358,9 +397,14 @@ def art(out, hashes=False, binary=None):
         r.close()
 
 
-def item(out, hashes=False, binary=None):
+def wall(out, hashes=False, binary=None):
+    """The Cure Root with a wall beside Ashley: the same (the turn passes it)."""
+    return item(out, hashes, binary, WALL_ROOM)
+
+
+def item(out, hashes=False, binary=None, room=None):
     """A Cure Root (Items > Misc, the first row) on Ashley through the modern menus: the same."""
-    r = room_runner(out)
+    r = room_runner(out, room=room)
     g = r.g
     try:
         r.shell("items")
@@ -382,14 +426,16 @@ def item(out, hashes=False, binary=None):
 def marked(g, confirm, hashes, binary):
     g.pause()
     if binary:
-        return lane(g, confirm, False, True)
+        return lane(g, confirm, None, True)
     g.mark()
-    still = lane(g, confirm, False, hashes)
+    still = lane(g, confirm, None, hashes)
     g.rewind()
-    moved = lane(g, confirm, True)
+    moved = lane(g, confirm, STICK)
+    g.rewind()
+    turned = lane(g, confirm, TURN)
     g.rewind()
     held = held_lane(g, confirm)
-    return still, moved, held
+    return still, moved, turned, held
 
 
 CARD = None
@@ -416,7 +462,7 @@ def main():
     ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--out")
     ap.add_argument("--main", help="a build of main: the no-stick lanes must match it every vsync")
-    ap.add_argument("--only", default="attack,spell,art,item")
+    ap.add_argument("--only", default="attack,spell,art,item,wall")
     args = ap.parse_args()
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)
@@ -425,12 +471,14 @@ def main():
     out = (pathlib.Path(args.out) if args.out else OUT / "camera_stick_action").resolve()
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    drives = {"attack": attack, "spell": spell, "art": art, "item": item}
+    drives = {"attack": attack, "spell": spell, "art": art, "item": item, "wall": wall}
     for name in args.only.split(","):
-        still, moved, held = drives[name](out / name, hashes=bool(args.main))
-        (out / f"{name}.json").write_text(json.dumps({"still": still, "moved": moved, "held": held}))
-        judge(name, still, moved)
-        judge_held(name, held, still[0][0]["stick"]["action_speed"])
+        still, moved, turned, held = drives[name](out / name, hashes=bool(args.main))
+        (out / f"{name}.json").write_text(json.dumps({"still": still, "moved": moved, "turned": turned, "held": held}))
+        if name != "wall":
+            judge(name, still, moved)
+            judge_turned(name, still, turned)
+        judge_held(name, held, still[0][0]["stick"]["speed"])
         if args.main:
             rows, _ = main_lane(args.main, name, drives[name], out)
             mine = still[0]

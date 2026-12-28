@@ -268,14 +268,17 @@ stick put them. An R3 reset in a menu waits for the field.
 During an action (Ashley's attacks, chains and defences, Break Arts,
 spells and items, the enemies' attacks and spells) the game holds its
 camera; the stick then orbits and zooms the view drawn around the action
-camera's own look-at (`camera_stick_action_*`). Only the picture changes:
+camera's own look-at, with the field's speed, zoom range and limits.
+Only the picture changes:
 the game's camera and the view matrix the game reads stay its own. The
 cutaway walls, the rooms' view triggers and the sky take that view's yaw,
-and the view stops before the room surfaces drawn. The orbit goes all
+and zoomed out past the game's own distance the view stops before the
+room surfaces drawn (never nearer than the game's own distance, as in the
+field). The orbit goes all
 the way round, through every phase of the action (a spell's or item's
 effect too), as the follow camera's does in the field: nothing but the
 stick turns it. When the action ends
-the follow camera takes the turn over (the view goes on from where the
+the follow camera takes the turn and the zoom over (the view goes on from where the
 stick left it); where the field does not come back (a cutscene, a menu,
 the loot) it eases back over `camera_stick_action_release`. R3 during an
 action eases it back too.
@@ -293,8 +296,6 @@ action eases it back too.
 | `camera_stick_r3_reset` | 1 | R3 resets the camera (off: R3 is the game's) |
 | `camera_stick_idle_reset` | 0 | seconds without stick input before the camera resets itself (0 off) |
 | `camera_stick_keys` | 1 | the keyboard keys above |
-| `camera_stick_action_speed` | 120 | during an action: the orbit's degrees per second at full deflection |
-| `camera_stick_action_zoom_min`, `camera_stick_action_zoom_max` | 0.6, 1.5 | during an action: the zoom range, times the action camera's distance |
 | `camera_stick_action_release` | 0.35 | seconds the action's view eases back to the game's where the follow camera does not take it over |
 | `cursor_autohide` | 1 | the mouse cursor: 0 always shown, 1 hidden while the gamepad was the last device used (a button, or a stick or trigger past `cursor_pad_axis` of 32767, default 16000); it returns when the mouse moves `cursor_motion_px` pixels (default 4), clicks or scrolls, or a key is pressed, and always while the F1 overlay is open (Options > Controls > Mouse cursor; RPC `system` reply `cursor`) |
 | `camera_stick_menus` | `command magic arts abilities loot chest shortcut message` | the menus where the stick turns the camera, space separated (`none`: none); also `items`, `status`, `equip`, `map`, `data`, `options`, `score`, `manual`, `setup`, `storage`, `menu11`, `menu15`; saved only when changed |

@@ -50,11 +50,8 @@ extern int pc_camera_stick_keys; /* keyboard J/L turn, I/K zoom, O resets */
  * stick turns the camera, space separated ("none": nowhere); the default
  * (the menus that leave the scene in view) is pc_camera_stick_menus_default. */
 extern char pc_camera_stick_menus[256];
-/* During an action (camera_stick.c "the free view during an action"): the orbit's speed (degrees per second at full
- * deflection), the zoom's range (x the action camera's own arm) and the release's time (seconds: the view easing back to
- * the game's where the follow camera does not take it over). */
-extern float pc_camera_stick_action_speed;
-extern float pc_camera_stick_action_zoom_min, pc_camera_stick_action_zoom_max;
+/* During an action (camera_stick.c "the free view during an action"): the release's time (seconds: the view easing back
+ * to the game's where the follow camera does not take it over). The stick's speed and zoom range are the follow camera's. */
 extern float pc_camera_stick_action_release;
 extern const char* const pc_camera_stick_menus_default;
 
