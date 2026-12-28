@@ -214,6 +214,7 @@ paths = ["pc/tools/snapshot_layout.py", "pc/src/snapshot.*", "pc/src/snapshot_*.
          "pc/src/field_continuation.h", "pc/src/savestate_*",
          "pc/src/game_heap.h", "pc/src/game_cd_queue.h", "pc/tests/snapshot_allocator_relocation.c"]
 suites = ["snapshot_equivalence", "snapshot_census_smoke", "snapshot_route_census_smoke", "snapshot_stale_slots_smoke", "snapshot_heap_restart_smoke", "snapshot_stale_links_smoke", "snapshot_resume_smoke",
+          "snapshot_cast_windows_smoke",
           "engine_saved_state_test", "engine_reload_smoke", "engine_rewind_smoke", "ownership_smoke", "picture_state_smoke"]
 
 # ---- the renderer every frame goes through ----
@@ -330,6 +331,10 @@ paths = ["pc/src/audio*", "pc/src/sound_bank.*", "pc/src/sound_stream.*", "pc/sr
          "pc/third_party/psycross-audio/src/audio/PsyX_SPUCore.*"]
 suites = ["audio_golden_smoke", "sound_bank_smoke", "heal_audio_smoke", "sound_stream_smoke", "room_entry_sound_smoke",
           "sample_replace_smoke", "movie_smoke", "skip_intro_smoke", "rpc_smoke"]
+# (the stream's chunk and loop are named places in a save state: a cast's state taken while it plays resumes elsewhere)
+[[rule]]
+paths = ["pc/src/sound_stream.c"]
+suites = ["snapshot_cast_windows_smoke"]
 
 # ---- input recording and replay (rewind marks, the oracle's replays) ----
 [[rule]]

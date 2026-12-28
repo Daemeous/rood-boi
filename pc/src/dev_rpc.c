@@ -530,7 +530,8 @@
  *                                vsync; autosave: to the auto-snapshot
  *                                (ROOD_AUTOSNAP, default pc/build/resume/last.snap);
  *                                hash: hashes of the saved state and this build's
- *                                keys; available
+ *                                keys; available; kind: how a state taken
+ *                                now resumes (stack, field or effects) and why
  *   restart {paused}             autosave, then run the executable again (a
  *                                rebuilt one) resuming it at this vsync
  *                                (pc/tools/dev_loop.sh), running unless paused;
@@ -783,6 +784,7 @@ extern int pc_snapshot_available(void);
 extern int pc_snapshot_point(const char* path, char* error, int size);
 extern int pc_snapshot_hash(char* out, int size, int encoded);
 extern int pc_snapshot_census(char* out, int size, int limit);
+extern int pc_snapshot_resume_kind(char* out, int size);
 extern size_t pc_snapshot_stale_links(int* complete), pc_snapshot_heap_links(int* complete);
 extern int pc_snapshot_ranges(char* out, int size, int dump, const char* path);
 extern const char* pc_snapshot_autosave_path(void);
@@ -2000,6 +2002,9 @@ static void handle_method(int peer, const char* request)
             const size_t heap_links = pc_snapshot_heap_links(&previewed);
             snprintf(result, sizeof result, "{\"stale\":%zu,\"heap_links\":%zu,\"complete\":%s}", stale, heap_links,
                 complete && previewed ? "true" : "false");
+            reply(peer, id, result);
+        } else if (!strcmp(action, "kind")) {
+            pc_snapshot_resume_kind(result, (int)sizeof result);
             reply(peer, id, result);
         } else if (!strcmp(action, "census")) {
             long long limit = 200;

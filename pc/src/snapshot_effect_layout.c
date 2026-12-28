@@ -1,9 +1,7 @@
 #include "game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "snapshot_effect_layout.h"
-#include "sound_stream.h"
 
 extern vs_effects_EffectInstance* vs_effects_secondaryInstances;
-extern int vs_effects_usedParticleCount;
 extern func_800D2904_t* vs_effects_particlePool;
 extern int vs_effects_updateBoneTrail(func_800D4910_t*, u_int, int);
 extern const __SIZE_TYPE__ pc_snapshot_bone_trail_bytes;
@@ -108,28 +106,30 @@ int pc_snapshot_effect_payload(const void* field, int encoded, snapshot_effect_p
     return plg047_pc_snapshot_vulcan_lance_layout(callback, out);
 }
 
-int pc_snapshot_effect_resume_mode(void)
+/* How a state with the effects as they are now resumes, and why (snapshot.c resume_kind_now; RPC snapshot {action: "kind"}).
+ * Idle: no pool and no instance. Relocatable: the pool taken, with any instances (none yet, between a cast's plug-in read and
+ * its first instance; or some with no renderer attached and no particle in use): snapshot.c's effect_pool names the pool,
+ * the packages, the instances and their renderers' payloads. Pinned, the state keeping its addresses: an instance with no
+ * pool (nothing for the instances' particle links to be named against), or a renderer whose payload has no layout
+ * (pc_snapshot_effect_payload: the bone trail's and Vulcan Lance's have one). */
+int pc_snapshot_effect_resume_why(const char** why, void** renderer)
 {
-    if (pc_sound_stream_bytes_left())
-        return SNAPSHOT_EFFECTS_PINNED;
-    /* (no effect running yet, but the pool taken and the package loaded: a cast between its plug-in's read and its first
-     * instance. Their links are places in the heap that only a live effect's encoding names: the state keeps its addresses.) */
-    if (!vs_effects_primaryInstances && !vs_effects_secondaryInstances)
-        return vs_effects_particlePool ? SNAPSHOT_EFFECTS_PINNED : SNAPSHOT_EFFECTS_IDLE;
+    *renderer = 0;
+    if (!vs_effects_primaryInstances && !vs_effects_secondaryInstances && !vs_effects_particlePool)
+        return *why = "idle", SNAPSHOT_EFFECTS_IDLE;
     if (!vs_effects_particlePool)
-        return SNAPSHOT_EFFECTS_PINNED;
-    int attachments = 0;
+        return *why = "instance without a particle pool", SNAPSHOT_EFFECTS_PINNED;
     const vs_effects_EffectInstance* lists[] = { vs_effects_primaryInstances, vs_effects_secondaryInstances };
     for (unsigned i = 0; i < sizeof lists / sizeof *lists; i++) {
         for (const vs_effects_EffectInstance* instance = lists[i]; instance; instance = instance->next) {
             for (const func_800D4910_t* node = instance->context.renderer; node; node = node->next) {
                 snapshot_effect_payload_layout layout;
-                if (!pc_snapshot_effect_payload(&node->renderer, 0, &layout))
-                    return SNAPSHOT_EFFECTS_PINNED;
-                attachments = 1;
+                if (!pc_snapshot_effect_payload(&node->renderer, 0, &layout)) {
+                    __builtin_memcpy(renderer, &node->renderer, sizeof *renderer);
+                    return *why = "renderer payload without a layout", SNAPSHOT_EFFECTS_PINNED;
+                }
             }
         }
     }
-    return attachments || vs_effects_usedParticleCount ?
-        SNAPSHOT_EFFECTS_RELOCATABLE : SNAPSHOT_EFFECTS_PINNED;
+    return *why = "relocatable", SNAPSHOT_EFFECTS_RELOCATABLE;
 }

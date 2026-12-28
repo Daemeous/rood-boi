@@ -580,7 +580,7 @@ extern struct snapshot_effect_package vs_effects_actionPackage, vs_effects_secon
 extern void* vs_battle_pfileBuf __attribute__((weak));
 extern int vs_effects_particleCapacity __attribute__((weak));
 extern const snapshot_effect_layout pc_snapshot_effect_layout __attribute__((weak));
-extern int pc_snapshot_effect_resume_mode(void) __attribute__((weak));
+extern int pc_snapshot_effect_resume_why(const char** why, void** renderer) __attribute__((weak));
 extern void* vs_battle_effectRenderers[8] __attribute__((weak));
 extern int pc_snapshot_effect_callback_link(void*, int) __attribute__((weak));
 extern int pc_snapshot_effect_payload(const void*, int, snapshot_effect_payload_layout*) __attribute__((weak));
@@ -1900,7 +1900,7 @@ static uint64_t layout_key(void) { return &pc_snapshot_layout_key ? pc_snapshot_
  * statics' layout moved with it, which the layout key also says), and a state is valid for one build of the game's code anyway. */
 #define OLD_FORMAT "save state format changed: make a new state"
 #define MAGIC "ROODSNAP"
-#define VERSION 46 /* The disc reads' polls are gone: the story scene's sound-wait counters (story_boot.c) went with them, so a state from before has another layout and is refused. (45: The zone's room and enemy tables are spans of files (main.h vs_main_FileSpan, 8 bytes each), not 12-byte copies: a state from before holds the old tables and is refused. 44: No overlay file is read: the program loads, the menus and the effect files open their modules, and the main menu's background has its own buffer; a state from before holds the loaders' reads and is refused. 43: The game holds its disc reads as handles (game_cd_queue.h vs_main_DiscRead: slot and generation), and the read pool keeps no destination: a state from before holds slot pointers and is refused. 42: The images the game loads into pages it shares over time (the help, the end screens, the card sheet, the GIM pictures) are placed images with a retirement count, not homes: a save state from before is refused (its screens' images would be missing). 41: The game camera of the moment is kept (CHUNK_CAMERA): a state from before it is refused, as it would load the Map without its afterimage's frames. 40: The images the host places (boot_sdk.c pc_image_live, T5 S4) are game state: a save state from before them is refused, not loaded without them. 39: The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. 38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.) */
+#define VERSION 47 /* The sound stream's chunk and loop are named places (sound_stream.c), not addresses: a state from before holds them raw and is refused. (46: The disc reads' polls are gone: the story scene's sound-wait counters (story_boot.c) went with them, so a state from before has another layout and is refused. 45: The zone's room and enemy tables are spans of files (main.h vs_main_FileSpan, 8 bytes each), not 12-byte copies: a state from before holds the old tables and is refused. 44: No overlay file is read: the program loads, the menus and the effect files open their modules, and the main menu's background has its own buffer; a state from before holds the loaders' reads and is refused. 43: The game holds its disc reads as handles (game_cd_queue.h vs_main_DiscRead: slot and generation), and the read pool keeps no destination: a state from before holds slot pointers and is refused. 42: The images the game loads into pages it shares over time (the help, the end screens, the card sheet, the GIM pictures) are placed images with a retirement count, not homes: a save state from before is refused (its screens' images would be missing). 41: The game camera of the moment is kept (CHUNK_CAMERA): a state from before it is refused, as it would load the Map without its afterimage's frames. 40: The images the host places (boot_sdk.c pc_image_live, T5 S4) are game state: a save state from before them is refused, not loaded without them. 39: The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. 38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.) */
 #define STACK_REGION 1u
 
 /* The name and section belong to the game's region, independent of its
@@ -2116,11 +2116,26 @@ size_t pc_snapshot_heap_links(int* complete) { return scrub_old_heap(SCRUB_PREVI
 static int resume_kind_now(void)
 {
     const int field_wait = &vs_main_phaseFieldWait && vs_main_phaseFieldWait;
-    const int effects = field_wait && pc_snapshot_effect_resume_mode ?
-        pc_snapshot_effect_resume_mode() : SNAPSHOT_EFFECTS_IDLE;
+    const char* why;
+    void* renderer;
+    const int effects = field_wait && pc_snapshot_effect_resume_why ?
+        pc_snapshot_effect_resume_why(&why, &renderer) : SNAPSHOT_EFFECTS_IDLE;
     if (!field_wait || effects == SNAPSHOT_EFFECTS_PINNED)
         return RESUME_STACK;
     return effects == SNAPSHOT_EFFECTS_RELOCATABLE ? RESUME_EFFECTS : RESUME_FIELD;
+}
+
+/* RPC snapshot {action: "kind"}: how a state taken now resumes, and why (the effects' reason, and the renderer whose payload
+ * pins it). */
+int pc_snapshot_resume_kind(char* out, int size)
+{
+    const int kind = resume_kind_now();
+    const char* why = "not at the field wait";
+    void* renderer = 0;
+    if (&vs_main_phaseFieldWait && vs_main_phaseFieldWait && pc_snapshot_effect_resume_why)
+        pc_snapshot_effect_resume_why(&why, &renderer);
+    return snprintf(out, (size_t)size, "{\"kind\":\"%s\",\"why\":\"%s\",\"renderer\":\"%p\"}",
+        kind == RESUME_STACK ? "stack" : kind == RESUME_EFFECTS ? "effects" : "field", why, renderer);
 }
 
 /* The heap's used extent: its bytes up to the header of the free block that ends it (the free list is in address order,

@@ -4,6 +4,7 @@
  * and stops the stream before releasing that data. */
 #include "audio.h"
 #include "sound_stream.h"
+#include "snapshot.h"
 
 enum { STREAM_END_BLOCK = 0x1030 };
 
@@ -18,6 +19,10 @@ static struct {
     unsigned watch_block;
     unsigned channels;
 } stream;
+/* (the chunk read next and the loop's start are places in the game's heap: a state file names them, so a state taken while a
+ * stream plays resumes with the heap elsewhere) */
+PC_SNAPSHOT_POINTERS(stream.chunk, 1);
+PC_SNAPSHOT_POINTERS(stream.loop, 1);
 
 void pc_sound_stream_start(const unsigned int* header)
 {

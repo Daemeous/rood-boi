@@ -342,6 +342,10 @@ def suites(args, mode="egl"):
         Suite("plugin_images_smoke", [PY, str(TESTS / "plugin_images_smoke.py")], 600,
               note="64-bit: each effect plug-in's tables are its own data section: a re-read of the same plug-in file puts them back "
                    "(A, B, A, A with changed tables), a mark and a save state during a cast hold and restore them exactly"),
+        Suite("snapshot_cast_windows_smoke", [PY, str(TESTS / "snapshot_cast_windows_smoke.py")], 600,
+              note="64-bit: a state saved in a cast's early windows (instance before particles, pool before the instance, a "
+                   "sound stream) resumes with the effects relocated, the heap elsewhere, equal to the uninterrupted cast; a "
+                   "renderer whose payload has no layout still resumes on the stack"),
         Suite("capture_pure_smoke", [PY, str(TESTS / "capture_pure_smoke.py")], 300,
               note="a screenshot does not change the game: the state hash before equals the hash after, and the game run on from a mark "
                    "equals with or without one"),
