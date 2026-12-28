@@ -129,6 +129,17 @@ void hud_typography()
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("ui_text_darken_none: from this many output pixels per em up, none (linear between):\n"
                           "large text keeps the font's own weight");
+    float icon_height = pc_ui_text_icon_height, icon_weight = pc_ui_text_icon_weight;
+    if (ImGui::SliderFloat("Button symbol height", &icon_height, 0.5f, 2.0f, "%.2f x cap"))
+        set("ui_text_icon_height", icon_height);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("ui_text_icon_height: the button symbols in text (the game's triangle, square, circle, cross)\n"
+                          "drawn as icons this many times the text's cap height, centred on it");
+    if (ImGui::SliderFloat("Button symbol weight", &icon_weight, 0.0f, 0.1f, "%.3f"))
+        set("ui_text_icon_weight", icon_weight);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("ui_text_icon_weight: the icons' strokes thickened by this much of their height each side,\n"
+                          "to the text's stems");
     float line_slack = pc_ui_text_line_slack;
     if (ImGui::SliderFloat("Line slack", &line_slack, -1.0f, 8.0f, line_slack < 0.0f ? "off (box)" : "%.2f px"))
         set("ui_text_line_slack", line_slack);

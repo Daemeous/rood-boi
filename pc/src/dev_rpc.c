@@ -3732,7 +3732,7 @@ static void handle_method(int peer, const char* request)
          * edge_margin, popup_scale, descender_lift, info_words, info_slack,
          * info_tracking, word_gap, line_slack, min_gap, box_margin,
          * unboxed_room, align_tolerance, align_edge, stem_darkening, darken_full,
-         * darken_none} a tunable, as the settings keys do; {verify: true}
+         * darken_none, icon_height, icon_weight} a tunable, as the settings keys do; {verify: true}
          * checks the glyph fields (pc_ui_text_verify). */
         char style[32], text[300];
         if (params && string_value(member(params, "style"), style, sizeof style)) {
@@ -3763,7 +3763,8 @@ static void handle_method(int peer, const char* request)
         {
             static const char* const tunables[] = { "word_space", "edge_margin", "popup_scale", "descender_lift",
                 "info_words", "info_slack", "info_tracking", "word_gap", "line_slack", "min_gap", "box_margin",
-                "unboxed_room", "align_tolerance", "align_edge", "stem_darkening", "darken_full", "darken_none" };
+                "unboxed_room", "align_tolerance", "align_edge", "stem_darkening", "darken_full", "darken_none", "icon_height",
+                "icon_weight" };
             for (int k = 0; k < (int)(sizeof tunables / sizeof tunables[0]); k++) {
                 double value;
                 char key[64];
@@ -3850,20 +3851,20 @@ static void handle_method(int peer, const char* request)
         int used = pc_ui_text_json(result, (int)sizeof result);
         {
             /* The text overlay (gpu_hw.c): triangles held back now (-1: not holding), drawn into the
-             * picture since (baked) and presented at the window's resolution; the presented view in
+             * picture since (baked; baked_own: by a draw of their own line) and presented at the window's resolution; the presented view in
              * the window (x, y from its top-left, width, height). */
-            extern void pc_hw_text_overlay_stats(long*, long*, long*) __attribute__((weak));
+            extern void pc_hw_text_overlay_stats(long*, long*, long*, long*) __attribute__((weak));
             extern int pc_gl_view[4] __attribute__((weak));
-            long held = -1, baked = 0, presented = 0;
+            long held = -1, baked = 0, presented = 0, own = 0;
             if (pc_hw_text_overlay_stats)
-                pc_hw_text_overlay_stats(&held, &baked, &presented);
+                pc_hw_text_overlay_stats(&held, &baked, &presented, &own);
             int view[4] = { 0, 0, 0, 0 };
             if (&pc_gl_view)
                 memcpy(view, pc_gl_view, sizeof view);
             if (used > 1 && used < (int)sizeof result - 160)
                 used += snprintf(result + used - 1, sizeof result - used + 1,
-                            ",\"overlay\":{\"held\":%ld,\"baked\":%ld,\"presented\":%ld,\"view\":[%d,%d,%d,%d]}}",
-                            held, baked, presented, view[0], view[1], view[2], view[3])
+                            ",\"overlay\":{\"held\":%ld,\"baked\":%ld,\"baked_own\":%ld,\"presented\":%ld,\"view\":[%d,%d,%d,%d]}}",
+                            held, baked, own, presented, view[0], view[1], view[2], view[3])
                       - 1;
         }
         if (rendered >= 0 && used > 1 && used < (int)sizeof result - 64)
@@ -4710,7 +4711,7 @@ static void handle_method(int peer, const char* request)
         extern const float* pc_hw_casters(int*, int*) __attribute__((weak));
         extern int pc_hw_present_all_lists(uint32_t*, int) __attribute__((weak));
         extern int pc_hw_present_lists(uint32_t*, int, float*) __attribute__((weak));
-        extern void pc_hw_text_overlay_stats(long*, long*, long*) __attribute__((weak));
+        extern void pc_hw_text_overlay_stats(long*, long*, long*, long*) __attribute__((weak));
         if (!pc_hw_native_texture || !pc_hw_display_rect || !pc_hw_casters) {
             fail(peer, id, -32000, "needs the hardware renderer's requests");
             return;
@@ -4718,14 +4719,14 @@ static void handle_method(int peer, const char* request)
         int rect[4] = { 0 }, casters = 0, serial = 0;
         uint32_t lists[64];
         float t = 0;
-        long held = 0, baked = 0, presented = 0;
+        long held = 0, baked = 0, presented = 0, own = 0;
         unsigned texture = pc_hw_native_texture();
         pc_hw_display_rect(rect);
         float per_output = pc_hw_native_per_output();
         pc_hw_casters(&casters, &serial);
         int all = pc_hw_present_all_lists(lists, 64);
         int present = pc_hw_present_lists(lists, 64, &t);
-        pc_hw_text_overlay_stats(&held, &baked, &presented);
+        pc_hw_text_overlay_stats(&held, &baked, &presented, &own);
         snprintf(result, sizeof result,
             "{\"native_texture\":%u,\"display\":[%d,%d,%d,%d],\"native_per_output\":%.4f,\"casters\":%d,\"caster_serial\":%d,"
             "\"all_lists\":%d,\"present_lists\":%d,\"overlay_held\":%ld}",

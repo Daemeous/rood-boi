@@ -115,6 +115,14 @@ int pc_button_prompts_classify(pc_tex_view view, unsigned tpage, unsigned clut, 
 int pc_button_prompts_render(pc_tex_view view, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
     int factor, int scale, uint32_t* out);
 
+/* The game's button symbol in text (its font's glyph 0xAE..0xB1: △ □ ○ ×) as an icon of the upgraded typography (ui_text.c): the
+ * codepoint of the device's button in the prompts drawn now (*family; recorded as shown), or with the prompts original the
+ * PlayStation outline symbol (*family PC_PROMPTS_PLAYSTATION). 0: none. */
+typedef struct pc_ui_icon pc_ui_icon; /* (ui_text.h) */
+unsigned pc_button_prompts_text_icon(int glyph, int* family);
+/* That icon's field (pc_ui_icon_glyph of the family's font): NULL when there is none. */
+const pc_ui_icon* pc_button_prompts_icon(int family, unsigned codepoint);
+
 /* Tests (RPC button_prompts mask): which texels pc_button_prompts_render
  * draws (1) for that region now, row by row into `mask`; its size, 0 when
  * nothing is drawn from an icon there. */

@@ -27,7 +27,7 @@ int pc_hw_set_scale(int scale);
  * pictures: a texture of the renderer's own, outside the texture space; Vulkan only, elsewhere the sprite draws nothing). rgba NULL: none
  * in that layer. */
 void pc_hw_picture_set(int layer, const unsigned char* rgba, int width, int height);
-void pc_hw_text_overlay_stats(long* held, long* baked, long* presented);
+void pc_hw_text_overlay_stats(long* held, long* baked, long* presented, long* own);
 void pc_hw_display_rect(int r[4]);
 void pc_hw_recorded_frames(int counts[2][PC_FRAME_COUNT + 1]); /* RPC graphics: the newest frame's ops by frame */
 /* Editor picking at native VRAM (vram_x, vram_y): the depth and normal of the target pixel there, and `at` the centre of that pixel (what it

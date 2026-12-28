@@ -44,6 +44,7 @@
 #include "ui_labels.h"
 #include "ui_msdf.h"
 #include "glyph_worker.h"
+#include "button_prompts.h"
 #include <math.h>
 #include <pthread.h>
 #include <stddef.h>
@@ -332,6 +333,7 @@ void pc_ui_text_capture(pc_ui_draw_settings* out)
     out->stem_darkening = pc_ui_text_stem_darkening;
     out->darken_full = pc_ui_text_darken_full;
     out->darken_none = pc_ui_text_darken_none;
+    out->icon_height = pc_ui_text_icon_height, out->icon_weight = pc_ui_text_icon_weight;
     out->text_scale = pc_ui_text_scale();
 }
 
@@ -701,6 +703,20 @@ static int digits_sign(int code, int u, int v, int w, glyph_info* g)
 static int page_index(pc_tex_view view, int page_x, int u, int v)
 {
     return (int)pc_tex_layer(view, pc_tex_tpage4(page_x, 0))[(v & 255) * 256 + (u & 255)];
+}
+/* The CLUT index of a style's letters' bodies: the highest its reference glyph (H, the small digits' 0) uses. Every glyph of the style
+ * is drawn up to it, not to its own original's highest: a thin letter's pixels (i, l, t, f, the comma) never reach the body's index, and
+ * drawn to their own they were dimmer than the letters beside them; a pictograph's icon takes the text's colour. Colours that differ
+ * (a dim row, a coloured word, fades) are the CLUT's, which every glyph keeps. */
+static int body_index(pc_tex_view view, int page_x, int ref_u, int ref_v, int ref_w, int ref_h)
+{
+    int hi = 0;
+    for (int y = 0; y < ref_h; y++)
+        for (int x = 0; x < ref_w; x++) {
+            int i = page_index(view, page_x, ref_u + x, ref_v + y);
+            hi = i > hi ? i : hi;
+        }
+    return hi;
 }
 /* The game's small-capital tables (BATTLE.PRG's data, native objects the import link defines): 4-bit widths and page positions of ' '..'Z'. */
 extern unsigned char vs_render_compactGlyphWidths[32], vs_render_compactGlyphIndices[0x3c], vs_battle_characterWidths[];
@@ -1566,13 +1582,8 @@ int pc_ui_text_render(pc_tex_view view, unsigned tpage, unsigned clut, int u0, i
     /* The disc: centred on the original dot's ink, its radius. */
     float disc_x = (box[0] + box[2]) * 0.5f, disc_y = (box[1] + box[3]) * 0.5f;
     float disc_r = fmaxf(box[2] - box[0], box[3] - box[1]) * 0.5f;
-    /* The ramp: the CLUT indices the original glyph uses. */
-    int hi = 0;
-    for (int y = 0; y < g.box_h; y++)
-        for (int x = 0; x < g.box_w; x++) {
-            int i = page_index(view, page_x, g.box_u + x, g.box_v + y);
-            hi = i > hi ? i : hi;
-        }
+    /* The ramp: up to the style's body (body_index). */
+    int hi = body_index(view, page_x, g.ref_u, g.ref_v, g.ref_w, g.ref_h);
     int lo = st->outline ? 2 : 1;
     if (hi < lo)
         hi = lo;
@@ -1840,8 +1851,11 @@ typedef struct {
     float base, pivot;       /* baseline and slant pivot rows in the cell */
     float adv, x0, x1, desc; /* advance, ink extent from the pen and depth below the baseline (PS1 pixels) */
     int ink[4];              /* the original glyph's ink in its cell */
-    int hi;                  /* the highest CLUT index the original uses */
+    int hi;                  /* the CLUT index of its style's bodies (body_index) */
     int picture;             /* a picture of its line (glyph_info picture): no font's glyph, its original drawn where the line sets it */
+    int icon;                /* a pictograph drawn as an icon (icon_metrics): f the icon's field or the font's arrow, not the original */
+    float bold_scale;        /* ... the text's embolden in its field's pixels (the style's is in the font's) */
+    float weight;            /* ... its strokes thickened to the text's stems (its field's pixels, each side) */
 } glyph_metrics;
 
 static int picture_metrics(pc_tex_view view, int page_x, glyph_metrics* m);
@@ -1881,20 +1895,88 @@ static int metrics(pc_tex_view view, unsigned tpage, unsigned clut, int u, int v
     m->adv = advance * m->font->scale * m->sx;
     m->x0 = m->f->x0 * m->sx, m->x1 = m->f->x1 * m->sx;
     m->desc = m->f->bottom < 0 ? -m->f->bottom * m->s : 0.0f;
-    for (int y = 0; y < g->box_h; y++)
-        for (int x = 0; x < g->box_w; x++) {
-            int i = page_index(view, page_x, g->box_u + x, g->box_v + y);
-            m->hi = i > m->hi ? i : m->hi;
-        }
+    m->hi = body_index(view, page_x, g->ref_u, g->ref_v, g->ref_w, g->ref_h);
     return 1;
 }
 
-/* A picture's metrics (glyph_info picture): the original's own, at its size (s, sx 1): its ink with a bearing of PICTURE_BEARING each
- * side (a letter's sides: the spaces either side of it are the line's word spaces), its cell drawn from pen + x0 - ink[0]. */
+/* The game's button symbols △ □ ○ × (0xAE..0xB1) drawn as the PlayStation outline icons (button_prompts.c
+ * pc_button_prompts_text_icon: the device's button when the prompts are on) and its arrows ← → ↑ ↓ (0xB2..0xB5) as the text font's: glyphs of the upgraded typography, in its
+ * colours (the CLUT ramp, fades), weight and shadow as the letters beside them. An icon is ui_text_icon_height of the text's cap
+ * height, centred on it, its strokes thickened by ui_text_icon_weight of its height each side (the outline icons' strokes are
+ * thinner than the text's stems); an arrow is the font's at the text's size. The button roles (Cross confirms) have exchanged
+ * ○ and × in the game's cells already (glyph_now). ♪, Lv., ★ and ◼ stay the game's pictures (picture_metrics). */
+#define ICON_DRAWN 0x1000000u /* text_image.drawn: an icon (family << ICON_FAMILY | its codepoint), not the font's codepoint */
+#define ICON_FAMILY 21
+#define ICON_HEIGHT_DEFAULT 1.12f
+#define ICON_WEIGHT_DEFAULT 0.03f
+float pc_ui_text_icon_height = ICON_HEIGHT_DEFAULT, pc_ui_text_icon_weight = ICON_WEIGHT_DEFAULT;
+static int icon_metrics(pc_tex_view view, int page_x, glyph_metrics* m)
+{
+    const glyph_info* g = &m->g;
+    const int code = (g->box_v / 12 * 21 + g->box_u / 12) % 189;
+    if (code < 0xAE || code > 0xB5)
+        return 0;
+    const pc_ui_text_style* st = &PC_UI_DRAW_SETTING(styles, pc_ui_text_styles)[g->style];
+    const glyph_field *f = NULL, *cap = field(g->style, 'H');
+    const int icon = code <= 0xB1;
+    int family = 0;
+    unsigned codepoint = 0;
+    if (icon) { /* (the device's button in its prompts, else the PlayStation symbol) */
+        codepoint = pc_button_prompts_text_icon(code, &family);
+        const pc_ui_icon* i = pc_button_prompts_icon(family, codepoint);
+        f = i ? &i->field : NULL;
+    } else
+        f = field(g->style, g->codepoint);
+    font_file* font = icon ? NULL : font_for(st->font);
+    int ref[4];
+    if (!f || !cap || cap->top <= 0 || (!icon && !font) || f->top <= f->bottom
+        || !ink(view, page_x, g->box_u, g->box_v, g->box_w, g->box_h, g->threshold, m->ink)
+        || !ink(view, page_x, g->ref_u, g->ref_v, g->ref_w, g->ref_h, g->threshold, ref))
+        return 0;
+    const float base = (float)ref[3], height = (float)(ref[3] - ref[1]), text_s = height / cap->top;
+    if (height < 1)
+        return 0;
+    m->f = f, m->font = font, m->drawn = icon ? ICON_DRAWN | (unsigned)family << ICON_FAMILY | codepoint : g->codepoint;
+    m->s = icon ? height * PC_UI_DRAW_SETTING(icon_height, pc_ui_text_icon_height) / (f->top - f->bottom) : text_s;
+    m->sx = icon ? m->s : m->s * st->stretch;
+    m->pivot = base - height * 0.5f;
+    m->base = icon ? m->pivot + (f->bottom + f->top) * 0.5f * m->s : base;
+    m->x0 = f->x0 * m->sx, m->x1 = f->x1 * m->sx;
+    if (icon)
+        m->adv = m->x1 + m->x0;
+    else {
+        int advance, bearing;
+        m->index = stbtt_FindGlyphIndex(&font->info, (int)m->drawn);
+        stbtt_GetGlyphHMetrics(&font->info, m->index, &advance, &bearing);
+        m->adv = advance * font->scale * m->sx;
+    }
+    m->desc = f->bottom < 0 ? -f->bottom * m->s : 0.0f;
+    m->hi = body_index(view, page_x, g->ref_u, g->ref_v, g->ref_w, g->ref_h);
+    m->bold_scale = text_s / m->s;
+    m->weight = icon ? PC_UI_DRAW_SETTING(icon_weight, pc_ui_text_icon_weight) * (f->top - f->bottom) : 0.0f;
+    m->icon = 1;
+    return 1;
+}
+
+/* An image's field: the style's font's glyph, or a pictograph's icon (icon_metrics). */
+static const glyph_field* drawn_field(int style, unsigned drawn)
+{
+    if (drawn & ICON_DRAWN) {
+        const pc_ui_icon* i = pc_button_prompts_icon((int)(drawn >> ICON_FAMILY & 7), drawn & ((1u << ICON_FAMILY) - 1));
+        return i ? &i->field : NULL;
+    }
+    return field(style, drawn);
+}
+
+/* A picture's metrics (glyph_info picture): an icon's (icon_metrics), else the original's own, at its size (s, sx 1): its ink with
+ * a bearing of PICTURE_BEARING each side (a letter's sides: the spaces either side of it are the line's word spaces), its cell drawn
+ * from pen + x0 - ink[0]. */
 #define PICTURE_BEARING 0.5f
 static int picture_metrics(pc_tex_view view, int page_x, glyph_metrics* m)
 {
     const glyph_info* g = &m->g;
+    if (icon_metrics(view, page_x, m))
+        return 1;
     if (!ink(view, page_x, g->box_u, g->box_v, g->box_w, g->box_h, g->threshold, m->ink))
         return 0; /* (blank: nothing to set) */
     m->picture = 1;
@@ -1920,6 +2002,7 @@ typedef struct {
     int left, w, h, lo, hi;
     float stroke; /* an outline this wide (PS1 pixels) of CLUT index 1, the ramp from lo inside (0: none) */
     int label;    /* a label's colours (PC_UI_DIST_LABEL): lo its outline's CLUT index (1: drawn as an outline), hi its lettering's */
+    float em;     /* PS1 pixels per em of its text (an icon's: the text's, not its field's; 0: SDF_EM * s) */
 } text_image;
 
 #define RUN_GLYPHS 1024
@@ -1959,6 +2042,7 @@ typedef struct {
     float box[4], room[2]; /* the box (screen), the limits its string's ink was set within */
     float pen, quad_x;     /* laid out: the pen and the image's left edge on screen (a picture: its cell's left) */
     int picture;           /* a picture of its line (glyph_info picture): its original drawn at quad_x, codepoint the pictograph's */
+    int icon;              /* a pictograph drawn as an icon or the font's arrow (icon_metrics), codepoint the pictograph's */
     text_image image;
 } report_glyph;
 static report_glyph report[REPORT_GLYPHS];
@@ -2121,7 +2205,18 @@ static struct {
     float offset, start, top, k; /* (start: the row's first glyph's x) */
     int style, wide;
     unsigned frame;
+    uint32_t row; /* which row: its letters up to the column (row_key) */
 } column_record[COLUMN_RECORDS];
+/* A row by its letters before the glyph `j` of `order` (from `start`): the same row wherever it is drawn (a page scrolling draws a row
+ * at another height each frame, and the game draws each frame into the other half of VRAM, by another printer call: one row, not a
+ * list's rows). A list's rows are other words. */
+static uint32_t row_key(const int* order, int start, int j)
+{
+    uint32_t h = 2166136261u;
+    for (int i = start; i < j; i++)
+        h = (h ^ run[order[i]].m.g.codepoint) * 16777619u;
+    return h;
+}
 /* A restore: the rows the columns were learned from are another time's (the game's frames after the state's), forgotten as if aged out. */
 void pc_ui_text_restored(void) { column_frame += COLUMN_AGE + 1, column_active = 0; }
 static void mark_columns(const int* order, int glyphs)
@@ -2134,13 +2229,14 @@ static void mark_columns(const int* order, int glyphs)
             continue;
         }
         if (!prev->ok || !r->ok || !r->string || prev->string != r->string || r->m.g.style == PC_UI_TEXT_DIALOGUE
-            || prev->m.picture || r->m.picture)
+            || prev->m.picture || r->m.picture || prev->m.icon || r->m.icon)
             continue; /* (a list's columns are its words': pictures set apart by the game's art, the manual's arrows between its icons, are not) */
         float gap = (r->x - prev->x) / r->k - prev->advance;
         if (gap < 2.5f)
             continue;
         float offset = (r->x - run[order[start]].x) / r->k;
         int free_slot = 0, found = 0, rows = 0, wide = gap >= COLUMN_PADDING;
+        const uint32_t row = row_key(order, start, j);
         const int learn = !(pc_ui_text_composed_run && pc_ui_text_between) && !pc_ui_text_untaught;
         column_active |= learn;
         for (int i = 0; i < COLUMN_RECORDS; i++) {
@@ -2151,9 +2247,10 @@ static void mark_columns(const int* order, int glyphs)
                 /* (the offset within the row, not where the row is: a list sliding in has its rows staggered, row by row) */
                 wide |= column_record[i].wide;
                 /* (a row's padding is what it is now: a row once set as one line, a window's records sliding in, is not padded for ever) */
-                if (column_record[i].top == r->top) {
+                if (column_record[i].top == r->top || column_record[i].row == row) { /* (this row, here or a moment ago elsewhere) */
                     if (learn)
-                        column_record[i].frame = column_frame, column_record[i].wide = gap >= COLUMN_PADDING;
+                        column_record[i].frame = column_frame, column_record[i].wide = gap >= COLUMN_PADDING, column_record[i].top = r->top,
+                        column_record[i].row = row;
                     found = 1;
                 } else
                     ++rows; /* another row of the list */
@@ -2165,7 +2262,7 @@ static void mark_columns(const int* order, int glyphs)
             column_record[free_slot].start = run[order[start]].x;
             column_record[free_slot].k = r->k, column_record[free_slot].style = r->m.g.style;
             column_record[free_slot].frame = column_frame;
-            column_record[free_slot].wide = gap >= COLUMN_PADDING;
+            column_record[free_slot].wide = gap >= COLUMN_PADDING, column_record[free_slot].row = row;
         }
         if (rows >= COLUMN_ROWS && wide)
             run[order[j]].column = 1;
@@ -2608,7 +2705,8 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
             im->style = m->g.style;
             im->drawn = m->drawn;
             im->s = m->s, im->sx = r->sx, im->base = m->base, im->pivot = m->pivot;
-            im->slant = st->slant, im->bold = bold;
+            im->slant = st->slant, im->bold = m->icon ? bold * m->bold_scale + m->weight : bold;
+            im->em = m->icon ? SDF_EM * m->s * m->bold_scale : 0.0f;
             float lean_lo = fminf(0.0f, st->slant * (m->pivot - (12 + DESCENT_ROWS))),
                   lean_hi = fmaxf(0.0f, st->slant * m->pivot);
             im->left = (int)ceilf(-(m->f->x0 * r->sx + lean_lo)) + 2;
@@ -2624,7 +2722,7 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
             if (reported && report_count < REPORT_GLYPHS) {
                 report_glyph* e = &report[report_count++];
                 e->line = report_lines, e->segment = report_segments, e->composed = pc_ui_text_composed_run != 0;
-                e->codepoint = m->g.codepoint, e->picture = 0;
+                e->codepoint = m->g.codepoint, e->picture = 0, e->icon = m->icon;
                 const float at = pc_ui_text_composed_run ? pc_ui_text_report_shift : 0.0f;
                 e->x = r->x + at, e->top = r->top, e->k = k, e->advance = r->advance, e->string = r->string;
                 e->ink[0] = r->x + at + m->ink[0] * k, e->ink[1] = r->top + m->ink[1] * k;
@@ -2706,7 +2804,7 @@ static float image_distance(const text_image* im, const glyph_field* f, float xo
 
 static int draw_image(const text_image* im, int factor, uint32_t* out)
 {
-    const glyph_field* f = field(im->style, im->drawn);
+    const glyph_field* f = drawn_field(im->style, im->drawn);
     if (!f)
         return 0;
     int w = im->w * factor, rows = im->h * factor;
@@ -2717,7 +2815,7 @@ static int draw_image(const text_image* im, int factor, uint32_t* out)
         float yo = (y + 0.5f) * inv;
         for (int x = 0; x < w; x++)
             out[y * w + x] = pc_ui_dist_text(stroke_distance(image_distance(im, f, (x + 0.5f) * inv, yo), im->stroke),
-                mode, im->lo, im->hi, outlined, SDF_EM * im->s);
+                mode, im->lo, im->hi, outlined, im->em > 0 ? im->em : SDF_EM * im->s);
     }
     return 1;
 }
@@ -2961,11 +3059,7 @@ static int status_layout(pc_tex_view view, status_string* s)
         stbtt_GetGlyphHMetrics(&f->info, index, &advance, &bearing);
         x += advance * f->scale * sx;
         prev = index;
-        for (int yy = 0; yy < g.box_h; yy++)
-            for (int xx = 0; xx < g.box_w; xx++) {
-                int k = page_index(view, page_x, g.box_u + xx, g.box_v + yy);
-                hi[i] = k > hi[i] ? k : hi[i];
-            }
+        hi[i] = body_index(view, page_x, g.ref_u, g.ref_v, g.ref_w, g.ref_h);
         if (chars < STATUS_GLYPHS)
             s->text[chars++] = cp >= 0x20 && cp < 0x7f && cp != '"' && cp != '\\' ? (char)cp : '?';
         ++n;
@@ -3552,13 +3646,13 @@ int pc_ui_text_lines_json(char* out, int size)
         } else
             out[used++] = ',';
         /* The laid-out ink, per half image row (sampled at 8 per texel across; a picture: its original's ink box). */
-        const glyph_field* f = e->picture ? NULL : field(e->image.style, e->image.drawn);
+        const glyph_field* f = e->picture ? NULL : drawn_field(e->image.style, e->image.drawn);
         used += snprintf(out + used, (size_t)(size - used),
             "{\"c\":%u,\"seg\":%d,\"str\":%u,\"x\":%.3f,\"advance\":%g,\"ink\":[%.3f,%.3f,%.3f,%.3f],\"pen\":%.3f,"
-            "\"align\":\"%s\",\"told\":%d,\"box\":[%.3f,%.3f,%.3f,%.3f],\"room\":[%.3f,%.3f],\"left\":%.3f,\"picture\":%d,\"rows\":[",
+            "\"align\":\"%s\",\"told\":%d,\"box\":[%.3f,%.3f,%.3f,%.3f],\"room\":[%.3f,%.3f],\"left\":%.3f,\"picture\":%d,\"icon\":%d,\"rows\":[",
             e->codepoint, e->segment, e->string, e->x, (double)e->advance, e->ink[0], e->ink[1], e->ink[2], e->ink[3], e->pen,
             align_names[e->align], e->told, e->boxed ? e->box[0] : 0.0f, e->boxed ? e->box[1] : 0.0f, e->boxed ? e->box[2] : 0.0f,
-            e->boxed ? e->box[3] : 0.0f, e->room[0], e->room[1], e->quad_x, e->picture);
+            e->boxed ? e->box[3] : 0.0f, e->room[0], e->room[1], e->quad_x, e->picture, e->icon);
         int first = 1;
         if (e->picture) /* (drawn: its original ink, moved from x to quad_x) */
             used += snprintf(out + used, (size_t)(size - used), "[%.3f,%.3f,%.3f]", (e->ink[1] + e->ink[3]) * 0.5f,
@@ -3717,7 +3811,7 @@ static const struct {
     { "stroke", offsetof(pc_ui_text_style, stroke), 0, 0.0f, 4.0f },
     { "tracking", offsetof(pc_ui_text_style, tracking), 0, -0.5f, 1.0f },
 };
-#define TUNABLES 17
+#define TUNABLES 19
 static const struct {
     const char* name;
     float* value;
@@ -3740,6 +3834,8 @@ static const struct {
     { "stem_darkening", &pc_ui_text_stem_darkening, STEM_DARKENING_DEFAULT, 0.0f, 1.5f },
     { "darken_full", &pc_ui_text_darken_full, DARKEN_FULL_DEFAULT, 1.0f, 256.0f },
     { "darken_none", &pc_ui_text_darken_none, DARKEN_NONE_DEFAULT, 1.0f, 256.0f },
+    { "icon_height", &pc_ui_text_icon_height, ICON_HEIGHT_DEFAULT, 0.5f, 2.0f },
+    { "icon_weight", &pc_ui_text_icon_weight, ICON_WEIGHT_DEFAULT, 0.0f, 0.1f },
 };
 
 /* "ui_text_<style>_<field>": its style and field. */

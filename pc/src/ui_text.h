@@ -303,6 +303,9 @@ extern float pc_ui_text_word_space, pc_ui_text_edge_margin, pc_ui_text_descender
  * from ui_text_darken_none up, linearly between: thin strokes on few pixels read as ink, large text is unchanged. The
  * edge moves where it is drawn (the glyph fields and the atlas do not change). */
 extern float pc_ui_text_stem_darkening, pc_ui_text_darken_full, pc_ui_text_darken_none;
+/* The game's button symbols in text (△ □ ○ ×) drawn as the PlayStation outline icons with ui_text font: ui_text_icon_height of the
+ * text's cap height, their strokes thickened by ui_text_icon_weight of their height each side (ui_text.c icon_metrics). */
+extern float pc_ui_text_icon_height, pc_ui_text_icon_weight;
 /* The three as drawn now (the published copy on the render thread and in the presenter): amount, full, none. */
 void pc_ui_text_darkening(float out[3]);
 /* The PS1 pixels distance texel `t` (bits 18-14 its em) gains drawn with edges `width` PS1 pixels wide (as text_darken). */

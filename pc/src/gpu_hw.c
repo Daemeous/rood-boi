@@ -2279,6 +2279,7 @@ static void swap_ui_overlay(void)
     memcpy(ui_overlay.cells, cells, sizeof cells);
 }
 static long overlay_baked, overlay_presented; /* triangles (RPC ui_text: tests) */
+static long overlay_baked_own; /* ... baked by a draw of their own line (its picture: text_emit): none should be */
 typedef struct {
     uint64_t order;
 } baked_glyph;
@@ -2564,8 +2565,10 @@ static void overlay_bake_under(const hw_vertex* v, int count, const int* clip)
             continue;
         for (int i = 0; i < overlay_count; i++) {
             const int* o = overlay[i].box;
-            if (!overlay_pick[i] && o[0] < b[2] && b[0] < o[2] && o[1] < b[3] && b[1] < o[3])
+            if (!overlay_pick[i] && o[0] < b[2] && b[0] < o[2] && o[1] < b[3] && b[1] < o[3]) {
                 overlay_pick[i] = 1, any = 1;
+                overlay_baked_own += v == batch && batch_run[t / 3] && overlay[i].run == batch_run[t / 3];
+            }
         }
     }
     if (any) {
@@ -4027,13 +4030,62 @@ static void text_quad(float x0, float y0, float x1, float y1, int u0, int v0, in
     }
 }
 
+/* A laid-out picture of its line (ui_text.h pc_ui_text_quad: image -1, moved): the original drawn where the line set it. */
+static int text_moved_picture(const pc_ui_text_quad* q, const pc_ui_text_piece_info* in)
+{
+    return q->image < 0 && (q->x != in->x || q->y != in->y);
+}
+
 /* Each buffered piece drawn as its laid-out quad (or, not laid out, as the
- * original), in its order and drawing state. */
+ * original), in its order and drawing state; a line's pictures first, at its first piece. A picture is the game's texels, drawn into
+ * the target, while the letters of its line may be held for the overlay (pc_hw_text_overlay): drawn after them, a picture baked the
+ * held letters whose quads it touches (their margins reach it: the "b" after "□", the comma after "○") into the target at the internal
+ * resolution, their edges the internal resolution's. The line's glyphs never overlap (ui_text.c places each clear of its
+ * neighbours), so which of them draws first is not seen: its pictures draw before its letters are held. */
 static void text_emit(int count, const pc_ui_text_quad* quads)
 {
     ++glyph_calls;
     uint32_t mix = ++text_emit_calls * 2654435761u; /* (each call's runs are its own: a run's number is only the layout call's) */
-    for (int i = 0; i < count; i++) {
+    /* Each line's pictures listed at its first piece (picture_next: the next picture of the list, -1 the end), the pictures left out
+     * where they are. */
+    static int picture_head[TEXT_PIECES], picture_next[TEXT_PIECES];
+    static struct {
+        uint32_t run;
+        int first;
+    } firsts[2 * TEXT_PIECES];
+    static int firsts_used[2 * TEXT_PIECES], firsts_count;
+    for (int k = 0; k < firsts_count; k++)
+        firsts[firsts_used[k]].run = 0;
+    firsts_count = 0;
+    for (int j = 0; j < count; j++) {
+        picture_head[j] = picture_next[j] = -1;
+        if (!quads[j].run)
+            continue;
+        unsigned h = (quads[j].run * 2654435761u) % (2 * TEXT_PIECES);
+        while (firsts[h].run && firsts[h].run != quads[j].run)
+            h = (h + 1) % (2 * TEXT_PIECES);
+        if (!firsts[h].run)
+            firsts[h].run = quads[j].run, firsts[h].first = j, firsts_used[firsts_count++] = (int)h;
+        int f = firsts[h].first;
+        if (text_moved_picture(&quads[j], &text_pieces[j].info)) { /* (appended to its line's list, in its order) */
+            int* link = &picture_head[f];
+            while (*link >= 0)
+                link = &picture_next[*link];
+            *link = j;
+        }
+    }
+    for (int at = 0, pending = -1; at < count || pending >= 0;) {
+        int i;
+        if (pending >= 0) /* (the pictures of the line whose first piece is next) */
+            i = pending, pending = picture_next[pending];
+        else if (picture_head[at] >= 0) {
+            pending = picture_head[at], picture_head[at] = -1;
+            continue;
+        } else {
+            i = at++;
+            if (quads[i].run && text_moved_picture(&quads[i], &text_pieces[i].info))
+                continue; /* (drawn with its line's first piece) */
+        }
         const text_piece* p = &text_pieces[i];
         const pc_ui_text_quad* q = &quads[i];
         triangle_run = q->run ? (q->run ^ mix) | 1u : 0;
@@ -4066,7 +4118,7 @@ static void text_emit(int count, const pc_ui_text_quad* quads)
             text_quad(q->x, q->y, q->x + q->w * q->k, q->y + (q->row1 - q->row0) * q->k, 0, q->row0, q->w, q->row1, 1,
                 p);
         }
-        else if (q->image < 0 && (q->x != in->x || q->y != in->y)) /* the original, where its line set it (a picture of the line) */
+        else if (text_moved_picture(q, in)) /* the original, where its line set it (a picture of the line) */
             text_quad(q->x, q->y, q->x + 12 * in->k, q->y + in->h * in->k, in->u, in->v, in->u + 12, in->v + in->h, 0, p);
         else if (p->sprite) /* not laid out: the original */
             rect_triangles((int)in->x, (int)in->y, 12, in->h, in->u, in->v, p->rgb, p->code, in->tpage, in->clut,
@@ -8716,9 +8768,9 @@ void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_v
         swap_ui_overlay();
 }
 
-void pc_hw_text_overlay_stats_now(long* held, long* baked, long* presented)
+void pc_hw_text_overlay_stats_now(long* held, long* baked, long* presented, long* own)
 { PC_HW_METER(text_overlay_stats);
-    *held = overlay_on ? overlay_count : -1, *baked = overlay_baked, *presented = overlay_presented;
+    *held = overlay_on ? overlay_count : -1, *baked = overlay_baked, *presented = overlay_presented, *own = overlay_baked_own;
 }
 
 /* The display area (RPC ui_upscale reports it for crops of gpu_dump). */

@@ -13,7 +13,7 @@ extern int pc_hw_dump_now(const char*, pc_hw_dump_target, int[4]);
 extern int pc_hw_redraw_now(int*);
 extern int pc_hw_redraw_present_now(void);
 extern int pc_hw_set_scale_now(int);
-extern void pc_hw_text_overlay_stats_now(long*, long*, long*);
+extern void pc_hw_text_overlay_stats_now(long*, long*, long*, long*);
 extern void pc_hw_display_rect_now(int*);
 extern void pc_hw_recorded_frames_now(int (*)[PC_FRAME_COUNT + 1]);
 extern int pc_hw_pick_now(float, float, float*, float*, float*);
@@ -115,12 +115,12 @@ void pc_hw_picture_set(int layer, const unsigned char* rgba, int width, int heig
     call(picture_call, &a);
 }
 typedef struct {
-    long *held, *baked, *presented;
+    long *held, *baked, *presented, *own;
 } overlay_args;
-static void overlay_call(void* p) { overlay_args* a = p; pc_hw_text_overlay_stats_now(a->held, a->baked, a->presented); }
-void pc_hw_text_overlay_stats(long* held, long* baked, long* presented)
+static void overlay_call(void* p) { overlay_args* a = p; pc_hw_text_overlay_stats_now(a->held, a->baked, a->presented, a->own); }
+void pc_hw_text_overlay_stats(long* held, long* baked, long* presented, long* own)
 {
-    overlay_args a = { held, baked, presented };
+    overlay_args a = { held, baked, presented, own };
     call(overlay_call, &a);
 }
 static void display_call(void* p) { pc_hw_display_rect_now(p); }

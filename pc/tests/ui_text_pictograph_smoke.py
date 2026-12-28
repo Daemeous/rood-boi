@@ -8,16 +8,21 @@ No font draws them: the line layout once left them out of the line. The letters 
 were spaces of the font (narrower than the game's letters), while the pictograph stayed where the game's pen had put it: in the
 upgraded typography the Abilities help ("... the ○, △, and □ buttons") drew its symbols over the words after them.
 
+The button symbols △ □ ○ × are drawn as the PlayStation outline icons (the device's buttons with the prompts on) and the arrows as
+the font's; ♪, Lv., ★ and ◼ stay the game's pictures. With ui_text original none of it: the game's text and symbols as the game
+draws them.
+
 With ui_text font (sdf fields), on the Equip screen, the item help texts (the user data layer's catalog, which takes only the pen move
 0xFA and insertions of the codes) replaced by messages of the game's letters and pictographs, two lines each: a pictograph inside a
 line, after a comma, two in a row, at a line's start, at its end, after a pen move. Checks, for every pictograph of every message:
- - it is in the line layout's report, a picture of its line (picture: 1);
+ - it is in the line layout's report, a glyph of its line: an icon (icon: 1) for △ □ ○ × ← → ↑ ↓, else a picture (picture: 1);
  - drawn between its neighbours: the laid-out ink of the glyph before it ends before its ink starts, and its ink ends before the
    next glyph's starts (at least half a game pixel each side);
  - with a space between it and a neighbour, the gap is the line's word space (the median of its letters' gaps across a space) within
    2.5 game pixels; with none (a comma after it, two in a row), the game's own gap within 2.5.
 And the game's own text: Battle Abilities' help, its ○ △ □ pictures of their line, each clear of its neighbours and no further from
-them than the line's widest word space. (No English text that types out has a pictograph: the dialogue has none.)
+them than the line's widest word space; with the text overlay holding it, no letter of the line is drawn into the picture by its
+line's picture (ragged at the internal resolution). (No English text that types out has a pictograph: the dialogue has none.)
 The places are measured from the report's laid-out ink (rows) of the letters and the pictograph's drawn ink; a pictograph the report
 does not hold is drawn as the original at the game's pen, which the check takes from the game's advances."""
 import argparse
@@ -40,6 +45,7 @@ from tools.etc.vsString import encode_raw  # noqa: E402
 failures = []
 HELP_SLOTS = 679  # pc/src/item_catalog.h
 PICTURES = {0xAD: "♪", 0xAE: "△", 0xAF: "□", 0xB0: "○", 0xB1: "×", 0xB2: "←", 0xB3: "→", 0xB4: "↑", 0xB5: "↓", 0xB6: "Lv.", 0xB7: "★"}
+ICONS = {0xAE, 0xAF, 0xB0, 0xB1, 0xB2, 0xB3, 0xB4, 0xB5}  # drawn as the button icons and the font's arrows; the rest the game's pictures
 SP, NL, END = 0x8F, 0xE8, 0xE7
 
 
@@ -102,7 +108,7 @@ def places(line_codes, glyphs, widths):
             i += 1
             continue
         g = glyphs[gi] if gi < len(glyphs) else None
-        if c in PICTURES and g is not None and g.get("picture"):
+        if c in PICTURES and g is not None and (g.get("picture") or g.get("icon")):
             gi += 1
             drawn.append((c, g, g["x"], spaced))
             pen = g["x"]
@@ -111,7 +117,7 @@ def places(line_codes, glyphs, widths):
         else:
             if g is None and drawn:
                 break  # (typing out: the line so far)
-            if g is None or g.get("picture") or (pen is not None and abs(g["x"] - pen) > 0.5):
+            if g is None or g.get("picture") or g.get("icon") or (pen is not None and abs(g["x"] - pen) > 0.5):
                 return None
             gi += 1
             drawn.append((c, g, g["x"], spaced))
@@ -162,7 +168,11 @@ def measure(name, lines, codes, widths):
                 continue
             found[(n, p)] = ink[0] - cell_inks(drawn[0], widths)[0][0]  # (from the line's first ink: the box slides in)
             p += 1
-            check(cell[1] is not None, f"{what}: a picture of its line in the layout's report")
+            if check(cell[1] is not None, f"{what}: a glyph of its line in the layout's report"):
+                icon = cell[0] in ICONS
+                check(bool(cell[1].get("icon")) == icon and bool(cell[1].get("picture")) != icon,
+                      f"{what}: drawn as {'an icon (the button symbol, the font arrow)' if icon else 'the game picture'} "
+                      f"(icon {cell[1].get('icon')}, picture {cell[1].get('picture')})")
             for label, other, before in (("before", drawn[j - 1] if j else None, True), ("after", drawn[j + 1] if j + 1 < len(drawn) else None, False)):
                 if other is None or cell_inks(other, widths)[0] is None:
                     continue
@@ -198,18 +208,31 @@ def abilities(card, out, env):
         g.press("circle", vsyncs=3, settle=90)
         g.run(120)
         lines = info_lines(g, out)
+        before = g.call("ui_text")["overlay"]
+        g.run(30)
+        after = g.call("ui_text")["overlay"]
         g.present_screenshot(str(out / "abilities.png"))
     finally:
         g.close()
-    held = [line for line in lines if any(x.get("picture") for x in line)]
-    if not check(bool(held), f"abilities: the help's pictographs are pictures of their line ({len(lines)} lines in the box)"):
+    # The letters beside a picture keep the window's resolution: a picture (the game's texels, drawn into the picture) drew after the
+    # letters of its line held for the overlay and drew those it touched (the "b" after "□", the comma after "○") into the picture at the
+    # internal resolution, their edges ragged (gpu_hw.c text_emit: a line's pictures draw first).
+    if check(after["held"] >= 0 and after["presented"] > before["presented"], f"abilities: the text overlay holds the help ({after})"):
+        check(after["baked_own"] == before["baked_own"],
+              f"abilities: no held letter is drawn into the picture by its own line's picture ({after['baked_own'] - before['baked_own']} triangles in 30 frames)")
+    symbol = lambda x: x.get("picture") or x.get("icon")
+    held = [line for line in lines if any(symbol(x) for x in line)]
+    if not check(bool(held), f"abilities: the help's pictographs are glyphs of their line ({len(lines)} lines in the box)"):
         return
+    icons = [x for line in held for x in line if symbol(x)]
+    check(len(icons) == 3 and all(x.get("icon") and not x.get("picture") for x in icons),
+          f"abilities: its ○ △ □ drawn as the button icons ({[(hex(x['c']), x.get('icon'), x.get('picture')) for x in icons]})")
     for line in held:
         inks = [drawn_ink(x) for x in line]
-        gaps = [b[0] - a[1] for a, b, x, y in zip(inks, inks[1:], line, line[1:]) if not x.get("picture") and not y.get("picture")]
+        gaps = [b[0] - a[1] for a, b, x, y in zip(inks, inks[1:], line, line[1:]) if not symbol(x) and not symbol(y)]
         widest = max(gaps) if gaps else 0
         for j, x in enumerate(line):
-            if not x.get("picture"):
+            if not symbol(x):
                 continue
             for o in (j - 1, j + 1):
                 if 0 <= o < len(line):
@@ -231,7 +254,7 @@ def main():
     save_copy(args.card, card)
     os.environ.pop("ROOD_SETTINGS", None)
     env = {"ROOD_WINDOW": "1920x1080", "ROOD_LIGHTS": str(out / "lights"), "ROOD_GI": "0"}
-    for name, codes in MESSAGES.items():
+    for name, codes, typography in [(n, c, "font") for n, c in MESSAGES.items()] + [("inside", MESSAGES["inside"], "original")]:
         slot = bytes(codes[0] + [NL] + codes[1] + [END]).hex()
         layer = out / "user-data"  # the item help texts in the user data layer (ROOD_USER_DATA/catalogs/items.json): every slot the message
         (layer / "catalogs").mkdir(parents=True, exist_ok=True)
@@ -241,7 +264,7 @@ def main():
         try:
             widths = list(g.data("vs_battle_characterWidths", length=400))
             g.call("ui_menu", modern=False)
-            g.call("settings", apply="ui_text font")
+            g.call("settings", apply=f"ui_text {typography}")
             g.call("settings", apply="ui_text_field sdf")
             g.store("vs_main_settings.cursorMemory", 0)
             g.run(20)
@@ -255,9 +278,13 @@ def main():
             g.press("circle", vsyncs=3, settle=10)
             g.run(160)
             lines = info_lines(g, out)
-            g.present_screenshot(str(out / f"{name}.png"))
+            g.present_screenshot(str(out / f"{name}-{typography}.png"))
         finally:
             g.close()
+        if typography == "original":  # (the game's text as the game draws it: not laid out, its pictographs the game's own)
+            symbols = [hex(x["c"]) for line in lines for x in line if x.get("icon") or x.get("picture")]
+            check(not symbols, f"{name}, ui_text original: no symbol drawn as an icon or moved, the game's own as it draws them ({symbols})")
+            continue
         measure(name, lines, codes, widths)
     abilities(card, out, env)
     print("FAIL" if failures else "PASS")

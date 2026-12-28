@@ -944,3 +944,33 @@ int pc_button_prompts_json(char* out, int size)
     }
     return used;
 }
+
+/* ---- the button symbols in text, as glyphs of the upgraded typography (ui_text.c icon_metrics) ---- */
+
+unsigned pc_button_prompts_text_icon(int glyph, int* family)
+{
+    if (glyph < 0xAE || glyph > 0xB1)
+        return 0;
+    const prompt_region r = { TEXT, text_buttons[glyph - 0xAE], 0, 0, 12 };
+    unsigned codepoint = 0;
+    *family = pc_button_prompts_family();
+    if (*family) { /* (the device's button, as its prompts draw it) */
+        if (icon_for(&r, *family, variant_now(), &codepoint))
+            shown[r.button][TEXT] = (unsigned)*family << 24 | codepoint;
+        return codepoint;
+    }
+    static const char* const names[4] = { "playstation_button_triangle_outline", "playstation_button_square_outline",
+        "playstation_button_circle_outline", "playstation_button_cross_outline" };
+    *family = PC_PROMPTS_PLAYSTATION;
+    return codepoint_of(PC_PROMPTS_PLAYSTATION, names[glyph - 0xAE]);
+}
+
+const pc_ui_icon* pc_button_prompts_icon(int family, unsigned codepoint)
+{
+    if (family < PC_PROMPTS_PLAYSTATION || family > PC_PROMPTS_KEYBOARD || !codepoint)
+        return NULL;
+    char path[160];
+    snprintf(path, sizeof path, KENNEY "%s.ttf", font_names[family]);
+    int missing;
+    return pc_ui_icon_glyph(path, codepoint, &missing);
+}
