@@ -5,8 +5,8 @@ extern vs_effects_EffectInstance* vs_effects_secondaryInstances;
 extern func_800D2904_t* vs_effects_particlePool;
 extern int vs_effects_updateBoneTrail(func_800D4910_t*, u_int, int);
 extern const __SIZE_TYPE__ pc_snapshot_bone_trail_bytes;
-extern int plg047_pc_snapshot_vulcan_lance_layout(effectExec, snapshot_effect_payload_layout*);
 extern void* const pc_plg_entry_points[];
+extern const void* const pc_plg_entry_payloads[]; /* (beside each entry: its payload's shape, EFFECT/payloadLayout.h, or 0) */
 extern const unsigned pc_plg_entry_count;
 
 #define FIELD(type, member) __builtin_offsetof(type, member)
@@ -103,7 +103,13 @@ int pc_snapshot_effect_payload(const void* field, int encoded, snapshot_effect_p
         *out = (snapshot_effect_payload_layout){ .bytes = pc_snapshot_bone_trail_bytes };
         return 1;
     }
-    return plg047_pc_snapshot_vulcan_lance_layout(callback, out);
+    /* A renderer of the catalog with a payload line (PC_EFFECT_PAYLOAD_*): the shape beside its entry. Any other renderer has
+     * none: its state keeps its addresses. */
+    __UINTPTR_TYPE__ id = (__UINTPTR_TYPE__)callback;
+    if (!pc_snapshot_effect_callback_link(&id, 1) || !id || id > pc_plg_entry_count || !pc_plg_entry_payloads[id - 1])
+        return 0;
+    *out = *(const snapshot_effect_payload_layout*)pc_plg_entry_payloads[id - 1];
+    return 1;
 }
 
 /* How a state with the effects as they are now resumes, and why (snapshot.c resume_kind_now; RPC snapshot {action: "kind"}).

@@ -9272,10 +9272,12 @@ void vs_main_freeHeap(void* block)
 /* Blocks start zeroed. The game has reads of memory it never wrote (spell particles among them), so on the
  * original heap their result depended on the block's old contents and placement. A handed-out block's header keeps
  * only its size: its list links were the free list's places, which nothing reads until the block is freed and relinked
- * (and some owners write over them), so they go too, and no saved block holds an old address. */
+ * (and some owners write over them), so they go too, and no saved block holds an old address. Its last word goes as well:
+ * a header cut from a free block's tail lies in that block's payload, which a save state holds as zero, so a resumed game
+ * would hold zero there where the uninterrupted one kept the old bytes. */
 static void* heap_zeroed(vs_main_HeapHeader* block)
 {
-    block->prev = block->next = 0;
+    *block = (vs_main_HeapHeader){ .blockSz = block->blockSz };
     __builtin_memset(block + 1, 0, (block->blockSz - 1) * VS_HEAP_UNIT);
     return block + 1;
 }

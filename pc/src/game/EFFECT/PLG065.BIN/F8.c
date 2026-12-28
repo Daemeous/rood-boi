@@ -10,18 +10,7 @@
 #define VS_ROTATING_SURFACE_FUNCTION vs_effect_gaeaStrikeLv1_0
 #include "pc/src/game/EFFECT/rotatingSurfaces.h"
 
-typedef struct {
-    u_char lifetime;
-    u_char effect;
-    short pad;
-    int radius;
-    int radiusSpeed;
-    int height;
-    int heightSpeed;
-    int angle;
-    int age;
-    func_800D6CF_t texture;
-} vs_closedRingState;
+#include "pc/src/game/EFFECT/closedRing.h"
 typedef struct {
     u_char u;
     u_char v;
@@ -279,6 +268,7 @@ int vs_effect_gaeaStrikeLv1_1(func_800D4910_t* arg0, u_int arg1, int arg2)
 
     return alive;
 }
+PC_EFFECT_PAYLOAD_TEXTURED(vs_effect_gaeaStrikeLv1_1, vs_closedRingState);
 
 #define VS_RING_FUNCTION vs_effects_plg065UpdateRing
 #define VS_RING_COLORS vs_effects_plg065RingColorFactors

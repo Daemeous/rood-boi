@@ -1819,6 +1819,7 @@ for obj in objects:
         if len(parts) == 3 and defined_name(parts[2], parts[1]):
             natively_defined.add(defined_name(parts[2], parts[1]))
 plg_functions = {}  # plg key -> {its own name: prefixed name}
+plg_names = {}  # plg key -> every global name it defines (its own names)
 for obj in objects:
     key = object_overlay(obj)
     if not key or not key.startswith("plg"):
@@ -1827,6 +1828,7 @@ for obj in objects:
     names = [parts[2] for parts in own if len(parts) == 3]
     if names:
         objcopy([f"--redefine-sym={n}={key}_{n}" for n in names], obj)
+        plg_names.setdefault(key, set()).update(names)
         for parts in own:
             if len(parts) == 3 and parts[1] == "T":
                 plg_functions.setdefault(key, {})[parts[2]] = f"{key}_{parts[2]}"
@@ -1844,6 +1846,7 @@ if battle:
     # Byte-identical plug-ins share the defining overlay's code and names.
     canonical_plg = dict(plg_duplicates)
     entries = ["0"] * len(entry_names)
+    payloads = ["0"] * len(entry_names)  # a renderer's payload shape (EFFECT/payloadLayout.h: <name>_payload), else 0
     native, missing_plgs = 0, set()
     # Effects with an entry that has no native function. The original table
     # also holds NULL entries on purpose (the PS1 stores NULL and skips the
@@ -1864,6 +1867,8 @@ if battle:
             if symbol:
                 entries[i] = "(void*)" + symbol
                 native += 1
+                if entry + "_payload" in plg_names.get("plg" + owner, ()):
+                    payloads[i] = f"&plg{owner}_{entry}_payload"
             else:
                 missing_plgs.add(plugin)
                 unresolved[effect] = 1
@@ -1874,6 +1879,8 @@ if battle:
         + f'void* const pc_plg_entry_points[{len(entries)}] '
           '__attribute__((section(".rood_plg_catalog"))) = { ' + ", ".join(entries) + " };\n"
         + f"const unsigned pc_plg_entry_count = {len(entries)};\n"
+        + "".join(f"extern const char {p[1:]}[];\n" for p in sorted(set(payloads)) if p != "0")
+        + f"const void* const pc_plg_entry_payloads[{len(payloads)}] = {{ " + ", ".join(payloads) + " };\n"
         + f"unsigned char pc_plg_effect_unresolved[{len(unresolved)}] = {{ "
         + ", ".join(map(str, unresolved)) + " };\n"
         + f"unsigned pc_plg_effect_count = {len(unresolved)};\n"
@@ -1882,7 +1889,7 @@ if battle:
     objects.append(out / "plg_entries.o")
     nulls = sum(1 for e in entry_names if e == "NULL")
     print(f"PLG entry points: {native} of {len(entries) - nulls} native ({nulls} NULL in the original); "
-          f"PLGs without C: {len(missing_plgs)}")
+          f"PLGs without C: {len(missing_plgs)}; renderer payload shapes: {sum(p != '0' for p in payloads)}")
 # Calls: i386 calls are PC32/PLT32 (data is R_386_32); on x86-64 data is
 # also PC32 (RIP-relative), so only PLT32 marks a call.
 call_relocation = r"R_X86_64_PLT32\s+(\w+)" if arch64 else r"R_386_(?:PC32|PLT32)\s+(\w+)"

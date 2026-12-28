@@ -335,6 +335,12 @@ suites = ["audio_golden_smoke", "sound_bank_smoke", "heal_audio_smoke", "sound_s
 [[rule]]
 paths = ["pc/src/sound_stream.c"]
 suites = ["snapshot_cast_windows_smoke"]
+# (a renderer's payload shape names its pointers in a save state: a cast's state taken while it draws resumes elsewhere)
+[[rule]]
+paths = ["pc/src/game/EFFECT/payloadLayout.h", "pc/src/game/EFFECT/closedRing.h", "pc/src/game/EFFECT/rings.h",
+         "pc/src/game/EFFECT/tiledRings.h", "pc/src/game/EFFECT/rotatingSurfaces.h", "pc/src/game/EFFECT/grids.h",
+         "pc/src/game/EFFECT/trails*.h"]
+suites = ["snapshot_cast_windows_smoke"]
 
 # ---- input recording and replay (rewind marks, the oracle's replays) ----
 [[rule]]

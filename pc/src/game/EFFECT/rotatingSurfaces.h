@@ -7,6 +7,7 @@
 #include "pc/src/game/SLUS_010.40/32154.h"
 #include "gpu.h"
 #include "pc/src/game/EFFECT/effectItem.h"
+#include "pc/src/game/EFFECT/payloadLayout.h"
 #ifndef VS_ROTATING_SURFACE_TYPES
 #define VS_ROTATING_SURFACE_TYPES
 typedef struct {
@@ -16,6 +17,9 @@ typedef struct {
     int factors[5];
     func_800D6CF_t texture;
 } vs_rotatingSurfaceState;
+_Static_assert(__builtin_offsetof(vs_rotatingSurfaceState, texture) == PC_EFFECT_TEXTURE_AFTER(48) &&
+                   sizeof(vs_rotatingSurfaceState) == PC_EFFECT_TEXTURE_AFTER(48) + sizeof(func_800D6CF_t),
+    "vs_rotatingSurfaceState: a new field (its save-state shape, payloadLayout.h, is to be looked at again)");
 #endif
 
 #ifdef VS_ROTATING_SURFACE_REPEAT
@@ -251,6 +255,7 @@ int VS_ROTATING_SURFACE_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     }
     return alive;
 }
+PC_EFFECT_PAYLOAD_TEXTURED(VS_ROTATING_SURFACE_FUNCTION, vs_rotatingSurfaceState);
 #undef VS_ROTATING_SURFACE_FUNCTION
 #undef VS_ROTATING_SURFACE_VERTICES
 

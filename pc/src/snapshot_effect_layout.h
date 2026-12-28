@@ -18,7 +18,7 @@ typedef struct {
 
 typedef struct {
     __SIZE_TYPE__ bytes, count;
-    __SIZE_TYPE__ links[2];
+    __SIZE_TYPE__ links[3];
 } snapshot_effect_payload_layout;
 
 #endif

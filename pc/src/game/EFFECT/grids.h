@@ -6,6 +6,7 @@
 #include "pc/src/game/SLUS_010.40/main.h"
 #include "gpu.h"
 #include "pc/src/game/EFFECT/effectItem.h"
+#include "pc/src/game/EFFECT/payloadLayout.h"
 
 typedef struct {
     u_char lifetime, effect, u, v, uScroll, vScroll;
@@ -13,6 +14,8 @@ typedef struct {
     short xSpacing, xSpeed, zSpacing, zSpeed, xPhase, zPhase;
     int age;
 } vs_gridState;
+_Static_assert(__builtin_offsetof(vs_gridState, age) == 24 && sizeof(vs_gridState) == 28,
+    "vs_gridState: a new field (its save-state shape, payloadLayout.h, is to be looked at again)");
 
 int VS_GRID_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
 {
@@ -226,4 +229,5 @@ int VS_GRID_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     }
     return alive;
 }
+PC_EFFECT_PAYLOAD_PLAIN(VS_GRID_FUNCTION, vs_gridState);
 #undef VS_GRID_FUNCTION

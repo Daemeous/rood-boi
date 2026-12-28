@@ -1,5 +1,4 @@
 #include "pc/src/fixed_angle.h"
-#include "pc/src/snapshot_effect_layout.h"
 #include "pc/src/game_random.h"
 #include "common.h"
 #include "pc/src/gte_value.h"
@@ -8,35 +7,7 @@
 #include "gpu.h"
 #include "pc/src/game/EFFECT/effectItem.h"
 
-typedef struct {
-    u_char lifetime;
-    u_char effect;
-    short pad;
-    int radius;
-    int radiusSpeed;
-    int height;
-    int heightSpeed;
-    int angle;
-    int age;
-    func_800D6CF_t texture;
-} vs_closedRingState;
-
-int vs_effect_vulcanLance_0(func_800D4910_t*, u_int, int);
-
-int pc_snapshot_vulcan_lance_layout(effectExec callback, snapshot_effect_payload_layout* layout)
-{
-    if (callback != vs_effect_vulcanLance_0)
-        return 0;
-    *layout = (snapshot_effect_payload_layout){
-        .bytes = sizeof(vs_closedRingState),
-        .count = 2,
-        .links = {
-            __builtin_offsetof(vs_closedRingState, texture.program),
-            __builtin_offsetof(vs_closedRingState, texture.textureInfo),
-        },
-    };
-    return 1;
-}
+#include "pc/src/game/EFFECT/closedRing.h"
 
 typedef struct {
     u_char u;
@@ -295,3 +266,4 @@ int vs_effect_vulcanLance_0(func_800D4910_t* arg0, u_int arg1, int arg2)
 
     return alive;
 }
+PC_EFFECT_PAYLOAD_TEXTURED(vs_effect_vulcanLance_0, vs_closedRingState);

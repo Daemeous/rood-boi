@@ -12,18 +12,7 @@
 #define VS_MESH10_FACES vs_effects_plg077Mesh10Faces
 #include "pc/src/game/EFFECT/meshes10.h"
 
-typedef struct {
-    u_char lifetime;
-    u_char effect;
-    short pad;
-    int radius;
-    int radiusSpeed;
-    int height;
-    int heightSpeed;
-    int angle;
-    int age;
-    func_800D6CF_t texture;
-} vs_closedRingState;
+#include "pc/src/game/EFFECT/closedRing.h"
 typedef struct {
     u_char u;
     u_char v;
@@ -281,6 +270,7 @@ int vs_effects_plg077TiledClosedRing(func_800D4910_t* arg0, u_int arg1, int arg2
 
     return alive;
 }
+PC_EFFECT_PAYLOAD_TEXTURED(vs_effects_plg077TiledClosedRing, vs_closedRingState);
 
 #define VS_GRID_FUNCTION vs_effects_plg077Grid
 #include "pc/src/game/EFFECT/grids.h"
@@ -543,3 +533,4 @@ int vs_effects_plg077StretchedClosedRing(func_800D4910_t* arg0, u_int arg1, int 
 
     return alive;
 }
+PC_EFFECT_PAYLOAD_TEXTURED(vs_effects_plg077StretchedClosedRing, vs_closedRingState);

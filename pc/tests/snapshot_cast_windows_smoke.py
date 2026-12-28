@@ -12,12 +12,18 @@ Each state's kind (the file's header and RPC snapshot kind) must be "effects". T
 the cast's end, saving a state every SAMPLE vsyncs, and is rewound. Each window's state is resumed in a new process, whose
 heap must be elsewhere, and played the same vsyncs: every sample must equal the first run's (the saved regions and the SPU,
 raw pointers into a moved arena aside; the host's own statics event_seam_smoke leaves out aside) and its sound stream
-position too. Later in the cast, Solid Shock's renderer (a payload with no layout) must still pin: kind "stack", the
-renderer named."""
+position too.
+
+Then more spells are cast (CASTS), and a state is saved the first vsync the renderers attached are a window's set: one per
+payload shape with a layout (EFFECT/payloadLayout.h) and sets that mix them. Each must be an effects state that resumes
+elsewhere as above. A renderer with no payload layout yet (Avalanche's ten-point mesh), attached alone, must still
+pin: kind "stack", that renderer named."""
 import argparse
+import bisect
 import contextlib
 import os
 import pathlib
+import subprocess
 import sys
 import tempfile
 
@@ -33,8 +39,20 @@ import charge_skip_soak as soak  # noqa: E402
 import skip_charging_smoke as smoke  # noqa: E402
 
 SAMPLE = 16
+EXPLOSION, DARK_CHANT, AVALANCHE, RADIAL_SURGE = 106, 103, 122, 126  # (warlock spells: vs_main_actions ids)
 WINDOWS = ("no-attachments", "pool-no-instance", "stream")
-PINNING = "renderer payload without a layout"
+# The spells cast, in order: (school, spell id, whether its early windows are looked for, {window: the renderers attached
+# then, by their own names (their payloads' shapes)}, {window: a renderer with no layout, attached alone: it must pin}).
+CASTS = (
+    ("warlock", smoke.SOLID_SHOCK, True, {"tiled ring": {"vs_effect_solidShock_0"}}, {}),
+    ("warlock", EXPLOSION, False, {"grid": {"vs_effect_explosionLv1_0"}, "closed ring": {"vs_effect_explosionLv1_1"}},
+     {}),
+    ("warlock", DARK_CHANT, False, {"trail": {"vs_effect_darkChant_1"},
+                                    "ring and trail": {"vs_effect_darkChant_0", "vs_effect_darkChant_1"}}, {}),
+    ("warlock", RADIAL_SURGE, False, {"ring, grid and trails": {"vs_effect_radialSurgeLv1_0", "vs_effects_plg073UpdateAnalyzeGrid",
+                                                               "vs_effects_plg073UpdateTrailEmitter"}}, {}),
+    ("warlock", AVALANCHE, False, {}, {"ten-point mesh": "vs_effect_avalancheLv1_0"}),
+)
 
 
 def sound(g):
@@ -66,6 +84,66 @@ def window(g):
     if pool and count and not used:
         return "no-attachments"
     return None
+
+
+def own_name(symbol):
+    """A plug-in renderer's own name: plgNNN_ prefix off."""
+    return symbol.split("_", 1)[1] if symbol.startswith("plg") and symbol[3:6].isdigit() else symbol
+
+
+def symbol_table(binary):
+    """address -> its function's own name (plug-in renderers by their own names)."""
+    rows = sorted((int(p[0], 16), own_name(p[2])) for p in (line.split() for line in subprocess.run(
+        ["nm", "--defined-only", str(binary)], capture_output=True, text=True, check=True).stdout.splitlines())
+        if len(p) == 3 and p[1] in "Tt")
+    addresses = [a for a, _ in rows]
+    return lambda a: rows[bisect.bisect_right(addresses, a) - 1][1] if a else None
+
+
+def renderers(g, name):
+    """The renderers attached to the effect instances, by name."""
+    out = set()
+    for path in ("vs_effects_primaryInstances", "vs_effects_secondaryInstances"):
+        for _ in range(32):
+            if not g.value(path):
+                break
+            node = path + "->context.renderer"
+            for _ in range(16):
+                if not g.value(node):
+                    break
+                out.add(name(g.value(node + "->renderer")))
+                node += "->next"
+            path += "->next"
+    return out
+
+
+def cast(r, school, spell):
+    """Ashley casts `spell` of `school` through the menus, on a target (the casts lane's way)."""
+    g = r.g
+    r.refill()
+    r.shell("magick")
+    for _ in range(8):
+        if r.ui()["magick"].get("sub") == school:
+            break
+        g.press("r2", vsyncs=3, settle=4)
+    spells = next(s["spells"] for s in r.ui()["magick"]["schools"] if s.get("id") == school)
+    row = next(i for i, x in enumerate(spells) if x["id"] == spell)
+    for _ in range(24):
+        c = r.ui()["magick"]["cursor"]
+        if c == row:
+            break
+        g.press("down" if c < row else "up", vsyncs=3, settle=4)
+    g.call("skip_charging", reset=True)
+    g.press("circle", vsyncs=3, settle=1)
+    r.wait(lambda: r.mode_now() == (2, smoke.CLOSED), 120, "the target")
+    g.run(10)
+    for _ in range(6):
+        g.call("input", buttons=["circle"], vsyncs=3)
+        g.run(4)
+        if r.camera_mode() not in (1, 2, 3):
+            break
+        g.run(30)
+    assert r.camera_mode() not in (1, 2, 3), f"spell {spell} took no target"
 
 
 def heap_address(path):
@@ -113,6 +191,7 @@ def main():
     os.environ.update(ROOD_BINARY=str(binary), ROOD_SYMBOLS=str(binary), ROOD_ARCH="64", ROOD_TEST_SNAPSHOTS="0")
     rood_rpc.BINARY = binary
     symbols = snapshot_diff.Symbols(binary)
+    symbols_of = symbol_table(binary)
     keep = os.environ.get("CAST_WINDOWS_KEEP")  # a folder to keep the states and logs in
     with (contextlib.nullcontext(keep) if keep else tempfile.TemporaryDirectory(prefix="cast-windows-", dir=ROOT / "pc/build")) as directory:
         work = pathlib.Path(directory)
@@ -142,33 +221,12 @@ def main():
 
         r = soak.Soak("cast", room, card, env, work, f"/tmp/rood-cast-windows-{os.getpid()}.sock", fast=True)
         g = r.g
-        found, pinned = {}, None
+        found, pinned, wrong = {}, {}, {}
         try:
             host(g)
-            g.store(f"vs_main_actions[{smoke.SOLID_SHOCK}].unlocked", 1)
-            r.refill()
-            r.shell("magick")
-            for _ in range(8):
-                if r.ui()["magick"].get("sub") == "warlock":
-                    break
-                g.press("r2", vsyncs=3, settle=4)
-            spells = next(s["spells"] for s in r.ui()["magick"]["schools"] if s.get("id") == "warlock")
-            row = next(i for i, x in enumerate(spells) if x["id"] == smoke.SOLID_SHOCK)
-            for _ in range(24):
-                if r.ui()["magick"]["cursor"] == row:
-                    break
-                g.press("down", vsyncs=3, settle=4)
-            g.call("skip_charging", reset=True)
-            g.press("circle", vsyncs=3, settle=1)
-            r.wait(lambda: r.mode_now() == (2, smoke.CLOSED), 120, "the target")
-            g.run(10)
-            for _ in range(6):
-                g.call("input", buttons=["circle"], vsyncs=3)
-                g.run(4)
-                if r.camera_mode() not in (1, 2, 3):
-                    break
-                g.run(30)
-            assert r.camera_mode() not in (1, 2, 3), "Solid Shock took no target"
+            for name, size in soak.SCHOOLS:
+                for spell in g.data(f"vs_battle_{name}SpellIds", size):
+                    g.store(f"vs_main_actions[{spell}].unlocked", 1)
 
             def leg(tag):
                 """A state every SAMPLE vsyncs until 30 vsyncs past the cast's end: [(vsync, path, sound)]."""
@@ -185,36 +243,49 @@ def main():
                     g.run(1)
                 raise AssertionError(f"{tag}: the cast did not end")
 
-            for i in range(2500):
-                w = window(g)
-                if w and w not in found:
-                    snap = work / f"{w}.snap"
-                    g.call("snapshot", action="save", path=str(snap))
-                    kind = snapshot_diff.resume_kind(snap)
-                    print(f"{w}: cast vsync {i}, effects {effects(g)}, stream {sound(g)}, kind {kind}", flush=True)
-                    assert kind == "effects", f"{w}: the state resumes by {kind}, not with the effects relocated"
-                    told = g.call("snapshot", action="kind")
-                    assert told["kind"] == "effects", f"{w}: RPC snapshot kind says {told}"
-                    g.mark()
-                    found[w] = (snap, leg(w))
-                    g.rewind()
-                if pinned is None and len(found) == len(WINDOWS):
-                    told = g.call("snapshot", action="kind")
-                    if told["why"] == PINNING:
-                        pinned = (i, told)
+            def take(w, i, what):
+                """A window's state: an effects state, played on to the cast's end (then rewound)."""
+                snap = work / f"{w}.snap"
+                g.call("snapshot", action="save", path=str(snap))
+                kind = snapshot_diff.resume_kind(snap)
+                told = g.call("snapshot", action="kind")
+                print(f"{w}: cast vsync {i}, {what}, kind {kind}", flush=True)
+                if kind != "effects" or told["kind"] != "effects":
+                    wrong[w] = f"{w}: the state resumes by {kind} (RPC snapshot kind: {told}), not with the effects relocated"
+                    return
+                g.mark()
+                found[w] = (snap, leg(w))
+                g.rewind()
+
+            for school, spell, early, shapes, pins in CASTS:
+                cast(r, school, spell)
+                for i in range(2500):
+                    w = window(g) if early else None
+                    if w and w not in found and w not in wrong:
+                        take(w, i, f"effects {effects(g)}, stream {sound(g)}")
+                    attached = renderers(g, symbols_of)
+                    for w, wanted in shapes.items():
+                        if w not in found and w not in wrong and attached == wanted:
+                            take(w, i, f"renderers {sorted(attached)}")
+                    for w, renderer in pins.items():
+                        if w not in pinned and attached == {renderer}:
+                            told = g.call("snapshot", action="kind")
+                            assert told["kind"] == "stack" and symbols_of(int(told["renderer"], 16)) == renderer, \
+                                f"{w}: {renderer} (no layout) is the only renderer, but RPC snapshot kind says {told}"
+                            pinned[w] = (i, told)
+                            print(f"{w}: cast vsync {i}, {renderer} pins: {told}", flush=True)
+                    if i > 10 and r.mode_now()[0] == 1:
                         break
-                if i > 10 and r.mode_now()[0] == 1:
-                    break
-                g.run(1)
+                    g.run(1)
+                g.run(30)
         finally:
             g.close()
-        missing = [w for w in WINDOWS if w not in found]
-        assert not missing, f"Solid Shock's cast showed no {', '.join(missing)} window"
-        assert pinned, "Solid Shock's renderer never pinned the state (its payload has a layout now? then pick another)"
-        i, told = pinned
-        assert told["kind"] == "stack" and told["renderer"] not in ("(nil)", "0x0", "0000000000000000"), f"a renderer with no layout: {told}"
-        print(f"pinned: cast vsync {i}, {told}")
+        assert not wrong, "; ".join(wrong.values())
+        wanted = list(WINDOWS) + [w for c in CASTS for w in c[3]]
+        missing = [w for w in wanted if w not in found] + [w for c in CASTS for w in c[4] if w not in pinned]
+        assert not missing, f"no {', '.join(missing)} window (a spell's renderers changed? the CASTS table says what is looked for)"
 
+        failed = []
         for w, (snap, rows) in found.items():
             second = rood_rpc.Game.launch(card=str(card), fast=True, log=work / f"resume-{w}.log", extra_env=env, snapshot=snap)
             try:
@@ -234,11 +305,16 @@ def main():
                     assert sound(second) == heard, f"{w}: vsync {i}: the sound stream at {sound(second)}, not {heard}"
                     path.unlink()
                     mine.unlink()
+            except AssertionError as e:
+                print(f"FAIL {e}", flush=True)
+                failed.append(str(e))
+                continue
             finally:
                 second.close()
             print(f"{w}: resumed with the heap at {moved[1]:#x} (saved at {moved[0]:#x}); equal to the uninterrupted game "
-                  f"at {len(rows)} samples through {rows[-1][0]} vsyncs, the sound stream too")
-    print(f"PASS: {len(found)} windows of the cast resume with the effects relocated; a renderer with no layout still pins")
+                  f"at {len(rows)} samples through {rows[-1][0]} vsyncs, the sound stream too", flush=True)
+        assert not failed, f"{len(failed)} of {len(found)} windows: " + "; ".join(failed)
+    print(f"PASS: {len(found)} windows resume with the effects relocated; {len(pinned)} renderer(s) with no layout still pin")
     return 0
 
 

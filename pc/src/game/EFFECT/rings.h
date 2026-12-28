@@ -8,6 +8,7 @@
 #include "pc/src/game/SLUS_010.40/32154.h"
 #include "gpu.h"
 #include "pc/src/game/EFFECT/effectItem.h"
+#include "pc/src/game/EFFECT/payloadLayout.h"
 #ifndef VS_RING_TYPES
 #define VS_RING_TYPES
 typedef struct {
@@ -16,6 +17,9 @@ typedef struct {
     int radius, radiusSpeed, height, heightSpeed, angle, age;
     func_800D6CF_t texture;
 } vs_ringState;
+_Static_assert(__builtin_offsetof(vs_ringState, texture) == PC_EFFECT_TEXTURE_AFTER(28) &&
+                   sizeof(vs_ringState) == PC_EFFECT_TEXTURE_AFTER(28) + sizeof(func_800D6CF_t),
+    "vs_ringState: a new field (its save-state shape, payloadLayout.h, is to be looked at again)");
 #endif
 extern u_char VS_RING_COLORS[][4];
 
@@ -282,6 +286,7 @@ int VS_RING_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     }
     return alive;
 }
+PC_EFFECT_PAYLOAD_TEXTURED(VS_RING_FUNCTION, vs_ringState);
 #undef VS_RING_FUNCTION
 #undef VS_RING_COLORS
 

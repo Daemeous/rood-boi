@@ -18,18 +18,7 @@
 #define VS_RING_COLORS vs_effects_plg061RingColorFactors
 #include "pc/src/game/EFFECT/rings.h"
 
-typedef struct {
-    u_char lifetime;
-    u_char effect;
-    short pad;
-    int radius;
-    int radiusSpeed;
-    int height;
-    int heightSpeed;
-    int angle;
-    int age;
-    func_800D6CF_t texture;
-} vs_closedRingState;
+#include "pc/src/game/EFFECT/closedRing.h"
 typedef struct {
     u_char u;
     u_char v;
@@ -287,3 +276,4 @@ int vs_effects_plg061UpdateClosedRing(func_800D4910_t* arg0, u_int arg1, int arg
 
     return alive;
 }
+PC_EFFECT_PAYLOAD_TEXTURED(vs_effects_plg061UpdateClosedRing, vs_closedRingState);
