@@ -44,13 +44,13 @@ class ImportTables:
             f'    {{ "{path}", {size}, "{digest}" }},\n'
             for path, (size, digest) in self.files.items()), encoding="ascii")
 
-    def check_candidates(self, candidates):
+    def check_candidates(self, candidates, native=()):
         for name, (start, size, kind, _) in candidates.items():
             owner = kind[0] or "-"
             if self.candidates.get(name) != (owner, start, size):
                 raise ValueError(f"Unverified native import candidate {name}: {owner}, {size} bytes (import_candidates.tsv)")
         # Both ways: a row the build no longer computes (its import gone, renamed or pinned) is stale, not verified.
-        stale = sorted(set(self.candidates) - set(candidates))
+        stale = sorted(set(self.candidates) - set(candidates) - set(native))
         if stale:
             raise ValueError(f"Stale native import candidates (the build computes none of them): {', '.join(stale)} (import_candidates.tsv)")
 

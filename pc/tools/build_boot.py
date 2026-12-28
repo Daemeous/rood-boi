@@ -2646,7 +2646,8 @@ def lp64_native_imports():
     # the layout kept), and an import after an array that stays moves with it or not at all.
     # The scan found no incoming references from pinned data to these candidates.
     # Check the same candidate extents against the committed analysis.
-    import_tables.check_candidates(candidates)
+    # The bigger bag defines the inventory natively (big_inventory.c): no import, so its rows are not stale.
+    import_tables.check_candidates(candidates, native={"vs_main_inventory", "vs_main_inventoryIndices"} if parsed.big_inventory else ())
     changed = True
     while changed:
         changed = False
