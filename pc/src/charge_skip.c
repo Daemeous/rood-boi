@@ -11,9 +11,13 @@
  * the game side): the camera's move to the caster and the name window are
  * the game's own, then the cast sound is stopped, the cast turn applied at
  * once, the magic circle ends at once, the effect's files load back to back,
- * and the release starts as soon as they are in. The few vsyncs of the hold
- * that still run (about 8, 4 game frames) are unpaced and unpresented: the
- * window holds the last picture until the release's first frame. The name
+ * and the release starts as soon as they are in. The display runs behind the
+ * game (a frame is drawn after the game frame that made it, and shown over
+ * the one after that), so when the hold begins the last pictures of the
+ * camera's move are still to be shown: they are, paced, while the hold's
+ * first steps run (move_shown). What is left of the hold after them is
+ * unpaced and unpresented: the window holds the last picture until the
+ * release's first frame. The name
  * window stays up past the release until it has been shown for
  * qol_skip_charging_name seconds. Nothing is sped up: every vsync that runs
  * is an ordinary game vsync, there are just fewer. Some of the hold may be
@@ -51,6 +55,7 @@ extern void pc_charge_skip_reseed(unsigned seed) __attribute__((weak));
 extern int pc_charge_skip_window(void) __attribute__((weak));
 extern int pc_charge_skip_ability(int out[4]) __attribute__((weak));
 extern unsigned pc_vsync_count(void); /* boot_runtime.c */
+extern unsigned pc_battle_frame_count(void); /* boot_runtime.c: the game frames drawn */
 extern int pc_charge_skip_trace(char* out, int size) __attribute__((weak));
 extern int pc_charge_skip_pump __attribute__((weak)), pc_charge_skip_pumped __attribute__((weak));
 /* charge_skip.inc: the name window up (its text), and whether it is held. */
@@ -65,9 +70,14 @@ static int hidden;   /* this vsync is not presented */
 static int skipping; /* this vsync's wind-up is skipped */
 static int charging, phase_now, actor_now, action_now;
 static unsigned judged; /* the vsync judged last */
+/* The camera's move on the display: the game frames drawn (pc_battle_frame_count) when the hold began, and whether the move's last picture
+ * has been shown whole since. */
+static unsigned hold_from;
+static int move_shown;
 /* Counters (RPC skip_charging; reset there). */
 static unsigned sequences, vsyncs, skipped, hidden_vsyncs, presented_charging;
 static unsigned phase_vsyncs[3], phase_presented[3]; /* vsyncs in _cameraMode 4, 5, 6 (presented) */
+static unsigned move_last; /* vsyncs of a skipped hold presented: they show the move's last pictures */
 static long long phase_ns[3]; /* wall time from each such vsync to the next */
 /* The name window (RPC skip_charging name): times it opened, presented
  * vsyncs it was up (all, and since the last release), whether it was held
@@ -105,6 +115,11 @@ void pc_charge_skip_pin(int on, int seed)
 {
     pin_on = on, pin_seed = seed, pins = 0;
 }
+
+/* The game frames drawn from the hold's first vsync to the one whose arrival puts the move's last picture on the display whole. At that
+ * vsync the frame that ended the move is made and not drawn (1). The move's last step, taken in that frame, is in the view of the next one, the
+ * hold's first (2). The display blends towards a frame until the frame after it is drawn, and then shows it whole (3). */
+#define MOVE_FRAMES 3
 
 /* Once per game vsync, before its pacing (boot_runtime.c pc_tick). */
 void pc_charge_skip_vsync(void)
@@ -199,14 +214,20 @@ void pc_charge_skip_vsync(void)
     last = now;
     /* The game double-buffers: a vsync shows what the one before it drew.
      * So the vsync after a skipped one is hidden too (it would show the
-     * wind-up's last frame); the next present is the release's own. */
-    int hide = skipping || was_skipping;
+     * wind-up's last frame); the next present is the release's own. Nothing
+     * is hidden before the camera's move has been shown to its end. */
+    if (charging && phase == 5 && (!was || was_phase == 4))
+        hold_from = pc_battle_frame_count(), move_shown = 0;
+    int hide = (skipping || was_skipping) && move_shown;
+    move_shown |= pc_battle_frame_count() - hold_from >= MOVE_FRAMES; /* (shown by this vsync's image: hidden from the next one) */
     if (hidden && !hide && &pc_hw_history_cut)
         ++pc_hw_history_cut; /* the temporal filters restart from this frame */
     hidden = hide;
     hidden_vsyncs += hidden != 0;
     presented_charging += charging && !hidden;
-    if (charging && !hidden && phase >= 4 && phase <= 6)
+    if (skipping && !hidden)
+        ++move_last; /* (the picture is the move's, not the hold's) */
+    else if (charging && !hidden && phase >= 4 && phase <= 6)
         ++phase_presented[phase - 4];
     name_vsyncs += name_up && !hidden;
     name_after += name_up && !hidden && !charging;
@@ -221,14 +242,14 @@ void pc_charge_skip_stats(char* out, int size, int reset)
         "{\"mode\":%d,\"who\":%d,\"charging\":%d,\"phase\":%d,\"skipping\":%d,\"hidden\":%d,"
         "\"sequences\":%u,\"vsyncs\":%u,\"skipped\":%u,\"hidden_vsyncs\":%u,\"presented\":%u,"
         "\"hold_mine\":%.2f,\"hold_enemy\":%.2f,"
-        "\"phases\":[%u,%u,%u],\"phases_presented\":[%u,%u,%u],\"phases_ms\":[%.1f,%.1f,%.1f],\"ms\":%.1f,\"actor\":%d,\"action\":%d,\"history_cut\":%u,"
+        "\"phases\":[%u,%u,%u],\"phases_presented\":[%u,%u,%u],\"move_last\":%u,\"phases_ms\":[%.1f,%.1f,%.1f],\"ms\":%.1f,\"actor\":%d,\"action\":%d,\"history_cut\":%u,"
         "\"trace\":\"%s\",\"releases\":%d,\"release_vsyncs\":%u,\"release\":[%d,%d,%d,%d,%d,%d,%d,%d,%d],\"pin\":%d,\"pins\":%u,\"pump\":%d,\"pumped\":%d,\"ended\":\"%s\",\"presses\":\"%s\","
         "\"name_seconds\":%.2f,\"name\":{\"opens\":%u,\"vsyncs\":%u,\"after\":%u,\"held\":%u,\"up\":%d,"
         "\"names\":\"%s\"}}",
         pc_qol_skip_charging, pc_qol_skip_charging_who, charging, phase_now, skipping, hidden, sequences, vsyncs,
         skipped, hidden_vsyncs, presented_charging, pc_qol_skip_charging_hold_mine, pc_qol_skip_charging_hold_enemy,
         phase_vsyncs[0], phase_vsyncs[1], phase_vsyncs[2],
-        phase_presented[0], phase_presented[1], phase_presented[2],
+        phase_presented[0], phase_presented[1], phase_presented[2], move_last,
         phase_ns[0] / 1e6, phase_ns[1] / 1e6, phase_ns[2] / 1e6, charge_ns / 1e6, last_actor, last_action, &pc_hw_history_cut ? pc_hw_history_cut : 0, trace, releases, release_vsyncs,
         release[0], release[1], release[2], release[3], release[4], release[5], release[6], release[7], release[8],
         pin_on ? pin_seed : -1, pins, &pc_charge_skip_pump ? pc_charge_skip_pump : -1,
@@ -238,6 +259,7 @@ void pc_charge_skip_stats(char* out, int size, int reset)
         sequences = vsyncs = skipped = hidden_vsyncs = presented_charging = 0;
         phase_vsyncs[0] = phase_vsyncs[1] = phase_vsyncs[2] = 0;
         phase_presented[0] = phase_presented[1] = phase_presented[2] = 0;
+        move_last = 0;
         phase_ns[0] = phase_ns[1] = phase_ns[2] = 0;
         name_opens = name_vsyncs = name_after = name_held = 0;
         names_len = 0, names[0] = 0;

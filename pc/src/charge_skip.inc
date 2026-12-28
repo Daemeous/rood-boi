@@ -24,7 +24,8 @@
  * at once, loads the effect's files back to back (charge_skip_load) and
  * releases as soon as they are in and the object data is placed. Phase 6 (the
  * circle gone by then) and everything else run as they are: about 4 game
- * frames in all, not presented (charge_skip.c). The name window would close
+ * frames in all, presented only until the camera's move has been shown to its
+ * end (charge_skip.c). The name window would close
  * at that release, a flash: it is kept up past it instead (pc_charge_skip_hold
  * at the release, pc_charge_skip_name every frame) until it has been shown for
  * qol_skip_charging_name seconds, never longer than the original's own 120

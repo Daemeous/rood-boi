@@ -444,9 +444,10 @@ the release, once a frame, and in `vs_battle_displaySceneMessage`):
   message opens), then closes the game's way (`vs_menu_closeSceneMessage`, which frees
   its text: the heap is as an unskipped game's).
 
-The few game frames of the hold that still run (4 for a spell or an item, 6
-for a Break Art: 8 or 12 vsyncs, 15-35 ms) are not presented and not paced
-(`pc/src/charge_skip.c`): the picture holds the camera's last frame until the
+A few game frames of the hold still run (4 for a spell or an item, 6 for a
+Break Art: 8 or 12 vsyncs). The display runs behind the game, so the first 7
+of those vsyncs show the last pictures of the camera's move, paced; the rest
+are not presented and not paced (`pc/src/charge_skip.c`): the picture holds the camera's last frame until the
 release's first, the path-traced GI and NRD history restart after it, and
 the audio device drops what it has no room for meanwhile (a fraction of a
 second of music). The game cannot take input during the wind-up, and chain

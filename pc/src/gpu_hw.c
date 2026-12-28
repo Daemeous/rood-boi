@@ -9060,8 +9060,14 @@ static GLuint hw_target(void)
     if (behind < 0)
         return target_texture;
     float t = ((float)(vsync - arrival[newest] + !behind) + pc_present_phase) / (float)interval;
-    if (t <= 0.0f || t >= 1.0f)
+    if (t <= 0.0f || (t >= 1.0f && !behind))
         return target_texture;
+    /* B stays up longer than A did (the game slows down, as at an action's release): it is whole and held until the game shows it. The buffer on
+     * display is still A's: shown again, the picture stepped back. */
+    const int held = t >= 1.0f;
+    if (held)
+        t = 1.0f, vsync = arrival[newest] + interval;
+    const float phase = held ? 0.0f : pc_present_phase;
     /* Present (and light, trace) B's area: its picture, G-buffer, camera and
      * object lists. */
     shown_rect[0] += shift[0], shown_rect[1] += shift[1];
@@ -9070,7 +9076,7 @@ static GLuint hw_target(void)
     static unsigned drawn_vsync, drawn_arrival;
     static float drawn_phase;
     if (drawn_slot != newest || drawn_vsync != vsync || drawn_arrival != arrival[newest]
-        || drawn_phase != pc_present_phase || force_replay) {
+        || drawn_phase != phase || force_replay) {
         force_replay = 0;
         ui_image.valid = 0;
         ++pc_hw_stats.replays;
@@ -9078,7 +9084,7 @@ static GLuint hw_target(void)
         if (!replay_ui_composed)
             replay_frame(a, b, t, NULL);
         ms_end();
-        drawn_slot = newest, drawn_vsync = vsync, drawn_arrival = arrival[newest], drawn_phase = pc_present_phase;
+        drawn_slot = newest, drawn_vsync = vsync, drawn_arrival = arrival[newest], drawn_phase = phase;
     }
     presenting_replay = 1;
     present_blend = t;

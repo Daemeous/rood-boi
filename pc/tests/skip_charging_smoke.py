@@ -72,7 +72,20 @@ the default enemy hold, Circle is pressed PRESS_DELAY vsyncs after each enemy
 release; each press is judged the same (its timer from the release, the
 window then, its result: before the hit's window it is FAST!, the game's
 vs_battle_drawAbilityTimingResult label), and every enemy action's window (its tick from the
-release, battleAbilityTargetWindow) is off's. --out keeps the logs."""
+release, battleAbilityTargetWindow) is off's.
+
+The camera's move to its end on the display: the display runs behind the
+game, so its last pictures are shown while the hold's first steps run
+(move_last counts those vsyncs apart from the hold's). The spell, the item,
+the Break Art (Ashley's) and an enemy's action are each played twice from
+one mark, off and skipped (holds 0), on a simulated display of each rate in
+MOVE_HZ, every image kept: up to the move's end skip shows as many images as
+off, off's own up to the move's last game frame, and after it, where the
+picture made in the hold's first game frame is blended in (the caster's cast
+turn is applied at once there), within MOVE_POSE of the move's whole change; the images after its end do not
+step back.
+--out keeps the logs; --moves runs this part alone, --pics DIR keeps its
+images."""
 import argparse
 import os
 import pathlib
@@ -80,6 +93,8 @@ import shutil
 import struct
 import sys
 import tempfile
+
+import numpy as np
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
@@ -119,6 +134,11 @@ HOLD_MAX = 32  # vsyncs of _cameraMode 5 and 6 a skipped wind-up may run
 # meanwhile), so the move may differ by a few game frames (the Break Art's: 12 vsyncs, off 8).
 MOVE_SLACK = 8
 MODES = ("off", "skip", "hold")
+MOVE_HZ = (60, 144)  # the simulated displays the camera's move is watched on
+MOVE_WHOLE = 4  # vsyncs from the hold's first one whose images blend towards the move's own game frames, to its last
+MOVE_LAST = 6  # and those that blend towards the picture made next, with the camera's last step: the vsync after shows it whole
+MOVE_KEPT = 90  # vsyncs whose images are kept: past MOVE_LAST in every action here
+MOVE_POSE = 0.05  # share of the move's change (mean pixel difference) the images between the two may differ by
 HOLD_MINE = 0.5  # qol_skip_charging_hold_mine in the "hold" run (seconds)
 HOLD_ENEMY = 0.35  # qol_skip_charging_hold_enemy: the default
 HOLD_CLAMP = 3.0  # the hold for the Cure Root with Information off: longer than its original (136 vsyncs; RPC only, past the setting's 1.5 s)
@@ -144,6 +164,74 @@ def same_places(a, b):
     """Every actor's position the same, its facing within FACING_SLACK."""
     return all((x is None) == (y is None) and (x is None or (x[:3] == y[:3]
                and abs((x[3] - y[3] + 2048) % 4096 - 2048) <= FACING_SLACK)) for x, y in zip(a, b))
+
+
+def picture(path):
+    raw = pathlib.Path(path).read_bytes()
+    magic, size, _, pixels = raw.split(b"\n", 3)
+    w, h = map(int, size.split())
+    return np.frombuffer(pixels, np.uint8).reshape(h, w, 3).astype(np.int16)
+
+
+def moves_shown(check, snap, casters_snap, card, env, out, socket, pics=None):
+    """The camera's move of each action, off and skipped, as the display shows it (see the docstring)."""
+    for hz in MOVE_HZ:
+        env = dict(env, ROOD_PRESENT_SIM_HZ=str(hz), ROOD_WINDOW="640x480")
+        for scene in ("Ashley", "enemy"):
+            r = Run(f"move-{scene}-{hz}", snap if scene == "Ashley" else casters_snap, card, env, out, socket, fast=True)
+            try:
+                g = r.g
+                g.call("graphics", present_rate=0, present_pacing=1)
+                if scene == "Ashley":
+                    r.prepare()
+                else:
+                    g.call("skip_charging", mode="off", who="all", pin=PIN, hold_mine=0, hold_enemy=0)
+                    r.information(True)
+                    g.press("circle", vsyncs=3, settle=30)
+                for name in ("spell", "item", "art") if scene == "Ashley" else ("enemy",):
+                    what = ACTIONS.get(name, "an enemy's action")
+                    if name == "spell":
+                        r.spell_menu()
+                    elif name == "item":
+                        r.item_menu()
+                    elif name == "art":
+                        r.heal_enemies()
+                        r.art_menu(r.learn_art()[0])
+                    if name == "enemy":
+                        r.enemy_mark()
+                    else:
+                        r.confirm_mark(what)
+                    seen = {}
+                    for setting in ("off", "skip"):
+                        folder = (pathlib.Path(pics) if pics else out / "pics") / f"{hz}-{name}-{setting}"
+                        seen[setting] = r.move_images(setting, name != "enemy", folder, round(MOVE_KEPT * hz / 60))
+                        if not pics:
+                            shutil.rmtree(folder)
+                    (off, counts, _, off_done), (skip, skip_counts, stats, skip_done) = seen["off"], seen["skip"]
+                    change = lambda a, b: float(np.abs(a - b).mean())  # noqa: E731
+                    whole = change(off[counts[0] - 1], off[counts[2] - 1])
+                    parts = [change(a, b) for a, b in zip(off[:counts[2]], skip)]
+                    alike = next((i for i, x in enumerate(parts) if x), len(parts))
+                    print(f"  {hz} Hz, {name}: images before the hold, to the move's last frame, to its end, a vsync on: off {counts}, "
+                          f"skip {skip_counts}; the last pictures change {whole:.2f}; differ from off's from image {alike} on: "
+                          f"{[round(x, 2) for x in parts[alike:]]}; wind-up {off_done['vsyncs']} vsyncs off, "
+                          f"{skip_done['vsyncs']} skip; hold vsyncs showing the move {stats.get('move_last')}")
+                    check(whole > 1.0, f"{hz} Hz: off, the last pictures of {what}'s camera move move ({whole:.2f})")
+                    if not check(skip_counts == counts and alike >= counts[1],
+                                 f"{hz} Hz: skip shows the images of {what}'s camera move off shows, to its last frame: "
+                                 f"{skip_counts} images (off {counts}), the first {alike} the same ({counts[1]} to that frame)"):
+                        continue
+                    check(max(parts) <= MOVE_POSE * whole,
+                          f"{hz} Hz: and to the camera's last step: at most {max(parts):.2f} from off's "
+                          f"(<= {MOVE_POSE * whole:.2f})")
+                    # (the release may slow the game there, and the next picture take longer than the one before)
+                    end, before = skip[counts[2] - 1], skip[counts[1] - 1]
+                    on = [(change(x, end), change(x, before)) for x in skip[counts[2]:]]
+                    check(on and all(a < b for a, b in on),
+                          f"{hz} Hz: and then stays there or goes on, never back: from its end, from the move's last frame: "
+                          f"{[(round(a, 2), round(b, 2)) for a, b in on]}")
+            finally:
+                r.close()
 
 
 class Run:
@@ -353,6 +441,103 @@ class Run:
         if x["id"] != art or not x["usable"]:
             raise RuntimeError(f"{self.mode}: the art {x['id']} ({art}) is not usable: '{x['reason']}'")
 
+    def spell_menu(self):
+        """Magick > Warlock, Solid Shock focused."""
+        self.shell("magick")
+        for _ in range(6):
+            if self.ui()["magick"].get("sub") == "warlock":
+                break
+            self.g.press("r2", vsyncs=3, settle=4)
+        spells = next(s["spells"] for s in self.ui()["magick"]["schools"] if s.get("id") == "warlock")
+        row = next(i for i, x in enumerate(spells) if x["id"] == SOLID_SHOCK)
+        for _ in range(24):
+            if self.ui()["magick"]["cursor"] == row:
+                break
+            self.g.press("down", vsyncs=3, settle=4)
+
+    def item_menu(self):
+        """Items > Misc, the first row (a Cure Root stack), its Use focused."""
+        self.shell("items")
+        for _ in range(8):
+            if self.ui().get("items", {}).get("category") == "misc":
+                break
+            self.g.press("r2", vsyncs=3, settle=4)
+        self.g.press("circle", vsyncs=3, settle=4)
+        for _ in range(10):
+            m = self.ui()["items"]
+            if m.get("mode") == "actions" and m["actions"][m["action"]]["id"] == "use":
+                break
+            self.g.press("down", vsyncs=3, settle=4)
+
+    def heal_enemies(self):
+        for slot in range(1, 16):
+            a2 = self.actor2(slot)
+            if a2:
+                self.g.store(a2 + ".currentHP", self.g.value(a2 + ".maxHP"))  # currentHP = maxHP
+
+    def confirm_mark(self, what):
+        """Circle on the focused row; a mark at the vsync from which one more Circle confirms the target."""
+        g = self.g
+        g.press("circle", vsyncs=3, settle=1)
+        self.wait(lambda: self.mode_now() == (2, CLOSED), 300, f"{what}: the target")
+        g.run(20)
+        for _ in range(6):  # (the target cursor takes presses once it is up)
+            g.mark()
+            g.call("input", buttons=["circle"], vsyncs=3)
+            g.run(4)
+            if self.camera_mode() not in (1, 3):
+                return
+            g.run(36)
+        raise TimeoutError(f"{self.mode}: {what}: not confirmed")
+
+    def enemy_mark(self):
+        """A mark a little before an enemy's wind-up."""
+        for _ in range(CASTERS_RUN // 20):
+            if self.u8("vs_battle_execMode") == 1:
+                self.g.mark()
+            for _ in range(10):
+                self.g.run(2)
+                st = self.g.call("skip_charging")
+                if st["charging"] and st["actor"] not in (0, -1):
+                    return
+        raise TimeoutError(f"{self.mode}: no enemy wind-up")
+
+    def move_images(self, setting, press, folder, kept):
+        """The action from the mark, `setting` off or skip: every image presented up to the vsync after the hold's
+        first MOVE_LAST, how many of them came before the hold, by its MOVE_WHOLE, by its MOVE_LAST and by the vsync
+        after, and skip_charging's counters."""
+        g = self.g
+        g.rewind()
+        g.call("skip_charging", mode=setting, who="all", pin=PIN, reset=True, hold_mine=0, hold_enemy=0)
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir(parents=True)
+        presents = lambda: g.call("present_stats")["presents"]  # noqa: E731
+        g.run(8)  # (the first images after a rewind still show what was on the display before it)
+        first = presents()
+        g.call("present_dump", path=str(folder / "i"), count=kept)
+        if press:
+            g.call("input", buttons=["circle"], vsyncs=3)
+        self.wait(lambda: self.camera_mode() == 5, 200, "the hold", step=1)
+        # (paused at the hold's first vsync, itself not presented yet)
+        counts = [presents() - first]
+        g.run(MOVE_WHOLE)
+        counts.append(presents() - first)
+        g.run(MOVE_LAST - MOVE_WHOLE)
+        counts.append(presents() - first)
+        g.run(1)
+        counts.append(presents() - first)
+        stats = g.call("skip_charging")
+        self.wait(lambda: self.mode_now()[0] == 1, 1500, "back in the field", step=2)
+        done = g.call("skip_charging")
+        paths = [folder / f"i.{i:04d}.ppm" for i in range(kept)]
+        for _ in range(200):  # (an image is written when its frame's slot comes round)
+            if all(x.exists() for x in paths):
+                break
+            g.run(2)
+        if counts[3] > kept or not paths[-1].exists():
+            raise RuntimeError(f"{self.mode}: {counts[2]} images past the move's end, {kept} kept")
+        return [picture(x) for x in paths[:counts[3]]], counts, stats, done
+
     def act(self, what):
         """Circle on the focused row, then on the target; step the action through in one go. Returns
         the wind-up's counters, the actors before and after, and the score data after."""
@@ -384,6 +569,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="keep the logs here")
+    parser.add_argument("--moves", action="store_true", help="only the camera's moves as the display shows them")
+    parser.add_argument("--pics", help="keep the camera moves' images here (game imagery: not in git)")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)
@@ -443,46 +630,28 @@ def main():
     finally:
         g.close()
 
+    moves_shown(check, snap, casters_snap, card, env, out, socket, args.pics)
+    if args.moves:
+        print("FAIL" if failures else "PASS")
+        return 1 if failures else 0
+
     results = {}
     for mode in MODES:
         r = Run(mode, snap, card, env, out, socket)
         try:
             r.prepare()
             cost = struct.unpack("b", r.g.data("vs_main_actions[97].cost", 1))[0]
-            r.shell("magick")
-            for _ in range(6):
-                if r.ui()["magick"].get("sub") == "warlock":
-                    break
-                r.g.press("r2", vsyncs=3, settle=4)
-            spells = next(s["spells"] for s in r.ui()["magick"]["schools"] if s.get("id") == "warlock")
-            row = next(i for i, x in enumerate(spells) if x["id"] == SOLID_SHOCK)
-            for _ in range(24):
-                if r.ui()["magick"]["cursor"] == row:
-                    break
-                r.g.press("down", vsyncs=3, settle=4)
+            r.spell_menu()
             spell = r.act("Solid Shock")
             spell["name"] = r.action_name(SOLID_SHOCK)
             roots = r.misc(CURE_ROOT)
-            r.shell("items")
-            for _ in range(8):
-                if r.ui().get("items", {}).get("category") == "misc":
-                    break
-                r.g.press("r2", vsyncs=3, settle=4)
-            r.g.press("circle", vsyncs=3, settle=4)  # the first row: a Cure Root stack
-            for _ in range(10):
-                m = r.ui()["items"]
-                if m.get("mode") == "actions" and m["actions"][m["action"]]["id"] == "use":
-                    break
-                r.g.press("down", vsyncs=3, settle=4)
+            r.item_menu()
             item = r.act("Cure Root")
             item["roots"] = (roots, r.misc(CURE_ROOT))
             item["name"] = r.action_name(item["stats"]["action"])  # (an item's action: 0xE0 on, its name the use's)
             # A Break Art (the equipped category's first, learned in RAM) on the enemy in range.
             # (The enemies healed first: a kill would drop loot, whose window waits for input.)
-            for slot in range(1, 16):
-                a2 = r.actor2(slot)
-                if a2:
-                    r.g.store(a2 + ".currentHP", r.g.value(a2 + ".maxHP"))  # currentHP = maxHP
+            r.heal_enemies()
             art_id, art_cost = r.learn_art()
             r.art_menu(art_id)
             art = r.act("the Break Art")
@@ -493,17 +662,7 @@ def main():
             r.information(False)
             if mode == "hold":
                 r.g.call("skip_charging", hold_mine=HOLD_CLAMP)
-            r.shell("items")
-            for _ in range(8):
-                if r.ui().get("items", {}).get("category") == "misc":
-                    break
-                r.g.press("r2", vsyncs=3, settle=4)
-            r.g.press("circle", vsyncs=3, settle=4)
-            for _ in range(10):
-                m = r.ui()["items"]
-                if m.get("mode") == "actions" and m["actions"][m["action"]]["id"] == "use":
-                    break
-                r.g.press("down", vsyncs=3, settle=4)
+            r.item_menu()
             quiet = r.act("Cure Root, Information off")
             quiet["name"] = None
             r.information(True)
@@ -544,6 +703,9 @@ def main():
         check(ss["skipped"] == hold <= HOLD_MAX and sum(ss["phases_presented"][1:]) == 0,
               f"skip: {what}'s hold skipped: {hold} vsyncs (<= {HOLD_MAX}; off {sum(so['phases'][1:])}), "
               f"{sum(ss['phases_presented'][1:])} presented")
+        check(ss["move_last"] == min(hold, MOVE_LAST + 1),
+              f"skip: {what}'s camera move is shown to its end over the hold's first {ss['move_last']} vsyncs "
+              f"(of {hold}; {MOVE_LAST + 1} show it)")
         print(f"  {what}: wind-up off {so['vsyncs']} vsyncs / {so['ms']:.0f} ms, skip {ss['vsyncs']} vsyncs / "
               f"{ss['ms']:.0f} ms ({100 * (1 - ss['ms'] / so['ms']):.0f}% of the time saved)")
         check(2 * ss["vsyncs"] <= so["vsyncs"] and 2 * ss["ms"] <= so["ms"],
