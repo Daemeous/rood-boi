@@ -60,7 +60,6 @@ extern float pc_gi_resolution __attribute__((weak));
 extern "C" int pc_view_mode __attribute__((weak)); // view.c
 extern int pc_shadow_samples __attribute__((weak));
 extern float pc_stage_crease;
-extern "C" int pc_studio_edges; // gl_present.c
 int pc_post_override_set(const char* owner, const char* key, const char* value, char* why, int size) __attribute__((weak));
 void pc_post_override_clear(const char* owner, const char* key) __attribute__((weak));
 extern int pc_gi_progressive __attribute__((weak)), pc_gi_rays __attribute__((weak)), pc_gi_progress_count __attribute__((weak)), pc_gi_progress_target __attribute__((weak));
@@ -1576,7 +1575,6 @@ void sync_hold()
 void studio_render(bool live = false)
 {
     dirty = false;
-    pc_studio_edges = entered;
     if (!entered)
         return;
     again = false;
@@ -1745,7 +1743,6 @@ std::string leave()
     base_id = -1;
     pc_glows_give_back();
     pc_studio_held_drop();
-    pc_studio_edges = 0;
     pc_photo_release(OWNER);
     return "";
 }
@@ -1819,7 +1816,6 @@ void part_release(const std::string& owner)
         entered = false;
         pc_glows_give_back();
         pc_studio_held_drop();
-        pc_studio_edges = 0;
         pc_studio_hide_bodies = 0;
         capture_clear();
         remove_look();
@@ -1835,7 +1831,6 @@ void part_reset()
 {
     entered = false;
     pc_studio_held_drop();
-    pc_studio_edges = 0;
     pc_studio_hide_bodies = 0;
     capture_clear();
     remove_look();

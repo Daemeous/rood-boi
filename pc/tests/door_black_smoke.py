@@ -12,7 +12,10 @@ to the frame's level over every game frame, the old room came back at full brigh
   1.0 and then falls again (the new room's fade-in only ever rises);
 - the HUD takes the fade with the picture (the HP and MP numbers do not stay lit over the black): on every image of the fade's dark tail
   (mean under 3) the brightest pixel of the HUD's corner (its numerals included) is no brighter than the brightest of the rest of the picture, which the
-  same fade subtracts from, unless it is dim (under 96); at 144, 90 and 60 Hz, in 4:3 and in 16:9 with the font text;
+  same fade subtracts from, unless it is dim (under 96); at 144, 90 and 60 Hz, in 4:3 (the font text, the default), in 4:3 with the original text and in
+  16:9 with the font text (where a window pixel's texels straddled the HUD's edge, the presenter's filter averaged the faded HUD texel with the room's
+  surface texels the grade has yet to fade and showed the mix as UI, ungraded, lit through the fade-in: a filter takes only the texels on the side of the
+  pixel's own depth texel, scaled.frag base_of);
 - the picture is the new room's by the end (the burst's last image is lit), and the black was reached at all.
 
 SKIP (77) without the pinned test card."""
@@ -63,7 +66,8 @@ def flashes(mean):
 
 # (name, settings lines, window): the classic look as the baseline runs it, and a wide view with the font text (ui_text font: the HUD's numerals are
 # held back and drawn at the window's resolution after the grade pass, which is where they once kept their brightness over a door's black)
-CONFIGS = (("4:3", "", None), ("16:9 font text", "ui_text font;ui_text_field sdf;view_aspect 16:9", "1280x720"))
+CONFIGS = (("4:3", "", None), ("4:3 original text", "ui_text original", None),
+           ("16:9 font text", "ui_text font;ui_text_field sdf;view_aspect 16:9", "1280x720"))
 
 
 def play(out, card, hz, name, settings, window):
@@ -72,7 +76,7 @@ def play(out, card, hz, name, settings, window):
         os.environ["ROOD_WINDOW"] = window
     else:
         os.environ.pop("ROOD_WINDOW", None)
-    r = PS.Run(out, card, hz, True, tag=f"door_black_{int(hz)}_{name.split()[0].replace(':', '')}")
+    r = PS.Run(out, card, hz, True, tag=f"door_black_{int(hz)}_{name.replace(':', '').replace(' ', '_')}")
     try:
         g = r.g
         g.run(120)

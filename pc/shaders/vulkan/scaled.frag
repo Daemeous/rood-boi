@@ -232,47 +232,41 @@ ivec2 texel(vec2 uv_) {
     return ((rect.xy * scale + p) % (ivec2(1024, 512) * scale));
 }
 float depth_at(vec2 uv_) { return texelFetch(depth_tex, texel(uv_), 0).r; }
+// What a target texel is lit as, by its depth: 0 drawn flat over the scene (UI: depth 0; shown as drawn, not graded),
+// 1 a surface (lit and graded), 2 the backdrop (far).
+int side_of(float d) { return d * 65536.0 < 0.5 ? 0 : d < 1.0 ? 1 : 2; }
 // The target's value under this window pixel: `src` the colour, or the effects record (the same taps: the record and the colour
-// describe the same footprint).
+// describe the same footprint). The pixel is lit as its own depth texel says (main: ui, the surface or the backdrop), so a
+// filter takes only the texels on that texel's side: a mix would be lit as the one while holding the other (an unfaded
+// surface shown as UI along the HUD's edge through a fade; a line along the stage's far rim).
 vec4 base_of(sampler2D src, vec2 uv_) {
     vec2 size = vec2(rect.zw * scale);
-    if (filtered == 3) { // 2, but a texel the other side of an edge between a surface and what is drawn flat (the backdrop) is left out: the pixel's light is that of
-                         // its own depth texel, so a mix of both would be lit as the one while holding the other (a line along the stage's far rim)
-        vec2 per = size / view;
-        ivec2 n = clamp(ivec2(ceil(per - 0.001)), ivec2(1), ivec2(8));
-        vec2 origin = uv_ * size - per * 0.5;
-        float dc = depth_at(uv_);
-        bool surface = dc < 1.0 && dc * 65536.0 >= 0.5;
-        vec4 sum = vec4(0.0), all = vec4(0.0);
-        float kept = 0.0;
-        for (int j = 0; j < n.y; j++)
-            for (int i = 0; i < n.x; i++) {
-                ivec2 p = clamp(ivec2(origin + (vec2(i, j) + 0.5) * per / vec2(n)), ivec2(0), ivec2(size) - 1);
-                ivec2 t = ((rect.xy * scale + p) % (ivec2(1024, 512) * scale));
-                vec4 c = texelFetch(src, t, 0);
-                float ds = texelFetch(depth_tex, t, 0).r;
-                all += c;
-                if ((ds < 1.0 && ds * 65536.0 >= 0.5) == surface) sum += c, kept += 1.0;
-            }
-        return kept > 0.0 ? sum / kept : all / float(n.x * n.y);
-    }
+    ivec2 wrap = ivec2(1024, 512) * scale;
+    int side = side_of(depth_at(uv_));
+    vec4 sum = vec4(0.0);
+    float kept = 0.0;
     if (filtered == 2) { // average every target texel under this window pixel
         vec2 per = size / view;
         ivec2 n = clamp(ivec2(ceil(per - 0.001)), ivec2(1), ivec2(8));
         vec2 origin = uv_ * size - per * 0.5;
-        vec4 sum = vec4(0.0);
         for (int j = 0; j < n.y; j++)
             for (int i = 0; i < n.x; i++) {
                 ivec2 p = clamp(ivec2(origin + (vec2(i, j) + 0.5) * per / vec2(n)), ivec2(0), ivec2(size) - 1);
-                sum += texelFetch(src, ((rect.xy * scale + p) % (ivec2(1024, 512) * scale)), 0);
+                ivec2 t = (rect.xy * scale + p) % wrap;
+                if (side_of(texelFetch(depth_tex, t, 0).r) == side) sum += texelFetch(src, t, 0), kept += 1.0;
             }
-        return sum / float(n.x * n.y);
+    } else if (filtered == 1) { // bilinear inside the display area
+        vec2 p = clamp(uv_ * size, vec2(0.5), size - 0.5) - 0.5;
+        ivec2 p0 = ivec2(floor(p));
+        vec2 f = p - vec2(p0);
+        for (int j = 0; j < 2; j++)
+            for (int i = 0; i < 2; i++) {
+                ivec2 t = (rect.xy * scale + min(p0 + ivec2(i, j), ivec2(size) - 1)) % wrap;
+                float w = (i == 0 ? 1.0 - f.x : f.x) * (j == 0 ? 1.0 - f.y : f.y);
+                if (w > 0.0 && side_of(texelFetch(depth_tex, t, 0).r) == side) sum += texelFetch(src, t, 0) * w, kept += w;
+            }
     }
-    if (filtered == 1) { // bilinear inside the display area
-        vec2 p = clamp(uv_ * size, vec2(0.5), size - 0.5) + vec2(rect.xy * scale);
-        return texture(src, p / vec2(textureSize(src, 0)));
-    }
-    return texelFetch(src, texel(uv_), 0);
+    return kept > 0.0 ? sum / kept : texelFetch(src, texel(uv_), 0);
 }
 vec3 base(vec2 uv_) { return base_of(target, uv_).rgb; }
 // A cube-map lookup in shadow slot `slot` (GL face selection and
