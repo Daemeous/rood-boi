@@ -698,12 +698,6 @@ void vs_render_drawGimFramebufferFade(gim_t* arg0, int arg1, u_long* arg2);
    scaled width. */
 void vs_render_drawGimScanlineWipe(gim_t* image, int clut, u_long* ot);
 
-void vs_render_setGimWorkspaceDrawArea(u_long* arg0, int arg1);
-
-void vs_render_setGimFramebufferDrawArea(u_long* arg0, int arg1);
-
-void vs_render_drawGimCrossfade(gim_t* image, int clut, u_long* ot);
-
 void vs_render_drawGimLayer(int arg0);
 
 int vs_battle_decreaseMiscCount(int miscId);
@@ -1261,7 +1255,7 @@ int (*vs_effects_scriptOpcodeHandlers[49])(void*) = {
 effectExec vs_effects_scriptBehaviors[1] = { vs_effects_updateBoneTrail };
 #ifdef ROOD_PC
 void (*vs_render_gimLayerDrawRoutines[4])(gim_t*, int, u_long*) = { vs_render_drawGimTiles, vs_render_drawGimFramebufferFade,
-    vs_render_drawGimScanlineWipe, vs_render_drawGimCrossfade };
+    vs_render_drawGimScanlineWipe, vs_render_drawGimTiles }; /* (3 was a crossfade with the frame through a scratch column: no script on the disc asks for it) */
 #endif
 
 /* Declared for the Zig's c module (the C bodies that declared them are gone). */

@@ -3358,7 +3358,7 @@ extern void (*vs_render_gimLayerDrawRoutines[])(void*, int, u_long*); /* 5BF94.c
 extern char vs_render_gimBlendSelect;
 static void image_packets(u_long* ot, const pc_hud_classic_cmd* c, int shadowed)
 {
-    if (c->a < 0 || c->a > 2 || c->b < 0 || c->b > 3 || !image_records[c->a])
+    if (c->a < 0 || c->a > 2 || c->b < 0 || c->b > 2 || !image_records[c->a])
         return;
     if (shadowed && &pc_hw_anchor_muted)
         pc_hw_anchor_muted = 1;

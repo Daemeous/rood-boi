@@ -2028,7 +2028,7 @@ static void draw_mode_set(unsigned mode)
     tpage = (int)(mode & 0x7ff);
 }
 /* The commands decoded for draw items (RPC draw_state item_words; host counts): by class, state (GP0 E1-E6 and copies), polygons, lines,
- * rectangles and the rest (native markers). B9 takes the classes off words one slice at a time: state is 0 from S2. */
+ * rectangles and the rest (native markers). B9 takes the classes off words one slice at a time: state is 0 from S2, rectangles from S3. */
 static unsigned long long item_words[5] PC_HOST;
 static int decoding_item PC_HOST;
 /* The draw modes the item being drawn sets around its primitive (pc_draw_item_packet): before it (a bracketed primitive's), after it (the
@@ -2036,10 +2036,9 @@ static int decoding_item PC_HOST;
 static const unsigned* item_lead PC_HOST;
 static const unsigned* item_tail PC_HOST;
 static int item_leads PC_HOST, item_tails PC_HOST;
-static void commands(uint32_t* p, unsigned n)
+/* The stream digest's part of a packet: its words, and an item's modes around them (as one packet). */
+static void stream_packet(const uint32_t* p, unsigned n, int modes)
 {
-    unsigned i = 0;
-    const int modes = decoding_item && item_leads + item_tails > 0;
     if (pc_stream_on) {
         uint32_t with[256];
         const uint32_t* words = p;
@@ -2058,6 +2057,13 @@ static void commands(uint32_t* p, unsigned n)
         else
             pc_hwc_stream_words(words, count);
     }
+}
+static void rect_draw(int x, int y, unsigned wh, unsigned uv, unsigned rgb, unsigned code, const void* command);
+static void commands(uint32_t* p, unsigned n)
+{
+    unsigned i = 0;
+    const int modes = decoding_item && item_leads + item_tails > 0;
+    stream_packet(p, n, modes);
     if (modes)
         for (int k = 0; k < item_leads; k++)
             draw_mode_set(item_lead[k]);
@@ -2151,38 +2157,9 @@ static void commands(uint32_t* p, unsigned n)
             if (n - i < words)
                 pc_unimplemented("truncated sprite packet");
             const pc_hwc_draw_area* area = area_now(); /* (the rectangle in the frame's units) */
-            int x = (int16_t)p[i + 1] + area->offset[0], y = (int16_t)(p[i + 1] >> 16) + area->offset[1];
-            unsigned wh = size == 0 ? p[i + words - 1] : size == 1 ? 0x10001u : size == 2 ? 0x80008u : 0x100010u;
-            /* The GPU keeps 10 bits of the width and 9 of the height (PSX-SPX,
-             * as DuckStation decodes them). The game relies on it: MENU0's LV
-             * picker overwrites a "--" sprite's texpage word with 0x64602000
-             * (84.c, levelledSpell), so the GPU reads a sprite from there whose
-             * size word is the real one's UV/CLUT (0x37FE70C0: 192x510, at
-             * y 0x6400, off screen). */
-            unsigned w = wh & 0x3ff, h = (wh >> 16) & 0x1ff;
-            if (w != (wh & 0xffff) || h != wh >> 16) {
-                static int reported;
-                if (!reported++)
-                    fprintf(stderr, "[gpu] sprite size 0x%08x masked to %ux%u as on hardware\n", wh, w, h);
-            }
-            unsigned uv = tex ? p[i + 2] : 0;
-            if (tex && pc_button_roles_texels) /* the game's ○ / × follow the button roles */
-                uv += (unsigned)pc_button_roles_texels(pc_vram_button_cells(), tpage, uv >> 16, (int)(uv & 255), (int)((uv >> 8) & 255),
-                    (int)(uv & 255) + (int)w - 1, (int)((uv >> 8) & 255) + (int)h - 1);
-            if (tex && pc_hw_sample_texture) {
-                pc_hwc_texture_sample(tpage, uv >> 16, texture_window, uv & 255, (uv >> 8) & 255,
-                    (int)(uv & 255) + (int)w - 1, (int)((uv >> 8) & 255) + (int)h - 1, area_now());
-            }
-            area_note_drawn(x, y, x + (int)w - 1, y + (int)h - 1);
-            {
-                pc_hwc_set_2d(1); /* sprites and tiles are screen-space */
-                int texels[4] = { (int)(uv & 255), (int)((uv >> 8) & 255), (int)(uv & 255) + (int)w - 1, (int)((uv >> 8) & 255) + (int)h - 1 };
-                pc_hwc_set_bounds(x, y, x + (int)w, y + (int)h, code, tpage, tex ? texels : NULL, area_now(), pc_hwc_next_2d_order());
-                pc_gpu_command = GUEST(p + i);
-                pc_hwc_rect(x, y, (int)w, (int)h, uv & 255, (uv >> 8) & 255, p[i] & 0xffffff, code,
-                    tpage, uv >> 16, texture_window, area_now(), mask_set, mask_check);
-                pc_gpu_command = NULL;
-            }
+            rect_draw((int16_t)p[i + 1] + area->offset[0], (int16_t)(p[i + 1] >> 16) + area->offset[1],
+                size == 0 ? p[i + words - 1] : size == 1 ? 0x10001u : size == 2 ? 0x80008u : 0x100010u, tex ? p[i + 2] : 0, p[i] & 0xffffff, code,
+                GUEST(p + i));
             i += words;
             continue;
         }
@@ -2192,6 +2169,41 @@ static void commands(uint32_t* p, unsigned n)
     if (modes)
         for (int k = 0; k < item_tails; k++)
             draw_mode_set(item_tail[k]);
+}
+/* A rectangle (a sprite or a tile) at x, y in the frame's units: `wh` its size word, `uv` its texels and palette (u | v << 8 | palette << 16;
+ * 0 for a tile), `code` its GP0 command byte (bit 2 textured, bit 1 semi-transparent, bit 0 raw), `command` the key of what drew it (the
+ * printers' strings and the status words are found by it: ui_text.c). Decoded from a packet (commands()) or given by a draw item
+ * (pc_draw_item_rect). */
+static void rect_draw(int x, int y, unsigned wh, unsigned uv, unsigned rgb, unsigned code, const void* command)
+{
+    const int tex = (code & 4) != 0;
+    /* The GPU keeps 10 bits of the width and 9 of the height (PSX-SPX,
+     * as DuckStation decodes them). The game relies on it: MENU0's LV
+     * picker overwrites a "--" sprite's texpage word with 0x64602000
+     * (84.c, levelledSpell), so the GPU reads a sprite from there whose
+     * size word is the real one's UV/CLUT (0x37FE70C0: 192x510, at
+     * y 0x6400, off screen). */
+    unsigned w = wh & 0x3ff, h = (wh >> 16) & 0x1ff;
+    if (w != (wh & 0xffff) || h != wh >> 16) {
+        static int reported;
+        if (!reported++)
+            fprintf(stderr, "[gpu] sprite size 0x%08x masked to %ux%u as on hardware\n", wh, w, h);
+    }
+    if (tex && pc_button_roles_texels) /* the game's ○ / × follow the button roles */
+        uv += (unsigned)pc_button_roles_texels(pc_vram_button_cells(), tpage, uv >> 16, (int)(uv & 255), (int)((uv >> 8) & 255),
+            (int)(uv & 255) + (int)w - 1, (int)((uv >> 8) & 255) + (int)h - 1);
+    if (tex && pc_hw_sample_texture) {
+        pc_hwc_texture_sample(tpage, uv >> 16, texture_window, uv & 255, (uv >> 8) & 255,
+            (int)(uv & 255) + (int)w - 1, (int)((uv >> 8) & 255) + (int)h - 1, area_now());
+    }
+    area_note_drawn(x, y, x + (int)w - 1, y + (int)h - 1);
+    pc_hwc_set_2d(1); /* sprites and tiles are screen-space */
+    int texels[4] = { (int)(uv & 255), (int)((uv >> 8) & 255), (int)(uv & 255) + (int)w - 1, (int)((uv >> 8) & 255) + (int)h - 1 };
+    pc_hwc_set_bounds(x, y, x + (int)w, y + (int)h, code, tpage, tex ? texels : NULL, area_now(), pc_hwc_next_2d_order());
+    pc_gpu_command = command;
+    pc_hwc_rect(x, y, (int)w, (int)h, uv & 255, (uv >> 8) & 255, rgb, code,
+        tpage, uv >> 16, texture_window, area_now(), mask_set, mask_check);
+    pc_gpu_command = NULL;
 }
 /* Native draw lists (render.c) sit in the ordering table as marker packets:
  * GPU no-ops here, drawn by the hardware path at their place. */
@@ -2399,20 +2411,24 @@ void pc_draw_packet(void* data, int chain)
         ot_scene = NULL, ot_front = 0;
     pc_cost_end(PC_COST_DRAW, cost);
 }
-/* A packet lowered from a draw item (draw_items.c): drawn as one member of an ordering table. */
-void pc_draw_item_packet(void* packet, const unsigned* lead, int leads, const unsigned* tail, int tails)
+/* An item that made only self-contained records (lines, triangles, state: hw_cmd.c `batchable`) stays pending: applied with the next hook's
+ * sync, a full buffer or the walk's end, in batches (on the renderer thread one wait for many items instead of one per item, some 3000 a
+ * picture on the classic map). Any other record (pc_hwc_reads_game: a rectangle's hook looks the item up in the game's text tables, ...) and
+ * everything recorded is applied now, as after every item before. ROOD_ITEM_SYNC=1: after every item (as before); 0: never (wrong
+ * pictures: for finding the readers); unset or anything else: only the items that need it. */
+static void item_sync_after(void)
 {
-    /* An item that made only self-contained records (lines, triangles, state: hw_cmd.c `batchable`) stays pending: applied with
-     * the next hook's sync, a full buffer or the walk's end, in batches (on the renderer thread one wait for many items instead of
-     * one per item, some 3000 a picture on the classic map). Any other record (pc_hwc_reads_game: a rectangle's hook looks the
-     * packet up in the game's text tables, ...) and everything recorded is applied now, as after every item before.
-     * ROOD_ITEM_SYNC=1: after every item (as before); 0: never (wrong pictures: for finding the readers); unset or anything
-     * else: only the items that need it. */
     static int item_sync = -1;
     if (item_sync < 0) {
         const char* v = getenv("ROOD_ITEM_SYNC");
         item_sync = v && (v[0] == '0' || v[0] == '1') && !v[1] ? v[0] - '0' : 2;
     }
+    if (item_sync == 1 || (item_sync == 2 && pc_hwc_reads_game))
+        PC_HWC_SYNC();
+}
+/* A packet lowered from a draw item (draw_items.c): drawn as one member of an ordering table. */
+void pc_draw_item_packet(void* packet, const unsigned* lead, int leads, const unsigned* tail, int tails)
+{
     pc_hwc_reads_game = 0;
     pc_hw_meter_walk(1);
     decoding_item = 1;
@@ -2420,8 +2436,51 @@ void pc_draw_item_packet(void* packet, const unsigned* lead, int leads, const un
     draw_packet(packet, 2);
     item_lead = item_tail = NULL, item_leads = item_tails = 0;
     decoding_item = 0;
-    if (item_sync == 1 || (item_sync == 2 && pc_hwc_reads_game))
-        PC_HWC_SYNC();
+    item_sync_after();
+    pc_hw_meter_walk(0);
+}
+static void item_attr(const void* guest, pc_hw_attr* single);
+/* A rectangle draw item (draw_items.c draw_one: a tile or a sprite) drawn from its fields, as the decoder drew its packet, with no word
+ * decoded (B9 S3): x, y its top left in the drawing offset's units, `wh` its size (w | h << 16), `uv` its texels and palette, `rgb` its
+ * colour, `code` the command byte its kind and flags make (tile 0x60, sprite 0x64, | 2 semi-transparent, | 1 raw), `lead` and `tail` the
+ * modes it draws with and leaves (pc_draw_item_packet). `packet` is its lowered packet in the arena: until B9 S6 still its key (the
+ * registries, the printers' strings: the command word), and until S8 the words the stream digest takes. */
+void pc_draw_item_rect(void* packet, int x, int y, unsigned wh, unsigned uv, unsigned rgb, unsigned code, const unsigned* lead, int leads,
+    const unsigned* tail, int tails)
+{
+    uint32_t* p = packet;
+    const intptr_t outer_delta = key_delta;
+    pc_hwc_reads_game = 0;
+    pc_hw_meter_walk(1);
+    key_delta = 0; /* (the arena's own words: their address is the key) */
+    ++stream.draws;
+    pc_hw_attr attr;
+    item_attr(p, &attr);
+    pc_hwc_set_attr(&attr, area_now(), display.area[2]);
+    const int hidden_here = pc_frame_drawing_hidden && &pc_hw_suppress && !pc_hw_suppress;
+    if (hidden_here)
+        pc_hw_suppress = 1;
+    pc_gpu_immediate = &pc_frame_drawing_immediate && pc_frame_drawing_immediate; /* (a kept draw at once) */
+    drawing_tag = p;
+    walk_precise = -2;
+    item_lead = lead, item_leads = leads, item_tail = tail, item_tails = tails;
+    stream_packet(p + 1, *p >> 24, leads + tails > 0);
+    for (int k = 0; k < leads; k++)
+        draw_mode_set(lead[k]);
+    if (pc_frame_published_blend) /* (what a published item's untextured shapes blend with) */
+        pc_frame_published_blend(drawn_blend);
+    const pc_hwc_draw_area* area = area_now();
+    rect_draw(x + area->offset[0], y + area->offset[1], wh, uv, rgb, code, p + 1);
+    for (int k = 0; k < tails; k++)
+        draw_mode_set(tail[k]);
+    item_lead = item_tail = NULL, item_leads = item_tails = 0;
+    if (hidden_here)
+        pc_hw_suppress = 0;
+    walk_precise = -2;
+    drawing_tag = NULL;
+    pc_gpu_immediate = 0;
+    key_delta = outer_delta;
+    item_sync_after();
     pc_hw_meter_walk(0);
 }
 /* The draw state an item sets (draw_items.c draw_one: a state item, a draw mode, a texture window, the mode a bracketed primitive draws
@@ -2430,12 +2489,7 @@ void pc_draw_item_packet(void* packet, const unsigned* lead, int leads, const un
  * on with what the first left. The stream digest still takes each as the GP0 word it was (B9 S8 hashes items). */
 static void stream_item_state(const uint32_t* w, unsigned n)
 {
-    if (!pc_stream_on)
-        return;
-    if (stream_direct())
-        PC_HWC_SYNC(), pc_stream_apply_words(w, n);
-    else
-        pc_hwc_stream_words(w, n);
+    stream_packet(w, n, 0);
 }
 void pc_draw_state_mode(unsigned mode)
 {
@@ -2563,6 +2617,33 @@ static int mode_packet(const uint32_t* p)
             return 0;
     return 1;
 }
+/* A draw item's packet's attributes: the ranges its key lies in, and what the item carries itself (its anchor, opacity, screen flag,
+ * fade, span, wire, sphere, picture and sub-pixel offset: draw_items.c), not a range of the arena's addresses. */
+static void item_attr(const void* guest, pc_hw_attr* single)
+{
+    resolve_attr(guest, single);
+    if (!&pc_frame_drawing_placement)
+        return;
+    if (pc_frame_drawing_placement.geometry != PC_VIEW_UNPLACED)
+        single->placement = pc_frame_drawing_placement;
+    if (pc_frame_drawing_opacity >= 0)
+        single->opacity = (short)pc_frame_drawing_opacity;
+    if (&pc_frame_drawing_screen && pc_frame_drawing_screen)
+        single->screen = 1;
+    if (&pc_frame_drawing_fade && pc_frame_drawing_fade[4])
+        single->has_fade = 1, single->fade_y[0] = pc_frame_drawing_fade[0], single->fade_y[1] = pc_frame_drawing_fade[1],
+            single->fade_a[0] = (unsigned char)pc_frame_drawing_fade[2], single->fade_a[1] = (unsigned char)pc_frame_drawing_fade[3];
+    if (&pc_frame_drawing_span && pc_frame_drawing_span)
+        single->has_span = 1, memcpy(single->span_shape, pc_frame_drawing_span, sizeof single->span_shape);
+    if (&pc_frame_drawing_wire && pc_frame_drawing_wire)
+        single->has_wire = 1, memcpy(single->wire, pc_frame_drawing_wire, sizeof single->wire);
+    if (&pc_frame_drawing_sphere && pc_frame_drawing_sphere)
+        single->sphere = pc_frame_drawing_sphere;
+    if (&pc_frame_drawing_picture && pc_frame_drawing_picture)
+        single->picture = (short)pc_frame_drawing_picture;
+    if (&pc_frame_drawing_sub && pc_frame_drawing_sub)
+        single->has_sub = 1, memcpy(single->sub, pc_frame_drawing_sub, sizeof single->sub);
+}
 /* chain: 1 an ordering table, walked by its links; 0 a single packet DrawPrim hands over; 2 a single packet a
  * typed draw item lowered to (draw_items.c), drawn as a member of an ordering table. */
 static void draw_packet(void* data, int chain)
@@ -2600,29 +2681,11 @@ static void draw_packet(void* data, int chain)
             pc_hwc_photo_placement(keys, count, origin);
         }
         pc_hw_attr single;
-        const pc_hw_attr* attr = en ? &en->attr : (resolve_attr(guest, &single), &single);
-        if (!en && chain == 2 && &pc_frame_drawing_placement) {
-            /* a draw item carries its own anchor and opacity (draw_items.c), not a range of the arena's addresses */
-            if (pc_frame_drawing_placement.geometry != PC_VIEW_UNPLACED)
-                single.placement = pc_frame_drawing_placement;
-            if (pc_frame_drawing_opacity >= 0)
-                single.opacity = (short)pc_frame_drawing_opacity;
-            if (&pc_frame_drawing_screen && pc_frame_drawing_screen)
-                single.screen = 1;
-            if (&pc_frame_drawing_fade && pc_frame_drawing_fade[4])
-                single.has_fade = 1, single.fade_y[0] = pc_frame_drawing_fade[0], single.fade_y[1] = pc_frame_drawing_fade[1],
-                    single.fade_a[0] = (unsigned char)pc_frame_drawing_fade[2], single.fade_a[1] = (unsigned char)pc_frame_drawing_fade[3];
-            if (&pc_frame_drawing_span && pc_frame_drawing_span)
-                single.has_span = 1, memcpy(single.span_shape, pc_frame_drawing_span, sizeof single.span_shape);
-            if (&pc_frame_drawing_wire && pc_frame_drawing_wire)
-                single.has_wire = 1, memcpy(single.wire, pc_frame_drawing_wire, sizeof single.wire);
-            if (&pc_frame_drawing_sphere && pc_frame_drawing_sphere)
-                single.sphere = pc_frame_drawing_sphere;
-            if (&pc_frame_drawing_picture && pc_frame_drawing_picture)
-                single.picture = (short)pc_frame_drawing_picture;
-            if (&pc_frame_drawing_sub && pc_frame_drawing_sub)
-                single.has_sub = 1, memcpy(single.sub, pc_frame_drawing_sub, sizeof single.sub);
-        }
+        const pc_hw_attr* attr = en ? &en->attr : &single;
+        if (!en && chain == 2)
+            item_attr(guest, &single);
+        else if (!en)
+            resolve_attr(guest, &single);
         if (!en && chain == 0 && pc_frame_immediate_placement) {
             pc_view_placement placement = pc_frame_immediate_placement();
             if (placement.geometry != PC_VIEW_UNPLACED)

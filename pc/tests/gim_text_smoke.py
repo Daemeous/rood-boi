@@ -159,7 +159,7 @@ def quote_frames(work, text, pack, overlay="auto", step=4, samples=64, generated
 
 
 def forced_frame(work, text, pack, mode, bright=64):
-    """The staff card with its layer's drawer forced to `mode` (1 framebuffer fade, 3 crossfade) at a partial brightness: no reachable screen draws a card with them."""
+    """The staff card with its layer's drawer forced to `mode` (1 framebuffer fade) at a partial brightness: no reachable screen draws a card with them."""
     work.mkdir(parents=True, exist_ok=True)
     (work / "prefabs").mkdir(exist_ok=True)
     (work / "settings.cfg").write_text(f"ui_menus 0\nui_text {text}\ninterpolate 0\nwidescreen 0\naspect 0\n")
@@ -304,8 +304,8 @@ def main():
         check(len(partial) >= 2, f"{tag}the quote's fade is in the frames: {len(partial)} with the quote part visible")
         worst = max(abs(x - y) for x, y in zip(share_a, share_d))
         check(worst < 0.3, f"{tag}the words follow the quote's fade: the share of the words visible is within {worst:.2f} of the original ink's, every frame")
-    # No drawer may show the picture's original ink under the real words: the card drawn by the framebuffer fade (mode 1) and the crossfade (mode 3) drawers.
-    for mode in (1, 3):
+    # No drawer may show the picture's original ink under the real words: the card drawn by the framebuffer fade (mode 1) drawer.
+    for mode in (1,):
         fa_, fd_ = forced_frame(out / f"fa{mode}", "original", pack, mode), forced_frame(out / f"fd{mode}", "font", pack, mode)
         diff = (fa_ != fd_).any(axis=2)
         found = bands(diff.any(axis=1))

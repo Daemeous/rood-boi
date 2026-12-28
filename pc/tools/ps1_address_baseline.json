@@ -30,8 +30,8 @@
  "vram_reader": 0,
  "display_4x3": 0,
  "vram_readback": 0,
- "texture_space_calls": 104,
- "texture_space_words": 2492,
+ "texture_space_calls": 103,
+ "texture_space_words": 2485,
  "texture_window": 11,
  "tool_address_read": 0
 }

@@ -723,6 +723,8 @@ static const void* sites[SITES];
 
 /* boot_runtime.c: one lowered primitive drawn as a member of an ordering table, with the draw modes the item sets before and after it. */
 extern void pc_draw_item_packet(void* packet, const unsigned* lead, int leads, const unsigned* tail, int tails);
+extern void pc_draw_item_rect(void* packet, int x, int y, unsigned wh, unsigned uv, unsigned rgb, unsigned code, const unsigned* lead, int leads,
+    const unsigned* tail, int tails);
 /* boot_runtime.c: the draw state an item sets, applied as it is (B9 S2: draw_one). */
 extern void pc_draw_state_mode(unsigned mode);
 extern void pc_draw_state_window(pc_tex_window window);
@@ -2657,7 +2659,13 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
         pc_frame_drawing_picture = lowered_picture;
         at[2] = words << 24;
         pc_frame_drawing_hidden = (it->flags & PC_ITEM_HW_HIDDEN) != 0 || (index >= 0 && index == ui_published_item);
-        pc_draw_item_packet(at + 2, lead, leads, tail, tails);
+        if (it->kind == PC_ITEM_TILE || it->kind == PC_ITEM_SPRITE) { /* (drawn from its fields: its words are a key and the digest's) */
+            const int sprite = it->kind == PC_ITEM_SPRITE;
+            const unsigned code = (sprite ? 0x64u : 0x60u) | (it->flags & PC_ITEM_SEMI ? 2u : 0u) | (sprite && (it->flags & PC_ITEM_RAW) ? 1u : 0u);
+            pc_draw_item_rect(at + 2, it->x[0], it->y[0], (uint16_t)it->w | (uint32_t)(uint16_t)it->h << 16,
+                sprite ? it->u[0] | (uint32_t)it->v[0] << 8 | (uint32_t)it->clut << 16 : 0u, rgb_word(it, 0), code, lead, leads, tail, tails);
+        } else
+            pc_draw_item_packet(at + 2, lead, leads, tail, tails);
     }
     pc_frame_drawing_hidden = 0;
     pc_frame_drawing_picture = 0;

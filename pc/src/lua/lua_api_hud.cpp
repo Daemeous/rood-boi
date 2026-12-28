@@ -1056,8 +1056,8 @@ int api_image(lua_State* L)
 {
     const char* fn = "rood.draw.image";
     lua_Integer image = luaL_checkinteger(L, 1), drawer = luaL_checkinteger(L, 2), clut = luaL_checkinteger(L, 3);
-    if (image < 0 || image > 2 || drawer < 0 || drawer > 3)
-        return luaL_error(L, "%s: image 0..2, drawer 0..3", fn);
+    if (image < 0 || image > 2 || drawer < 0 || drawer > 2)
+        return luaL_error(L, "%s: image 0..2, drawer 0..2", fn);
     need_classic(L, fn);
     pc_hud_classic_cmd* k = next_classic(PC_HUD_CMD_IMAGE);
     if (k)

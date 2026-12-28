@@ -599,7 +599,7 @@ function rood.draw.leader(x0, y0, x1, y1, count, left) end
 
 ---Classic (image): a portrait or still by the game's own drawer.
 ---@param image integer 0..2
----@param drawer integer 0..3
+---@param drawer integer 0..2
 ---@param clut integer
 ---@return boolean queued
 function rood.draw.image(image, drawer, clut) end

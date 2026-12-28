@@ -1507,15 +1507,25 @@ def stream_verdict(label, a, b, c):
     holes = [x.count("gap") for x in (a, b, c)]  # (a step longer than the ring held: those vsyncs are unread, not compared)
     a, b, c = ([e for e in x if e != "gap"] for x in (a, b, c))
     # (by the game's vsync number: where the runs' first reading falls can differ by a vsync, and the game draws every second one.
+    # A route that rewinds (classic_parity's tours: menuf rewinds before every screen) takes the vsync count back, and the same numbers
+    # come again: each frame is keyed by its pass (one more each time the count goes back) and its vsync, so every pass is compared.
     # A vsync where the control (old against old again) differs is noise of the build itself, not compared: it is counted and listed.)
-    da, db, dc = dict(a), dict(b), dict(c)
+    def by_pass(frames):
+        keyed, run, last = {}, 0, None
+        for vsync, digest in frames:
+            if last is not None and vsync <= last:
+                run += 1
+            keyed[(run, vsync)] = digest
+            last = vsync
+        return keyed
+    da, db, dc = by_pass(a), by_pass(b), by_pass(c)
     both = sorted(set(da) & set(db) & set(dc))
     noisy = [v for v in both if da[v] != db[v]]
     changed = next((v for v in both if v not in noisy and da[v] != dc[v]), None)
     common = len(both)
     print(f"{label}: stream {len(a)} vsyncs{f' ({holes} holes)' if any(holes) else ''} ({len({d for _, d in a})} distinct digests, {common} in all three runs); "
-          f"control differs at {len(noisy)} vsyncs{f' (first {noisy[0]})' if noisy else ''}; old against new "
-          f"{'same' if changed is None else f'differs at vsync {changed}'}")
+          f"control differs at {len(noisy)} vsyncs{f' (first: pass {noisy[0][0]}, vsync {noisy[0][1]})' if noisy else ''}; old against new "
+          f"{'same' if changed is None else f'differs at vsync {changed[1]} (pass {changed[0]})'}")
     if common < len(a) // 2:
         print(f"{label}: stream: the runs overlap in too few vsyncs to prove anything")
         return 2

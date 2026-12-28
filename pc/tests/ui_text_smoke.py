@@ -1524,6 +1524,17 @@ class Popups:
             self.g.run(1)
 
     def show_in_both_buffers(self, *records):
+        """The records shown until their status words are drawn (RPC ui_text status_glyphs counts them: popups written fresh, as after
+        the settings file's poll they are, are first drawn in the third game frame after), then until both game buffers are redrawn."""
+        glyphs = self.g.call("ui_text")["status_glyphs"]
+
+        def words():
+            if self.g.call("ui_text")["status_glyphs"] > glyphs:
+                return True
+            self.set(*records)
+            return False
+
+        self.g.until(words, step=1, guard=60, what="the status words drawn")
         target = self.g.status()["battle_frame"] + 2
 
         def drawn():

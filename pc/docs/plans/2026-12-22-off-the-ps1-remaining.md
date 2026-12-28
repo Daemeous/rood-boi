@@ -292,6 +292,11 @@ no difference, vk_validation, frame_cost no worse, Windows, 4K captures). Each i
 3. Rectangles drawn as items (`pc_hw_item` for `PC_ITEM_TILE` and `_SPRITE`: `pc_hwc_rect` from the item's fields; the texture sample and
    2D bounds as the decoder made them). Fail-before: the same count, rectangles at 0. ui_text_snap and popup suites stay green.
    The rectangle hook's game read (`pc_hwc_reads_game`: the printers' strings found by the packet's command word) takes the item instead.
+   Done (12-27): `draw_one` hands a tile or a sprite to `boot_runtime.c` `pc_draw_item_rect` (its place, size, texels, colour and command
+   byte from the item's fields); the decoder's rectangle branch and the item path share `rect_draw`, and the decoder is not reached for
+   them (item_state_smoke: rect 0, 37761 before). The item's lowered words are still written to the arena: they are its key (the
+   registries, and the command word by which the rectangle hook finds the printers' strings and status words) until slice 6, and what
+   the stream digest takes until slice 8. So the hook's read by command word moves with slice 6's keys, not here.
 4. Polygons drawn as items (`PC_ITEM_POLY`, `_SCREEN`: `pc_hwc_triangle_effect` and text quads from the item; the flipped-texel rule in
    item terms). Fail-before: polygons at 0. flipped_sprite_smoke on `item_draw`. Also: `ui_text.c` `item_tag` (the popup placement keyed on
    an item's lowered textured quad) reads the item's corners, texels and page instead.
