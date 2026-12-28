@@ -14,6 +14,7 @@
  * A host unit (build_boot.py HOST_UNITS): an engine reload never unloads the code the window thread runs. Nothing here is game state. */
 #include "platform.h" /* pc_thread_name */
 #include "host_thread.h"
+#include "input_latency.h"
 #include <SDL3/SDL.h>
 #include <pthread.h>
 #include <signal.h>
@@ -50,6 +51,7 @@ static void queue_push(const SDL_Event* e)
     else if (!queue_dropped++) /* the game thread has not taken events for a long while (a debugger, a hang) */
         fprintf(stderr, "[window] the game has not taken its events: %d are waiting, later ones are dropped\n", QUEUE_MAX);
     pthread_mutex_unlock(&queue_lock);
+    pc_latency_queued(e); /* (a probe's press: input_latency.h) */
 }
 int pc_host_events_take(SDL_Event* out, int max)
 {

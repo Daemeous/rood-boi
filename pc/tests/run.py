@@ -92,8 +92,8 @@ sys.exit(code)
 # them on a busy machine. host_pump_stall_smoke, rpc_io_stall_smoke, rpc_host_stall_smoke, field_lateness_smoke,
 # plugin_thread_smoke: how late paced fields start (wall clock);
 # present_pacing_smoke: the spacing of presents; photo_pace_smoke: photo mode's pictures a second
-# (wall clock); display_rate_smoke: images per field at the display rate.
-TIMING_SUITES = {"host_pump_stall_smoke", "rpc_io_stall_smoke", "rpc_host_stall_smoke", "field_lateness_smoke", "plugin_thread_smoke", "present_pacing_smoke", "photo_pace_smoke", "display_rate_smoke"}
+# (wall clock); display_rate_smoke: images per field at the display rate; input_latency_smoke: a key press to the screen (wall clock).
+TIMING_SUITES = {"input_latency_smoke", "host_pump_stall_smoke", "rpc_io_stall_smoke", "rpc_host_stall_smoke", "field_lateness_smoke", "plugin_thread_smoke", "present_pacing_smoke", "photo_pace_smoke", "display_rate_smoke"}
 # Suites that load play mode's CPUs themselves (determinism_smoke's burners, two a CPU): in the idle class every
 # other task on the machine stops them, games and burners alike, and their time follows the machine's load (four
 # times slower at a load of 40), not the work; they keep play mode's CPUs and nice.
@@ -542,6 +542,9 @@ def suites(args, mode="egl"):
             Suite("ledge_grab_smoke", [PY, str(TESTS / "ledge_grab_smoke.py"), "--card", str(args.save)], 300,
                   note="a stick's running jump reaches a ledge as the D-pad's does: Forest River's rocks to its banks, five "
                        "distances each, every jump ends on the bank with either input (issue 80)"),
+            Suite("input_latency_smoke", [PY, str(TESTS / "input_latency_smoke.py"), "--card", str(args.save)], 300,
+                  note="a key press from SDL's queue to the screen at 60 and 144 Hz (simulated, real time): every probe seen, the "
+                       "window thread quick, the frame on the next field's first vblank, read before/after the wait, a pump stall seen"),
             Suite("input_replay_stick_smoke", [PY, str(TESTS / "input_replay_stick_smoke.py"), "--card", str(args.save)], 300,
                   note="an input recording keeps the left stick (L lines): Forest River, a stick walk at off-D-pad angles "
                        "and the stick jump recorded, rewound and replayed: position and facing equal at every vsync"),

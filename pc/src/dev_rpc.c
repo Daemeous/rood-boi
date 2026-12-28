@@ -583,6 +583,8 @@
 #include "ui_bubbles.h"
 #include "button_prompts.h"
 #include "boot_controller.h" /* pc_pad_button_index */
+#include "input_latency.h" /* RPC input_latency */
+#include <SDL3/SDL_init.h> /* SDL_WasInit (input_latency) */
 #include "camera_stick.h"
 #include <stddef.h>
 #include "fast_travel.h"
@@ -1588,6 +1590,71 @@ static void heap_method(int peer, const char* id, const char* params, char* resu
     reply(peer, id, result);
 }
 
+/* {button (a PS1 button's name, default "up"), probes (default 8, at most 64), hold_ms (100), timeout_ms (1000)}: input latency probes
+ * (input_latency.h): the button's first bound key pressed through SDL's event queue at phases spread over a field (k / probes), each
+ * one's steps in ms after its press: queued (the window thread put it in the game thread's queue), taken (the game thread took it),
+ * snapshot (the first field's pad snapshot holding it), shown (that field's frame reached the screen), and the starts of the fields
+ * it was taken and snapshotted in; null for a step not reached within timeout_ms. Answered on the RPC thread (it waits for each
+ * probe; the game runs on): the binding table is read as it stands (a binding changed meanwhile is the next call's). */
+static void input_latency_method(int peer, const char* id, const char* params)
+{
+    char button[32] = "up";
+    long long probes = 8, hold = 100, timeout = 1000;
+    string_value(member(params, "button"), button, sizeof button);
+    number_value(member(params, "probes"), &probes);
+    number_value(member(params, "hold_ms"), &hold);
+    number_value(member(params, "timeout_ms"), &timeout);
+    int slot = pc_bind_slot_index(button);
+    if (!SDL_WasInit(SDL_INIT_VIDEO)) {
+        host_fail(peer, id, -32000, "input_latency: no window (its events are what it measures)");
+        return;
+    }
+    if (slot < 0 || slot >= PC_PAD_BUTTONS || !pc_bind_keys[slot][0] || !pc_keyboard_bits(pc_bind_keys[slot][0])) {
+        host_fail(peer, id, -32602, "input_latency: button is not a PS1 button with a key bound");
+        return;
+    }
+    probes = probes < 1 ? 1 : probes > 64 ? 64 : probes;
+    SDL_Keycode key = pc_bind_keys[slot][0];
+    unsigned bit = pc_keyboard_bits(key);
+    size_t size = 512 + (size_t)probes * 320, used = 0;
+    char* out = malloc(size);
+    if (!out)
+        return;
+    used += (size_t)snprintf(out, size, "{\"button\":\"%s\",\"bit\":%u,\"probes\":[", button, bit);
+    for (long long k = 0; k < probes; k++) {
+        pc_latency_record r;
+        double phase = (double)k / (double)probes;
+        int seen = pc_latency_probe(key, bit, phase, hold * 1000000LL, timeout * 1000000LL, &r);
+        if (seen < 0) {
+            free(out);
+            host_fail(peer, id, -32000, "input_latency: a probe is already running");
+            return;
+        }
+        char steps[5][24];
+        const long long at[5] = { r.queued, r.taken, r.snapshot, r.shown, 0 };
+        for (int s = 0; s < 4; s++)
+            if (at[s])
+                snprintf(steps[s], sizeof steps[s], "%.4f", (double)(at[s] - r.push) / 1e6);
+            else
+                strcpy(steps[s], "null");
+        char starts[2][24];
+        const long long st[2] = { r.taken ? r.taken_field_start : 0, r.snapshot ? r.snapshot_field_start : 0 };
+        for (int s = 0; s < 2; s++)
+            if (st[s])
+                snprintf(starts[s], sizeof starts[s], "%.4f", (double)(st[s] - r.push) / 1e6);
+            else
+                strcpy(starts[s], "null");
+        used += (size_t)snprintf(out + used, size - used,
+            "%s{\"phase\":%.4f,\"seen\":%s,\"queued\":%s,\"taken\":%s,\"snapshot\":%s,\"shown\":%s,\"taken_field_start\":%s,"
+            "\"snapshot_field_start\":%s,\"sim\":%s}",
+            k ? "," : "", phase, seen ? "true" : "false", steps[0], steps[1], steps[2], steps[3], starts[0], starts[1],
+            r.sim ? "true" : "false");
+    }
+    snprintf(out + used, size - used, "],\"field_ms\":%.4f}", (double)pc_clock_field_ns() / 1e6);
+    host_reply(peer, id, out);
+    free(out);
+}
+
 /* ---- where each method is answered (T1 W3: pc/docs/plans/2026-12-20-t1-host-off-the-game-thread.md) ----
  * CUT: the method reads or changes what the game thread owns (game memory, the battle, saves and save states, input, pause and
  * step, Lua, the renderer's stream, the editor, settings the game or the renderer read each field, counters they write): served
@@ -1609,7 +1676,7 @@ static const struct rpc_method {
     CUT("editor_undo"), CUT("editor_view"), CUT("effect_sites"), CUT("emissive"), CUT("end_screen_font"), CUT("ending"), CUT("environment"),
     CUT("fast_travel"), CUT("field"), CUT("fixtures"), CUT("flames"), CUT("focus"), CUT("game_state"), CUT("gi_dump"), CUT("gi_probe"),
     CUT("gim_text"), CUT("glows"), CUT("gpu_dump"), CUT("graphics"), CUT("heap"), CUT("hud"), CUT("hw_calls"),
-    CUT("hw_meter"), CUT("images"), CUT("input"), CUT("input_record"), CUT("item_census"), CUT("item_draw"), CUT("item_placements"),
+    CUT("hw_meter"), CUT("images"), CUT("input"), HOST("input_latency", input_latency_method), CUT("input_record"), CUT("item_census"), CUT("item_draw"), CUT("item_placements"),
     CUT("kept_runs"), CUT("lighting"),
     CUT("lighting_autodetect"), CUT("lights"), CUT("loot"), CUT("lua"), CUT("material"), CUT("material_graph"),
     CUT("material_instance"), CUT("material_preview"), CUT("material_review"), CUT("menuf"), HOST("methods", methods_method),

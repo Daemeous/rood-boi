@@ -31,6 +31,7 @@ extern void pc_jitter(int) __attribute__((weak)); /* render_jitter.c (the R4 har
 #endif
 #include "host_thread.h" /* the window thread: events pumped there, window calls run there (T1 W1) */
 #include "game_clock.h" /* the field's pace (T1 W6) */
+#include "input_latency.h" /* the input latency probe (C5 T20-1) */
 static int focused = 1;
 static SDL_Window* window;
 static unsigned buttons;
@@ -288,6 +289,7 @@ void pc_window_sample_pad(void)
         pad->buttons = (unsigned short)pc_window_buttons();
         pad->lStickX = pad->lStickY = pad->rStickX = pad->rStickY = 128;
         pad->analog = 0;
+        pc_latency_snapshot(pad->buttons);
     }
     pc_controller_rumble(pad->smallMotor, pad->largeMotor);
 }
@@ -619,6 +621,7 @@ void pc_window_poll_events(void)
         case SDL_EVENT_KEY_DOWN:
             if (!focused)
                 break; /* a key that reached the window while it had no focus (a press racing the focus away) is not the game's */
+            pc_latency_taken(&event);
             /* The save state actions bound to it (savestate_slots.c; it may share a PS1 button). */
             if (pc_savestate_actions && !event.key.repeat)
                 pc_savestate_actions(pc_keyboard_state_actions(event.key.key));
@@ -1415,6 +1418,8 @@ static void present_display_images(const pc_present_request* r, int limit, int b
         ui_present_delta = 0, ui_present_held = 0, ui_pinned_phase = -1.0f;
         if (!k)
             pc_cost_end(PC_COST_PRESENT, cost);
+        if (!k && r->latency_probe) /* a simulated vblank is on the game's clock: placed on the field's real start */
+            pc_latency_shown(sim ? r->pace.field_start_ns + (shown - start) : now_ns(), sim);
         stat_present(field, phase);
         if (k)
             ++stats.extras;
@@ -1446,6 +1451,8 @@ static void present_images(void* arg)
     uint64_t cost = pc_cost_begin();
     window_image(&r->display);
     pc_cost_end(PC_COST_PRESENT, cost);
+    if (r->latency_probe)
+        pc_latency_shown(now_ns(), 0);
     stat_present(field_counter - 1, 0.0f);
     /* More images per vsync (frame interpolation at its fractions): present_rate, its "match display" and the vsync cap. */
     int rate = r->pace.rate;
@@ -1476,6 +1483,7 @@ void pc_present_post(const pc_present_request* in)
     r.pace.refresh_hz = r.pace.pacing == 1 && r.pace.paced ? window_refresh_hz() : 0;
     r.pace.deadline_ns = pc_clock_deadline();
     r.pace.field_start_ns = pc_clock_field_start();
+    r.latency_probe = pc_latency_post();
     sim_hz(); /* (read once here: the environment, for the service that follows) */
     pc_hwc_post(); /* the walk's records go first (the frame is drawn from what they made) */
     pc_rt_post(present_images, &r, sizeof r);

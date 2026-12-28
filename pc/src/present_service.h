@@ -36,6 +36,7 @@ typedef struct {
     /* filled by the service's post: */
     int header;                  /* the slot of the frame header (present_header.h) the images read, -1: none */
     pc_present_pacing_in pace;
+    int latency_probe; /* its first image ends an input latency probe (input_latency.h) */
 } pc_present_request;
 void pc_present_post(const pc_present_request* request);
 #endif

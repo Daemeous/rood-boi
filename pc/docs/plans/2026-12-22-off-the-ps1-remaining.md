@@ -330,6 +330,63 @@ After B9, `commands()` decodes only rood.classic's emitted packets and the class
 | C13 | N4 imported data as named records → N5 disc formats decoded once (rooms, models/clips, effect packages) | build_compare states/casts/rooms, golden, room_browser 419 rooms | 18 | C6, A7 |
 | C14 | **Last (owner order):** T19 S1-S5 (coordinate with in-flight small clocks; S2 must first measure mid-stream re-arming and rewrite xa_clock/sound_bank sector asserts) → T16/T18 S1 clock → S2 names (narrowed headers, psx_sdk_layout asserts, sound.h:316 SpuVolume) → S3 typed voices (rewrite sample_replace_smoke) → S4 handles → S5 tick rate alone → S6 new engine → T19 S6 CD mix → T19 S7 native media (add XA extraction first) | audio_golden spans, stream_smoke --full, captures to listen to | 19.25 | everything else; D24 |
 
+**C5 plan (T20): latency first, then the read after the wait, the dead paths, the names.** Read 2026-12-27 from main 9842720c1.
+- Where input goes today. The window thread pumps SDL (host_thread.c, SDL_WaitEventTimeout) into a queue. Each field the game thread runs,
+  in order (snapshot.c pc_snapshot_run_fields): `pc_window_poll_events` (drains the queue: keyboard bits, focus, the overlay;
+  `pc_controller_poll` reads the gamepad's buttons and sticks from SDL's state), `pc_window_pace_field` (the field's wait, to its
+  deadline), `pc_field_media`, `pc_field_present`, `pc_window_sample_pad` (writes `vs_main_padInput[0]` from what the poll took), then
+  the game's field (`vs_main_processPadState`). Input that reaches the game thread during the wait is not read until the next field's
+  poll, so the snapshot is one field older than it needs to be. Nothing measures this.
+- What is left of the PS1 pad. The snapshot keeps the pad library's shape: two ports, sticks and an `analog` flag the host keeps at 0
+  (owner, 2026-12-06), so `vs_main_processPadState`'s analog case and every reader of `vs_main_stickPosBuf` see a centred stick. Port 2
+  is read (main.c `vs_main_readPad(1) << 16`, battle `vs_render_presentFieldFrame.zig` `stepPausePad`: the second controller's frame
+  step) and is never connected. Buttons are libetc's `PAD*` macros (about 630 uses, `libetc.h` in 37 files, `PadInit`/`PadRead`
+  prototypes of functions that are gone) and raw masks in the battle's Zig (about 25 sites in 18 files); the host has its own button
+  tables (dev_rpc.c, boot_controller.c, the Lua APIs, ui_shell.cpp, input_record.c) and writes libetc bits into the game's pressed and
+  repeat words (container_bridge.c, data_bridge.c, menu_bridge.c `pc_ui_map_buttons`).
+- **T20-1. The probe (2 days).** RPC `input_latency`: `{probe: button}` asks the window thread to push a key event for the key bound to
+  the button into SDL's own queue (SDL_PushEvent, so it takes the path a real key takes: SDL's queue, the pump, our queue, the poll).
+  Per probe it records the SDL event's timestamp, the queue push, the game thread's take (and the field it was taken in), the first
+  field whose pad snapshot holds the bit, and when that field's frame reaches the screen: the presenter's time of its first image, and on
+  a simulated display (ROOD_PRESENT_SIM_HZ, the game's clock) that image's vblank. A release follows after a set hold. The game's own
+  reaction (how many fields from the snapshot to the first frame that changes) is measured apart, by rewind: the same route from a mark
+  with and without the press, the first field whose item list differs (the field walk on a direction, COMMAND on Triangle, a COMMAND
+  row on Down, the camera stick for comparison). `input_latency_smoke`: realtime (not fast), 16:9, simulated 60 Hz and 144 Hz,
+  probes at spread phases of the field; it reports event-to-screen in ms (min, mean, max) split into queue, wait-to-snapshot,
+  snapshot-to-image and the game's fields, and checks the probe (every probe found its field; the window thread's part under 2 ms).
+  Fail-before (the probe catches a known delay): with ROOD_TEST_PUMP_STALL=20:1 (the window thread's pump sleeps 20 ms each time
+  it wakes) every probe's window part is at least 20 ms; and the snapshot field's frame is shown on the next field's first vblank.
+  **Done 2026-12-27.** Before (main 5bdb6b49a, save room, real time, 32 probes, Up; ms after the press, min / mean / max):
+  60 Hz: total 35.1 / 43.4 / 52.2 (window 0.5, take 9.6, take-to-snapshot 15.2, snapshot-to-screen 18.1 mean); 144 Hz: total
+  33.4 / 44.2 / 54.4 (window 0.5, take 9.3, take-to-snapshot 15.1, snapshot-to-screen 19.4 mean). 30 of 32 presses at 60 Hz (28 at
+  144) reached the queue during the field's wait and waited for the next field's snapshot (lag from the queue to the snapshot field's
+  start 15.7 to 32.2 ms). The game's own part: Ashley first moves in the step of the field after the first snapshot holding Up (1
+  field at both phases of the game's frame), so press to visible motion is the total plus one field (about 60 ms at either rate).
+  The pump stall run saw 20.8 to 39.4 ms in the window part.
+- **T20-2. Read after the wait (1 day).** The poll moves after `pc_window_pace_field`, so the field's snapshot holds everything that
+  reached the game thread up to the field's start (focus, the overlay's events and window changes are then also handled just before
+  the present, which is where they are used). Fail-before: `input_latency_smoke`'s new check, an event the game thread could take during
+  the wait is in the next field's snapshot; on main every such probe lands a field later. Expected gain: the wait's share of the field
+  (the plan's "up to 1 field, about 8 ms on average"); the after numbers at 60 and 144 Hz go here. Record and replay keep the bits per
+  vsync, so old recordings replay the same; RPC input does not go through the poll.
+- **T20-3. Dead paths (1.5 days).** Deleted: `vs_main_processPadState`'s analog case (`analog` is always 0; `vs_main_stickPosBuf` is
+  still written centred), port 2 (`vs_main_readPad(1)`, `vs_main_padConnect(1)`, the port-2 bits in main.c and `stepPausePad`,
+  `vs_main_padDisconnectAll`'s second port), the stick reset in `vs_main_readPad`, the map's stick paths in MENU5 4D8.c (the host's map
+  stick owns the map) and the zone viewer's in MENU9 238.c (always centred). Kept until D23: the sphere's stick
+  (`vs_battle_updateSphereTargetPosition.zig`) and MENU4 120.c's. The snapshot's layout (`[2]`, the sticks, `analog`) stays for C12
+  (T20-5 changes the struct with the format). Fail-before: a new rule in ps1_address_lint, `pad_dead` (reads of `analog`, of port 2
+  and of `vs_main_stickPosBuf` outside the two kept readers), counts the sites on main and goes to 0; build_compare --states equal over
+  the menu routes and a fight (the deleted code never ran).
+- **T20-4. Button names (2 days).** One table of the 16 buttons (pad_input.h: names and libetc's bit values, frozen by static asserts),
+  used by the game's C and Zig (the `PAD*` macros and the battle's raw masks), the host's bridges that write the game's pressed and
+  repeat words, and the host tables (RPC, controller bindings, Lua, ui_shell, input_record: their spelled names unchanged). `libetc.h`
+  and its dead prototypes go. Fail-before: lint rule `pad_bits` (libetc `PAD*` uses and raw button masks) counts them on main and goes to
+  0; objdump -d of every game object equal before and after (names only); RPC and record tests unchanged.
+- Gate per slice: input_latency_smoke, the input/record/replay suites (input_record_test, input_replay_stick_smoke, save_input_test,
+  the input: lanes), the analog and camera smokes, objdump-equal for T20-4, the Windows build. Unfocused windows still pause and no
+  gamepad input reaches the game in the background (the poll's focus rules move with it unchanged). The host's sticks (analog walking,
+  the camera stick, the map stick) are what the player keeps; nothing here goes back to the game's analog code.
+
 **C6 plan: the pointer census (T17-S1).** T17-S0 gave the measure: `snapshot_relocation` (snapshot_equivalence.py --relocate) resumes every checkpoint with the heap, port arena and stack where the system places them, compares the two runs by encoded hashes (links as region and offset, RPC `snapshot hash` with `encoded`), and names the raw words in the end states. At its first run all nine checkpoints resume at the phase loop (field 6, effects 3, stack 0). Two pass (intro_movie, title). Three crash after the resume (opening, first_bubble, first_bubble_saved). The rest differ only in raw words: `_cdQueue[0].dest`, room geometry's drawn data, title-fade menu data, and about 200 words in the native statics at save_room.
 - What the census counts: every aligned 8-byte word of a state as the file would hold it (after the LINK codecs) whose value is an address in a saved region (heap, port, state statics, overlay data), the game stack or the game image. Each such word is a pointer no codec encodes, so a resume anywhere else leaves it pointing at the old place. A free heap block's payload is saved as zero (blocks are handed out zeroed), so it holds no stale words. RPC `snapshot census` returns the count and the words. `snapshot_census_smoke` names them through the layout table at each checkpoint and after its frames, in the booting process at the fixed addresses, where every raw word is caught. `snapshot_route_census_smoke` takes it between the checkpoints too, where slots the game fills only on the way live: every 10 vsyncs through determinism's warps and every vsync through Game Over (S5 review: a door match, the collision workspace's actor and the Game Over screen's buffers were found there and nowhere else).
 - How it reaches 0, word by word, and only the owner's code decides which fields are pointers:
