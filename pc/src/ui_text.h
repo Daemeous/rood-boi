@@ -159,7 +159,8 @@ int pc_text_line_align_now(void);
 int pc_ui_text_piece_call(const void* command, pc_ui_text_piece_info* info);
 typedef struct {
     int image;      /* the glyph's image (pc_ui_text_image_*), -1: draw the original piece */
-    float x, y;     /* the quad's top-left on screen (PS1 pixels) */
+    float x, y;     /* the quad's top-left on screen (PS1 pixels); image -1: where the original piece is drawn (its own place, or where its
+                     * line set it: a picture of the line, ui_text.c glyph_info) */
     float k;        /* screen pixels per image texel */
     int w, h;       /* its image's width and height in texels */
     int row0, row1; /* the image rows it draws: [row0, row1), screen y = y + (row - row0) * k */

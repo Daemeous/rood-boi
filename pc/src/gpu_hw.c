@@ -4066,6 +4066,8 @@ static void text_emit(int count, const pc_ui_text_quad* quads)
             text_quad(q->x, q->y, q->x + q->w * q->k, q->y + (q->row1 - q->row0) * q->k, 0, q->row0, q->w, q->row1, 1,
                 p);
         }
+        else if (q->image < 0 && (q->x != in->x || q->y != in->y)) /* the original, where its line set it (a picture of the line) */
+            text_quad(q->x, q->y, q->x + 12 * in->k, q->y + in->h * in->k, in->u, in->v, in->u + 12, in->v + in->h, 0, p);
         else if (p->sprite) /* not laid out: the original */
             rect_triangles((int)in->x, (int)in->y, 12, in->h, in->u, in->v, p->rgb, p->code, in->tpage, in->clut,
                 p->window, in->clip, p->mask_set, p->mask_check);
@@ -9526,7 +9528,7 @@ static void emit_text_run(pc_ui_text_piece_info* pieces, pc_ui_text_quad* quads,
     } else {
         triangle_tag = 0;
         for (int i = 0; i < count; i++)
-            quads[i] = (pc_ui_text_quad){ .image = -1 };
+            quads[i] = (pc_ui_text_quad){ .image = -1, .x = pieces[i].x, .y = pieces[i].y };
     }
     for (int i = 0; i < count; i++) { /* (a slide lays the string out where it rests, then moves it whole: its gaps are the layout's own at any place) */
         quads[i].x += shift_x, quads[i].y += shift_y;

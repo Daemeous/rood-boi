@@ -1126,3 +1126,10 @@ suites = ["render_ids_parity_smoke", "engine_rewind_smoke"]
 paths = ["pc/src/gpu_hw.c", "pc/src/draw_items.*", "pc/src/ui_text.*", "pc/src/fixed_font.c", "pc/src/hud/ui_damage.h",
          "game/battle/print_variable_width_font_char.zig", "game/battle/pc/fixed_font_char.zig", "pc/src/button_roles.c"]
 suites = ["button_roles_symbols_smoke"]
+
+# ---- the game's pictographs as glyphs of their line (ui_text.c identify_picture, set_pens; gpu_hw.c text_emit draws the original where
+# its line set it); the layout once left them out and the letters around them took their advance for spaces ----
+[[rule]]
+paths = ["pc/src/ui_text.*", "pc/src/gpu_hw.c", "game/battle/print_variable_width_font.zig", "game/battle/print_variable_width_font_char.zig",
+         "pc/tests/ui_text_pictograph_smoke.py"]
+suites = ["ui_text_pictograph_smoke"]
