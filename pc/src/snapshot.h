@@ -23,6 +23,7 @@
  *     static mcdata_t* _mcData;
  *     PC_SNAPSHOT_POINTERS(_mcData, 1);
  * PC_SNAPSHOT_FIELD_POINTERS: a pointer member of `count` structs, `stride` bytes apart (the first's member).
+ * PC_SNAPSHOT_FIELD_IDS_OR_POINTERS: the same for a member of `count` structs, `stride` bytes apart.
  * PC_SNAPSHOT_ID_OR_POINTER: a word that holds either a small id or an address (its owner says which by what it
  * stores, as a sound command's argument): an address in a saved region is encoded, any other value kept.
  * snapshot.c walks the list (the section between its markers). Only for fields that are pointers: a number is never
@@ -44,4 +45,5 @@ typedef struct {
 #define PC_SNAPSHOT_POINTERS(var, n) PC_SNAPSHOT_POINTER_LINE(var, n, sizeof(void*), 0, __COUNTER__)
 #define PC_SNAPSHOT_FIELD_POINTERS(first, n, stride) PC_SNAPSHOT_POINTER_LINE(first, n, stride, 0, __COUNTER__)
 #define PC_SNAPSHOT_ID_OR_POINTER(var) PC_SNAPSHOT_POINTER_LINE(var, 1, sizeof(void*), 1, __COUNTER__)
+#define PC_SNAPSHOT_FIELD_IDS_OR_POINTERS(first, n, stride) PC_SNAPSHOT_POINTER_LINE(first, n, stride, 1, __COUNTER__)
 #endif

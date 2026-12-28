@@ -16,7 +16,15 @@ and stack where the system places them (ROOD_TEST_SNAPSHOT_RELOCATE=1, as snapsh
 - file_menu: at every vsync through DATA > SAVE and the overwrite prompt (MENU7's message from the card text),
   backed out with no save;
 - title_load: boots to the title and takes it at every vsync through Continue, the title's file menu and the load
-  into the game.
+  into the game;
+- sphere: Circle twice in the save room (the battle mode, then the targeting sphere: vs_battle_targetSphere's block and
+  its target rows) and takes it at every vsync while the sphere opens and runs;
+- intro_movie: boots into the intro movie and takes it every N vsyncs to its end and the title;
+- ending: asks for the ending from the save room (RPC ending) and takes it every N vsyncs through the credits, Start, the
+  MISSION COMPLETE screen and back to the title;
+- soft_reset: L1+L2+R1+R2+Start+Select in the save room, then every N vsyncs to the title;
+- door_load: with load_screen always (the original NOW LOADING picture and waits), a door into another zone (RPC
+  room_goto, not held), every N vsyncs until the new room plays.
 
 A census that lists a word, or refuses the state (a link that does not encode: the refusal names it), fails. So does
 a leg with a field outside the field wait (RPC snapshot kind's count: no state is taken there, C9 and D4).
@@ -154,12 +162,87 @@ def title_load(card, tally, log):
         game.close()
 
 
+def sphere(card, tally, log):
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log, extra_env=RELOCATE)
+    try:
+        game.run(60)
+        game.call("input", buttons=["circle"], vsyncs=3)
+        game.run(100)
+        censused(game, tally, "the target sphere")
+        game.call("input", buttons=["circle"], vsyncs=3)
+        game.run(120)
+        tally.fields(game, "sphere")
+    finally:
+        game.close()
+
+
+def intro_movie(tally, every, log):
+    game = checkpoints.launch_at("intro_movie", fast=True, log=log, extra_env=RELOCATE)
+    try:
+        for _ in range(2400 // every):  # (the movie, then the title's own frames)
+            game.run(every)
+            tally.take(game, f"intro movie, vsync {game.status()['vsync']}")
+        tally.fields(game, "intro_movie")
+    finally:
+        game.close()
+
+
+def ending(card, tally, every, log):
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log, extra_env=RELOCATE)
+
+    def span(vsyncs, label):
+        for _ in range(vsyncs // every):
+            game.run(every)
+            tally.take(game, f"{label}, vsync {game.status()['vsync']}")
+    try:
+        game.call("ending")
+        span(1200, "the credits")
+        game.press("start", vsyncs=4, settle=0)
+        span(1800, "to MISSION COMPLETE")
+        for button, settle in (("cross", 240), ("cross", 60), ("down", 30), ("circle", 60)):  # leave it: no clear-data save
+            game.press(button, vsyncs=4, settle=0)
+            span(settle, f"after {button}")
+        span(1200, "to the title")
+        tally.fields(game, "ending")
+    finally:
+        game.close()
+
+
+def soft_reset(card, tally, every, log):
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log, extra_env=RELOCATE)
+    try:
+        game.call("input", buttons=["l1", "l2", "r1", "r2", "start", "select"], vsyncs=6)
+        for _ in range(1200 // every):
+            game.run(every)
+            tally.take(game, f"soft reset, vsync {game.status()['vsync']}")
+        tally.fields(game, "soft_reset")
+    finally:
+        game.close()
+
+
+def door_load(card, tally, every, log):
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log, extra_env=RELOCATE)
+    try:
+        game.call("settings", apply="load_screen always")
+        zone = game.state()["zone"]
+        target = next(r for r in game.call("rooms")["rooms"] if r["zone"] != zone and r.get("entries"))
+        game.call("room_goto", zone=target["zone"], room=target["room"])
+        for _ in range(900 // every):
+            game.run(every)
+            tally.take(game, f"door to {target['zone']}-{target['room']}, vsync {game.status()['vsync']}")
+        state = game.state()
+        tally.fields(game, "door_load")
+        return (state["zone"], state["room"]) == (target["zone"], target["room"])
+    finally:
+        game.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", type=pathlib.Path, default=default_save())
     parser.add_argument("--every", type=int, default=10, help="vsyncs between two of the route's censuses")
     parser.add_argument("--burners", type=int, default=0)
-    parser.add_argument("--only", default="route,game_over,file_menu,title_load")
+    parser.add_argument("--only", default="route,game_over,file_menu,title_load,sphere,intro_movie,ending,soft_reset,door_load")
     parser.add_argument("--limit", type=int, default=400, help="words listed per census")
     args = parser.parse_args()
     if not args.card.exists():
@@ -184,6 +267,17 @@ def main():
                 file_menu(card, tally, rood_rpc.OUT / "file_menu_census.log")
             if "title_load" in legs:
                 title_load(card, tally, rood_rpc.OUT / "title_load_census.log")
+            if "sphere" in legs:
+                sphere(card, tally, rood_rpc.OUT / "sphere_census.log")
+            if "intro_movie" in legs:
+                intro_movie(tally, args.every, rood_rpc.OUT / "intro_movie_census.log")
+            if "ending" in legs:
+                ending(card, tally, args.every, rood_rpc.OUT / "ending_census.log")
+            if "soft_reset" in legs:
+                soft_reset(card, tally, args.every, rood_rpc.OUT / "soft_reset_census.log")
+            if "door_load" in legs and not door_load(card, tally, args.every, rood_rpc.OUT / "door_load_census.log"):
+                print("FAIL: the door did not arrive in the other zone's room")
+                arrived = False
     finally:
         for b in burners:
             b.kill()

@@ -503,7 +503,11 @@ void vs_battle_suppressAshleyStatusLabels(void);
 
 #ifdef ROOD_PC
 #include "pc/src/room_callbacks.inc"
+#include "pc/src/snapshot.h"
 
 /* Defined here: the slots mix words with a pointer, so they cannot be an LP64 import. */
 vs_battle_objectData vs_battle_objectDataSlots[16];
+/* (places in a save state: a slot's destination, and its data, an address in the heap or another slot's number) */
+PC_SNAPSHOT_FIELD_POINTERS(vs_battle_objectDataSlots[0].destination, 16, sizeof(vs_battle_objectData));
+PC_SNAPSHOT_FIELD_IDS_OR_POINTERS(vs_battle_objectDataSlots[0].dataAddr, 16, sizeof(vs_battle_objectData));
 #endif

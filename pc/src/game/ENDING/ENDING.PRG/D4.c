@@ -2,6 +2,7 @@
 #include "pc/src/fixed_angle.h"
 #include "common.h"
 #include "pc/src/game/SLUS_010.40/main.h"
+#include "pc/src/snapshot.h"
 #include "pc/src/game/SLUS_010.40/31724.h"
 #include "pc/src/game/SLUS_010.40/32154.h"
 #include "build/src/include/lbas.h"
@@ -272,6 +273,11 @@ extern u_short vs_ending_creditsBackgroundBrightness;
 extern void* vs_ending_creditsQueuedCompressedImage;
 extern vs_ending_CreditsTimHeader* vs_ending_creditsQueuedTimDestination;
 extern void* vs_ending_creditsIllustrationResources[];
+/* (the credits' heap blocks and the TIM they decode into: places in a save state; 17 illustration slots, the PS1's
+   0x800DC1A8..0x800DC1EB) */
+PC_SNAPSHOT_POINTERS(vs_ending_creditsQueuedCompressedImage, 1);
+PC_SNAPSHOT_POINTERS(vs_ending_creditsQueuedTimDestination, 1);
+PC_SNAPSHOT_POINTERS(vs_ending_creditsIllustrationResources[0], 17);
 extern u_int _rank;
 extern int _clearCount;
 extern u_int _score;
@@ -1042,6 +1048,7 @@ static void _finishCredits(void)
     vs_main_setDisplayOn(0);
     for (short i = 5; i < 16; ++i) {
         vs_main_freeHeapR(vs_ending_creditsIllustrationResources[i]);
+        vs_ending_creditsIllustrationResources[i] = NULL; /* (a freed block is no place: a save state holds none) */
     }
     _checkStreamXaEnd();
     _updateClearGameStats();
@@ -1632,6 +1639,7 @@ static void _updateTitles(void)
  * it could not move as plain data); the block-scope extern below names it. */
 static vs_main_DiscRead cdSlot;
 extern void* timData;
+PC_SNAPSHOT_POINTERS(timData, 1); /* (the results' picture file: a heap block while it is drawn) */
 #endif
 
 static int vs_ending_loadClearResultsStep(void)
@@ -1705,6 +1713,7 @@ static int vs_ending_loadClearResultsStep(void)
     } else if (_submenuState == 2) {
 
         vs_main_freeHeapR(timData);
+        timData = NULL; /* (a freed block is no place: a save state holds none) */
 
         var_a1 = 0;
         _onScreenMapCompletion = 0;
@@ -1767,6 +1776,7 @@ static int vs_ending_loadClearResultsStep(void)
     } else {
         _submenuState = 0;
         vs_main_freeHeapR(timData);
+        timData = NULL;
 
         return 1;
     }

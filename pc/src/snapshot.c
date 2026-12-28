@@ -608,6 +608,11 @@ extern void* vs_render_gimLayers __attribute__((weak));
 extern const struct {
     size_t size, data;
 } pc_snapshot_gim_layout __attribute__((weak));
+/* The battle's target sphere (vs_battle_initializeSphereState.zig): one heap block; its two target row lists are places. */
+extern void* vs_battle_targetSphere __attribute__((weak));
+extern const struct {
+    size_t size, lists[2];
+} pc_snapshot_target_sphere_layout __attribute__((weak));
 extern char* vs_battle_stringBuf __attribute__((weak));
 extern int* vs_battle_rowTypeBuf __attribute__((weak));
 extern unsigned int* _menuBgUnpackedBuf __attribute__((weak));
@@ -656,6 +661,7 @@ extern const char* pc_asset_path(int) __attribute__((weak));
 struct vs_battle_actor;
 extern struct vs_battle_actor* vs_battle_actors[SNAPSHOT_ACTOR_SLOTS] __attribute__((weak));
 extern struct vs_battle_actor* vs_battle_characterState __attribute__((weak));
+extern struct vs_battle_actor* vs_actors_pendingSpawn __attribute__((weak)); /* (an actor read in for a room's spawn, before it joins the roster) */
 extern const snapshot_actor_layout pc_snapshot_actor_layout __attribute__((weak));
 
 struct vs_battle_wepModels;
@@ -782,7 +788,7 @@ static int ranges(range* out)
 
 enum {
     LINK_HEAP, LINK_HEAP_HEAD, LINK_EMPTY_HEAD, LINK_IN_GAME, LINK_LOOT_HEAD, LINK_LOOT_MENU,
-    LINK_EVENT_OPCODES, LINK_CD_QUEUE, LINK_ACTOR_ROSTER, LINK_PLAYER,
+    LINK_EVENT_OPCODES, LINK_CD_QUEUE, LINK_ACTOR_ROSTER, LINK_PLAYER, LINK_PENDING_SPAWN,
     LINK_EVENT_SCRIPT, LINK_EVENT_VIBRATION, LINK_EVENT_SKIP, LINK_EVENT_SKIP_OPCODES,
     LINK_EVENT_THREADS, LINK_EVENT_RETURN, LINK_EVENT_CHAINED, LINK_EVENT_DOORS, LINK_EVENT_CLEARED,
     LINK_EVENT_BASE, LINK_EVENT_JUMP, LINK_EVENT_DIALOG, LINK_EVENT_STYLES, LINK_EVENT_PATTERNS,
@@ -823,7 +829,7 @@ enum {
     LINK_FX_VIBRATION_PAD0, LINK_FX_VIBRATION_PAD1, LINK_FX_RENDERERS,
     LINK_MENU_ITEMS, LINK_MENU_STRINGS, LINK_MENU_ROW_TYPES, LINK_MENU_BACKGROUND,
     LINK_MENU_ITEM_HELP, LINK_MENU_INVENTORY_TEXT, LINK_MENU_LIST_TEXT, LINK_MENU_SORT_TEXT,
-    LINK_STATUS_MODIFIER_TARGET, LINK_BATTLE_EXEC_MODE, LINK_GIM_LAYERS,
+    LINK_STATUS_MODIFIER_TARGET, LINK_BATTLE_EXEC_MODE, LINK_GIM_LAYERS, LINK_TARGET_SPHERE,
     LINK_COUNT
 };
 
@@ -967,6 +973,7 @@ static void link_field_table(link_field* out)
             (uintptr_t)pc_snapshot_status_modifier_target() : 0, sizeof(void*) },
         [LINK_BATTLE_EXEC_MODE] = { (uintptr_t)&vs_battle_execMode, sizeof(vs_battle_execMode) },
         [LINK_GIM_LAYERS] = { (uintptr_t)&vs_render_gimLayers, sizeof(vs_render_gimLayers) },
+        [LINK_TARGET_SPHERE] = { (uintptr_t)&vs_battle_targetSphere, sizeof(vs_battle_targetSphere) },
         [LINK_MENU_BACKGROUND] = { (uintptr_t)&_menuBgUnpackedBuf, sizeof(_menuBgUnpackedBuf) },
         [LINK_MENU_ITEM_HELP] = { (uintptr_t)&vs_mainMenu_menu12Text, sizeof(vs_mainMenu_menu12Text) },
         [LINK_MENU_INVENTORY_TEXT] = { pc_snapshot_inventory_menu_text ?
@@ -980,6 +987,7 @@ static void link_field_table(link_field* out)
         [LINK_CD_QUEUE] = { (uintptr_t)_cdQueue, sizeof(_cdQueue) },
         [LINK_ACTOR_ROSTER] = { (uintptr_t)vs_battle_actors, sizeof(vs_battle_actors) },
         [LINK_PLAYER] = { (uintptr_t)&vs_battle_characterState, sizeof(vs_battle_characterState) },
+        [LINK_PENDING_SPAWN] = { (uintptr_t)&vs_actors_pendingSpawn, sizeof(vs_actors_pendingSpawn) },
     };
     memcpy(out, fields, sizeof fields);
 }
@@ -1127,10 +1135,10 @@ static const char* heap_objects(char** fields, int encode)
             REFUSE("invalid battle loot links");
     }
     if (vs_battle_actors && &vs_battle_characterState && &pc_snapshot_actor_layout) {
-        if (!fields[LINK_ACTOR_ROSTER] || !fields[LINK_PLAYER] || !fields[LINK_IN_GAME])
+        if (!fields[LINK_ACTOR_ROSTER] || !fields[LINK_PLAYER] || !fields[LINK_PENDING_SPAWN] || !fields[LINK_IN_GAME])
             return "missing battle actor roots";
         if (!snapshot_actor_links(fields[LINK_HEAP], fields[LINK_HEAP_HEAD],
-                fields[LINK_ACTOR_ROSTER], fields[LINK_PLAYER], ROOD_HEAP_BASE,
+                fields[LINK_ACTOR_ROSTER], fields[LINK_PLAYER], fields[LINK_PENDING_SPAWN], ROOD_HEAP_BASE,
                 pc_snapshot_actor_layout, active, encode))
             REFUSE("invalid battle actor links");
     }
@@ -1583,6 +1591,29 @@ static int gim_layer_links(char** fields, named_link_context* links)
     return !links->encode || named_memory_link(links, root);
 }
 
+/* The target sphere's block and its lists, as gim_layer_links: the static, then the block's two list pointers. */
+static int target_sphere_links(char** fields, named_link_context* links)
+{
+    char* root = fields[LINK_TARGET_SPHERE];
+    if (!root || !fields[LINK_HEAP] || !fields[LINK_HEAP_HEAD])
+        return 0;
+    if (!links->encode && !named_memory_link(links, root))
+        return 0;
+    const size_t units = snapshot_heap_capacity() / VS_HEAP_UNIT - 1;
+    uintptr_t id;
+    if (!heap_payload_copy(root, units, &id))
+        return 0;
+    if (id) {
+        char* block = fields[LINK_HEAP] + id * VS_HEAP_UNIT;
+        if (snapshot_heap_payload_size(fields[LINK_HEAP], fields[LINK_HEAP_HEAD], units, id) < pc_snapshot_target_sphere_layout.size)
+            return 0;
+        for (int i = 0; i < 2; i++)
+            if (!named_memory_link(links, block + pc_snapshot_target_sphere_layout.lists[i]))
+                return 0;
+    }
+    return !links->encode || named_memory_link(links, root);
+}
+
 /* The region holding [field, field + bytes) and the field's offset in it; -1 if none does. */
 static int region_of(const range* regions, int count, const void* field, size_t bytes, size_t* offset)
 {
@@ -1820,6 +1851,9 @@ static const char* memory_links(char** images, const link_location* locations,
     if (sizeof(uintptr_t) == sizeof(uint64_t) && &vs_render_gimLayers && &pc_snapshot_gim_layout &&
         !gim_layer_links(fields, &links))
         REFUSE("invalid GIM image set link");
+    if (sizeof(uintptr_t) == sizeof(uint64_t) && &vs_battle_targetSphere && &pc_snapshot_target_sphere_layout &&
+        !target_sphere_links(fields, &links))
+        REFUSE("invalid target sphere link");
     if (resume_kind == RESUME_EFFECTS && fields[LINK_FX_POOL] && !pointer_word(fields[LINK_FX_POOL]))
         REFUSE("effect instances without a particle pool"); /* (pc_snapshot_effect_resume_why: not reached at a field wait) */
     if (resume_kind == RESUME_EFFECTS && !effect_pool(fields, &links))
@@ -1912,7 +1946,7 @@ static uint64_t layout_key(void) { return &pc_snapshot_layout_key ? pc_snapshot_
  * statics' layout moved with it, which the layout key also says), and a state is valid for one build of the game's code anyway. */
 #define OLD_FORMAT "save state format changed: make a new state"
 #define MAGIC "ROODSNAP"
-#define VERSION 49 /* No state resumes on its saved game stack (C9, D4): the header keeps the floating-point control only, and a file holds no stack image. (48: The spawn job keeps the actor an RPC removal asked for (enemy_spawn.c), and the models' and weapons' textures are placed images whose slot follows them under a shared image: a state from before is refused. 47: The sound stream's chunk and loop are named places (sound_stream.c), not addresses: a state from before holds them raw and is refused. 46: The disc reads' polls are gone: the story scene's sound-wait counters (story_boot.c) went with them, so a state from before has another layout and is refused. 45: The zone's room and enemy tables are spans of files (main.h vs_main_FileSpan, 8 bytes each), not 12-byte copies: a state from before holds the old tables and is refused. 44: No overlay file is read: the program loads, the menus and the effect files open their modules, and the main menu's background has its own buffer; a state from before holds the loaders' reads and is refused. 43: The game holds its disc reads as handles (game_cd_queue.h vs_main_DiscRead: slot and generation), and the read pool keeps no destination: a state from before holds slot pointers and is refused. 42: The images the game loads into pages it shares over time (the help, the end screens, the card sheet, the GIM pictures) are placed images with a retirement count, not homes: a save state from before is refused (its screens' images would be missing). 41: The game camera of the moment is kept (CHUNK_CAMERA): a state from before it is refused, as it would load the Map without its afterimage's frames. 40: The images the host places (boot_sdk.c pc_image_live, T5 S4) are game state: a save state from before them is refused, not loaded without them. 39: The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. 38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.) */
+#define VERSION 50 /* The target sphere's block and its target rows, the ending's credits blocks and results picture, the battle's object data slots and a room's pending spawn are places: a state from before holds them raw and is refused. (49: No state resumes on its saved game stack (C9, D4): the header keeps the floating-point control only, and a file holds no stack image. 48: The spawn job keeps the actor an RPC removal asked for (enemy_spawn.c), and the models' and weapons' textures are placed images whose slot follows them under a shared image: a state from before is refused. 47: The sound stream's chunk and loop are named places (sound_stream.c), not addresses: a state from before holds them raw and is refused. 46: The disc reads' polls are gone: the story scene's sound-wait counters (story_boot.c) went with them, so a state from before has another layout and is refused. 45: The zone's room and enemy tables are spans of files (main.h vs_main_FileSpan, 8 bytes each), not 12-byte copies: a state from before holds the old tables and is refused. 44: No overlay file is read: the program loads, the menus and the effect files open their modules, and the main menu's background has its own buffer; a state from before holds the loaders' reads and is refused. 43: The game holds its disc reads as handles (game_cd_queue.h vs_main_DiscRead: slot and generation), and the read pool keeps no destination: a state from before holds slot pointers and is refused. 42: The images the game loads into pages it shares over time (the help, the end screens, the card sheet, the GIM pictures) are placed images with a retirement count, not homes: a save state from before is refused (its screens' images would be missing). 41: The game camera of the moment is kept (CHUNK_CAMERA): a state from before it is refused, as it would load the Map without its afterimage's frames. 40: The images the host places (boot_sdk.c pc_image_live, T5 S4) are game state: a save state from before them is refused, not loaded without them. 39: The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. 38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.) */
 
 /* The name and section belong to the game's region, independent of its
  * address and position in the linker or overlay table. Ids start at 2

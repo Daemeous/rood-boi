@@ -3,9 +3,19 @@ const psx = @import("common").psx;
 const v = @import("views_573B8");
 const c = @import("c_573B8");
 
+// The snapshot follows vs_battle_targetSphere through the same typed view as the game: the block's size and its two
+// pointers to the target rows (targetList0, the candidates; targetList1, the triggers), places in the heap or the statics.
+export const pc_snapshot_target_sphere_layout: extern struct { size: usize, lists: [2]usize } = .{
+    .size = @sizeOf(v.D_800EB9B8_t),
+    .lists = .{ @offsetOf(v.D_800EB9B8_t, "targetList0"), @offsetOf(v.D_800EB9B8_t, "targetList1") },
+};
+
 /// orig: vs_battle_initializeSphereState (pc/src/game/BATTLE/BATTLE.PRG/573B8.c)
 /// Allocates and clears the grid record if needed, then writes its 720 edge entries around the grid.
 pub fn vs_battle_initializeSphereState() callconv(.c) void {
+    comptime {
+        _ = &pc_snapshot_target_sphere_layout;
+    }
     if (v.g.vs_battle_targetSphere().* == null) {
         const raw: ?*align(4) anyopaque = @alignCast(c.vs_main_allocHeap(@sizeOf(v.D_800EB9B8_t)));
         v.g.vs_battle_targetSphere().* = @ptrCast(@alignCast(raw));
