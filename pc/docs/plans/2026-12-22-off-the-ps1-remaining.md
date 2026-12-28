@@ -309,6 +309,14 @@ no difference, vk_validation, frame_cost no worse, Windows, 4K captures). Each i
    `pc_hwc_native_marker` / `_translucent` directly, not through a marker packet. Fail-before: every class at 0, and the walk decodes no
    word for an item (`commands()` is reached only from chains 0 and 1). Also: `bubble_native.inc` draws its cells as items, not
    `lower_item` words.
+   Done (12-28): `draw_one` hands a line to `boot_runtime.c` `pc_draw_item_line` (`line_draw` in `boot_gpu_lines.inc`: the one segment
+   `line_command` drew, its ends and colours from the item) and a native list's item to `pc_draw_item_native`, which calls
+   `pc_hwc_native_marker` / `_translucent` with the item's list, first and count and records them to the stream as the marker packet
+   did. The composite kinds' cells are items drawn by `draw_one`, so they take the same paths; every kind is now drawn from its fields.
+   `pc_draw_item_packet`, chain 2 in `draw_packet` and the decoder's item modes are gone, so `commands()` is reached from chains 0 and 1
+   alone. RPC `draw_state` reports the items drawn from their fields by class (`item_draws`: state, rect, poly, line, native) and the
+   items no draw took (`undrawn`, 0) in place of `item_words` (line 1598 and other 14080 words before over item_state_smoke's route).
+   `bubble_packet_words` still lowers a box's cells for the vector bubbles' shape check: a reader, not a draw, for slice 7.
 6. Keys by item, not by arena address. The replay's keyed flag, the effect, span and precise-slot registries, the glyph and word lookup
    and the popup placement all take the item (its index in the frame and the frame's number). `pc_hwc_set_packet`'s address,
    `immediate_of` and `pc_frame_command_item` / `_any_item` / `_text` go. The glyph lookup by command word (`ui_text.c`, `glyph_now`)

@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Draw items set the draw state and draw their rectangles and polygons as items, not as GP0 words (B9 slices 2 to 4,
+"""Draw items set the draw state and draw their primitives as items, not as GP0 words (B9 slices 2 to 5,
 pc/docs/plans/2026-12-22-off-the-ps1-remaining.md).
 
     python3 pc/tests/item_state_smoke.py --card CARD [--out DIR]
 
 A state item (the drawing area, a draw mode, the mask bit, a copy), an item's texture window, the mode set before a textured polygon, the mode a
 flat item draws with and the mode a bracketed or AFTER item leaves are applied by the item walk as they are (draw_items.c draw_one,
-boot_runtime.c pc_draw_state_*). RPC draw_state reports the walk's running state, the commands the GPU decoder took for items by class, and
-the primitives drawn in the inherited mode by where they were drawn. A tile or a sprite, a polygon or a screen quad is drawn from its
-fields (boot_runtime.c pc_draw_item_rect, pc_draw_item_poly), as the decoder drew its packet.
+boot_runtime.c pc_draw_state_*). RPC draw_state reports the walk's running state, the items drawn from their fields by class, the items
+no draw took, and the primitives drawn in the inherited mode by where they were drawn. A tile or a sprite, a polygon or a screen quad, a
+line and a native list's marker are drawn from their fields (boot_runtime.c pc_draw_item_rect, _poly, _line, _native), as the decoder drew
+their packets; the decoder is reached from DrawPrim's packets and the ordering tables' alone.
 
-1. The title, its menu and its LOAD's list of saves walked; the save room with MENU7's Data list of saves: the decoder takes no
-   state command, no rectangle and no polygon for an item (state 0, rect 0, poly 0) while it still takes their lines; primitives drawn in
+1. The title, its menu and its LOAD's list of saves walked; the save room with MENU7's Data list of saves: every class of item drawn
+   from its fields (state, rectangles, polygons, lines and native markers each more than 0) and no item left undrawn; primitives drawn in
    the inherited mode in the walk, among a text record's published items and in kept runs (the draws at once).
 2. Inheritance at a draw at once (RPC item_draw): a mode item sets the blend, and a semi-transparent tile that carries no mode draws with it
    (adding: 96 + 32 = 128; subtracting: 96 - 32 = 64).
@@ -46,16 +47,17 @@ def check(ok, what):
 
 
 def route_counts(out, card):
-    """1: the commands decoded for items and the inherited primitives over the title, its LOAD and the save room's Data list."""
+    """1: the items drawn from their fields and the inherited primitives over the title, its LOAD and the save room's Data list."""
     from checkpoints import launch_at
     import classic_parity as cp
-    words, inh = {}, {}
+    words, inh, undrawn = {}, {}, [0]
 
     def add(g):
         s = g.call("draw_state")
-        for total, part in ((words, s["item_words"]), (inh, s["inherited"])):
+        for total, part in ((words, s["item_draws"]), (inh, s["inherited"])):
             for k, v in part.items():
                 total[k] = total.get(k, 0) + v
+        undrawn[0] += s["undrawn"]
 
     g = launch_at("title", card=str(card), fast=True, log=out / "game-counts.log", extra_env={"ROOD_OUT": str(out)})
     try:
@@ -78,11 +80,10 @@ def route_counts(out, card):
         add(g)
     finally:
         g.close()
-    print(f"  counts: {words} inherited {inh}", flush=True)
-    check(words["line"] > 0, f"the decoder drew the items' lines ({words})")
-    check(words["state"] == 0, f"the decoder took no state command for an item ({words['state']})")
-    check(words["rect"] == 0, f"the decoder took no rectangle for an item: tiles and sprites are drawn from their fields ({words['rect']})")
-    check(words["poly"] == 0, f"the decoder took no polygon for an item: polygons and screen quads are drawn from their fields ({words['poly']})")
+    print(f"  drawn from fields: {words} undrawn {undrawn[0]} inherited {inh}", flush=True)
+    for k in ("state", "rect", "poly", "line", "native"):
+        check(words[k] > 0, f"items of class {k} drawn from their fields ({words[k]})")
+    check(undrawn[0] == 0, f"no item left that no draw takes ({undrawn[0]})")
     check(inh["walk"] > 0, f"primitives drawn in the inherited mode in the walk ({inh['walk']})")
     check(inh["published"] > 0, f"... among a text record's published items ({inh['published']})")
     check(inh["kept"] > 0, f"... in kept runs, the draws at once ({inh['kept']})")

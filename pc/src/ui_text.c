@@ -1264,8 +1264,6 @@ float pc_ui_text_scale(void) { return text_scale * (pc_ui_layout_scale ? pc_ui_l
 void pc_ui_text_set_scale(float scale) { text_scale = scale >= 0.25f && scale <= 4.0f ? scale : 1.0f; }
 
 enum { PIECE_NONE, PIECE_DIGIT, PIECE_SIGN, PIECE_WORD, PIECE_MISS };
-/* What a packet (its tag word) draws of a popup, and its rectangle (x0, y0,
- * x1, y1: exclusive ends, the packet's pixels). */
 /* What a textured flat quad (a draw item, or a packet as the item it describes: corners 0 1 / 2 3) draws of a popup, and its rectangle (r: x0,
  * y0, x1, y1, exclusive ends, the packet's pixels). */
 static int popup_kind(const pc_item* it, int r[4])

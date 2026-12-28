@@ -24,6 +24,20 @@ static void line_segment(uint32_t a, uint32_t b, unsigned ca, unsigned cb, int s
     pc_hwc_line(x0 + draw_x, y0 + draw_y, x1 + draw_x, y1 + draw_y, ca, cb, semi, tpage, area_now(),
         mask_set, &pc_frame_screen_effect && pc_frame_screen_effect ? &pc_frame_screen_effect[0][0] : NULL);
 }
+/* A line draw item (PC_ITEM_LINE: draw_items.c draw_one, `it` as placed there) drawn from its fields, as line_command draws the one segment
+ * its packet holds (B9 S5): its ends in the GPU's 11-bit signed coordinates, its first colour with the command byte (as the packet's first
+ * word), its second the first's when it is flat, in a 2D order of its own. */
+static void line_draw(const pc_item* it)
+{
+    const unsigned code = (it->flags & PC_ITEM_SHADED ? 0x50u : 0x40u) | (it->flags & PC_ITEM_SEMI ? 2u : 0u);
+    uint32_t end[2], color[2];
+    for (int k = 0; k < 2; k++) {
+        end[k] = (uint16_t)it->x[k] | (uint32_t)(uint16_t)it->y[k] << 16;
+        color[k] = (uint32_t)it->rgb[k][0] | (uint32_t)it->rgb[k][1] << 8 | (uint32_t)it->rgb[k][2] << 16;
+    }
+    color[0] |= code << 24;
+    line_segment(end[0], end[1], color[0], it->flags & PC_ITEM_SHADED ? color[1] : color[0], code & 2, pc_hwc_next_2d_order());
+}
 static unsigned line_command(uint32_t* p, unsigned n)
 {
     unsigned code = p[0] >> 24;

@@ -45,7 +45,7 @@ static __thread int is_renderer;
 #define RENDERER_LEAVE() ((void)0)
 #endif
 static int env_override;
-/* A wait spins a little before it sleeps: the walk hands the thread one draw item at a time and waits for it (pc_draw_item_packet's
+/* A wait spins a little before it sleeps: the walk hands the thread one draw item at a time and waits for it (item_end's
  * drain), and a condition variable's sleep and wake cost more than the item's work, most of all on Windows (winpthreads wakes through
  * the kernel): the classic map (some 3000 items a picture) spent over half the game thread waking up. ROOD_RT_SPIN_US (default 50, 0 off)
  * is how long a wait polls the counters first. The order, the messages and what runs are the same: only how soon a side sees the other's. */

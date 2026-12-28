@@ -4,7 +4,7 @@
  * renderer call that carries its whole description and needs no answer, instead of calling the hook. The renderer is the
  * consumer: it applies the records, in order, by calling the hooks (gpu_hw.c), at the first of
  *   - any other hook of the renderer (every pc_hw_* hook begins with PC_HWC_SYNC through PC_HW_METER),
- *   - the end of a walk (pc_draw_packet, pc_draw_item_packet),
+ *   - the end of a walk (pc_draw_packet, a draw item: item_end),
  *   - a full buffer.
  * Today the consumer runs inline on the game thread, so the split is invisible: the renderer sees the same calls in the same
  * order with the same arguments (pointer arguments are copied into the record). When the consumer becomes a thread the

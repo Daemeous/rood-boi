@@ -4743,22 +4743,23 @@ static void handle_method(int peer, const char* request)
         reply(peer, id, result);
     } else if (!strcmp(method, "draw_state")) {
         /* The walk's running draw state (boot_runtime.c: the draw mode's page and blend, the texture window, the mask bits, the drawing
-         * area), the commands decoded for items by class, and the primitives drawn in the inherited mode by where (draw_items.c).
-         * {reset: true} zeroes the counts. */
+         * area), the items drawn from their fields by class, the items no draw took (undrawn: none), and the primitives drawn in the
+         * inherited mode by where (draw_items.c). {reset: true} zeroes the counts. */
         extern int pc_draw_state_json(char* out, int size, int reset) __attribute__((weak));
         extern void pc_frame_inherited(unsigned long long out[4], int reset) __attribute__((weak));
+        extern unsigned long long pc_frame_undrawn(int reset) __attribute__((weak));
         int flag = 0;
         if (params)
             bool_value(member(params, "reset"), &flag);
-        if (!pc_draw_state_json || !pc_frame_inherited) {
+        if (!pc_draw_state_json || !pc_frame_inherited || !pc_frame_undrawn) {
             fail(peer, id, -32000, "no draw walk in this build");
             return;
         }
         unsigned long long inherit[4];
         int n = pc_draw_state_json(result, (int)sizeof result, flag);
         pc_frame_inherited(inherit, flag);
-        snprintf(result + n, sizeof result - (size_t)n, ",\"inherited\":{\"walk\":%llu,\"published\":%llu,\"kept\":%llu,\"now\":%llu}}",
-            inherit[0], inherit[1], inherit[2], inherit[3]);
+        snprintf(result + n, sizeof result - (size_t)n, ",\"undrawn\":%llu,\"inherited\":{\"walk\":%llu,\"published\":%llu,\"kept\":%llu,\"now\":%llu}}",
+            pc_frame_undrawn(flag), inherit[0], inherit[1], inherit[2], inherit[3]);
         reply(peer, id, result);
     } else if (!strcmp(method, "hw_meter")) {
         /* The renderer hook meter (hw_meter.h, T1 plan R0; ROOD_HW_METER=1): every pc_hw_* hook's calls, those made inside the

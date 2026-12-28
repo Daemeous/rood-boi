@@ -124,7 +124,7 @@ static batch* current = &batches[0];
 static void hwc_post(void);
 
 /* The records whose hooks need nothing of the game's where they are applied (all they use is in the record or the renderer's
- * own state): a draw item that made only these can stay pending (pc_draw_item_packet). The others (a rectangle: its hook finds
+ * own state): a draw item that made only these can stay pending (boot_runtime.c item_end). The others (a rectangle: its hook finds
  * the packet among the frame's items and the printers' strings; text pieces, native lists, VRAM, emissive, ...) set
  * pc_hwc_reads_game, and the item is applied at once, as every item was. */
 #define BATCHABLE(t) (1ull << (t))

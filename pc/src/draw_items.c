@@ -721,8 +721,10 @@ static const void* sites[SITES];
         } \
     } while (0)
 
-/* boot_runtime.c: one lowered primitive drawn as a member of an ordering table, with the draw modes the item sets before and after it. */
-extern void pc_draw_item_packet(void* packet, const unsigned* lead, int leads, const unsigned* tail, int tails);
+/* boot_runtime.c: a primitive drawn from its item's fields as a member of an ordering table, with the draw modes the item sets before and
+ * after it (B9 S3-S5: draw_one). */
+extern void pc_draw_item_line(void* packet, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails);
+extern void pc_draw_item_native(void* packet, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails);
 extern void pc_draw_item_poly(void* packet, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails);
 extern void pc_draw_item_rect(void* packet, int x, int y, unsigned wh, unsigned uv, unsigned rgb, unsigned code, const unsigned* lead, int leads,
     const unsigned* tail, int tails);
@@ -2577,6 +2579,16 @@ void pc_frame_immediate(int first)
  * (a textured polygon sets its page itself, as it did). */
 /* One item lowered at `at` of the arena and drawn; `mode` and `window` are the draw mode and texture window the GPU is in. */
 extern void pc_draw_area_background(pc_view_background background) __attribute__((weak));
+/* The items draw_one reached that no draw of a kind takes (RPC draw_state undrawn; host count): none, as draw_run draws the composite kinds'
+ * cells and every other kind is drawn from its fields. */
+static unsigned long long undrawn __attribute__((section(".bss.rood_host")));
+unsigned long long pc_frame_undrawn(int reset)
+{
+    const unsigned long long n = undrawn;
+    if (reset)
+        undrawn = 0;
+    return n;
+}
 static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* window_in, int index)
 {
     if (it->kind == PC_ITEM_BACKGROUND) {
@@ -2666,8 +2678,12 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
             const unsigned code = (sprite ? 0x64u : 0x60u) | (it->flags & PC_ITEM_SEMI ? 2u : 0u) | (sprite && (it->flags & PC_ITEM_RAW) ? 1u : 0u);
             pc_draw_item_rect(at + 2, it->x[0], it->y[0], (uint16_t)it->w | (uint32_t)(uint16_t)it->h << 16,
                 sprite ? it->u[0] | (uint32_t)it->v[0] << 8 | (uint32_t)it->clut << 16 : 0u, rgb_word(it, 0), code, lead, leads, tail, tails);
-        } else
-            pc_draw_item_packet(at + 2, lead, leads, tail, tails);
+        } else if (it->kind == PC_ITEM_LINE)
+            pc_draw_item_line(at + 2, placed, lead, leads, tail, tails);
+        else if (it->kind == PC_ITEM_NATIVE)
+            pc_draw_item_native(at + 2, placed, lead, leads, tail, tails);
+        else
+            ++undrawn; /* (none: draw_run draws the composite kinds' cells) */
     }
     pc_frame_drawing_hidden = 0;
     pc_frame_drawing_picture = 0;

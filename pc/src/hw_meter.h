@@ -117,7 +117,7 @@ enum {
 };
 void pc_hw_meter_result(int hook, int why, int value);
 
-/* The draw walk (pc_draw_packet, pc_draw_item_packet): the hooks called inside it are the producer's work. */
+/* The draw walk (pc_draw_packet, a draw item: item_enter): the hooks called inside it are the producer's work. */
 void pc_hw_meter_walk(int enter);
 /* Each game vsync (pc_tick): the frame's counts are closed. */
 void pc_hw_meter_vsync(void);
