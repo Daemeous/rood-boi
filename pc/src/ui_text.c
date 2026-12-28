@@ -1266,49 +1266,80 @@ void pc_ui_text_set_scale(float scale) { text_scale = scale >= 0.25f && scale <=
 enum { PIECE_NONE, PIECE_DIGIT, PIECE_SIGN, PIECE_WORD, PIECE_MISS };
 /* What a packet (its tag word) draws of a popup, and its rectangle (x0, y0,
  * x1, y1: exclusive ends, the packet's pixels). */
-static int popup_piece(const uint32_t* tag, int r[4])
+/* What a textured flat quad (a draw item, or a packet as the item it describes: corners 0 1 / 2 3) draws of a popup, and its rectangle (r: x0,
+ * y0, x1, y1, exclusive ends, the packet's pixels). */
+static int popup_kind(const pc_item* it, int r[4])
 {
-    if (!tag || (tag[0] >> 24) != 9 || ((tag[1] >> 24) & 0xfc) != 0x2c)
-        return PIECE_NONE; /* a textured four-point polygon, flat: POLY_FT4 */
-    unsigned clut = tag[3] >> 16, page = tag[5] >> 16 & 0x19f;
-    int u0 = (int)(tag[3] & 255), v0 = (int)(tag[3] >> 8 & 255), u1 = (int)(tag[9] & 255), v1 = (int)(tag[9] >> 8 & 255);
-    r[0] = (int16_t)(tag[2] & 0xffff), r[1] = (int16_t)(tag[2] >> 16);
-    r[2] = (int16_t)(tag[8] & 0xffff), r[3] = (int16_t)(tag[8] >> 16);
-    if ((int16_t)(tag[4] & 0xffff) != r[2] || (int16_t)(tag[4] >> 16) != r[1] || (int16_t)(tag[6] & 0xffff) != r[0]
-        || (int16_t)(tag[6] >> 16) != r[3] || r[2] <= r[0] || r[3] <= r[1])
+    const unsigned page = it->mode & 0x19fu;
+    const int u0 = it->u[0], v0 = it->v[0], u1 = it->u[3], v1 = it->v[3];
+    r[0] = it->x[0], r[1] = it->y[0], r[2] = it->x[3], r[3] = it->y[3];
+    if (it->x[1] != r[2] || it->y[1] != r[1] || it->x[2] != r[0] || it->y[2] != r[3] || r[2] <= r[0] || r[3] <= r[1])
         return PIECE_NONE; /* an upright rectangle */
     const unsigned digits = 223u << 6 | 832u >> 4, info = 223u << 6 | 864u >> 4;
-    if (page == 12 && clut == digits && u0 >= 64 && u0 < 144 && (u0 - 64) % 8 == 0 && v0 == 0 && u1 == u0 + 8
+    if (page == 12 && it->clut == digits && u0 >= 64 && u0 < 144 && (u0 - 64) % 8 == 0 && v0 == 0 && u1 == u0 + 8
         && v1 == 12 && r[2] - r[0] == 8 && r[3] - r[1] == 12)
         return PIECE_DIGIT;
-    if (page == 12 && clut == info && (u0 == 154 || u0 == 162) && v0 == 76 && u1 == u0 + 8 && v1 == 86)
+    if (page == 12 && it->clut == info && (u0 == 154 || u0 == 162) && v0 == 76 && u1 == u0 + 8 && v1 == 86)
         return PIECE_SIGN;
-    if (page == 0x17 && (clut == (220u << 6 | 976u >> 4) || clut == (220u << 6 | 960u >> 4)) && v1 == v0 + 12)
+    if (page == 0x17 && (it->clut == (220u << 6 | 976u >> 4) || it->clut == (220u << 6 | 960u >> 4)) && v1 == v0 + 12)
         return PIECE_WORD;
-    if (page == 12 && clut == info && v0 == 86 && v1 == 96
+    if (page == 12 && it->clut == info && v0 == 86 && v1 == 96
         && ((u0 == 100 && u1 == 111) || (u0 == 70 && u1 == 74) || (u0 == 160 && u1 == 169)))
         return PIECE_MISS;
     return PIECE_NONE;
 }
+/* A piece of a popup: what it draws (PIECE_*; -1: not a textured flat quad), its rectangle and its first texel across (a digit's value),
+ * and the key it is found again by (a packet's tag word, or 1 + a draw item's index). */
+typedef struct {
+    const void* id;
+    int kind, r[4], u0;
+} popup_part;
+/* A packet's (its tag word): a textured four-point polygon, flat (POLY_FT4). */
+static int popup_piece(const uint32_t* tag, popup_part* part)
+{
+    if (!tag || (tag[0] >> 24) != 9 || ((tag[1] >> 24) & 0xfc) != 0x2c)
+        return part->kind = -1;
+    pc_item q;
+    memset(&q, 0, sizeof q);
+    for (int i = 0; i < 4; i++) /* (POLY_FT4: rgb, then xy and uv for each corner; the palette with the first texel, the page the second) */
+        q.x[i] = (short)tag[2 + 2 * i], q.y[i] = (short)(tag[2 + 2 * i] >> 16), q.u[i] = (unsigned char)tag[3 + 2 * i],
+        q.v[i] = (unsigned char)(tag[3 + 2 * i] >> 8);
+    q.clut = (unsigned short)(tag[3] >> 16), q.mode = (unsigned short)(tag[5] >> 16);
+    part->id = tag, part->u0 = q.u[0];
+    return part->kind = popup_kind(&q, part->r);
+}
+/* A draw item's: a textured quad, flat (as it is drawn: the item's fields, not its lowered words). */
+static int popup_piece_item(int item, popup_part* part)
+{
+    const pc_item* it = pc_frame_item(item);
+    if (!it || it->kind != PC_ITEM_POLY || it->verts != 4 || (it->flags & (PC_ITEM_TEXTURED | PC_ITEM_SHADED)) != PC_ITEM_TEXTURED)
+        return part->kind = -1;
+    part->id = (const void*)(uintptr_t)(item + 1), part->u0 = it->u[0];
+    return part->kind = popup_kind(it, part->r);
+}
 
 /* The popup digits the newest ordering table drew (RPC ui_text popups:
- * tests), whichever ui_text: the digit and the packet's top-left. */
+ * tests), whichever ui_text: the digit and the packet's top-left; and the
+ * middle its quad was scaled about (RPC ui_text popup_anchors: the number's,
+ * which its pieces found; unplaced: none). */
 #define MAX_POPUP_DIGITS 16
 static struct {
     char digit;
-    int x, y;
+    int x, y, placed;
+    float anchor[2];
 } popup_digits[MAX_POPUP_DIGITS];
 static int popup_digit_count;
 static unsigned popup_digit_vsync;
 extern unsigned pc_vsync_count(void) __attribute__((weak));
 
 #define MAX_POPUP_PIECES 8
-int pc_ui_text_popup_place(const uint32_t* tag, const uint32_t* (*next)(const uint32_t*), float xy[8])
+static int popup_place(const popup_part* first, int (*next)(const popup_part* from, popup_part* out), float xy[8])
 {
-    static const uint32_t* members[MAX_POPUP_PIECES];
+    static const void* members[MAX_POPUP_PIECES];
     static int member_count;
     static float anchor[2];
-    int r[4], kind = popup_piece(tag, r);
+    const int kind = first->kind, *r = first->r;
+    int digit = -1; /* (this piece's entry in popup_digits) */
     if (kind == PIECE_NONE)
         return 0;
     if (kind == PIECE_DIGIT) {
@@ -1316,9 +1347,10 @@ int pc_ui_text_popup_place(const uint32_t* tag, const uint32_t* (*next)(const ui
         if (now != popup_digit_vsync)
             popup_digit_count = 0, popup_digit_vsync = now;
         if (popup_digit_count < MAX_POPUP_DIGITS) {
-            popup_digits[popup_digit_count].digit = (char)('0' + ((tag[3] & 255) - 64) / 8);
+            popup_digits[popup_digit_count].digit = (char)('0' + (first->u0 - 64) / 8);
             popup_digits[popup_digit_count].x = r[0], popup_digits[popup_digit_count].y = r[1];
-            ++popup_digit_count;
+            popup_digits[popup_digit_count].placed = 0;
+            digit = popup_digit_count++;
         }
     }
     float scale = pc_ui_text_scale();
@@ -1330,16 +1362,17 @@ int pc_ui_text_popup_place(const uint32_t* tag, const uint32_t* (*next)(const ui
         member_count = 0, members_vsync = now;
     int known = 0;
     for (int i = 0; i < member_count && !known; i++)
-        known = members[i] == tag;
+        known = members[i] == first->id;
     if (!known) {
         if (kind != PIECE_DIGIT && kind != PIECE_MISS)
             return 0; /* (a sign or word drawn alone) */
         /* A popup's first piece: it and the pieces after it. */
-        int box[4] = { r[0], r[1], r[2], r[3] }, last[4] = { r[0], r[1], r[2], r[3] }, q[4];
+        int box[4] = { r[0], r[1], r[2], r[3] }, last[4] = { r[0], r[1], r[2], r[3] };
         member_count = 0;
-        members[member_count++] = tag;
-        for (const uint32_t* p = next ? next(tag) : NULL; p && member_count < MAX_POPUP_PIECES; p = next(p)) {
-            int k = popup_piece(p, q);
+        members[member_count++] = first->id;
+        popup_part at = *first, part;
+        for (; member_count < MAX_POPUP_PIECES && next(&at, &part); at = part) {
+            const int k = part.kind, *q = part.r;
             if (kind == PIECE_DIGIT && k == PIECE_DIGIT && q[0] == last[0] + 6 && abs(q[1] - last[1]) <= 16)
                 memcpy(last, q, sizeof last); /* the next digit */
             else if (kind == PIECE_DIGIT && (k == PIECE_SIGN || k == PIECE_WORD) && q[2] <= box[0] + 1
@@ -1349,12 +1382,14 @@ int pc_ui_text_popup_place(const uint32_t* tag, const uint32_t* (*next)(const ui
                 ; /* the next letter, left of the previous */
             else
                 break;
-            members[member_count++] = p;
+            members[member_count++] = part.id;
             box[0] = q[0] < box[0] ? q[0] : box[0], box[2] = q[2] > box[2] ? q[2] : box[2];
         }
         anchor[0] = (box[0] + box[2]) * 0.5f;
         anchor[1] = (last[1] + last[3]) * 0.5f;
     }
+    if (digit >= 0)
+        popup_digits[digit].placed = 1, popup_digits[digit].anchor[0] = anchor[0], popup_digits[digit].anchor[1] = anchor[1];
     for (int i = 0; i < 4; i++) {
         xy[i * 2] = anchor[0] + (xy[i * 2] - anchor[0]) * scale;
         xy[i * 2 + 1] = anchor[1] + (xy[i * 2 + 1] - anchor[1]) * scale;
@@ -1362,39 +1397,40 @@ int pc_ui_text_popup_place(const uint32_t* tag, const uint32_t* (*next)(const ui
     return 1;
 }
 
-/* The popup pieces that are draw items (damage digits, MISS letters, a stat change's sign and word: the game's own, or a
- * classic claim's). An item is seen as the lowered packet it stands for (kept per item, so the placement above finds the
- * same piece again); the piece that follows it is the quad added just before it (items of a slot draw last added first;
- * a draw mode or two may lie between), and popup_piece's geometry says whether it belongs. */
-#define ITEM_TAGS 256
-static uint32_t item_tags[ITEM_TAGS][11]; /* a tag word, the ten words of a textured quad, the item */
-static const uint32_t* item_tag(int item)
+/* The packets a popup is drawn from: the walk's next packet after each (boot_runtime.c next_packet). */
+static const uint32_t* (*packet_next)(const uint32_t*);
+static int popup_next_packet(const popup_part* from, popup_part* out)
 {
-    uint32_t* t = item_tags[item & (ITEM_TAGS - 1)];
-    unsigned words[3][16];
-    int lengths[3], n = pc_frame_lower ? pc_frame_lower(item, words, lengths) : 0;
-    if (n < 1 || lengths[n - 1] != 9)
-        return NULL;
-    t[0] = 9u << 24 | 0xffffffu;
-    memcpy(t + 1, words[n - 1], 9 * sizeof *t);
-    t[10] = (uint32_t)item;
-    return t;
+    const uint32_t* p = packet_next ? packet_next(from->id) : NULL;
+    return p && popup_piece(p, out) >= 0;
 }
-static const uint32_t* item_tag_next(const uint32_t* tag)
+int pc_ui_text_popup_place(const uint32_t* tag, const uint32_t* (*next)(const uint32_t*), float xy[8])
 {
-    for (int i = (int)tag[10] - 1; i >= 0 && i >= (int)tag[10] - 12; i--) {
-        const uint32_t* next = item_tag(i);
-        if (next)
-            return next;
-    }
-    return NULL;
+    popup_part first;
+    if (popup_piece(tag, &first) <= PIECE_NONE)
+        return 0;
+    packet_next = next;
+    return popup_place(&first, popup_next_packet, xy);
+}
+
+/* The popup pieces that are draw items (damage digits, MISS letters, a stat change's sign and word: the game's own, or a classic claim's),
+ * read from the items' fields. The piece that follows one is the textured quad added just before it (items of a slot draw last added first;
+ * a draw mode or two may lie between), and popup_kind's geometry says whether it belongs. */
+static int popup_next_item(const popup_part* from, popup_part* out)
+{
+    const int item = (int)(uintptr_t)from->id - 1;
+    for (int i = item - 1; i >= 0 && i >= item - 12; i--)
+        if (popup_piece_item(i, out) >= 0)
+            return 1;
+    return 0;
 }
 /* The same placement for the draw item `item` (its quad's corners in xy, as the packet's). */
 int pc_ui_text_popup_place_item(int item, float xy[8])
 {
-    const pc_item* it = pc_frame_item(item);
-    const uint32_t* tag = it && it->kind == PC_ITEM_POLY ? item_tag(item) : NULL;
-    return tag ? pc_ui_text_popup_place(tag, item_tag_next, xy) : 0;
+    popup_part first;
+    if (popup_piece_item(item, &first) <= PIECE_NONE)
+        return 0;
+    return popup_place(&first, popup_next_item, xy);
 }
 
 /* The scale of one digit size (s: fitted to the original's height): all
@@ -4059,6 +4095,12 @@ int pc_ui_text_json(char* out, int size)
     for (int i = 0; i < popup_digit_count && used < size; i++)
         used += snprintf(out + used, (size_t)(size - used), "%s[\"%c\",%d,%d]", i ? "," : "", popup_digits[i].digit,
             popup_digits[i].x, popup_digits[i].y);
+    if (used < size)
+        used += snprintf(out + used, (size_t)(size - used), "],\"popup_anchors\":[");
+    for (int i = 0; i < popup_digit_count && used < size; i++)
+        used += popup_digits[i].placed ? snprintf(out + used, (size_t)(size - used), "%s[%g,%g]", i ? "," : "",
+                                             (double)popup_digits[i].anchor[0], (double)popup_digits[i].anchor[1])
+                                       : snprintf(out + used, (size_t)(size - used), "%snull", i ? "," : "");
     if (used < size)
         used += snprintf(out + used, (size_t)(size - used), "]}");
     return used;

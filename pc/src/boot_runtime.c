@@ -18,6 +18,7 @@
 #include "hw_cmd.h" /* the walk records the renderer calls that need no answer (T1 R1) */ /* ROOD_HW_METER: the renderer hooks counted (T1 plan R0) */
 #include "photo_effects.h"
 #include "host_thread.h" /* the game on its own thread, the main thread the window's (T1 W1) */
+#include "draw_items.h" /* the draw items the walk draws from their fields (pc_draw_item_poly) */
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -1964,7 +1965,7 @@ static void draw_mode_set(unsigned mode)
     tpage = (int)(mode & 0x7ff);
 }
 /* The commands decoded for draw items (RPC draw_state item_words; host counts): by class, state (GP0 E1-E6 and copies), polygons, lines,
- * rectangles and the rest (native markers). B9 takes the classes off words one slice at a time: state is 0 from S2, rectangles from S3. */
+ * rectangles and the rest (native markers). B9 takes the classes off words one slice at a time: state is 0 from S2, rectangles from S3, polygons from S4. */
 static unsigned long long item_words[5] PC_HOST;
 static int decoding_item PC_HOST;
 /* The draw modes the item being drawn sets around its primitive (pc_draw_item_packet): before it (a bracketed primitive's), after it (the
@@ -2376,16 +2377,16 @@ void pc_draw_item_packet(void* packet, const unsigned* lead, int leads, const un
     pc_hw_meter_walk(0);
 }
 static void item_attr(const void* guest, pc_hw_attr* single);
-/* A rectangle draw item (draw_items.c draw_one: a tile or a sprite) drawn from its fields, as the decoder drew its packet, with no word
- * decoded (B9 S3): x, y its top left in the drawing offset's units, `wh` its size (w | h << 16), `uv` its texels and palette, `rgb` its
- * colour, `code` the command byte its kind and flags make (tile 0x60, sprite 0x64, | 2 semi-transparent, | 1 raw), `lead` and `tail` the
- * modes it draws with and leaves (pc_draw_item_packet). `packet` is its lowered packet in the arena: until B9 S6 still its key (the
- * registries, the printers' strings: the command word), and until S8 the words the stream digest takes. */
-void pc_draw_item_rect(void* packet, int x, int y, unsigned wh, unsigned uv, unsigned rgb, unsigned code, const unsigned* lead, int leads,
-    const unsigned* tail, int tails)
+/* The walk's state around a primitive a draw item draws from its fields (pc_draw_item_rect, pc_draw_item_poly), as draw_packet's chain 2
+ * set it around the item's packet: `packet` (its lowered words in the arena) is its key, its attributes the item's own, the modes it
+ * draws with and leaves applied around it; the stream digest takes its words with those modes (until B9 S8). */
+typedef struct {
+    intptr_t outer_delta;
+    int hidden_here;
+} item_drawing;
+static item_drawing item_begin(uint32_t* p, const unsigned* lead, int leads, const unsigned* tail, int tails)
 {
-    uint32_t* p = packet;
-    const intptr_t outer_delta = key_delta;
+    item_drawing was = { key_delta, 0 };
     pc_hwc_reads_game = 0;
     pc_hw_meter_walk(1);
     key_delta = 0; /* (the arena's own words: their address is the key) */
@@ -2393,8 +2394,8 @@ void pc_draw_item_rect(void* packet, int x, int y, unsigned wh, unsigned uv, uns
     pc_hw_attr attr;
     item_attr(p, &attr);
     pc_hwc_set_attr(&attr, area_now(), display.area[2]);
-    const int hidden_here = pc_frame_drawing_hidden && &pc_hw_suppress && !pc_hw_suppress;
-    if (hidden_here)
+    was.hidden_here = pc_frame_drawing_hidden && &pc_hw_suppress && !pc_hw_suppress;
+    if (was.hidden_here)
         pc_hw_suppress = 1;
     pc_gpu_immediate = &pc_frame_drawing_immediate && pc_frame_drawing_immediate; /* (a kept draw at once) */
     drawing_tag = p;
@@ -2405,19 +2406,45 @@ void pc_draw_item_rect(void* packet, int x, int y, unsigned wh, unsigned uv, uns
         draw_mode_set(lead[k]);
     if (pc_frame_published_blend) /* (what a published item's untextured shapes blend with) */
         pc_frame_published_blend(drawn_blend);
-    const pc_hwc_draw_area* area = area_now();
-    rect_draw(x + area->offset[0], y + area->offset[1], wh, uv, rgb, code, p + 1);
-    for (int k = 0; k < tails; k++)
-        draw_mode_set(tail[k]);
+    return was;
+}
+static void item_end(item_drawing was)
+{
+    for (int k = 0; k < item_tails; k++)
+        draw_mode_set(item_tail[k]);
     item_lead = item_tail = NULL, item_leads = item_tails = 0;
-    if (hidden_here)
+    if (was.hidden_here)
         pc_hw_suppress = 0;
     walk_precise = -2;
     drawing_tag = NULL;
     pc_gpu_immediate = 0;
-    key_delta = outer_delta;
+    key_delta = was.outer_delta;
     item_sync_after();
     pc_hw_meter_walk(0);
+}
+/* A rectangle draw item (draw_items.c draw_one: a tile or a sprite) drawn from its fields, as the decoder drew its packet, with no word
+ * decoded (B9 S3): x, y its top left in the drawing offset's units, `wh` its size (w | h << 16), `uv` its texels and palette, `rgb` its
+ * colour, `code` the command byte its kind and flags make (tile 0x60, sprite 0x64, | 2 semi-transparent, | 1 raw), `lead` and `tail` the
+ * modes it draws with and leaves (pc_draw_item_packet). `packet` is its lowered packet in the arena: until B9 S6 still its key (the
+ * registries, the printers' strings: the command word), and until S8 the words the stream digest takes. */
+void pc_draw_item_rect(void* packet, int x, int y, unsigned wh, unsigned uv, unsigned rgb, unsigned code, const unsigned* lead, int leads,
+    const unsigned* tail, int tails)
+{
+    uint32_t* p = packet;
+    item_drawing was = item_begin(p, lead, leads, tail, tails);
+    const pc_hwc_draw_area* area = area_now();
+    rect_draw(x + area->offset[0], y + area->offset[1], wh, uv, rgb, code, p + 1);
+    item_end(was);
+}
+/* A polygon draw item (draw_items.c draw_one: PC_ITEM_POLY, or a screen quad, PC_ITEM_SCREEN, drawn as the flat polygon it lowers to; `it`
+ * as placed there) drawn from its fields, as the decoder drew its packet (polygon_draw), with no word decoded (B9 S4). `packet`, `lead` and
+ * `tail` as pc_draw_item_rect's. */
+void pc_draw_item_poly(void* packet, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails)
+{
+    uint32_t* p = packet;
+    item_drawing was = item_begin(p, lead, leads, tail, tails);
+    polygon_draw(it, p + 1);
+    item_end(was);
 }
 /* The draw state an item sets (draw_items.c draw_one: a state item, a draw mode, a texture window, the mode a bracketed primitive draws
  * with or leaves after it), applied as it is: no words are decoded for it (B9 S2). What it sets is the walk's running state, the statics

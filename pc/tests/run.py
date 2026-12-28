@@ -1752,6 +1752,8 @@ def suites(args, mode="egl"):
                    "many texture-space uploads, a screen copy ended by a texture-space copy (widescreen), an upload after an engine reload"),
         Suite("flipped_sprite_smoke", [PY, str(TESTS / "flipped_sprite_smoke.py")], 180,
               note="textured quads (flipped sprites too) sample only their own texels: CPU, hardware 1x and 4x"),
+        Suite("button_cells_smoke", [PY, str(TESTS / "button_cells_smoke.py")], 180,
+              note="the ○ / × cells follow the button roles in a textured polygon as in a sprite (synthetic cells, hardware target)"),
         Suite("ui_lines_smoke", [PY, str(TESTS / "ui_lines_smoke.py")], 420,
               note="2D lines: 1x = CPU, 4x scale-thick, joins closed, no light dots along outlines; "
                    "vector talk bubbles follow the game's zoom, all shapes; options saved"),

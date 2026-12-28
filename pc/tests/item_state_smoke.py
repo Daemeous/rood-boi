@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw items set the draw state and draw their rectangles as items, not as GP0 words (B9 slices 2 and 3,
+"""Draw items set the draw state and draw their rectangles and polygons as items, not as GP0 words (B9 slices 2 to 4,
 pc/docs/plans/2026-12-22-off-the-ps1-remaining.md).
 
     python3 pc/tests/item_state_smoke.py --card CARD [--out DIR]
@@ -7,11 +7,11 @@ pc/docs/plans/2026-12-22-off-the-ps1-remaining.md).
 A state item (the drawing area, a draw mode, the mask bit, a copy), an item's texture window, the mode set before a textured polygon, the mode a
 flat item draws with and the mode a bracketed or AFTER item leaves are applied by the item walk as they are (draw_items.c draw_one,
 boot_runtime.c pc_draw_state_*). RPC draw_state reports the walk's running state, the commands the GPU decoder took for items by class, and
-the primitives drawn in the inherited mode by where they were drawn. A tile or a sprite is drawn from its fields (boot_runtime.c
-pc_draw_item_rect), as the decoder drew its packet.
+the primitives drawn in the inherited mode by where they were drawn. A tile or a sprite, a polygon or a screen quad is drawn from its
+fields (boot_runtime.c pc_draw_item_rect, pc_draw_item_poly), as the decoder drew its packet.
 
 1. The title, its menu and its LOAD's list of saves walked; the save room with MENU7's Data list of saves: the decoder takes no
-   state command and no rectangle for an item (state 0, rect 0) while it still takes their polygons and lines; primitives drawn in
+   state command, no rectangle and no polygon for an item (state 0, rect 0, poly 0) while it still takes their lines; primitives drawn in
    the inherited mode in the walk, among a text record's published items and in kept runs (the draws at once).
 2. Inheritance at a draw at once (RPC item_draw): a mode item sets the blend, and a semi-transparent tile that carries no mode draws with it
    (adding: 96 + 32 = 128; subtracting: 96 - 32 = 64).
@@ -79,9 +79,10 @@ def route_counts(out, card):
     finally:
         g.close()
     print(f"  counts: {words} inherited {inh}", flush=True)
-    check(words["poly"] + words["line"] > 0, f"the decoder drew the items' polygons and lines ({words})")
+    check(words["line"] > 0, f"the decoder drew the items' lines ({words})")
     check(words["state"] == 0, f"the decoder took no state command for an item ({words['state']})")
     check(words["rect"] == 0, f"the decoder took no rectangle for an item: tiles and sprites are drawn from their fields ({words['rect']})")
+    check(words["poly"] == 0, f"the decoder took no polygon for an item: polygons and screen quads are drawn from their fields ({words['poly']})")
     check(inh["walk"] > 0, f"primitives drawn in the inherited mode in the walk ({inh['walk']})")
     check(inh["published"] > 0, f"... among a text record's published items ({inh['published']})")
     check(inh["kept"] > 0, f"... in kept runs, the draws at once ({inh['kept']})")

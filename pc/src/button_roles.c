@@ -72,8 +72,7 @@
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "../../pc/src/game/SLUS_010.40/main.h"
 #include "pad_input.h"
-
-extern int sprintf(char*, const char*, ...);
+#include "draw_items.h" /* pc_button_roles_cell_item: an item showing a cell */
 
 extern int pc_qol_confirm_cross, pc_qol_field_cross_attack; /* project_settings.cpp */
 extern u_int vs_battle_execMode;  /* field mode (weapon_slots.c lists them) */
@@ -234,6 +233,21 @@ int pc_button_roles_texels(const unsigned short* cells, unsigned tpage, unsigned
     symbols_swapped[1] += (unsigned long)swap;
     ++symbols_drawn[1][symbol ^ swap];
     return swap ? (symbol ? -16 : 16) : 0;
+}
+
+/* The ○ (cell 0) or × (cell 1) picture as a draw item (RPC item_draw button_cell; tests): `it`, a 4-corner polygon or a sprite placed by
+ * the caller, made textured on the field UI sheet with the buttons' palette, showing the cell's 16 x 16 texels (a quad's corners in
+ * its vertex order, a sprite's top left). 0 when it is neither. */
+int pc_button_roles_cell_item(int cell, pc_item* it)
+{
+    if ((cell != 0 && cell != 1) || !(it->kind == PC_ITEM_SPRITE || (it->kind == PC_ITEM_POLY && it->verts == 4)))
+        return 0;
+    for (int i = 0; i < 4; i++) /* (a quad's far edge carries the coordinate one past its last texel) */
+        it->u[i] = (unsigned char)(32 + 16 * cell + 16 * (i & 1)), it->v[i] = (unsigned char)(BUTTON_ROW + 16 * (i >> 1));
+    if (it->kind == PC_ITEM_POLY)
+        it->flags |= PC_ITEM_TEXTURED;
+    it->mode = UI_PAGE, it->clut = (unsigned short)UI_CLUT;
+    return 1;
 }
 
 /* RPC button_roles: the options, the context now and the button each role is on there. */

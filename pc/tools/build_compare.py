@@ -48,7 +48,7 @@ save room's game, the classic look: the shipped plugins on, so rood.classic's cl
 --claims off leaves the game's own drawing), with the display hashed every N vsyncs (default 10) through
 everything each route does. Old and new (with --control, old again too) are compared route by route. The routes are
 SCENES below: a new screen's route is one function there, or one of classic_parity.py's tours wrapped as the others are. Routes:
-mainmenu, manual, levelled, buff (the HUD buff rows), emote_arrow (the off-screen emote arrow and the balloons), items, magic, arts, abilities, status, score, map, data (MENU7's SAVE and LOAD file menus), setup, loot,
+mainmenu, manual, manual_cross (the manual with Cross confirming: its ○ / × exchanged), levelled, buff (the HUD buff rows), emote_arrow (the off-screen emote arrow and the balloons), items, magic, arts, abilities, status, score, map, data (MENU7's SAVE and LOAD file menus), setup, loot,
 storage, ending, menuf, dialogue (the talk bubble's every shape: first_bubble), title (its menu and its file menu's copy) and gameover
 (MENU7's game over LOAD). opening_quote (the opening skipped to its quote: JO.GIM), opening_events (the opening played through, the scanlines forced on) and script_<zone>_<room> (a room's own event script, for the rooms with a door into them) and platforms (the platform shadows of rooms 9-5, 15-7, 24-2, 25-2, 32-0) and story_<scene id> (a story scene of pc/assets/cutscenes/story.json played as the cutscene player plays it, from the title: the rooms and events no warp reaches; the wipes, the screen effect, its border).
 """
@@ -915,19 +915,29 @@ def scene_mainmenu(g, cp):
 
 
 def scene_manual(g, cp):
-    """The Quick Manual (MENUE): the list, a topic's pages, back (classic_parity.py's own opening)."""
+    """The Quick Manual (MENUE): the list, a topic's pages, back (classic_parity.py's own opening). Confirm and cancel are the buttons
+    the roles give them (qol_confirm_cross: a lane with Cross confirming sees the same pages, its ○ / × exchanged)."""
     from menu_nav import top_command
+    roles = g.call("button_roles")
+    confirm, cancel = roles["confirm"], roles["cancel"]
     g.store("vs_main_settings.menuFlags", g.value("vs_main_settings.menuFlags") | 1 << cp.MANUAL_COMMAND)
     g.press("triangle", vsyncs=3, settle=30)
     top_command(g, cp.MANUAL_COMMAND)
-    g.press("circle", vsyncs=2, settle=2)
+    g.press(confirm, vsyncs=2, settle=2)
     g.run(400)  # (a fixed wait: the manual's own state is read by symbol, and not by every build's)
-    for button in ("down", "down", "up", "circle"):
+    for button in ("down", "down", "up", confirm):
         g.press(button, vsyncs=3, settle=40)
     for button in ("down", "down", "up", "up"):
         g.press(button, vsyncs=3, settle=20)
     for _ in range(2):
-        g.press("cross", vsyncs=3, settle=40)
+        g.press(cancel, vsyncs=3, settle=40)
+
+
+def scene_manual_cross(g, cp):
+    """The Quick Manual with Cross confirming (RPC button_roles confirm_cross, set once in the room: the title and the checkpoint's way
+    in press the buttons as they are): its ○ MENU key drawn as the × cell."""
+    g.call("button_roles", confirm_cross=True)
+    scene_manual(g, cp)
 
 
 def scene_levelled(g, cp):
@@ -1326,7 +1336,7 @@ def scene_gameover(g, cp):
     g.run(400)
 
 
-SCENES = {"levelled": scene_levelled, "ending": scene_ending, "menuf": scene_menuf, "mainmenu": scene_mainmenu, "manual": scene_manual,
+SCENES = {"levelled": scene_levelled, "ending": scene_ending, "menuf": scene_menuf, "mainmenu": scene_mainmenu, "manual": scene_manual, "manual_cross": scene_manual_cross,
           "score": tour("score"), "emote_arrow": scene_emote_arrow, "buff": hud_tour("buff"), "map": tour("map"), "status": tour("status"), "setup": tour("setup"), "items": tour("items"),
           "magic": tour("magic"), "arts": tour("arts"), "abilities": tour("abilities"), "data": tour("data"),
           "loot": tour("loot"), "storage": tour("storage"), "dialogue": scene_dialogue, "title": scene_title,

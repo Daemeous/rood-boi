@@ -50,43 +50,69 @@ static void triangle(
     pc_hwc_triangle_effect(xy, uv, rgb, code, tpage, clut, texture_window, area_now(), mask_set, mask_check, delta);
 }
 extern const short (*pc_frame_screen_effect)[2] __attribute__((weak));
+static void polygon_draw(const pc_item* it, const uint32_t* p);
+/* A polygon packet, as the draw item it describes (its corners as the packet's, without the drawing offset; the palette of its first texel,
+ * the page word of its second as the item's mode), drawn as one (polygon_draw). */
 static unsigned polygon_command(const uint32_t* p, unsigned available)
 {
-    unsigned code = p[0] >> 24;
-    int count = code & 8 ? 4 : 3, textured = !!(code & 4), gouraud = !!(code & 16);
+    const unsigned code = p[0] >> 24;
+    const int count = code & 8 ? 4 : 3, textured = !!(code & 4), gouraud = !!(code & 16);
     unsigned words = 1 + count * (1 + textured) + (gouraud ? count - 1 : 0);
     if (available < words)
         pc_unimplemented("truncated polygon packet");
-    pc_gpu_vertex vertex[4];
-    unsigned cursor = 1, rgb = p[0], clut = 0;
-    const int draw_x = area_now()->offset[0], draw_y = draw_area.offset[1]; /* (the vertices in the drawing area's frame's units) */
-    int screen[4][2];
+    pc_item q;
+    memset(&q, 0, sizeof q);
+    q.kind = PC_ITEM_POLY, q.verts = (unsigned char)count;
+    q.flags = (unsigned short)((code & 1 ? PC_ITEM_RAW : 0) | (code & 2 ? PC_ITEM_SEMI : 0) | (textured ? PC_ITEM_TEXTURED : 0)
+        | (gouraud ? PC_ITEM_SHADED : 0));
+    unsigned cursor = 1, rgb = p[0];
     for (int i = 0; i < count; ++i) {
         if (i && gouraud)
             rgb = p[cursor++];
         unsigned xy = p[cursor++];
+        q.x[i] = (short)xy, q.y[i] = (short)(xy >> 16);
+        for (int ch = 0; ch < 3; ++ch)
+            q.rgb[i][ch] = (unsigned char)(rgb >> (ch * 8));
+        if (textured) {
+            unsigned uv = p[cursor++];
+            q.u[i] = (unsigned char)uv, q.v[i] = (unsigned char)(uv >> 8);
+            if (!i)
+                q.clut = (unsigned short)(uv >> 16);
+            if (i == 1)
+                q.mode = (unsigned short)(uv >> 16);
+        }
+    }
+    polygon_draw(&q, p);
+    return words;
+}
+/* A polygon (a draw item: PC_ITEM_POLY, or a screen quad drawn as the flat polygon it is), as the GPU draws it. `p`: its command word, the
+ * key the registries and readers find it by until B9 S6 (the precise corners, the popups, the glyph pieces: an item's is its lowered
+ * command word in the arena). */
+static void polygon_draw(const pc_item* it, const uint32_t* p)
+{
+    const int count = it->verts == 4 ? 4 : 3, textured = (it->flags & PC_ITEM_TEXTURED) != 0, gouraud = (it->flags & PC_ITEM_SHADED) != 0;
+    const unsigned code = 0x20u | (it->flags & PC_ITEM_RAW ? 1u : 0u) | (it->flags & PC_ITEM_SEMI ? 2u : 0u) | (textured ? 4u : 0u)
+        | (count == 4 ? 8u : 0u) | (gouraud ? 0x10u : 0u);
+    pc_gpu_vertex vertex[4];
+    const int draw_x = area_now()->offset[0], draw_y = draw_area.offset[1]; /* (the vertices in the drawing area's frame's units) */
+    int screen[4][2];
+    for (int i = 0; i < count; ++i) {
         vertex[i].z = 0;
         for (int a = 0; a < 2; a++)
             vertex[i].delta[a] = &pc_frame_screen_effect && pc_frame_screen_effect ? pc_frame_screen_effect[i][a] : 0;
-        vertex[i].x = (int16_t)xy + draw_x;
-        vertex[i].y = (int16_t)(xy >> 16) + draw_y;
+        vertex[i].x = it->x[i] + draw_x;
+        vertex[i].y = it->y[i] + draw_y;
         vertex[i].fx = (float)vertex[i].x;
         vertex[i].fy = (float)vertex[i].y;
-        screen[i][0] = (int16_t)xy, screen[i][1] = (int16_t)(xy >> 16);
+        screen[i][0] = it->x[i], screen[i][1] = it->y[i];
         for (int ch = 0; ch < 3; ++ch)
-            vertex[i].color[ch] = (rgb >> (ch * 8)) & 255;
-        vertex[i].u = vertex[i].v = 0;
-        if (textured) {
-            unsigned uv = p[cursor++];
-            vertex[i].u = uv & 255;
-            vertex[i].v = (uv >> 8) & 255;
-            if (!i)
-                clut = uv >> 16;
-            if (i == 1) {
-                tpage = (tpage & ~0x1ff) | ((uv >> 16) & 0x1ff);
-                drawn_blend = (int)(uv >> 21 & 3); /* (the page word's semi-transparency: the draw mode's from here on) */
-            }
-        }
+            vertex[i].color[ch] = it->rgb[gouraud ? i : 0][ch];
+        vertex[i].u = textured ? it->u[i] : 0;
+        vertex[i].v = textured ? it->v[i] : 0;
+    }
+    if (textured) {
+        tpage = (tpage & ~0x1ff) | (it->mode & 0x1ff);
+        drawn_blend = (int)(it->mode >> 5 & 3); /* (the page word's semi-transparency: the draw mode's from here on) */
     }
     if (textured && pc_button_roles_texels) {
         /* The game's ○ / × follow the button roles (button_roles.c). */
@@ -96,7 +122,7 @@ static unsigned polygon_command(const uint32_t* p, unsigned available)
             v0 = vertex[i].v < v0 ? vertex[i].v : v0, v1 = vertex[i].v > v1 ? vertex[i].v : v1;
         }
         /* (a quad's far edge: the texel before it) */
-        int du = pc_button_roles_texels(pc_vram_button_cells(), tpage, clut, u0, v0, u1 > u0 ? u1 - 1 : u1, v1 > v0 ? v1 - 1 : v1);
+        int du = pc_button_roles_texels(pc_vram_button_cells(), tpage, it->clut, u0, v0, u1 > u0 ? u1 - 1 : u1, v1 > v0 ? v1 - 1 : v1);
         for (int i = 0; du && i < count; ++i)
             vertex[i].u += du;
     }
@@ -117,7 +143,7 @@ static unsigned polygon_command(const uint32_t* p, unsigned available)
             u0 = vertex[i].u < u0 ? vertex[i].u : u0, u1 = vertex[i].u > u1 ? vertex[i].u : u1;
             v0 = vertex[i].v < v0 ? vertex[i].v : v0, v1 = vertex[i].v > v1 ? vertex[i].v : v1;
         }
-        pc_hwc_texture_sample(tpage, clut, texture_window, u0, v0, u1, v1, area_now());
+        pc_hwc_texture_sample(tpage, it->clut, texture_window, u0, v0, u1, v1, area_now());
     }
     /* ui_text: a battle number popup's digit at the UI text scale (ui_text.c; scale 1: unchanged). */
     if (textured && count == 4 && drawing_tag && drawing_tag + 1 == p && pc_ui_text_popup_place) {
@@ -180,14 +206,13 @@ static unsigned polygon_command(const uint32_t* p, unsigned available)
             fuv[i * 2] = vertex[i].u, fuv[i * 2 + 1] = vertex[i].v;
         }
         pc_gpu_command = GUEST(p);
-        text_piece = pc_hwc_text_quad(fxy, fuv, vertex[0].color, code, tpage, clut, texture_window, area_now(), mask_set,
+        text_piece = pc_hwc_text_quad(fxy, fuv, vertex[0].color, code, tpage, it->clut, texture_window, area_now(), mask_set,
             mask_check);
         pc_gpu_command = NULL;
     }
-    triangle(vertex[0], vertex[1], vertex[2], code, clut);
+    triangle(vertex[0], vertex[1], vertex[2], code, it->clut);
     if (count == 4)
-        triangle(vertex[1], vertex[2], vertex[3], code, clut);
+        triangle(vertex[1], vertex[2], vertex[3], code, it->clut);
     if (text_piece)
         pc_hwc_text_piece_done();
-    return words;
 }

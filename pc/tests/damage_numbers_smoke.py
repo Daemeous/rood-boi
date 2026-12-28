@@ -29,7 +29,8 @@ once it has stopped bouncing (the label's frame counter at 16 or more) and:
   digits and NUL and writes nothing past it;
 - UI text scale (RPC ui_text scale; no setting yet): at 2 the digits are
   drawn twice as large about the number's middle, at 1 where the game puts
-  them.
+  them; at 2 each digit's quad is placed about that middle too (RPC ui_text
+  popup_anchors: the number's pieces found one another).
 
 --shots keeps a before/after pair of each popup (game imagery: keep it out of
 git)."""
@@ -241,6 +242,14 @@ def scaled(s, work, what):
     for k in (1, 2):
         g.call("ui_text", scale=k)
         g.run(2)
+        if k == 2:
+            # Each of the number's quads is scaled about the number's middle: its pieces find one another (ui_text.c popup_place).
+            # The font's glyphs are placed apart from the quads (gpu_hw.c scale_popup_cells), so the pictures do not show this.
+            anchors = g.call("ui_text")["popup_anchors"]
+            check(len(base) > 1 and len(anchors) == len(base) and all(a is not None and abs(a[0] - cx) <= 0.5 and a == anchors[0]
+                                                                       for a in anchors),
+                  f"{what}: scale 2: each of its {len(base)} digits' quads is placed about the number's middle "
+                  f"(anchors {anchors}; the middle {cx:.1f})")
         font, info = redraw(g, work, "font", f"scale{k}")
         original, _ = redraw(g, work, "original", f"scale{k}")
         g.call("graphics", ui_text="font")

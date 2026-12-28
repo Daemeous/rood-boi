@@ -216,7 +216,10 @@
  *                                (frame: in that frame's units, the frame named),
  *                                then draw items (draw_items.h's fields: kind,
  *                                xy, size, uv, rgb, mode, semi, raw, after, set;
- *                                15-bit texels: no palette) through the item walk as a draw at once;
+ *                                15-bit texels: no palette; button_cell circle or
+ *                                cross: a textured quad or sprite showing that
+ *                                picture of the field UI sheet, button_roles.c)
+ *                                through the item walk as a draw at once;
  *                                then_*: more items right after, in then_frame's
  *                                area (0, 0, w, h); the game's next frame resets
  *                                the area
@@ -1791,7 +1794,10 @@ static int json_ints(const char* v, int* out, int max)
     return -1;
 }
 static const char item_draw_usage[] = "items needs [{kind: tile|sprite|poly|line|mode|mask|copy, xy, size, uv, rgb, mode, semi, raw, after, "
-                                      "set}] (at most 256; a poly 3 or 4 corners, uv for a textured one; a line 2 ends)";
+                                      "set, button_cell}] (at most 256; a poly 3 or 4 corners, uv for a textured one, a button_cell (circle or "
+                                      "cross) a 4-corner poly or a sprite with no uv; a line 2 ends)";
+/* button_roles.c: a textured quad or a sprite made to show the ○ (0) or × (1) cell (RPC item_draw button_cell; battle builds). */
+extern int pc_button_roles_cell_item(int cell, pc_item* it) __attribute__((weak));
 /* One item of RPC item_draw from its JSON object (the fields as draw_items.h's pc_item has them): 0 when it is not one. */
 static int item_json(const char* o, pc_item* it)
 {
@@ -1836,6 +1842,14 @@ static int item_json(const char* o, pc_item* it)
         it->flags |= PC_ITEM_RAW;
     if (after >= 0)
         it->flags |= PC_ITEM_AFTER, it->after = (unsigned short)after;
+    char cell[8];
+    if (string_value(member(o, "button_cell"), cell, sizeof cell)) { /* (the picture, not where it is) */
+        const int which = !strcmp(cell, "circle") ? 0 : !strcmp(cell, "cross") ? 1 : -1;
+        if (it->kind == PC_ITEM_POLY)
+            it->verts = (unsigned char)(n / 2);
+        return which >= 0 && !nuv && nrgb == 3 && (it->kind == PC_ITEM_POLY ? n == 8 : it->kind == PC_ITEM_SPRITE && n == 2 && size[0] > 0
+            && size[1] > 0) && pc_button_roles_cell_item && pc_button_roles_cell_item(which, it);
+    }
     switch (it->kind) {
     case PC_ITEM_POLY:
         if (n != 6 && n != 8)

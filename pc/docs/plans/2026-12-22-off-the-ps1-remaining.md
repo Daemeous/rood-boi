@@ -300,6 +300,11 @@ no difference, vk_validation, frame_cost no worse, Windows, 4K captures). Each i
 4. Polygons drawn as items (`PC_ITEM_POLY`, `_SCREEN`: `pc_hwc_triangle_effect` and text quads from the item; the flipped-texel rule in
    item terms). Fail-before: polygons at 0. flipped_sprite_smoke on `item_draw`. Also: `ui_text.c` `item_tag` (the popup placement keyed on
    an item's lowered textured quad) reads the item's corners, texels and page instead.
+   Done (12-28): `draw_one` hands a polygon or a screen quad (as `traced_place` placed it) to `boot_runtime.c` `pc_draw_item_poly`, which
+   draws the item itself (`polygon_draw`, in `boot_gpu_polygons.inc`); the decoder turns a polygon packet into the item it describes and
+   draws that (item_state_smoke: poly 0, 2808 before). The popup placement classifies a piece from the item's fields (`popup_kind` takes
+   an item; a packet is read as the item it describes); `item_tag` and its copies of lowered quads are gone. The lowered words stay as
+   the key (slice 6) and the digest's words (slice 8), as for rectangles.
 5. Lines and the composite kinds (`PC_ITEM_LINE`, and the cells `PC_ITEM_BUBBLE`, `_PRIM`, `_SKY`, `_WEATHER` make). `PC_ITEM_NATIVE` calls
    `pc_hwc_native_marker` / `_translucent` directly, not through a marker packet. Fail-before: every class at 0, and the walk decodes no
    word for an item (`commands()` is reached only from chains 0 and 1). Also: `bubble_native.inc` draws its cells as items, not

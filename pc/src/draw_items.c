@@ -723,6 +723,7 @@ static const void* sites[SITES];
 
 /* boot_runtime.c: one lowered primitive drawn as a member of an ordering table, with the draw modes the item sets before and after it. */
 extern void pc_draw_item_packet(void* packet, const unsigned* lead, int leads, const unsigned* tail, int tails);
+extern void pc_draw_item_poly(void* packet, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails);
 extern void pc_draw_item_rect(void* packet, int x, int y, unsigned wh, unsigned uv, unsigned rgb, unsigned code, const unsigned* lead, int leads,
     const unsigned* tail, int tails);
 /* boot_runtime.c: the draw state an item sets, applied as it is (B9 S2: draw_one). */
@@ -2252,14 +2253,12 @@ static const pc_item* traced_place(const pc_item* it, pc_item* moved)
     return moved;
 }
 
-/* The words of `it` at `p` (after a tag word); returns how many. drawn: as draw_one draws it (the end screen's font places), its primitive
- * alone (draw_one applies the state it sets: a state item is never lowered drawn), else as the game placed it, state words included. */
+/* The words of `it` at `p` (after a tag word); returns how many. drawn: as draw_one draws it (`it` placed by traced_place there), its
+ * primitive alone (draw_one applies the state it sets: a state item is never lowered drawn), else as the game placed it, state words
+ * included. */
 static unsigned lower(const pc_item* it, uint32_t* p, int drawn)
 {
     unsigned n = 0;
-    pc_item moved;
-    if (drawn)
-        it = traced_place(it, &moved);
     uint32_t semi = it->flags & PC_ITEM_SEMI ? 2u : 0u, raw = it->flags & PC_ITEM_RAW ? 1u : 0u;
     if ((it->flags & PC_ITEM_BRACKET) && !drawn) /* (dither off: a textured polygon's page is in its own words) */
         p[n++] = 0xe1000000u | (it->kind == PC_ITEM_LINE ? it->mode & 0x1ffu : 0u);
@@ -2654,12 +2653,15 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
         for (int k = 0; k < tails; k++) /* (a state item's AFTER: none is made, but it is what the flag says) */
             pc_draw_state_mode(tail[k]);
     } else {
-        lowered_picture = 0;
-        unsigned words = lower(it, at + 3, 1);
+        pc_item moved;
+        const pc_item* placed = traced_place(it, &moved); /* (the end screen's quads where the font lays them out: lowered and drawn so) */
+        unsigned words = lower(placed, at + 3, 1);
         pc_frame_drawing_picture = lowered_picture;
         at[2] = words << 24;
         pc_frame_drawing_hidden = (it->flags & PC_ITEM_HW_HIDDEN) != 0 || (index >= 0 && index == ui_published_item);
-        if (it->kind == PC_ITEM_TILE || it->kind == PC_ITEM_SPRITE) { /* (drawn from its fields: its words are a key and the digest's) */
+        if (it->kind == PC_ITEM_POLY || it->kind == PC_ITEM_SCREEN) /* (drawn from its fields: its words are a key and the digest's) */
+            pc_draw_item_poly(at + 2, placed, lead, leads, tail, tails);
+        else if (it->kind == PC_ITEM_TILE || it->kind == PC_ITEM_SPRITE) { /* (drawn from its fields: its words are a key and the digest's) */
             const int sprite = it->kind == PC_ITEM_SPRITE;
             const unsigned code = (sprite ? 0x64u : 0x60u) | (it->flags & PC_ITEM_SEMI ? 2u : 0u) | (sprite && (it->flags & PC_ITEM_RAW) ? 1u : 0u);
             pc_draw_item_rect(at + 2, it->x[0], it->y[0], (uint16_t)it->w | (uint32_t)(uint16_t)it->h << 16,
