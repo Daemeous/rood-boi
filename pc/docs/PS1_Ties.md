@@ -562,9 +562,10 @@ two paces; `pc/src/analog_move.c`), the camera stick and the map stick. The snap
 2026-12-06): the game's own analog paths are unused.
 
 **Player feels.** Analog walking; menus and targeting digital; input read once per field and acted on at the game's frame.
-The input path runs through the window thread's event pump (`host_thread.c`) before the field's snapshot.
-The camera stick (host) turns the picture 1 vsync after it moves (measured 2026-12-21, the first-person view); the game's
-own pad-to-picture latency is not measured. The input recorder keeps the left stick and the Travel binding (2026-12-21).
+The input path runs through the window thread's event pump (`host_thread.c`) and is read after the field's wait, just before
+the field's snapshot (2026-12-27). A key press reaches the screen 27 ms after it on average at 60 Hz, 29 ms at 144 Hz (18 to 38
+ms; was 43 and 44 when input was read before the wait), and Ashley's walk shows one field after that (`input_latency_smoke.py`).
+The camera stick (host) turns the picture 1 vsync after it moves (measured 2026-12-21, the first-person view). The input recorder keeps the left stick and the Travel binding (2026-12-21).
 
 **Evidence.** `pc/src/pad_input.h`, `boot_window.c`, `boot_gamepad.c`, `analog_move.c`, `camera_stick.c`,
 `input_record.c`; `main.c` (`vs_main_processPadState`).

@@ -501,8 +501,9 @@ void pc_snapshot_run_fields(void (*start_game)(void))
         pc_field_fog();
         pc_field_plugins();
         pc_field_charge_skip();
-        pc_window_poll_events();
         pc_window_pace_field();
+        /* After the wait (C5 T20-2): what reached the game thread while it waited is in this field's pad snapshot, not the next. */
+        pc_window_poll_events();
         pc_field_media();
         pc_field_present();
         pc_window_sample_pad();

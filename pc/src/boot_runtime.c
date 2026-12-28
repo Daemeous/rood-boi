@@ -2719,8 +2719,8 @@ void pc_tick(void)
     pc_field_fog();
     pc_field_plugins();
     pc_field_charge_skip();
-    pc_window_poll_events();
     pc_window_pace_field();
+    pc_window_poll_events(); /* after the wait, as snapshot.c's field loop */
     pc_field_media();
     pc_field_present();
 }

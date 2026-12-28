@@ -369,6 +369,12 @@ After B9, `commands()` decodes only rood.classic's emitted packets and the class
   the wait is in the next field's snapshot; on main every such probe lands a field later. Expected gain: the wait's share of the field
   (the plan's "up to 1 field, about 8 ms on average"); the after numbers at 60 and 144 Hz go here. Record and replay keep the bits per
   vsync, so old recordings replay the same; RPC input does not go through the poll.
+  **Done 2026-12-27.** After (same route and probes; ms after the press, min / mean / max; before in brackets): 60 Hz total 18.0 /
+  26.9 / 35.8 [35.1 / 43.4 / 52.2], take-to-snapshot 0.6 mean [15.2], snapshot-to-screen 17.7 [18.1]; 144 Hz total 18.3 / 29.1 /
+  38.4 [33.4 / 44.2 / 54.4], take-to-snapshot 0.6 [15.1], snapshot-to-screen 19.4 [19.4]. No press waits for a second snapshot
+  (was 29 of 32); the frame still lands on the next field's first vblank. A recording made by the build before the move (title to
+  the opening, 21 button changes) replays to the same encoded state hashes at 12 points from vsync 600 to 3900, as it does on the
+  old build.
 - **T20-3. Dead paths (1.5 days).** Deleted: `vs_main_processPadState`'s analog case (`analog` is always 0; `vs_main_stickPosBuf` is
   still written centred), port 2 (`vs_main_readPad(1)`, `vs_main_padConnect(1)`, the port-2 bits in main.c and `stepPausePad`,
   `vs_main_padDisconnectAll`'s second port), the stick reset in `vs_main_readPad`, the map's stick paths in MENU5 4D8.c (the host's map

@@ -39,7 +39,7 @@ from rood_rpc import OUT  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 from test_saves import default_save  # noqa: E402
 
-READ_AFTER_WAIT = False  # T20-2: the pad is read after the field's wait
+READ_AFTER_WAIT = True  # T20-2: the pad is read after the field's wait (snapshot.c)
 WINDOW_MS = 2.0
 STALL_MS = 20
 STEPS = ("window", "take", "snapshot", "screen", "total", "lag")
