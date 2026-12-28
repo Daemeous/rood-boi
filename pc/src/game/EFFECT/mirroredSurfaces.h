@@ -6,6 +6,7 @@
 #include "gpu.h"
 #include <rand.h>
 #include "pc/src/game/EFFECT/effectItem.h"
+#include "pc/src/game/EFFECT/payloadLayout.h"
 #ifndef VS_MIRROR_SURFACE_TYPES
 #define VS_MIRROR_SURFACE_TYPES
 typedef struct {
@@ -15,6 +16,9 @@ typedef struct {
     int factors[9];
     func_800D6CF_t texture;
 } vs_mirrorSurfaceState;
+_Static_assert(__builtin_offsetof(vs_mirrorSurfaceState, texture) == PC_EFFECT_TEXTURE_AFTER(60) &&
+                   sizeof(vs_mirrorSurfaceState) == PC_EFFECT_TEXTURE_AFTER(60) + sizeof(func_800D6CF_t),
+    "vs_mirrorSurfaceState: a new field (its save-state shape, payloadLayout.h, is to be looked at again)");
 #endif
 extern SVECTOR VS_MIRROR_SURFACE_VERTICES[5][16];
 
@@ -231,6 +235,7 @@ int VS_MIRROR_SURFACE_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     }
     return alive;
 }
+PC_EFFECT_PAYLOAD_TEXTURED(VS_MIRROR_SURFACE_FUNCTION, vs_mirrorSurfaceState);
 #undef VS_MIRROR_SURFACE_FUNCTION
 #undef VS_MIRROR_SURFACE_VERTICES
 

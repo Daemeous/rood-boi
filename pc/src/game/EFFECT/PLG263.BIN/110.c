@@ -15,18 +15,7 @@
 #include "pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "pc/src/game/SLUS_010.40/32154.h"
 #include "gpu.h"
-typedef struct {
-    u_char lifetime;
-    u_char effect;
-    short pad;
-    int radius;
-    int radiusSpeed;
-    int height;
-    int heightSpeed;
-    int angle;
-    int age;
-    func_800D6CF_t texture;
-} vs_transposedRingState;
+#include "pc/src/game/EFFECT/transposedRing.h"
 typedef struct {
     u_char u;
     u_char v;
@@ -284,6 +273,7 @@ int vs_effect_plg263_2(func_800D4910_t* arg0, u_int arg1, int arg2)
 
     return alive;
 }
+PC_EFFECT_PAYLOAD_TEXTURED(vs_effect_plg263_2, vs_transposedRingState);
 
 #define VS_PARTICLE_ORIGIN_FUNCTION vs_effects_plg263TexturedParticlesSetOrigin
 #define VS_PARTICLE_TARGET_FUNCTION vs_effects_plg263TexturedParticlesSetTarget

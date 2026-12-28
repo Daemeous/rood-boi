@@ -10,6 +10,7 @@
 #include "pc/src/game/BATTLE/BATTLE.PRG/146C.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "pc/src/game/EFFECT/effectItem.h"
+#include "pc/src/game/EFFECT/payloadLayout.h"
 
 typedef struct {
     u_char lifetime, effect;
@@ -23,6 +24,8 @@ typedef struct {
     int nearClip;
     int padCC;
 } func_800FD9A4_t;
+_Static_assert(__builtin_offsetof(func_800FD9A4_t, padCC) + sizeof(int) == sizeof(func_800FD9A4_t),
+    "func_800FD9A4_t: a new field (no pointer in it: its save-state shape, payloadLayout.h, is to be looked at again)");
 
 void vs_effects_captureEffectCamera(D_800F54D8_t*);
 void vs_effects_setEffectCameraTransitionMode(int);
@@ -501,6 +504,7 @@ int vs_effect_bloodySin_5(func_800D4910_t* arg0, u_int arg1, int arg2)
     }
     return alive;
 }
+PC_EFFECT_PAYLOAD_PLAIN(vs_effect_bloodySin_5, func_800FD9A4_t);
 
 #define VS_TRAIL_ORIGIN_FUNCTION vs_effects_plg128FivePointTrailSetOrigin
 #define VS_TRAIL_TARGET_FUNCTION vs_effects_plg128FivePointTrailSetTarget

@@ -113,29 +113,18 @@ int pc_snapshot_effect_payload(const void* field, int encoded, snapshot_effect_p
 }
 
 /* How a state with the effects as they are now resumes, and why (snapshot.c resume_kind_now; RPC snapshot {action: "kind"}).
- * Idle: no pool and no instance. Relocatable: the pool taken, with any instances (none yet, between a cast's plug-in read and
- * its first instance; or some with no renderer attached and no particle in use): snapshot.c's effect_pool names the pool,
- * the packages, the instances and their renderers' payloads. Pinned, the state keeping its addresses: an instance with no
- * pool (nothing for the instances' particle links to be named against), or a renderer whose payload has no layout
- * (pc_snapshot_effect_payload: the bone trail's and Vulcan Lance's have one). */
-int pc_snapshot_effect_resume_why(const char** why, void** renderer)
+ * Idle: no pool and no instance. Relocatable: the pool taken: snapshot.c's effect_pool names the pool, the packages, the
+ * instances and their renderers' payloads. Every renderer of the plug-in catalog has its payload's shape (build_boot.py
+ * fails a build where one has none) and the bone trail has its own, so no state of the effects keeps its addresses.
+ * Refused: instances with no pool. The primary effect holds the pool from its package's read (EFFPURGE) until its
+ * instances are gone; a secondary instance takes it on its first update (phase 3) and lets it go as it is destroyed. Only a
+ * secondary instance spawned and not yet updated could be there, and no field wait has been seen to fall between the two
+ * (every vsync of the casts lane, and of enemies' attacks and their hits). A state there would be untested: refused. */
+int pc_snapshot_effect_resume_why(const char** why)
 {
-    *renderer = 0;
     if (!vs_effects_primaryInstances && !vs_effects_secondaryInstances && !vs_effects_particlePool)
         return *why = "idle", SNAPSHOT_EFFECTS_IDLE;
     if (!vs_effects_particlePool)
-        return *why = "instance without a particle pool", SNAPSHOT_EFFECTS_PINNED;
-    const vs_effects_EffectInstance* lists[] = { vs_effects_primaryInstances, vs_effects_secondaryInstances };
-    for (unsigned i = 0; i < sizeof lists / sizeof *lists; i++) {
-        for (const vs_effects_EffectInstance* instance = lists[i]; instance; instance = instance->next) {
-            for (const func_800D4910_t* node = instance->context.renderer; node; node = node->next) {
-                snapshot_effect_payload_layout layout;
-                if (!pc_snapshot_effect_payload(&node->renderer, 0, &layout)) {
-                    __builtin_memcpy(renderer, &node->renderer, sizeof *renderer);
-                    return *why = "renderer payload without a layout", SNAPSHOT_EFFECTS_PINNED;
-                }
-            }
-        }
-    }
+        return *why = "instance without a particle pool (a save is refused)", SNAPSHOT_EFFECTS_REFUSED;
     return *why = "relocatable", SNAPSHOT_EFFECTS_RELOCATABLE;
 }

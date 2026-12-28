@@ -2,9 +2,9 @@
 #define ROOD_SNAPSHOT_EFFECT_LAYOUT_H
 
 enum snapshot_effect_resume_mode {
-    SNAPSHOT_EFFECTS_PINNED = -1,
     SNAPSHOT_EFFECTS_IDLE,
     SNAPSHOT_EFFECTS_RELOCATABLE,
+    SNAPSHOT_EFFECTS_REFUSED, /* instances with no particle pool: a save there is refused */
 };
 
 /* Game headers use a 32-bit size_t. Share the compiler's native size type. */

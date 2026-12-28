@@ -6,6 +6,7 @@
 #include "gpu.h"
 #include <rand.h>
 #include "pc/src/game/EFFECT/effectItem.h"
+#include "pc/src/game/EFFECT/payloadLayout.h"
 #ifndef VS_SURFACE_TYPES
 #define VS_SURFACE_TYPES
 typedef struct {
@@ -15,6 +16,9 @@ typedef struct {
     int factors[5];
     func_800D6CF_t texture;
 } vs_surfaceState;
+_Static_assert(__builtin_offsetof(vs_surfaceState, texture) == PC_EFFECT_TEXTURE_AFTER(44) &&
+                   sizeof(vs_surfaceState) == PC_EFFECT_TEXTURE_AFTER(44) + sizeof(func_800D6CF_t),
+    "vs_surfaceState: a new field (its save-state shape, payloadLayout.h, is to be looked at again)");
 #endif
 extern SVECTOR VS_SURFACE_VERTICES[5][16];
 
@@ -211,6 +215,7 @@ int VS_SURFACE_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     }
     return alive;
 }
+PC_EFFECT_PAYLOAD_TEXTURED(VS_SURFACE_FUNCTION, vs_surfaceState);
 #undef VS_SURFACE_FUNCTION
 #undef VS_SURFACE_VERTICES
 

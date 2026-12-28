@@ -16,8 +16,7 @@ position too.
 
 Then more spells are cast (CASTS), and a state is saved the first vsync the renderers attached are a window's set: one per
 payload shape with a layout (EFFECT/payloadLayout.h) and sets that mix them. Each must be an effects state that resumes
-elsewhere as above. A renderer with no payload layout yet (Avalanche's ten-point mesh), attached alone, must still
-pin: kind "stack", that renderer named."""
+elsewhere as above. (Every renderer has a payload shape: build_boot.py fails a build where one has none.)"""
 import argparse
 import bisect
 import contextlib
@@ -39,19 +38,22 @@ import charge_skip_soak as soak  # noqa: E402
 import skip_charging_smoke as smoke  # noqa: E402
 
 SAMPLE = 16
-EXPLOSION, DARK_CHANT, AVALANCHE, RADIAL_SURGE = 106, 103, 122, 126  # (warlock spells: vs_main_actions ids)
+LIGHTNING_BOLT, DARK_CHANT, EXPLOSION, FLAME_SPHERE, GAEA_STRIKE, AVALANCHE, RADIAL_SURGE = 98, 103, 106, 114, 118, 122, 126
+# (warlock spells: vs_main_actions ids)
 WINDOWS = ("no-attachments", "pool-no-instance", "stream")
 # The spells cast, in order: (school, spell id, whether its early windows are looked for, {window: the renderers attached
-# then, by their own names (their payloads' shapes)}, {window: a renderer with no layout, attached alone: it must pin}).
+# then, by their own names (their payloads' shapes)}).
 CASTS = (
-    ("warlock", smoke.SOLID_SHOCK, True, {"tiled ring": {"vs_effect_solidShock_0"}}, {}),
-    ("warlock", EXPLOSION, False, {"grid": {"vs_effect_explosionLv1_0"}, "closed ring": {"vs_effect_explosionLv1_1"}},
-     {}),
+    ("warlock", smoke.SOLID_SHOCK, True, {"tiled ring": {"vs_effect_solidShock_0"}}),
+    ("warlock", EXPLOSION, False, {"grid": {"vs_effect_explosionLv1_0"}, "closed ring": {"vs_effect_explosionLv1_1"}}),
     ("warlock", DARK_CHANT, False, {"trail": {"vs_effect_darkChant_1"},
-                                    "ring and trail": {"vs_effect_darkChant_0", "vs_effect_darkChant_1"}}, {}),
+                                    "ring and trail": {"vs_effect_darkChant_0", "vs_effect_darkChant_1"}}),
     ("warlock", RADIAL_SURGE, False, {"ring, grid and trails": {"vs_effect_radialSurgeLv1_0", "vs_effects_plg073UpdateAnalyzeGrid",
-                                                               "vs_effects_plg073UpdateTrailEmitter"}}, {}),
-    ("warlock", AVALANCHE, False, {}, {"ten-point mesh": "vs_effect_avalancheLv1_0"}),
+                                                               "vs_effects_plg073UpdateTrailEmitter"}}),
+    ("warlock", AVALANCHE, False, {"ten-point mesh": {"vs_effect_avalancheLv1_0"}}),
+    ("warlock", FLAME_SPHERE, False, {"surface": {"vs_effect_flameSphereLv1_0"}}),
+    ("warlock", LIGHTNING_BOLT, False, {"textured particles": {"vs_effect_lightningBolt_0"}}),
+    ("warlock", GAEA_STRIKE, False, {"line particles": {"vs_effects_plg065UpdateLineParticles"}}),
 )
 
 
@@ -221,7 +223,7 @@ def main():
 
         r = soak.Soak("cast", room, card, env, work, f"/tmp/rood-cast-windows-{os.getpid()}.sock", fast=True)
         g = r.g
-        found, pinned, wrong = {}, {}, {}
+        found, wrong = {}, {}
         try:
             host(g)
             for name, size in soak.SCHOOLS:
@@ -257,7 +259,7 @@ def main():
                 found[w] = (snap, leg(w))
                 g.rewind()
 
-            for school, spell, early, shapes, pins in CASTS:
+            for school, spell, early, shapes in CASTS:
                 cast(r, school, spell)
                 for i in range(2500):
                     w = window(g) if early else None
@@ -267,13 +269,6 @@ def main():
                     for w, wanted in shapes.items():
                         if w not in found and w not in wrong and attached == wanted:
                             take(w, i, f"renderers {sorted(attached)}")
-                    for w, renderer in pins.items():
-                        if w not in pinned and attached == {renderer}:
-                            told = g.call("snapshot", action="kind")
-                            assert told["kind"] == "stack" and symbols_of(int(told["renderer"], 16)) == renderer, \
-                                f"{w}: {renderer} (no layout) is the only renderer, but RPC snapshot kind says {told}"
-                            pinned[w] = (i, told)
-                            print(f"{w}: cast vsync {i}, {renderer} pins: {told}", flush=True)
                     if i > 10 and r.mode_now()[0] == 1:
                         break
                     g.run(1)
@@ -282,7 +277,7 @@ def main():
             g.close()
         assert not wrong, "; ".join(wrong.values())
         wanted = list(WINDOWS) + [w for c in CASTS for w in c[3]]
-        missing = [w for w in wanted if w not in found] + [w for c in CASTS for w in c[4] if w not in pinned]
+        missing = [w for w in wanted if w not in found]
         assert not missing, f"no {', '.join(missing)} window (a spell's renderers changed? the CASTS table says what is looked for)"
 
         failed = []
@@ -314,7 +309,7 @@ def main():
             print(f"{w}: resumed with the heap at {moved[1]:#x} (saved at {moved[0]:#x}); equal to the uninterrupted game "
                   f"at {len(rows)} samples through {rows[-1][0]} vsyncs, the sound stream too", flush=True)
         assert not failed, f"{len(failed)} of {len(found)} windows: " + "; ".join(failed)
-    print(f"PASS: {len(found)} windows resume with the effects relocated; {len(pinned)} renderer(s) with no layout still pin")
+    print(f"PASS: {len(found)} windows resume with the effects relocated")
     return 0
 
 

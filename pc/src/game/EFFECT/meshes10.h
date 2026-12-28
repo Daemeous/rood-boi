@@ -5,6 +5,7 @@
 #include "pc/src/game/SLUS_010.40/32154.h"
 #include "gpu.h"
 #include "pc/src/game/EFFECT/effectItem.h"
+#include "pc/src/game/EFFECT/payloadLayout.h"
 #ifndef VS_MESH10_TYPES
 #define VS_MESH10_TYPES
 typedef struct {
@@ -14,6 +15,10 @@ typedef struct {
     func_800D6CF_t texture;
     SVECTOR rotation;
 } vs_mesh10State;
+_Static_assert(__builtin_offsetof(vs_mesh10State, texture) == PC_EFFECT_TEXTURE_AFTER(8) &&
+                   __builtin_offsetof(vs_mesh10State, rotation) == PC_EFFECT_TEXTURE_AFTER(8) + sizeof(func_800D6CF_t) &&
+                   sizeof(vs_mesh10State) == __builtin_offsetof(vs_mesh10State, rotation) + 8,
+    "vs_mesh10State: a new field (its save-state shape, payloadLayout.h, is to be looked at again)");
 typedef struct {
     u_char u, v;
 } vs_mesh10UV;
@@ -231,6 +236,7 @@ int VS_MESH10_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     }
     return alive;
 }
+PC_EFFECT_PAYLOAD_TEXTURED(VS_MESH10_FUNCTION, vs_mesh10State);
 
 #undef VS_MESH10_FUNCTION
 #undef VS_MESH10_VERTICES

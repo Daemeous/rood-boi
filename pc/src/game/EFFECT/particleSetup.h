@@ -7,6 +7,7 @@
 #include "pc/src/game/SLUS_010.40/32154.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/6E644.h"
+#include "pc/src/game/EFFECT/payloadLayout.h"
 
 #ifndef VS_PARTICLE_SETUP_TYPES
 #define VS_PARTICLE_SETUP_TYPES
@@ -32,6 +33,10 @@ typedef struct {
 
 _Static_assert(sizeof(vs_effects_ParticleState) == __builtin_offsetof(func_800FA098_arg3, textureAnimation),
     "textured particle state begins with the untextured state");
+_Static_assert(__builtin_offsetof(vs_effects_ParticleState, controlPoints) == 8 &&
+                   __builtin_offsetof(vs_effects_ParticleState, age) == 20 && sizeof(vs_effects_ParticleState) == 24 &&
+                   sizeof(func_800FA098_arg3) == PC_EFFECT_TEXTURE_AFTER(24) + sizeof(func_800D6CF_t),
+    "particle state: a new field (its save-state shape, payloadLayout.h, is to be looked at again)");
 
 #endif
 

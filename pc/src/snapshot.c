@@ -580,7 +580,7 @@ extern struct snapshot_effect_package vs_effects_actionPackage, vs_effects_secon
 extern void* vs_battle_pfileBuf __attribute__((weak));
 extern int vs_effects_particleCapacity __attribute__((weak));
 extern const snapshot_effect_layout pc_snapshot_effect_layout __attribute__((weak));
-extern int pc_snapshot_effect_resume_why(const char** why, void** renderer) __attribute__((weak));
+extern int pc_snapshot_effect_resume_why(const char** why) __attribute__((weak));
 extern void* vs_battle_effectRenderers[8] __attribute__((weak));
 extern int pc_snapshot_effect_callback_link(void*, int) __attribute__((weak));
 extern int pc_snapshot_effect_payload(const void*, int, snapshot_effect_payload_layout*) __attribute__((weak));
@@ -1454,6 +1454,14 @@ static int effect_instances(char* root, char* arena, const char* free_root, size
     return !id;
 }
 
+/* A pointer field's word as an image holds it (an address, or its encoded place: 0 for null either way). */
+static uintptr_t pointer_word(const char* field)
+{
+    uintptr_t word;
+    memcpy(&word, field, sizeof word);
+    return word;
+}
+
 static int effect_pool(char** fields, named_link_context* links)
 {
     const snapshot_effect_layout* layout = &pc_snapshot_effect_layout;
@@ -1810,6 +1818,8 @@ static const char* memory_links(char** images, const link_location* locations,
     if (sizeof(uintptr_t) == sizeof(uint64_t) && &vs_render_gimLayers && &pc_snapshot_gim_layout &&
         !gim_layer_links(fields, &links))
         REFUSE("invalid GIM image set link");
+    if (resume_kind == RESUME_EFFECTS && fields[LINK_FX_POOL] && !pointer_word(fields[LINK_FX_POOL]))
+        REFUSE("effect instances without a particle pool"); /* (pc_snapshot_effect_resume_why: not reached at a field wait) */
     if (resume_kind == RESUME_EFFECTS && !effect_pool(fields, &links))
         REFUSE("invalid active effect pool links");
     /* Idle effects: the last instance and the particle pool's free list are read while effects are idle (a particle
@@ -2112,30 +2122,27 @@ size_t pc_snapshot_stale_links(int* complete) { return scrub_old_heap(SCRUB_COUN
 size_t pc_snapshot_heap_links(int* complete) { return scrub_old_heap(SCRUB_PREVIEW, complete); }
 
 /* How a state taken now resumes (the header's kind): at the phase loop when the field waits there, with the effect pool
- * encoded when effects are live and relocatable; on the saved stack otherwise. */
+ * encoded when effects are live (they relocate, or the codec refuses them); on the saved stack when the field does not
+ * wait. */
 static int resume_kind_now(void)
 {
     const int field_wait = &vs_main_phaseFieldWait && vs_main_phaseFieldWait;
     const char* why;
-    void* renderer;
-    const int effects = field_wait && pc_snapshot_effect_resume_why ?
-        pc_snapshot_effect_resume_why(&why, &renderer) : SNAPSHOT_EFFECTS_IDLE;
-    if (!field_wait || effects == SNAPSHOT_EFFECTS_PINNED)
+    const int effects = field_wait && pc_snapshot_effect_resume_why ? pc_snapshot_effect_resume_why(&why) : SNAPSHOT_EFFECTS_IDLE;
+    if (!field_wait)
         return RESUME_STACK;
-    return effects == SNAPSHOT_EFFECTS_RELOCATABLE ? RESUME_EFFECTS : RESUME_FIELD;
+    return effects == SNAPSHOT_EFFECTS_IDLE ? RESUME_FIELD : RESUME_EFFECTS;
 }
 
-/* RPC snapshot {action: "kind"}: how a state taken now resumes, and why (the effects' reason, and the renderer whose payload
- * pins it). */
+/* RPC snapshot {action: "kind"}: how a state taken now resumes, and why (the effects' state). */
 int pc_snapshot_resume_kind(char* out, int size)
 {
     const int kind = resume_kind_now();
     const char* why = "not at the field wait";
-    void* renderer = 0;
     if (&vs_main_phaseFieldWait && vs_main_phaseFieldWait && pc_snapshot_effect_resume_why)
-        pc_snapshot_effect_resume_why(&why, &renderer);
-    return snprintf(out, (size_t)size, "{\"kind\":\"%s\",\"why\":\"%s\",\"renderer\":\"%p\"}",
-        kind == RESUME_STACK ? "stack" : kind == RESUME_EFFECTS ? "effects" : "field", why, renderer);
+        pc_snapshot_effect_resume_why(&why);
+    return snprintf(out, (size_t)size, "{\"kind\":\"%s\",\"why\":\"%s\"}",
+        kind == RESUME_STACK ? "stack" : kind == RESUME_EFFECTS ? "effects" : "field", why);
 }
 
 /* The heap's used extent: its bytes up to the header of the free block that ends it (the free list is in address order,
