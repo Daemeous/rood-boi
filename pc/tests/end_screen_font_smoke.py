@@ -56,6 +56,7 @@ SIZES = {10: (4, 8), 11: (60, 16), 12: (154, 16), 18: (66, 22), 19: (12, 12), 20
          26: (6, 12)}  # (the pictures' own boxes, PS1 pixels)
 WORD = re.compile(r"\[ui_traced\] word (\d+): (\d+)x(\d+) texels at (\d+)x \((\d+)x(\d+)\)")
 OUTLINE = re.compile(r"\[ui_traced\] word (\d+): .*?palette ([0-9a-f]{4}), outline entry \d+ [0-9a-f]{4} drawn ([0-9a-f]{4})")
+FILL = re.compile(r"\[ui_traced\] word (\d+): .*?palette ([0-9a-f]{4}), .*?fill entry \d+ ([0-9a-f]{4})(?: drawn ([0-9a-f]{4}))?")
 LINE = re.compile(r"\[ui_traced\] line (\d+) \[([^\]]*)\]: (.*)")
 STEPS = (40, 60, 60, 60, 60, 60)  # vsyncs between the state hashes after the score line's wipe (the lines in, the wheel)
 WIPES = 10  # frames of the score line's wipe, 4 vsyncs apart
@@ -277,6 +278,17 @@ def main():
         if len(colours) > 1:
             fails.append(f"palette {palette}: outlines drawn in {len(colours)} colours "
                          f"({'; '.join(f'{c} for {sorted(p)}' for c, p in sorted(colours.items()))})")
+    # ... and one fill colour: a comma, %, + or 2 as bright as the words, not in a shade of its anti-aliasing
+    fills = {}
+    for m in FILL.finditer(text):
+        fills.setdefault(m[2], {}).setdefault(m[4] or m[3], set()).add(int(m[1]))
+    for palette, colours in sorted(fills.items()):
+        if len(colours) > 1:
+            fails.append(f"palette {palette}: letters filled in {len(colours)} colours "
+                         f"({'; '.join(f'{c} for {sorted(p)}' for c, p in sorted(colours.items()))})")
+    print(f"fills: {len(fills)} palettes, one colour each: {all(len(c) == 1 for c in fills.values())}")
+    if not fills:
+        fails.append("no picture's fill was logged")
     bonus = [p for p, colours in drawn.items() if any(14 in ids for ids in colours.values())]  # (HP: the bonus's stats' palette)
     figures = {i for p in bonus for ids in drawn[p].values() for i in ids if i < 10}
     print(f"outlines: {len(drawn)} palettes, one colour each: {all(len(c) == 1 for c in drawn.values())}; "

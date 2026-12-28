@@ -508,7 +508,7 @@ static int cfg_read(font_config* out)
     memset(&c, 0, sizeof c);
     c = (font_config){ .on = 1, .font = "pc/third_party/fonts/RoodInscription/RoodInscription-Regular.ttf",
         .small_caps = 0.8f, .body_min = 2.5f, .line_gap = 2.5f, .figure_cap = 15.0f, .figure_base = 17.0f,
-        .value_gap = 4.5f, .figure_gap = 2.5f, .comma_gap = 2.0f, .unit_gap = 2.5f, .sign_gap = 2.0f,
+        .value_gap = 4.5f, .figure_gap = 1.5f, .comma_gap = 2.0f, .unit_gap = 2.5f, .sign_gap = 2.0f,
         .bonus_gap = 8.5f, .one_cell = 0.7f, .comma_base = 3.0f, .comma_cap = 11.0f, .margin = 6.0f,
         .smooth_radius = 0.45f, .edge_level = 0.5f, .blend = 1.0f, .outline = 0.0f, .outline_max = 4.0f };
     FILE* f = fopen(cfg_path(), "rb");
@@ -1022,20 +1022,22 @@ static int entry_roles(const uint16_t* idx, const uint16_t* lut, size_t entries,
 #undef INK
 }
 static int mark_of(const named* n);
-/* The outline's entry the words (the pictures with no leading mark) on `nm`'s page have through `palette_word`, the most of them:
- * the sheet draws some pictures' outlines in another entry (its figures, a stat), which a palette may give another colour. -1 none. */
-static int palette_stroke(pc_tex_view view, unsigned page_word, unsigned palette_word, const named* nm)
+/* The outline's and the fill's entries the words (the pictures with no leading mark) on `nm`'s page have through `palette_word`, the
+ * most of them: the sheet draws some pictures' outlines in another entry (its figures, a stat), which a palette may give another
+ * colour, and a small picture's commonest inner entry can be one of its anti-aliasing (a comma, %, +, 2). -1 none. */
+static void palette_roles(pc_tex_view view, unsigned page_word, unsigned palette_word, const named* nm, int* stroke, int* fill)
 {
+    *stroke = *fill = -1;
     named* words = malloc(sizeof *words * NAMES);
     int n = 0;
     if (!words)
-        return -1;
+        return;
     pthread_mutex_lock(&names_lock);
     for (int i = 0; i < NAMES; i++)
         if (names[i].on && !mark_of(&names[i]) && names[i].page == nm->page)
             words[n++] = names[i];
     pthread_mutex_unlock(&names_lock);
-    int votes[256] = { 0 }, best = -1;
+    int strokes[256] = { 0 }, fills[256] = { 0 };
     static const pc_tex_versions none;
     for (int i = 0; i < n; i++) {
         const named* l = &words[i];
@@ -1046,12 +1048,15 @@ static int palette_stroke(pc_tex_view view, unsigned page_word, unsigned palette
         const size_t entries = pc_tex_palette_colours(view, &s, lut, 256);
         int stroke_k, fill_k;
         if (idx && entries && pc_tex_box_indices(view, &s, idx, (size_t)l->w * l->h) == (size_t)l->w * l->h
-            && entry_roles(idx, lut, entries, l->w, l->h, -1, &stroke_k, &fill_k) && ++votes[stroke_k] > (best < 0 ? 0 : votes[best]))
-            best = stroke_k;
+            && entry_roles(idx, lut, entries, l->w, l->h, -1, &stroke_k, &fill_k)) {
+            if (++strokes[stroke_k] > (*stroke < 0 ? 0 : strokes[*stroke]))
+                *stroke = stroke_k;
+            if (++fills[fill_k] > (*fill < 0 ? 0 : fills[*fill]))
+                *fill = fill_k;
+        }
         free(idx);
     }
     free(words);
-    return best;
 }
 /* The picture laid out, read from its own box, drawn over the box it is drawn in (its margin: room for the letters'
  * flares and outlines past the original's box). */
@@ -1085,8 +1090,11 @@ static int render_box(pc_tex_view view, unsigned page_word, unsigned palette_wor
     }
     /* its outline in the entry the words have theirs in, through this palette: one outline colour on a line (the bonus palette gives
      * the entry the sheet's figures and a stat have their outlines in an opaque olive, the words' a dark translucent one) */
-    const int words_stroke = palette_stroke(view, page_word, palette_word, nm);
+    int words_stroke, words_fill;
+    palette_roles(view, page_word, palette_word, nm, &words_stroke, &words_fill);
     const int colour_k = words_stroke >= 0 && (size_t)words_stroke < entries && words_stroke != fill_k ? words_stroke : stroke_k;
+    /* ... and its fill in the entry the words have theirs in, when its own commonest is another (its coverage is still its own's) */
+    const int paint_k = words_fill >= 0 && (size_t)words_fill < entries && words_fill != colour_k ? words_fill : fill_k;
     float S[3], Fc[3];
     rgb_of(lut[stroke_k], S), rgb_of(lut[fill_k], Fc);
     const float span = (Fc[0] - S[0]) * (Fc[0] - S[0]) + (Fc[1] - S[1]) * (Fc[1] - S[1]) + (Fc[2] - S[2]) * (Fc[2] - S[2]);
@@ -1110,6 +1118,10 @@ static int render_box(pc_tex_view view, unsigned page_word, unsigned palette_wor
     for (int v = 0; v < h; v++)
         if (fill_rows[v].n > 0)
             fill_rows[v].r /= fill_rows[v].n, fill_rows[v].g /= fill_rows[v].n, fill_rows[v].b /= fill_rows[v].n;
+    if (paint_k != fill_k) {
+        rgb_of(lut[paint_k], Fc);
+        memset(fill_rows, 0, sizeof *fill_rows * (size_t)h); /* (one colour: its rows held the blends) */
+    }
     rows_fill(fill_rows, h, (sum3){ Fc[0], Fc[1], Fc[2], 1 });
     /* the lettering's edge and the ink's (the outline's outer edge), at the atlas's resolution */
     const float sigma = cfg->smooth_radius, level = cfg->edge_level;
@@ -1139,7 +1151,7 @@ static int render_box(pc_tex_view view, unsigned page_word, unsigned palette_wor
     font_drop(&drop_x, &drop_y);
     gradient_override(fill_rows, h);
     rgb_of(lut[colour_k], S); /* (the picture's own outline entry measured it; drawn in the words') */
-    const int fill_stp = !!(lut[fill_k] & 0x8000), stroke_stp = !!(lut[colour_k] & 0x8000);
+    const int fill_stp = !!(lut[paint_k] & 0x8000), stroke_stp = !!(lut[colour_k] & 0x8000);
     static const unsigned char bayer[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
     for (int Y = 0; Y < DH; Y++)
         for (int X = 0; X < DW; X++) {
@@ -1172,8 +1184,8 @@ static int render_box(pc_tex_view view, unsigned page_word, unsigned palette_wor
     double ms = (double)(t1.tv_sec - t0.tv_sec) * 1e3 + (double)(t1.tv_nsec - t0.tv_nsec) / 1e6;
     if (getenv("ROOD_UI_TRACED_DEBUG"))
         fprintf(stderr, "[ui_traced] word %d: %dx%d texels at %dx (%dx%d), palette %04x, outline entry %d %04x drawn %04x, fill entry"
-            " %d %04x, outline %.2f px, %d curves (%d lines, %d loops), %.2f ms\n", id, w, h, F, DW, DH, palette_word & 0xffff,
-            stroke_k, lut[stroke_k], lut[colour_k], fill_k, lut[fill_k], stroke_w, shape.n, shape.lines, shape.loops, ms);
+            " %d %04x drawn %04x, outline %.2f px, %d curves (%d lines, %d loops), %.2f ms\n", id, w, h, F, DW, DH, palette_word & 0xffff,
+            stroke_k, lut[stroke_k], lut[colour_k], fill_k, lut[fill_k], lut[paint_k], stroke_w, shape.n, shape.lines, shape.loops, ms);
     tc_shape_free(&shape);
     free(idx), free(cov), free(alpha), free(fill_rows), free(d_letter), free(d_drawn), free(d_ink), free(depths);
 #undef COLOUR
