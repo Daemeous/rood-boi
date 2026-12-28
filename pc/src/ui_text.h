@@ -143,6 +143,7 @@ typedef struct {
  * previous one left the pen (or a few spaces on), are one string: line layout
  * sets a string's glyphs together and only glyphs a printer reported. */
 void pc_text_glyph(void* const* commands, int count, int glyph, int x, int y, int next_x, int advance);
+int pc_text_glyph_shown(void* const* commands, int count, int glyph, int x, int y, int next_x, int advance); /* the glyph shown */
 /* A printer that knows how its string is aligned says so just before reporting the string's glyphs (each one: the hint is for the next
  * glyph only): PC_TEXT_ALIGN_LEFT, _CENTRE or _RIGHT, as the game set it (_printVariableWidthFont: the justify code is centre, any other
  * line left). Without one, line layout reads the alignment off the string's place in its box. */

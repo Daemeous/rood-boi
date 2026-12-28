@@ -1102,3 +1102,11 @@ suites = ["kept_runs_smoke"]
 paths = ["pc/src/render_state.*", "pc/src/render.c", "pc/src/render.h", "pc/src/effect_native.c", "pc/src/room_native.c",
          "pc/src/draw_items.c", "pc/tests/render_ids_parity_smoke.py"]
 suites = ["render_ids_parity_smoke", "engine_rewind_smoke"]
+
+# ---- the game's ○ / × as the button roles show them, on every path that draws the printers' glyphs: the items (ui_text) and the
+# native dialogue presenter's records (draw_items.c pc_dialogue_glyph, gpu_hw.c dialogue_text_draw), which take the glyph ui_text decided
+# (pc_text_glyph_shown); the presenter once drew the game's own code and the exchange went unseen ----
+[[rule]]
+paths = ["pc/src/gpu_hw.c", "pc/src/draw_items.*", "pc/src/ui_text.*", "pc/src/fixed_font.c", "pc/src/hud/ui_damage.h",
+         "game/battle/print_variable_width_font_char.zig", "game/battle/pc/fixed_font_char.zig", "pc/src/button_roles.c"]
+suites = ["button_roles_symbols_smoke"]

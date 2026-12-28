@@ -14,6 +14,7 @@ fn publish(code: c_uint, x: c_int, y: c_int, width: c_int, style: c_int) void {
     }
 }
 const GlyphHook = *const fn (?*const anyopaque, c_int, c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
+const ShownGlyphHook = *const fn (?*const anyopaque, c_int, c_int, c_int, c_int, c_int, c_int) callconv(.c) c_int;
 const ClassicCharHook = *const fn (c_int, c_int, c_int) callconv(.c) void;
 const ClassicMutedHook = *const fn () callconv(.c) c_int;
 
@@ -23,14 +24,19 @@ fn shl16(x: c_int) c_int {
 
 /// orig: pc_text_char (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// Hands a glyph to the text capture hook at 16.16 positions (ROOD_PC, a file-scope static),
-/// unless the classic draw mutes it (its parity shadow's copies are not ui_text's).
-fn pcTextChar(commands: ?*const anyopaque, count: c_int, glyph: c_int, x: c_int, y: c_int, advance: c_int) void {
+/// unless the classic draw mutes it (its parity shadow's copies are not ui_text's). Returns the glyph it was shown as (the button
+/// roles' ○ / ×: ui_text.c pc_text_glyph_shown), else `glyph`.
+fn pcTextChar(commands: ?*const anyopaque, count: c_int, glyph: c_int, x: c_int, y: c_int, advance: c_int) c_int {
     if (psx.weak(ClassicMutedHook, "pc_classic_text_muted")) |muted| {
-        if (muted() != 0) return;
+        if (muted() != 0) return glyph;
+    }
+    if (psx.weak(ShownGlyphHook, "pc_text_glyph_shown")) |hook| {
+        return hook(commands, count, glyph, shl16(x), shl16(y), shl16(x +% advance), advance);
     }
     if (psx.weak(GlyphHook, "pc_text_glyph")) |hook| {
         hook(commands, count, glyph, shl16(x), shl16(y), shl16(x +% advance), advance);
     }
+    return glyph;
 }
 
 /// orig: vs_battle_printVariableWidthFontChar (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
@@ -41,7 +47,7 @@ pub fn printVariableWidthFontChar(glyph_id: c_uint, x: c_int, y: c_int, ot: [*c]
     const style: c_int = v.g.vs_render_fontPaletteStyle().*;
     if (glyph_id == 143) {
         publish(glyph_id, x, y, 6, style);
-        pcTextChar(null, 0, -1, x, y, 6);
+        _ = pcTextChar(null, 0, -1, x, y, 6);
         return x +% 6;
     }
 
@@ -58,8 +64,9 @@ pub fn printVariableWidthFontChar(glyph_id: c_uint, x: c_int, y: c_int, ot: [*c]
     const width: c_int = @as(c_int, v.g.vs_battle_characterWidths()[@as(usize, glyphId)]);
     // ui_text keys the glyph on its sprite's command word (an item's: draw_items.h).
     var commands = [1]?*anyopaque{@constCast(sprite_item.command(sprite))};
-    pcTextChar(@ptrCast(&commands), 1, psx.conv(c_int, glyphId), x, y, width);
+    const shown = pcTextChar(@ptrCast(&commands), 1, psx.conv(c_int, glyphId), x, y, width);
 
-    publish(glyph_id, x, y, width, style);
+    // The presenter draws the glyph shown (the button roles may have exchanged a ○ / ×), in the published bank.
+    publish(glyph_id +% (@as(c_uint, @bitCast(shown)) -% glyphId), x, y, width, style);
     return x +% width;
 }

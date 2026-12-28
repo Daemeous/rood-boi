@@ -14,6 +14,7 @@ fn publish(character: c_int, x: c_uint, y: c_uint, advance: c_uint, scale: c_uin
 }
 const PreciseQuad = *const fn (?*const anyopaque, [*c]const f32) callconv(.c) void;
 const TextGlyph = *const fn (?*const ?*anyopaque, c_int, c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
+const ShownGlyph = *const fn (?*const ?*anyopaque, c_int, c_int, c_int, c_int, c_int, c_int) callconv(.c) c_int;
 
 /// orig: pc_fixed_font_char (pc/src/fixed_font.c)
 /// Emits the textured quad of `character` (the current font table) at x, y,
@@ -64,12 +65,16 @@ pub fn fixedFontChar(cursor: *?*anyopaque, character: c_int, x: c_uint, y: c_uin
         quad_hook(command, &corners); // the item's command, as the GPU walker sees it
     }
     const advance: c_uint = v.g.vs_battle_characterWidths()[glyph];
-    if (psx.weak(TextGlyph, "pc_text_glyph")) |glyph_hook| {
-        var commands = [1]?*anyopaque{@constCast(command)};
+    // The glyph shown (the button roles may have exchanged a ○ / ×: ui_text.c pc_text_glyph_shown) is the one the presenter draws.
+    var shown: c_uint = glyph;
+    var commands = [1]?*anyopaque{@constCast(command)};
+    if (psx.weak(ShownGlyph, "pc_text_glyph_shown")) |glyph_hook| {
+        shown = @bitCast(glyph_hook(@ptrCast(&commands), 1, @bitCast(glyph), @bitCast(x), @bitCast(y), @bitCast(x +% advance *% scale), @bitCast(advance)));
+    } else if (psx.weak(TextGlyph, "pc_text_glyph")) |glyph_hook| {
         glyph_hook(@ptrCast(&commands), 1, @bitCast(glyph), @bitCast(x), @bitCast(y), @bitCast(x +% advance *% scale), @bitCast(advance));
     }
     _ = cursor; // (the packet cursor is the items' markers': vs_scratch.nextPrim)
-    publish(character, x, y, advance, scale, style);
+    publish(character +% @as(c_int, @bitCast(shown -% glyph)), x, y, advance, scale, style);
     return @bitCast(x +% advance *% scale);
 }
 

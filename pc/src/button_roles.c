@@ -171,8 +171,9 @@ int pc_button_roles_shown(int button)
 }
 
 /* The game's ○ and × as drawn (RPC button_roles "drawn"; tests): [text,
- * sprite][○, ×] after the exchange, and how many were exchanged [text, sprite]. */
-static unsigned long symbols_drawn[2][2], symbols_swapped[2];
+ * sprite][○, ×] after the exchange, and how many were exchanged [text, sprite].
+ * Host state: a save state or a rewind does not change them. */
+static unsigned long symbols_drawn[2][2] __attribute__((section(".data.rood_host"))), symbols_swapped[2] __attribute__((section(".data.rood_host")));
 
 /* The game's ○ and × exchanged now: as the prompt icons, except where the
  * game's words name buttons the roles never move, even where that menu
@@ -186,7 +187,9 @@ static unsigned long symbols_drawn[2][2], symbols_swapped[2];
  *     its own control and follows.
  * The English data has no other ○ or × in its text. */
 #define MANUAL_COMMAND 10 /* Quick Manual: currentMenu 10 */
-static int symbols_exceptions = 1; /* RPC button_roles symbol_exceptions (tests: 0 exchanges those too) */
+/* RPC button_roles symbol_exceptions (tests: 0 exchanges those too). A host switch like the roles themselves: a save state or a rewind
+ * does not change it. */
+static int symbols_exceptions __attribute__((section(".data.rood_host"))) = 1;
 void pc_button_roles_symbol_exceptions(int on) { symbols_exceptions = on != 0; }
 static int symbols_swap(int text)
 {

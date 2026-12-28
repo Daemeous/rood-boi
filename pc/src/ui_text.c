@@ -1646,7 +1646,7 @@ static void shift_texels(uint32_t* w, int du)
 }
 
 #include "oracle.h"
-static void glyph_now(void* const* commands, int count, int glyph, int x, int y, int next_x, int advance)
+static int glyph_now(void* const* commands, int count, int glyph, int x, int y, int next_x, int advance)
 {
     /* The game's ○ / × follow the button roles (button_roles.c): the
      * packets show the other glyph, as if the game had set it. */
@@ -1680,6 +1680,7 @@ static void glyph_now(void* const* commands, int count, int glyph, int x, int y,
             t->glyph = (short)glyph, t->strip = (signed char)(count > 1 ? i : -1), t->align = (unsigned char)hint;
         }
     }
+    return glyph;
 }
 
 void pc_text_align_hint(int hint)
@@ -1700,6 +1701,13 @@ int pc_text_line_align_now(void)
 void pc_text_glyph(void* const* commands, int count, int glyph, int x, int y, int next_x, int advance)
 {
     glyph_now(commands, count, glyph, x, y, next_x, advance);
+}
+
+/* pc_text_glyph, and the glyph it was shown as (the button roles' ○ / ×, else `glyph`): a printer that also publishes the glyph to a
+ * native presenter (draw_items.c pc_dialogue_glyph) publishes this one, so the one decision serves both. */
+int pc_text_glyph_shown(void* const* commands, int count, int glyph, int x, int y, int next_x, int advance)
+{
+    return glyph_now(commands, count, glyph, x, y, next_x, advance);
 }
 static void status_now(const void* first, const void* end, const pc_text_typeset* typeset);
 
