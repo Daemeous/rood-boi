@@ -142,11 +142,31 @@ class SelectTest(unittest.TestCase):
         self.assertNotIn("the full suite", out.getvalue())
 
     def test_core_files_select_the_broad_set(self):
-        for path in ["pc/tools/rood_rpc.py", "pc/src/boot_runtime.c", "pc/src/game/SLUS_010.40/main.c"]:
+        for path in ["pc/tools/rood_rpc.py", "pc/src/boot_runtime.c"]:
             with self.subTest(path=path):
                 sel = self.select(path)
                 self.assertTrue(self.broad <= set(sel.reasons))
                 self.assertLess(len(sel.reasons), len(self.broad) + 10)
+
+    # main.c's suites beyond the broad set, each for what in main.c it covers: a rule that adds a suite main.c cannot
+    # affect, or loses one of these, fails by name.
+    MAIN_C_EXTRAS = {
+        "kept_runs_smoke": "_drawResetFade, the soft reset's draw at once",
+        "gimmick_fall_heap_smoke": "the heap's free check (ROOD_HEAP_CHECK)",
+        "heap_growth_smoke": "_growHeap and vs_main_initHeap",
+        "ui_ashley_smoke": "the model viewers' heap check reads vs_main_heapCapacity and main.c's growth",
+        "ui_bestiary_viewer_smoke": "the model viewers' heap check reads vs_main_heapCapacity and main.c's growth",
+        "load_screen_smoke": "the load picture and the vblank waits not slept (pc_room_load_begin)",
+        "room_load_smoke": "the load picture and the vblank waits not slept (pc_room_load_begin)",
+        "quit_smoke": "the quit to title hook in processPadState",
+        "file_cue_smoke": "pc_file_cue_hold",
+        "save_picture_smoke": "MENU7's save path waits in pc_file_cue_hold",
+    }
+
+    def test_main_c_selects_the_broad_set_and_its_named_extras(self):
+        sel = set(self.select("pc/src/game/SLUS_010.40/main.c").reasons)
+        self.assertTrue(self.broad <= sel, sorted(self.broad - sel))
+        self.assertEqual(sorted(sel - self.broad), sorted(self.MAIN_C_EXTRAS))
 
     def test_docs_and_selector_changes(self):
         self.assertFalse(self.select("pc/docs/Testing.md", "README.md").reasons)
