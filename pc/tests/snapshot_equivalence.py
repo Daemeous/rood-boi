@@ -27,10 +27,9 @@ by the game binary and the disc data) by the same harness
 (checkpoints.harness_key) is not validated again; --again does.
 
 The last line counts the checkpoints by how their states resume (the file
-header's kind): "field" and "effects" states resume at the phase loop with
-the heap, port arena and stack where the system places them; "stack" states
-on their saved game stack, at its recorded addresses, and fail: a checkpoint
-must resume elsewhere (none resumes on its stack since C6). The end states'
+header's kind, "field" or "effects"): at the phase loop, with the heap, port
+arena and stack where the system places them. No state resumes on its saved
+game stack (C9): a save outside the field wait is refused. The end states'
 differences name the raw pointers into a moved arena (snapshot_diff.py).
 """
 import argparse
@@ -99,8 +98,7 @@ def main():
             if not made:
                 failures.append(name)
     counted = {kind: sorted(n for n, k in kinds.items() if k == kind) for kind in sorted(set(kinds.values()))}
-    print("resume kinds: " + (", ".join(f"{kind} {len(n)}" + (f" ({', '.join(n)})" if kind == "stack" else "")
-                                       for kind, n in counted.items()) or "none recorded"))
+    print("resume kinds: " + (", ".join(f"{kind} {len(n)}" for kind, n in counted.items()) or "none recorded"))
     print("FAIL" if failures else "PASS", f"({', '.join(failures)} not exact)" if failures else
           f"({len(names) - len(skipped)} checkpoints exact)")
     return 1 if failures else 0

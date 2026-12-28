@@ -552,6 +552,7 @@
 #include "draw_items.h" /* pc_frame_view_last: it was called undeclared, returning int */
 #include "psx_types.h"
 #include "dev_layout.h"
+#include "snapshot.h" /* PC_SNAPSHOT_NOT_NOW */
 #include <errno.h>
 #include <fcntl.h>
 #include <math.h>
@@ -805,6 +806,12 @@ void pc_quit(void);
 static pc_rpc_peer snapshot_client;
 static int snapshot_pending;
 static enum { THEN_REPLY, THEN_EXIT, THEN_RESTART } snapshot_then;
+/* A save for the session (the auto-snapshot, a restart, a lost device, the bench) waits for the field wait when the game
+ * is outside it (the title's and a load's moments, PC_SNAPSHOT_NOT_NOW): for up to this many of the game's vsyncs (a
+ * paused game's do not pass). An RPC save to a path answers at once with the refusal; a quit leaves without one. */
+#define SNAPSHOT_WAIT_VSYNCS 600u
+static int snapshot_waits;
+static unsigned snapshot_wait_until; /* the vsync a waiting save gives up at (0: not waiting yet) */
 static char snapshot_id[64], snapshot_path[1024];
 /* snapshot mark/rewind: replies are deferred until on the game stack. */
 extern int pc_snapshot_mark_point(char*, int);
@@ -2041,6 +2048,7 @@ static void handle_method(int peer, const char* request)
             snapshot_client = current_client->peer;
             snapshot_pending = 1;
             snapshot_then = THEN_REPLY;
+            snapshot_waits = !strcmp(action, "autosave");
             strcpy(snapshot_id, id);
         } else if (!strcmp(action, "mark") || !strcmp(action, "rewind")) {
             if (!pc_snapshot_available() || !current_client || strlen(id) >= sizeof mark_id) {
@@ -2123,6 +2131,7 @@ static void handle_method(int peer, const char* request)
         snapshot_client = current_client->peer;
         snapshot_pending = 1;
         snapshot_then = THEN_RESTART;
+        snapshot_waits = 1;
         strcpy(snapshot_id, id);
     } else if (!strcmp(method, "wait")) {
         long long timeout = 1000;
@@ -6602,9 +6611,8 @@ static void quit_exit(void)
 }
 
 /* A pending RPC snapshot save, taken here on the game stack (between
- * frames, in pc_tick). In the process that resumes the file the call
- * returns again (pc_snapshot_point gives 1): no request is pending there,
- * and the game stays paused (pc_rpc_restored). */
+ * frames, in pc_tick). A process that resumes the file starts at the
+ * phase loop with no request pending, and stays paused (pc_rpc_restored). */
 static void take_snapshot(void)
 {
     if (!snapshot_pending)
@@ -6614,6 +6622,16 @@ static void take_snapshot(void)
     snapshot_pending = 0;
     char error[256] = "";
     int status = pc_snapshot_point(snapshot_path, error, (int)sizeof error);
+    if (status == PC_SNAPSHOT_NOT_NOW && snapshot_waits) {
+        if (!snapshot_wait_until)
+            snapshot_wait_until = pc_vsync_count() + SNAPSHOT_WAIT_VSYNCS;
+        if (pc_vsync_count() < snapshot_wait_until) { /* (taken at a later vsync: the request stays) */
+            snapshot_pending = 1;
+            snapshot_client = c;
+            return;
+        }
+    }
+    snapshot_wait_until = 0;
     if (status != 0)
         fprintf(stderr, "[snapshot] not saved: %s\n", error);
     if (client_open(c)) {
@@ -6640,6 +6658,7 @@ int pc_rpc_leave_saved(int restart)
     snapshot_client = 0;
     snapshot_pending = 1;
     snapshot_then = restart ? THEN_RESTART : THEN_EXIT;
+    snapshot_waits = 1;
     restart_paused = 0;
     return 1;
 }
@@ -6653,6 +6672,7 @@ int pc_rpc_bench_save(const char* path)
     snapshot_client = 0;
     snapshot_pending = 1;
     snapshot_then = THEN_REPLY;
+    snapshot_waits = 1;
     return 1;
 }
 /* ... and a restart resuming a saved one, at the next poll (paused as the RPC has it now). */
@@ -6683,6 +6703,7 @@ void pc_quit(void)
     snapshot_client = 0; /* a pending request is answered by the exit */
     snapshot_pending = 1;
     snapshot_then = THEN_EXIT;
+    snapshot_waits = 0;
 }
 /* A rewind re-enters the game at the mark's vsync boundary and runs that
  * vsync again (snapshot.c pc_snap_enter); only host statics identify the

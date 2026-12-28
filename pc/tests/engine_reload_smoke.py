@@ -308,13 +308,13 @@ def main():
     finally:
         game.close()
     # The native statics hold the last vsync's wall-clock time: compared
-    # without it, as snapshot_equivalence does, the game stack included.
+    # without it, as snapshot_equivalence does.
     differs = [k for k in STATE_KEYS if k != "state" and reloaded_end[k] != reference_end[k]]
     differs += snapshot_diff.diff(snapshot_diff.read(work / "reloaded-end.snap"),
                                   snapshot_diff.read(work / "reference-end.snap"),
-                                  snapshot_diff.Symbols(DEV / "rood_host"), stack=True)
+                                  snapshot_diff.Symbols(DEV / "rood_host"))
     check(not differs, f"{FRAMES} vsyncs on, the reloaded game and one never reloaded are in the same state "
-          "(guest memory, VRAM, native and overlay statics, SPU, the game's stack)")
+          "(guest memory, VRAM, native and overlay statics, SPU)")
     for line in differs[:20]:
         print("    " + str(line))
     menu_while_open(work, socket, env)

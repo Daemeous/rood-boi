@@ -15,14 +15,14 @@
  *    depend on that array existing;
  *  - the software SPU (audio_spu.cpp: the sound driver reads envelopes back);
  *  - the interactive fog's fields (fog_sim.cpp: host state that follows the game);
- *  - the game's call stack: the game runs on a stack at a fixed address
- *    (boot_runtime.c) and hands control to the host once per vsync through
- *    pc_vsync_boundary (boot_sdk.c's pc_vblank_wait calls it instead of
- *    pc_tick). The boundary records the game's callee-saved registers and
- *    stack pointer. A snapshot from the field's RPC phase saves those
- *    registers, the game portion of the stack and its stack canary.
- *    A restore reinstates that cut and services the restored field before
- *    entering the game's saved return address.
+ *  - not the game's call stack: the game hands control to the host once per
+ *    vsync through pc_vsync_boundary (boot_sdk.c's pc_vblank_wait calls it
+ *    instead of pc_tick), and a state is taken only where the field waits
+ *    (vs_main_phaseFieldWait): its continuation is a field of the state, so
+ *    a resume starts the game over on a fresh stack and enters the phase loop
+ *    there (pc_snapshot_enter_restored_phase), with the heap, port arena and
+ *    stack where the system places them. The title's and a load's moments
+ *    outside that wait are refused (PC_SNAPSHOT_NOT_NOW).
  * Host state (window, renderer, lights, editor, settings, RPC, input) is not
  * saved: the new process starts its own, and caches derived from the game
  * (the hardware VRAM target, native room/actor data) rebuild from the
@@ -476,6 +476,7 @@ static int advance_game_field(void (*start)(void), void (*resume)(void))
     return field_stage != GAME_FINISHED;
 }
 
+static void count_resume_kind(void);
 void pc_snapshot_run_fields(void (*start_game)(void))
 {
 #ifdef _WIN32
@@ -495,6 +496,7 @@ void pc_snapshot_run_fields(void (*start_game)(void))
     do {
         if (field_fresh)
             pc_field_begin();
+        count_resume_kind();
         pc_field_rpc();
         pc_field_reload();
         pc_field_prepare();
@@ -1910,12 +1912,11 @@ static uint64_t layout_key(void) { return &pc_snapshot_layout_key ? pc_snapshot_
  * statics' layout moved with it, which the layout key also says), and a state is valid for one build of the game's code anyway. */
 #define OLD_FORMAT "save state format changed: make a new state"
 #define MAGIC "ROODSNAP"
-#define VERSION 48 /* The spawn job keeps the actor an RPC removal asked for (enemy_spawn.c), and the models' and weapons' textures are placed images whose slot follows them under a shared image: a state from before is refused. (47: The sound stream's chunk and loop are named places (sound_stream.c), not addresses: a state from before holds them raw and is refused. 46: The disc reads' polls are gone: the story scene's sound-wait counters (story_boot.c) went with them, so a state from before has another layout and is refused. 45: The zone's room and enemy tables are spans of files (main.h vs_main_FileSpan, 8 bytes each), not 12-byte copies: a state from before holds the old tables and is refused. 44: No overlay file is read: the program loads, the menus and the effect files open their modules, and the main menu's background has its own buffer; a state from before holds the loaders' reads and is refused. 43: The game holds its disc reads as handles (game_cd_queue.h vs_main_DiscRead: slot and generation), and the read pool keeps no destination: a state from before holds slot pointers and is refused. 42: The images the game loads into pages it shares over time (the help, the end screens, the card sheet, the GIM pictures) are placed images with a retirement count, not homes: a save state from before is refused (its screens' images would be missing). 41: The game camera of the moment is kept (CHUNK_CAMERA): a state from before it is refused, as it would load the Map without its afterimage's frames. 40: The images the host places (boot_sdk.c pc_image_live, T5 S4) are game state: a save state from before them is refused, not loaded without them. 39: The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. 38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.) */
-#define STACK_REGION 1u
+#define VERSION 49 /* No state resumes on its saved game stack (C9, D4): the header keeps the floating-point control only, and a file holds no stack image. (48: The spawn job keeps the actor an RPC removal asked for (enemy_spawn.c), and the models' and weapons' textures are placed images whose slot follows them under a shared image: a state from before is refused. 47: The sound stream's chunk and loop are named places (sound_stream.c), not addresses: a state from before holds them raw and is refused. 46: The disc reads' polls are gone: the story scene's sound-wait counters (story_boot.c) went with them, so a state from before has another layout and is refused. 45: The zone's room and enemy tables are spans of files (main.h vs_main_FileSpan, 8 bytes each), not 12-byte copies: a state from before holds the old tables and is refused. 44: No overlay file is read: the program loads, the menus and the effect files open their modules, and the main menu's background has its own buffer; a state from before holds the loaders' reads and is refused. 43: The game holds its disc reads as handles (game_cd_queue.h vs_main_DiscRead: slot and generation), and the read pool keeps no destination: a state from before holds slot pointers and is refused. 42: The images the game loads into pages it shares over time (the help, the end screens, the card sheet, the GIM pictures) are placed images with a retirement count, not homes: a save state from before is refused (its screens' images would be missing). 41: The game camera of the moment is kept (CHUNK_CAMERA): a state from before it is refused, as it would load the Map without its afterimage's frames. 40: The images the host places (boot_sdk.c pc_image_live, T5 S4) are game state: a save state from before them is refused, not loaded without them. 39: The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. 38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.) */
 
 /* The name and section belong to the game's region, independent of its
- * address and position in the linker or overlay table. Reserve 0 for
- * non-memory chunks and 1 for the native stack image. */
+ * address and position in the linker or overlay table. Ids start at 2
+ * (0 tags non-memory chunks; 1 was a saved stack's image). */
 static uint32_t region_id(const range* r)
 {
     uint64_t hash = fnv(r->name, strlen(r->name) + 1, FNV0);
@@ -1945,9 +1946,9 @@ typedef struct {
     char magic[8];
     uint32_t version, pointer_size;
     uint64_t code_key, layout_key;
-    uint32_t vsync, reserved;
-    snap_context boundary;
-    uint64_t canary;
+    uint32_t vsync, reserved; /* reserved: the resume kind (field or effects: a state never resumes on its saved stack) */
+    uint32_t mxcsr;           /* the game's floating-point control at the boundary */
+    uint16_t fpu_cw, pad;
     uint64_t heap_capacity; /* vs_main_heapCapacity: the heap range's size follows from it, so a load sets it first */
 } header;
 typedef struct {
@@ -2122,8 +2123,8 @@ size_t pc_snapshot_stale_links(int* complete) { return scrub_old_heap(SCRUB_COUN
 size_t pc_snapshot_heap_links(int* complete) { return scrub_old_heap(SCRUB_PREVIEW, complete); }
 
 /* How a state taken now resumes (the header's kind): at the phase loop when the field waits there, with the effect pool
- * encoded when effects are live (they relocate, or the codec refuses them); on the saved stack when the field does not
- * wait. */
+ * encoded when effects are live (they relocate, or the codec refuses them). RESUME_STACK: the field does not wait, and
+ * no state is taken (pc_snapshot_point); the in-process tools (hash, census) still read the state then. */
 static int resume_kind_now(void)
 {
     const int field_wait = &vs_main_phaseFieldWait && vs_main_phaseFieldWait;
@@ -2134,15 +2135,20 @@ static int resume_kind_now(void)
     return effects == SNAPSHOT_EFFECTS_IDLE ? RESUME_FIELD : RESUME_EFFECTS;
 }
 
-/* RPC snapshot {action: "kind"}: how a state taken now resumes, and why (the effects' state). */
+/* The fields since boot by how a state taken at their boundary would resume (C9's gate: none on the saved stack). */
+static unsigned kind_fields[3];
+static void count_resume_kind(void) { kind_fields[resume_kind_now()]++; }
+
+/* RPC snapshot {action: "kind"}: how a state taken now resumes, and why (the effects' state), and the fields so far by kind. */
 int pc_snapshot_resume_kind(char* out, int size)
 {
     const int kind = resume_kind_now();
     const char* why = "not at the field wait";
     if (&vs_main_phaseFieldWait && vs_main_phaseFieldWait && pc_snapshot_effect_resume_why)
         pc_snapshot_effect_resume_why(&why);
-    return snprintf(out, (size_t)size, "{\"kind\":\"%s\",\"why\":\"%s\"}",
-        kind == RESUME_STACK ? "stack" : kind == RESUME_EFFECTS ? "effects" : "field", why);
+    return snprintf(out, (size_t)size, "{\"kind\":\"%s\",\"why\":\"%s\",\"fields\":{\"stack\":%u,\"field\":%u,\"effects\":%u}}",
+        kind == RESUME_STACK ? "stack" : kind == RESUME_EFFECTS ? "effects" : "field", why,
+        kind_fields[RESUME_STACK], kind_fields[RESUME_FIELD], kind_fields[RESUME_EFFECTS]);
 }
 
 /* The heap's used extent: its bytes up to the header of the free block that ends it (the free list is in address order,
@@ -2176,19 +2182,8 @@ static int write_memory(FILE* f, const range* r, const uint32_t* ids, int n, int
     return ok;
 }
 
-static int write_file(const char* path, uintptr_t sp, char* error, int esize)
+static int write_file(const char* path, int kind, char* error, int esize)
 {
-    size_t stack_size;
-    char* stack = pc_game_stack(&stack_size);
-    if (!stack) {
-        snprintf(error, (size_t)esize, "the game stack is not at its fixed address");
-        return -1;
-    }
-    char* top = stack + stack_size;
-    if (sp < (uintptr_t)stack || sp >= (uintptr_t)top) {
-        snprintf(error, (size_t)esize, "not on the game stack");
-        return -1;
-    }
     range r[MAX_RANGES];
     int n = ranges(r);
     uint32_t ids[MAX_RANGES];
@@ -2213,20 +2208,13 @@ static int write_file(const char* path, uintptr_t sp, char* error, int esize)
     h.layout_key = layout_key();
     h.vsync = pc_vsync_count();
     h.heap_capacity = snapshot_heap_capacity();
-    h.reserved = (uint32_t)resume_kind_now();
-    if (h.reserved != RESUME_STACK) {
-        h.boundary.mxcsr = pc_snap_boundary.mxcsr;
-        h.boundary.fpu_cw = pc_snap_boundary.fpu_cw;
-    } else {
-        h.boundary = pc_snap_boundary;
-        h.canary = game_canary;
-    }
+    h.reserved = (uint32_t)kind;
+    h.mxcsr = pc_snap_boundary.mxcsr;
+    h.fpu_cw = pc_snap_boundary.fpu_cw;
     int ok = fwrite(&h, sizeof h, 1, f) == 1;
     if (pc_sound_lock)
         pc_sound_lock(); /* the audio thread ticks the driver: not while its state is copied */
     ok = ok && write_memory(f, r, ids, n, h.reserved);
-    if (h.reserved == RESUME_STACK)
-        ok = ok && write_chunk(f, CHUNK_MEMORY, STACK_REGION, (void*)sp, (void*)sp, (uint64_t)((uintptr_t)top - sp));
     if (ok && pc_spu_state_size) {
         int size = pc_spu_state_size();
         void* spu = malloc((size_t)size);
@@ -2278,8 +2266,8 @@ static int write_file(const char* path, uintptr_t sp, char* error, int esize)
         snprintf(error, (size_t)esize, "writing %s failed", path);
         return -1;
     }
-    fprintf(stderr, "[snapshot] saved %s at vsync %u (%d ranges, stack %zu bytes)\n", path, h.vsync, n + 1,
-        (size_t)((uintptr_t)top - sp));
+    fprintf(stderr, "[snapshot] saved %s at vsync %u (%d ranges, %s)\n", path, h.vsync, n,
+        kind == RESUME_EFFECTS ? "effects" : "field");
     return 0;
 }
 
@@ -2289,7 +2277,7 @@ int pc_snapshot_available(void)
     return pc_game_stack(&size) != NULL;
 }
 
-/* Save the suspended game's stack and registers at the field boundary. */
+/* Save the game at the field boundary: 0, -1 with `error`, or PC_SNAPSHOT_NOT_NOW outside the field wait. */
 extern void pc_hwc_drain(void) __attribute__((weak)); /* hw_cmd.c: the renderer has applied everything posted and its GPU work is done */
 __attribute__((noinline)) int pc_snapshot_point(const char* path, char* error, int size)
 {
@@ -2303,7 +2291,15 @@ __attribute__((noinline)) int pc_snapshot_point(const char* path, char* error, i
         snprintf(error, (size_t)size, "not inside a vsync of the game (pc_tick through pc_vsync_boundary)");
         return -1;
     }
-    return write_file(path, CTX_SP(&pc_snap_boundary), error, size);
+    /* The title's and a load's moments outside the field wait are refused (D4): a state resumes at the phase loop, with the
+       heap, port arena and stack where the system places them, never on its saved stack. The callers that save for the
+       player's session (the auto-snapshot, a restart) wait for the next field wait. */
+    const int kind = resume_kind_now();
+    if (kind == RESUME_STACK) {
+        snprintf(error, (size_t)size, "%s", PC_SNAPSHOT_NOT_HERE);
+        return PC_SNAPSHOT_NOT_NOW;
+    }
+    return write_file(path, kind, error, size);
 }
 
 /* RPC snapshot {action:"autosave"}, restart and a clean quit: ROOD_AUTOSNAP,
@@ -2454,11 +2450,11 @@ static loaded* load(const char* path, header* h, int* count, const char** why)
         *why = OLD_FORMAT;
         goto fail;
     }
-    if (h->reserved > RESUME_EFFECTS) {
+    if (h->reserved != RESUME_FIELD && h->reserved != RESUME_EFFECTS) {
         *why = "unknown continuation kind";
         goto fail;
     }
-    if (h->reserved != RESUME_STACK && (h->boundary.mxcsr & 0xffff0000U)) {
+    if (h->mxcsr & 0xffff0000U) {
         *why = "invalid continuation floating-point control";
         goto fail;
     }
@@ -2518,7 +2514,6 @@ typedef struct {
     header h;
     loaded* chunks;
     int count;
-    char* stack_at; /* the saved stack's place (its sp at the boundary) */
 } prepared;
 
 static void discard(prepared* p)
@@ -2537,12 +2532,9 @@ static const char* prepare(const char* path, prepared* p)
     const char* why = NULL;
     header* hp = &p->h;
     p->count = 0;
-    p->stack_at = NULL;
     p->chunks = load(path, hp, &p->count, &why);
     loaded* chunks = p->chunks;
     int count = p->count;
-    size_t game_stack_size;
-    char* stack = pc_game_stack(&game_stack_size);
     /* The heap's range is as large as the state's capacity: set before the ranges are taken (and put back if the file is refused). */
     const unsigned kept_capacity = (unsigned)snapshot_heap_capacity();
     if (chunks && &vs_main_heapCapacity)
@@ -2553,7 +2545,6 @@ static const char* prepare(const char* path, prepared* p)
     int n = ranges(r), have_texmem = 0, camera_chunk = 0, memory_regions = 0;
     uint32_t ids[MAX_RANGES];
     unsigned char seen[MAX_RANGES] = { 0 };
-    char* stack_at = NULL;
     char* images[MAX_RANGES] = { 0 };
     size_t heap_end = 0; /* a heap saved by its used extent: the id of the header that ends it */
     if (chunks && !region_ids(r, n, ids))
@@ -2561,21 +2552,10 @@ static const char* prepare(const char* path, prepared* p)
     for (int i = 0; chunks && i < count && !why; i++) {
         const chunk* c = &chunks[i].c;
         if (c->tag == CHUNK_MEMORY) {
-            if (c->region == STACK_REGION) {
-                uintptr_t base = (uintptr_t)stack;
-                uintptr_t sp = CTX_SP(&hp->boundary);
-                if (hp->reserved != RESUME_STACK || !stack || stack_at || c->address != sp || sp < base || sp - base >= game_stack_size
-                    || c->size != game_stack_size - (sp - base))
-                    why = "invalid game stack region";
-                else
-                    stack_at = (char*)sp;
-                continue;
-            }
             int j = 0;
             while (j < n && ids[j] != c->region)
                 j++;
-            int moved_arena = j < n && hp->reserved != RESUME_STACK &&
-                (!strcmp(r[j].name, "heap") || !strcmp(r[j].name, "port"));
+            const int moved_arena = j < n && (!strcmp(r[j].name, "heap") || !strcmp(r[j].name, "port"));
             const int heap = j < n && !strcmp(r[j].name, "heap");
             if (j == n || seen[j] || (heap ? c->size > r[j].size : c->size != r[j].size) ||
                 (!moved_arena && c->address != (uintptr_t)r[j].start)) {
@@ -2622,25 +2602,19 @@ static const char* prepare(const char* path, prepared* p)
         why = "no texture memory chunk";
     if (chunks && !why && pc_scene_camera_state_size && !camera_chunk)
         why = "no camera chunk";
-    if (chunks && !why && !stack)
-        why = "the game stack is not at its fixed address";
-    if (chunks && !why && hp->reserved == RESUME_STACK && !stack_at)
-        why = "no game stack";
     if (chunks && !why && memory_regions != n)
         why = "missing ranges";
     if (chunks && !why) {
         link_location locations[LINK_COUNT];
         link_locations(r, n, locations);
-        if (hp->reserved != RESUME_STACK) {
-            const link_location loc = locations[LINK_FIELD_CONTINUATION];
-            int waiting;
-            if (loc.region < 0)
-                why = "missing field continuation";
-            else {
-                memcpy(&waiting, images[loc.region] + loc.offset, sizeof waiting);
-                if (waiting != 1)
-                    why = "invalid field continuation";
-            }
+        const link_location loc = locations[LINK_FIELD_CONTINUATION];
+        int waiting;
+        if (loc.region < 0)
+            why = "missing field continuation";
+        else {
+            memcpy(&waiting, images[loc.region] + loc.offset, sizeof waiting);
+            if (waiting != 1)
+                why = "invalid field continuation";
         }
         if (!why && heap_end) { /* that header is the free list's last (the list's own check then walks to it) */
             const link_location loc = locations[LINK_HEAP_HEAD];
@@ -2671,31 +2645,22 @@ static const char* prepare(const char* path, prepared* p)
             vs_main_heapCapacity = kept_capacity;
         discard(p);
     }
-    p->stack_at = stack_at;
     return why;
 }
 
-/* Write a prepared snapshot in, except the game stack (the caller's last
- * step: it may be running on it), and free its chunks: the stack image is
- * returned (the caller frees it). Guest memory is written before the SPU is
- * checked, so a failure there exits. */
+/* Write a prepared snapshot in and free its chunks. Guest memory is written
+ * before the SPU is checked, so a failure there exits. */
 static uint16_t restored_texmem[1024 * 512]; /* a state file's texture memory (CHUNK_TEXMEM) */
 static int have_texmem;
-static char* apply(prepared* p, const char* path, int replay_log, size_t* stack_bytes)
+static void apply(prepared* p, const char* path, int replay_log)
 {
-    char* stack_image = NULL;
     have_texmem = 0;
-    *stack_bytes = 0;
     if (pc_sound_lock)
         pc_sound_lock(); /* the audio thread ticks the driver: not while its state is copied */
     for (int i = 0; i < p->count; i++) {
         const chunk* c = &p->chunks[i].c;
         char* data = p->chunks[i].data;
         if (c->tag == CHUNK_MEMORY) {
-            if (c->region == STACK_REGION) {
-                stack_image = data, *stack_bytes = (size_t)c->size;
-                continue;
-            }
             memcpy(p->chunks[i].region_at, data, p->chunks[i].region_size); /* (a heap's extent padded to it) */
         } else if (c->tag == CHUNK_SPU) {
             if (!pc_spu_state_load || !pc_spu_state_load(data, (int)c->size)) {
@@ -2738,7 +2703,6 @@ static char* apply(prepared* p, const char* path, int replay_log, size_t* stack_
         pc_hwc_resync_texmem(restored_texmem);
     else if (pc_hwc_resync)
         pc_hwc_resync();
-    return stack_image;
 }
 
 /* The normal game entry reaches this on the fresh game stack. */
@@ -2750,18 +2714,14 @@ int pc_snapshot_enter_restored_phase(void)
     return 1;
 }
 
-/* Restart the host field using the dispatcher or the supported stack context. */
-static __attribute__((noreturn)) void enter_saved(prepared* p, char* stack_image, size_t stack_bytes)
+/* Start the game over on a fresh stack: it enters the restored field at the phase loop (pc_snapshot_enter_restored_phase). */
+static __attribute__((noreturn)) void enter_saved(const prepared* p)
 {
-    if (p->h.reserved != RESUME_STACK) {
-        pc_snap_boundary = p->h.boundary;
-        restore_explicit_field = 1;
-        return_to_host(host_restore_return);
-    }
-    memcpy(p->stack_at, stack_image, stack_bytes);
-    free(stack_image);
-    game_canary = (uintptr_t)p->h.canary;
-    pc_snap_resume_field(&p->h.boundary);
+    memset(&pc_snap_boundary, 0, sizeof pc_snap_boundary);
+    pc_snap_boundary.mxcsr = p->h.mxcsr;
+    pc_snap_boundary.fpu_cw = p->h.fpu_cw;
+    restore_explicit_field = 1;
+    return_to_host(host_restore_return);
 }
 
 static const char* requested_snapshot(int* strict)
@@ -2777,12 +2737,11 @@ static const char* requested_snapshot(int* strict)
 }
 
 /* Before the graphics driver maps memory, pick the reservation policy.
- * A field or effects state (no saved stack) resumes with its heap, port
+ * A state resumes with its heap, port
  * arena and stack where the system places them: its regions are bound by
  * name and its links by region and offset (snapshot_equivalence proves
  * it at every checkpoint, snapshot_census_smoke that no raw pointer is
- * left). A stack state keeps its recorded addresses (C9). A plain boot
- * uses the defaults, or the system's places under
+ * left). A plain boot uses the defaults, or the system's places under
  * ROOD_TEST_SNAPSHOT_RELOCATE=1 (the census finds raw pointers by their
  * values, which are then nothing like the small numbers near them). */
 void pc_snapshot_boot_mapping(uintptr_t* heap, uintptr_t* port, uintptr_t* stack)
@@ -2798,43 +2757,12 @@ void pc_snapshot_boot_mapping(uintptr_t* heap, uintptr_t* port, uintptr_t* stack
     if (!f)
         return;
     header h;
-    if (fread(&h, sizeof h, 1, f) != 1 || memcmp(h.magic, MAGIC, 8) ||
-        h.version != VERSION || h.pointer_size != sizeof(void*) ||
-        h.code_key != code_key() || h.layout_key != layout_key()) {
-        fclose(f);
-        return;
-    }
-    if (h.reserved != RESUME_STACK)
-        *heap = *port = *stack = 0;
-    else {
-        uintptr_t heap_at = 0, port_at = 0, stack_at = 0;
-        const range heap_region = { .name = "heap", .section = "" }, port_region = { .name = "port", .section = "" };
-        const uint32_t heap_id = region_id(&heap_region), port_id = region_id(&port_region);
-        for (int i = 0; i < MAX_RANGES + 8 && (!heap_at || !port_at || !stack_at); i++) {
-            chunk c;
-            if (fread(&c, sizeof c, 1, f) != 1 || c.tag == CHUNK_END)
-                break;
-            if (c.tag == CHUNK_MEMORY && c.region == heap_id &&
-                c.size <= ((h.heap_capacity + 0xFFFu) & ~(uint64_t)0xFFFu) && c.address <= UINTPTR_MAX - ROOD_HEAP_RESERVE)
-                heap_at = (uintptr_t)c.address;
-            if (c.tag == CHUNK_MEMORY && c.region == port_id && c.size == ROOD_PORT_SIZE &&
-                c.address <= UINTPTR_MAX - ROOD_PORT_SIZE)
-                port_at = (uintptr_t)c.address;
-            if (c.tag == CHUNK_MEMORY && c.region == STACK_REGION &&
-                c.address == CTX_SP(&h.boundary) && c.size <= ROOD_STACK_SIZE &&
-                c.address <= UINTPTR_MAX - c.size &&
-                c.address + c.size >= ROOD_STACK_SIZE)
-                stack_at = (uintptr_t)(c.address + c.size - ROOD_STACK_SIZE);
-            if (c.size > ROOD_HEAP_RESERVE || fseek(f, (long)c.size, SEEK_CUR))
-                break;
-        }
-        if (heap_at && port_at && stack_at) {
-            *heap = heap_at;
-            *port = port_at;
-            *stack = stack_at;
-        }
-    }
+    const int fits = fread(&h, sizeof h, 1, f) == 1 && !memcmp(h.magic, MAGIC, 8) && h.version == VERSION &&
+        h.pointer_size == sizeof(void*) && h.code_key == code_key() && h.layout_key == layout_key();
     fclose(f);
+    if (!fits)
+        return;
+    *heap = *port = *stack = 0;
 }
 
 /* Called by main instead of starting the game, after the window, audio and
@@ -2856,9 +2784,8 @@ void pc_snapshot_resume_if_requested(void)
         fprintf(stderr, "[snapshot] booting normally\n");
         return;
     }
-    size_t stack_bytes;
     /* This runs on the game thread's host stack, not the game's: no side stack. */
-    char* stack_image = apply(&p, path, 1, &stack_bytes);
+    apply(&p, path, 1);
     if (pc_rpc_restored)
         pc_rpc_restored();
     if (pc_window_resumed)
@@ -2869,7 +2796,7 @@ void pc_snapshot_resume_if_requested(void)
         pc_rpc_set_paused(0);
     fprintf(stderr, "[snapshot] resumed %s at vsync %u\n", path, p.h.vsync);
     fflush(stderr);
-    enter_saved(&p, stack_image, stack_bytes);
+    enter_saved(&p);
 }
 
 /* ---- loading in this process (the player's Load state) ---- */
@@ -2880,13 +2807,12 @@ static prepared pending;
 static char pending_path[1024];
 static __attribute__((noreturn)) void load_pending(void)
 {
-    size_t stack_bytes;
-    char* stack_image = apply(&pending, pending_path, 0, &stack_bytes);
+    apply(&pending, pending_path, 0);
     if (pc_input_rewound)
         pc_input_rewound(); /* a replay seeks again; held RPC input is dropped */
     fprintf(stderr, "[snapshot] loaded %s (saved at vsync %u)\n", pending_path, pending.h.vsync);
     fflush(stderr);
-    enter_saved(&pending, stack_image, stack_bytes);
+    enter_saved(&pending);
 }
 /* Load `path` into this process: does not return when it loads; -1 with
  * `error` when the file does not fit this build (nothing is changed then).
@@ -2904,10 +2830,6 @@ __attribute__((noinline)) int pc_snapshot_load_now(const char* path, char* error
     size_t game_stack_size;
     char* stack = pc_game_stack(&game_stack_size);
     const char* why = stack ? prepare(path, &pending) : "the game stack is not at its fixed address";
-    if (!why && pending.h.reserved == RESUME_STACK && pending.stack_at < stack + SIDE_STACK) {
-        discard(&pending);
-        why = "the saved game stack reaches the loader's side stack";
-    }
     if (why) {
         snprintf(error, (size_t)size, "%s", why);
         return -1;

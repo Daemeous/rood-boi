@@ -220,13 +220,13 @@ def main():
     finally:
         game.close()
     # The native statics hold the last vsync's wall-clock time: compared
-    # without it, as snapshot_equivalence does, the game stack included.
+    # without it, as snapshot_equivalence does.
     differs = [k for k in STATE_KEYS if k != "state" and later_moved[k] != later_original[k]]
     differs += snapshot_diff.diff(snapshot_diff.read(work / "moved-end.snap"),
                                   snapshot_diff.read(work / "original-end.snap"),
-                                  snapshot_diff.Symbols(original), stack=True)
+                                  snapshot_diff.Symbols(original))
     check(not differs, f"{FRAMES} vsyncs later the relinked and the original build are in the same state "
-          "(guest memory, VRAM, native and overlay statics, SPU, the game's stack)")
+          "(guest memory, VRAM, native and overlay statics, SPU)")
     for line in differs[:20]:
         print("    " + str(line))
 

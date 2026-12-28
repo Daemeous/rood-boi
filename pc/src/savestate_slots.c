@@ -17,6 +17,7 @@
  * "notice" (pc/src/hud), which rood.hud draws. */
 #include "platform.h"
 #include "game_clock.h" /* game time: pc_clock_seconds */
+#include "snapshot.h"    /* PC_SNAPSHOT_NOT_NOW */
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -115,8 +116,11 @@ void pc_savestate_poll(void)
     char path[64], error[256];
     slot_path(path, sizeof path);
     if (what == SAVE) {
-        if (pc_snapshot_point(path, error, (int)sizeof error) == 0)
+        const int status = pc_snapshot_point(path, error, (int)sizeof error);
+        if (status == 0)
             say("Saved to slot %d", slot);
+        else if (status == PC_SNAPSHOT_NOT_NOW) /* (the title's and a load's moments: D4) */
+            say("Can't save state here", 0);
         else {
             fprintf(stderr, "[savestate] slot %d not saved: %s\n", slot, error);
             say("Slot %d not saved", slot);

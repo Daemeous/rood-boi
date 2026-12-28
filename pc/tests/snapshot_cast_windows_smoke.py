@@ -158,8 +158,6 @@ def differences(a, b, symbols):
     xm, ym = snapshot_diff.moved_ranges(a), snapshot_diff.moved_ranges(b)
     out = {}
     for key in set(a["regions"]) | set(b["regions"]):
-        if key == snapshot_diff.STACK_REGION:
-            continue
         address, x = a["regions"].get(key, (None, None))
         _, y = b["regions"].get(key, (None, None))
         if x is None or y is None:

@@ -203,8 +203,7 @@ def verdict(name, card=None):
     directory, snap, ok, bad = _paths(name, card)
     key = harness_key()
     try:
-        if (json.loads(ok.read_text()).get("harness") == key and snap.exists()
-                and snapshot_diff.resume_kind(snap) != "stack"):  # (validate never passes one; nor a swapped file)
+        if json.loads(ok.read_text()).get("harness") == key and snap.exists():
             return "ok"
     except (OSError, ValueError):
         pass
@@ -270,10 +269,9 @@ def validate(name, card=None, work=None, log=print, kinds=None):
     """Boot to checkpoint `name`, save its snapshot WARMUP vsyncs before,
     resume it in a second process and compare the two over the warm-up and
     FRAMES vsyncs. Returns (snapshot path or None, report lines). Writes the
-    snapshot and <name>.ok / .bad into the cache. A field or effects state
-    resumes with the heap, the port arena and the stack where the system
-    places them (a stack state at its recorded addresses), so the hashes
-    compared are of the encoded state (links as region and offset).
+    snapshot and <name>.ok / .bad into the cache. A state resumes with the
+    heap, the port arena and the stack where the system places them, so the
+    hashes compared are of the encoded state (links as region and offset).
     kinds (a dict): the state's resume kind by name."""
 
     needs_card, at, _ = CHECKPOINTS[name]
@@ -349,7 +347,7 @@ def validate(name, card=None, work=None, log=print, kinds=None):
     in_warmup = [d[1:] for d in differs if d[0] < WARMUP - 1]
     after = [d[1:] for d in differs if d[0] >= WARMUP - 1]
     report.append(f"{name}: booted to vsync {at - WARMUP} in {boot_time:.1f}s (+{WARMUP + FRAMES} recorded), "
-                  f"resumed{' at addresses the system picked' if kind != 'stack' else ''} and recorded in {resume_time:.1f}s "
+                  f"resumed at addresses the system picked and recorded in {resume_time:.1f}s "
                   f"(resume kind {kind})")
     if in_warmup:
         report.append(f"  during the warm-up only (allowed): differs at {in_warmup[:6]}")
@@ -364,9 +362,7 @@ def validate(name, card=None, work=None, log=print, kinds=None):
     else:
         report.append(f"  frames identical from vsync +{first_image + 1} of the {WARMUP}-vsync warm-up on; "
                       f"game state identical at the checkpoint and the {FRAMES} vsyncs after it")
-    if kind == "stack":  # a state that cannot move is no pass, now or from the cache (C9 removes the rest)
-        report.append(f"  {name} resumes on its saved stack, at its recorded addresses")
-    good = (kind != "stack" and rewind_matches and not after and not lines and first_image is not None
+    good = (rewind_matches and not after and not lines and first_image is not None
             and first_image <= WARMUP - 1)
     if good:
         os.replace(part, snap)

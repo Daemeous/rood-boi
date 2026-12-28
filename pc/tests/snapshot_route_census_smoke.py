@@ -18,10 +18,8 @@ and stack where the system places them (ROOD_TEST_SNAPSHOT_RELOCATE=1, as snapsh
 - title_load: boots to the title and takes it at every vsync through Continue, the title's file menu and the load
   into the game.
 
-A census that lists a word, or refuses the state (a link that does not encode: the refusal names it), fails.
-A stack-kind state (the title and its file menu: one resumes at its recorded addresses, so its raw words are not
-moved) is checked as a save checks it instead: its encoded hash, which refuses a registered slot or a codec link
-that names no saved region.
+A census that lists a word, or refuses the state (a link that does not encode: the refusal names it), fails. So does
+a leg with a field outside the field wait (RPC snapshot kind's count: no state is taken there, C9 and D4).
 --burners loads the machine with CPU burners, varying where the host's threads are when the game steps.
 """
 import argparse
@@ -51,19 +49,15 @@ RELOCATE = {"ROOD_TEST_SNAPSHOT_RELOCATE": "1"}
 class Tally:
     def __init__(self, symbols, limit):
         self.symbols, self.limit, self.taken, self.bad = symbols, limit, 0, 0
+        self.stack = {}  # leg: the fields outside the field wait since boot (RPC snapshot kind's count)
+
+    def fields(self, game, leg):
+        self.stack[leg] = game.call("snapshot", action="kind")["fields"]["stack"]
 
     def take(self, game, label):
         results = []
         lines, count = census(game, self.symbols, label, self.limit, results)
         self.taken += 1
-        if results and results[0].get("kind") == "stack":
-            # (a stack state resumes at its recorded addresses: its raw words are not moved. What a save checks is
-            # checked: every registered slot and codec link names a saved region, by the encoded hash.)
-            try:
-                encoded = game.call("snapshot", action="hash")["encoded"]
-                lines, count = ([], 0) if encoded else ([f"{label}: no encoded hash"], 1)
-            except rood_rpc.RpcError as e:
-                lines, count = [f"{label}: {e}"], 1
         if count:
             self.bad += count
             print("\n".join(lines), flush=True)
@@ -98,6 +92,7 @@ def route(card, tally, every, log):
                 game.run(every)
                 tally.take(game, f"in {room[0]}-{room[1]}, vsync {game.status()['vsync']}")
         arrived = (game.state()["zone"], game.state()["room"]) == ROOMS[-1]
+        tally.fields(game, "route")
     finally:
         game.close()
     return arrived
@@ -126,6 +121,7 @@ def game_over(card, tally, log):
         game.until(exiting, step=1, what="Game Over's exit")
         censused(game, tally, "continue's load menu")
         game.run(240)
+        tally.fields(game, "game_over")
     finally:
         game.close()
 
@@ -143,6 +139,7 @@ def file_menu(card, tally, log):
         game.press("cross", vsyncs=3, settle=60)  # NO: nothing saved
         for _ in range(4):
             game.press("triangle", vsyncs=3, settle=40)
+        tally.fields(game, "file_menu")
     finally:
         game.close()
 
@@ -152,6 +149,7 @@ def title_load(card, tally, log):
     try:
         censused(game, tally, "title > continue")
         continue_game(game)
+        tally.fields(game, "title_load")
     finally:
         game.close()
 
@@ -192,7 +190,10 @@ def main():
             b.wait()
     if not arrived:
         print("FAIL: the route did not arrive in", ROOMS[-1])
-    failed = tally.bad or not arrived
+    outside = sum(tally.stack.values())
+    print(("FAIL: " if outside else "ok:   ") + "fields outside the field wait: "
+          + ", ".join(f"{k} {v}" for k, v in tally.stack.items()))
+    failed = tally.bad or not arrived or outside
     print("FAIL" if failed else "PASS", f"({tally.bad} raw pointers or refusals in {tally.taken} censuses)")
     return 1 if failed else 0
 

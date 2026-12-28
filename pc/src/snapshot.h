@@ -12,6 +12,11 @@
 #define PC_SAVED_STATE __attribute__((section("rood_state_data")))
 #endif
 
+/* pc_snapshot_point's answer when the game is outside the field wait (the title's and a load's moments, D4): no state is
+ * taken there, and a caller that saves for the session tries again at the next vsync. The error text says so. */
+#define PC_SNAPSHOT_NOT_NOW (-2)
+#define PC_SNAPSHOT_NOT_HERE "not at the field wait: a state is taken where the field waits (not mid-title or mid-load)"
+
 /* A saved static its owner identifies as `count` native pointers (into the heap, the port arena or the saved
  * statics; null allowed): a state file holds each as a named region and an offset, so it resumes with the arenas
  * elsewhere. One line beside the static, at file scope:
