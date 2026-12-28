@@ -2021,20 +2021,53 @@ void pc_texture_copy(int sx, int sy, int dx, int dy, int w, int h)
 }
 
 extern void pc_frame_published_blend(int) __attribute__((weak)); /* draw_items.c */
+/* The draw mode (GP0 E1's bits: the page, the blend, dither and the display bits), from the decoder or an item. */
+static void draw_mode_set(unsigned mode)
+{
+    drawn_blend = (int)(mode >> 5 & 3);
+    tpage = (int)(mode & 0x7ff);
+}
+/* The commands decoded for draw items (RPC draw_state item_words; host counts): by class, state (GP0 E1-E6 and copies), polygons, lines,
+ * rectangles and the rest (native markers). B9 takes the classes off words one slice at a time: state is 0 from S2. */
+static unsigned long long item_words[5] PC_HOST;
+static int decoding_item PC_HOST;
+/* The draw modes the item being drawn sets around its primitive (pc_draw_item_packet): before it (a bracketed primitive's), after it (the
+ * bracket's end, the mode an AFTER item leaves). Applied as values; the stream digest takes them with the primitive's words, as one packet. */
+static const unsigned* item_lead PC_HOST;
+static const unsigned* item_tail PC_HOST;
+static int item_leads PC_HOST, item_tails PC_HOST;
 static void commands(uint32_t* p, unsigned n)
 {
     unsigned i = 0;
+    const int modes = decoding_item && item_leads + item_tails > 0;
     if (pc_stream_on) {
+        uint32_t with[256];
+        const uint32_t* words = p;
+        unsigned count = n;
+        if (modes && n + (unsigned)(item_leads + item_tails) <= 256) {
+            count = 0;
+            for (int k = 0; k < item_leads; k++)
+                with[count++] = 0xe1000000u | (item_lead[k] & 0xffffffu);
+            memcpy(with + count, p, n * sizeof *p), count += n;
+            for (int k = 0; k < item_tails; k++)
+                with[count++] = 0xe1000000u | (item_tail[k] & 0xffffffu);
+            words = with;
+        }
         if (stream_direct())
-            PC_HWC_SYNC(), pc_stream_apply_words(p, n);
+            PC_HWC_SYNC(), pc_stream_apply_words(words, count);
         else
-            pc_hwc_stream_words(p, n);
+            pc_hwc_stream_words(words, count);
     }
+    if (modes)
+        for (int k = 0; k < item_leads; k++)
+            draw_mode_set(item_lead[k]);
     while (i < n) {
         unsigned code = p[i] >> 24;
+        if (decoding_item)
+            ++item_words[code >= 0xe1 && code <= 0xe6 ? 0 : (code & 0xe0) == 0x80 ? 0 : (code & 0xe0) == 0x20 ? 1 : (code & 0xe0) == 0x40 ? 2
+                : (code & 0xe0) == 0x60 ? 3 : 4];
         if (code == 0xe1) {
-            drawn_blend = (int)(p[i] >> 5 & 3);
-            tpage = p[i++] & 0x7ff;
+            draw_mode_set(p[i++]);
             continue;
         }
         if (code == 0xe2) {
@@ -2156,6 +2189,9 @@ static void commands(uint32_t* p, unsigned n)
         fprintf(stderr, "GPU opcode 0x%02x (%u words remain)\n", code, n - i);
         pc_unimplemented("GPU command");
     }
+    if (modes)
+        for (int k = 0; k < item_tails; k++)
+            draw_mode_set(item_tail[k]);
 }
 /* Native draw lists (render.c) sit in the ordering table as marker packets:
  * GPU no-ops here, drawn by the hardware path at their place. */
@@ -2364,7 +2400,7 @@ void pc_draw_packet(void* data, int chain)
     pc_cost_end(PC_COST_DRAW, cost);
 }
 /* A packet lowered from a draw item (draw_items.c): drawn as one member of an ordering table. */
-void pc_draw_item_packet(void* packet)
+void pc_draw_item_packet(void* packet, const unsigned* lead, int leads, const unsigned* tail, int tails)
 {
     /* An item that made only self-contained records (lines, triangles, state: hw_cmd.c `batchable`) stays pending: applied with
      * the next hook's sync, a full buffer or the walk's end, in batches (on the renderer thread one wait for many items instead of
@@ -2379,10 +2415,91 @@ void pc_draw_item_packet(void* packet)
     }
     pc_hwc_reads_game = 0;
     pc_hw_meter_walk(1);
+    decoding_item = 1;
+    item_lead = lead, item_leads = leads, item_tail = tail, item_tails = tails;
     draw_packet(packet, 2);
+    item_lead = item_tail = NULL, item_leads = item_tails = 0;
+    decoding_item = 0;
     if (item_sync == 1 || (item_sync == 2 && pc_hwc_reads_game))
         PC_HWC_SYNC();
     pc_hw_meter_walk(0);
+}
+/* The draw state an item sets (draw_items.c draw_one: a state item, a draw mode, a texture window, the mode a bracketed primitive draws
+ * with or leaves after it), applied as it is: no words are decoded for it (B9 S2). What it sets is the walk's running state, the statics
+ * above (tpage, drawn_blend, texture_window, mask_set and mask_check, draw_area): saved state, so a state restored between two items draws
+ * on with what the first left. The stream digest still takes each as the GP0 word it was (B9 S8 hashes items). */
+static void stream_item_state(const uint32_t* w, unsigned n)
+{
+    if (!pc_stream_on)
+        return;
+    if (stream_direct())
+        PC_HWC_SYNC(), pc_stream_apply_words(w, n);
+    else
+        pc_hwc_stream_words(w, n);
+}
+void pc_draw_state_mode(unsigned mode)
+{
+    draw_mode_set(mode);
+    stream_item_state((const uint32_t[1]) { 0xe1000000u | (mode & 0xffffffu) }, 1);
+}
+void pc_draw_state_window(pc_tex_window window)
+{
+    texture_window = window;
+    stream_item_state((const uint32_t[1]) { 0xe2000000u | pc_tex_window_e2(window) }, 1);
+}
+void pc_draw_state_mask(int set)
+{
+    mask_set = set ? 1u : 0u;
+    mask_check = 0;
+    stream_item_state((const uint32_t[1]) { 0xe6000000u | mask_set }, 1);
+}
+/* The drawing area's corners (left, top, right, bottom, inclusive, where they lie) and, with `offset`, the draw offset (else kept). */
+void pc_draw_state_area(int left, int top, int right, int bottom, const int* offset)
+{
+    const uint32_t words[3] = { 0xe3000000u | ((uint32_t)top & 0x3ffu) << 10 | ((uint32_t)left & 0x3ffu),
+        0xe4000000u | ((uint32_t)bottom & 0x3ffu) << 10 | ((uint32_t)right & 0x3ffu),
+        offset ? 0xe5000000u | ((uint32_t)offset[1] & 0x7ffu) << 11 | ((uint32_t)offset[0] & 0x7ffu) : 0 };
+    left &= 1023, right &= 1023, top &= 511, bottom &= 511;
+    int origin[2];
+    area_origin(origin);
+    draw_area_where((const int[4]) { left, top, right + 1 - left, bottom + 1 - top }, origin);
+    if (offset) {
+        const int clip[4] = { draw_area.clip[0], draw_area.clip[1], draw_area.clip[2], draw_area.clip[3] };
+        draw_area_where(clip, (const int[2]) { (int32_t)((uint32_t)offset[0] << 21) >> 21, (int32_t)((uint32_t)offset[1] << 21) >> 21 });
+    }
+    stream_item_state(words, offset ? 3 : 2);
+}
+/* A copy within VRAM (x, y, w, h to dx, dy, where they lie). */
+void pc_draw_state_copy(int x, int y, int dx, int dy, int w, int h)
+{
+    const unsigned sx = (unsigned)x & 1023, sy = (unsigned)y & 511, tx = (unsigned)dx & 1023, ty = (unsigned)dy & 511;
+    const unsigned cw = (((unsigned)w - 1) & 1023) + 1, ch = (((unsigned)h - 1) & 511) + 1;
+    const uint32_t words[5] = { 0x01000000u, 0x80000000u, ((uint32_t)y & 0xffffu) << 16 | ((uint32_t)x & 0xffffu), ((uint32_t)dy & 0xffffu) << 16 | ((uint32_t)dx & 0xffffu),
+        ((uint32_t)h & 0xffffu) << 16 | ((uint32_t)w & 0xffffu) };
+    stream_item_state(words, 5); /* (with the no-op word SetDrawMove's packet began with) */
+    copy_texture_region(sx, sy, tx, ty, cw, ch);
+}
+/* The draw state in `a` (the drawing area) and the walk's mode and mask bits (photo effects, RPC draw_state). */
+static void draw_state_of(photo_effect_draw_state* state, const pc_hwc_draw_area* a)
+{
+    *state = (photo_effect_draw_state){ a->frame, { a->local[0], a->local[1], a->local[2], a->local[3] }, { a->offset[0], a->offset[1] },
+        (unsigned)tpage, mask_set, mask_check, { 0, 0, 0 } };
+}
+/* RPC draw_state: the walk's running draw state and the commands decoded for items ({reset}: the counts zeroed). */
+int pc_draw_state_json(char* out, int size, int reset)
+{
+    const pc_hwc_draw_area* a = &draw_area; /* (as it is: an area not named yet is not named here) */
+    photo_effect_draw_state st;
+    draw_state_of(&st, a);
+    const int n = snprintf(out, (size_t)size,
+        "{\"mode\":%u,\"blend\":%d,\"window\":%u,\"mask_set\":%u,\"mask_check\":%u,\"area\":{\"frame\":%d,\"local\":[%d,%d,%d,%d],"
+        "\"offset\":[%d,%d],\"clip\":[%d,%d,%d,%d]},\"item_words\":{\"state\":%llu,\"poly\":%llu,\"line\":%llu,\"rect\":%llu,\"other\":%llu}",
+        st.mode, drawn_blend, pc_tex_window_word(texture_window), st.mask_set, st.mask_check, a->frame, a->local[0], a->local[1], a->local[2],
+        a->local[3], a->offset[0], a->offset[1], a->clip[0], a->clip[1], a->clip[2], a->clip[3], item_words[0], item_words[1], item_words[2],
+        item_words[3], item_words[4]);
+    if (reset)
+        memset(item_words, 0, sizeof item_words);
+    return n;
 }
 /* The photo mode's hidden game 2D (photo.cpp, rood.ui.hide{game2d}): in the field's ordering tables
  * (vs_render_legacyOrderingTables, 0x822 entries each, drawn from the far end), the packets linked at entries below
@@ -2868,8 +2985,6 @@ void pc_battle_frame_complete(void)
 
 void pc_photo_effect_draw_state(photo_effect_draw_state* state)
 {
-    const pc_hwc_draw_area* a = area_now();
-    *state = (photo_effect_draw_state){ a->frame, { a->local[0], a->local[1], a->local[2], a->local[3] }, { a->offset[0], a->offset[1] },
-        (unsigned)tpage, mask_set, mask_check, { 0, 0, 0 } };
+    draw_state_of(state, area_now());
     pc_frames_state_now(&state->frames);
 }

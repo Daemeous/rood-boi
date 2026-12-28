@@ -279,8 +279,15 @@ no difference, vk_validation, frame_cost no worse, Windows, 4K captures). Each i
    No E1/E2/E3/E6 word is lowered. Where the state lives: the state the game asked for is in the items (the state kinds and each item's
    mode, `before`/`after` and window fields), which are saved in `pc_item_frame`. The walk's running state is the statics the decoder
    kept: `boot_runtime.c` `tpage`, `drawn_blend`, `texture_window`, `mask_set`/`mask_check` and `draw_area`. They are saved state as they
-   are now, set in item order from those fields instead of from words, so they are deterministic and restored with the items. Fail-before: a new per-frame count of the GP0 words decoded for items, by class (added to RPC `hw_meter`
-   in this slice), shows the state class at 0. It is about 83000 a room tour before.
+   are now, set in item order from those fields instead of from words, so they are deterministic and restored with the items. Fail-before: the commands decoded for items, by class
+   (RPC `draw_state` `item_words`, new in this slice; item_state_smoke), show the state class at 0. It is about 83000 a room tour before.
+   Done (12-27): `draw_one` calls `boot_runtime.c` `pc_draw_state_mode` / `_window` / `_mask` / `_area` / `_copy`; `lower` drawn gives the
+   primitive's words alone; the modes a bracketed or AFTER item sets around its primitive go with its packet as values
+   (`pc_draw_item_packet` lead and tail). The stream digest still takes each state as the word it was until slice 8: over the ending
+   route every frame's words are the same as before; the one difference is the renderer's attribute note for a state-only packet, which
+   no longer exists (the first frame's, carried by the chained digest). item_state_smoke also covers the
+   inherited mode (in the walk, among a text record's items, in kept runs, at RPC `item_draw`) and the walk's state through a save state
+   resumed in a new process.
 3. Rectangles drawn as items (`pc_hw_item` for `PC_ITEM_TILE` and `_SPRITE`: `pc_hwc_rect` from the item's fields; the texture sample and
    2D bounds as the decoder made them). Fail-before: the same count, rectangles at 0. ui_text_snap and popup suites stay green.
    The rectangle hook's game read (`pc_hwc_reads_game`: the printers' strings found by the packet's command word) takes the item instead.

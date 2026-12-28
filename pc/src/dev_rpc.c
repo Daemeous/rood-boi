@@ -205,6 +205,9 @@
  *                                store: read as the game's StoreImage (the drawn frame's pixels)
  *   gpu_dump {path, replay, composed}      write the scaled hardware VRAM target as a PPM
  *                                (replay: the last interpolated frame's)
+ *   draw_state {reset}           the walk's running draw state, the commands the GPU
+ *                                decoder took for draw items by class, and the
+ *                                primitives drawn in the inherited mode by where
  *   item_draw {items, texture_x, texture_y, texture_w, texture_h, texture,
  *              area_x, area_y, area_w, area_h, offset_x, offset_y, frame,
  *              fill, then_frame, then_area_w, then_area_h, then_items, then_reset}
@@ -1670,7 +1673,7 @@ static const struct rpc_method {
     CUT("action"), CUT("actor_rim"), CUT("actors"), CUT("anim_trace"), CUT("asset_spans"), CUT("battle_state"), CUT("battle_targets"), CUT("bubbles"),
     CUT("button_prompts"), CUT("button_roles"), CUT("camera_eye"), CUT("camera_options"), CUT("camera_stick"), CUT("card"),
     CUT("chest"), CUT("classic"), CUT("combine_preview"), CUT("container"), CUT("cutscene"), CUT("data"), CUT("device_lose"),
-    CUT("digest"), CUT("editor_camera"), CUT("editor_command"), CUT("editor_handles"), CUT("editor_input"),
+    CUT("digest"), CUT("draw_state"), CUT("editor_camera"), CUT("editor_command"), CUT("editor_handles"), CUT("editor_input"),
     CUT("editor_inspect"), CUT("editor_library"), CUT("editor_overlay"), CUT("editor_place"), CUT("editor_schema"),
     CUT("editor_select"), CUT("editor_shell"), CUT("editor_snap"), CUT("editor_transform"), CUT("editor_ui"),
     CUT("editor_undo"), CUT("editor_view"), CUT("effect_sites"), CUT("emissive"), CUT("end_screen_font"), CUT("ending"), CUT("environment"),
@@ -4703,6 +4706,25 @@ static void handle_method(int peer, const char* request)
             return;
         }
         pc_rt_direct_json(result, (int)sizeof result);
+        reply(peer, id, result);
+    } else if (!strcmp(method, "draw_state")) {
+        /* The walk's running draw state (boot_runtime.c: the draw mode's page and blend, the texture window, the mask bits, the drawing
+         * area), the commands decoded for items by class, and the primitives drawn in the inherited mode by where (draw_items.c).
+         * {reset: true} zeroes the counts. */
+        extern int pc_draw_state_json(char* out, int size, int reset) __attribute__((weak));
+        extern void pc_frame_inherited(unsigned long long out[4], int reset) __attribute__((weak));
+        int flag = 0;
+        if (params)
+            bool_value(member(params, "reset"), &flag);
+        if (!pc_draw_state_json || !pc_frame_inherited) {
+            fail(peer, id, -32000, "no draw walk in this build");
+            return;
+        }
+        unsigned long long inherit[4];
+        int n = pc_draw_state_json(result, (int)sizeof result, flag);
+        pc_frame_inherited(inherit, flag);
+        snprintf(result + n, sizeof result - (size_t)n, ",\"inherited\":{\"walk\":%llu,\"published\":%llu,\"kept\":%llu,\"now\":%llu}}",
+            inherit[0], inherit[1], inherit[2], inherit[3]);
         reply(peer, id, result);
     } else if (!strcmp(method, "hw_meter")) {
         /* The renderer hook meter (hw_meter.h, T1 plan R0; ROOD_HW_METER=1): every pc_hw_* hook's calls, those made inside the

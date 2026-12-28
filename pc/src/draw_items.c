@@ -721,8 +721,24 @@ static const void* sites[SITES];
         } \
     } while (0)
 
-/* boot_runtime.c: one lowered packet drawn as a member of an ordering table. */
-extern void pc_draw_item_packet(void* packet);
+/* boot_runtime.c: one lowered primitive drawn as a member of an ordering table, with the draw modes the item sets before and after it. */
+extern void pc_draw_item_packet(void* packet, const unsigned* lead, int leads, const unsigned* tail, int tails);
+/* boot_runtime.c: the draw state an item sets, applied as it is (B9 S2: draw_one). */
+extern void pc_draw_state_mode(unsigned mode);
+extern void pc_draw_state_window(pc_tex_window window);
+extern void pc_draw_state_mask(int set);
+extern void pc_draw_state_area(int left, int top, int right, int bottom, const int* offset);
+extern void pc_draw_state_copy(int x, int y, int dx, int dy, int w, int h);
+/* The primitives drawn in the mode the walk was left in (mode PC_ITEM_INHERIT; RPC draw_state; host counts), by where they were drawn: the
+ * walk, a record's published items (a text record took them), a kept run, RPC item_draw. */
+static unsigned long long inherited[4] __attribute__((section(".bss.rood_host")));
+static int drawing_now __attribute__((section(".bss.rood_host")));
+void pc_frame_inherited(unsigned long long out[4], int reset)
+{
+    memcpy(out, inherited, sizeof inherited);
+    if (reset)
+        memset(inherited, 0, sizeof inherited);
+}
 extern void pc_hwc_frame_room(void); /* hw_cmd.c */
 extern void pc_hwc_begin_ot(void); /* hw_cmd.c */
 extern void pc_hwc_end_ot(void);
@@ -2234,8 +2250,8 @@ static const pc_item* traced_place(const pc_item* it, pc_item* moved)
     return moved;
 }
 
-/* The words of `it` at `p` (after a tag word); returns how many. drawn: as draw_one draws it (the end screen's font places), else
- * as the game placed it. */
+/* The words of `it` at `p` (after a tag word); returns how many. drawn: as draw_one draws it (the end screen's font places), its primitive
+ * alone (draw_one applies the state it sets: a state item is never lowered drawn), else as the game placed it, state words included. */
 static unsigned lower(const pc_item* it, uint32_t* p, int drawn)
 {
     unsigned n = 0;
@@ -2243,7 +2259,7 @@ static unsigned lower(const pc_item* it, uint32_t* p, int drawn)
     if (drawn)
         it = traced_place(it, &moved);
     uint32_t semi = it->flags & PC_ITEM_SEMI ? 2u : 0u, raw = it->flags & PC_ITEM_RAW ? 1u : 0u;
-    if (it->flags & PC_ITEM_BRACKET) /* (dither off: a textured polygon's page is in its own words) */
+    if ((it->flags & PC_ITEM_BRACKET) && !drawn) /* (dither off: a textured polygon's page is in its own words) */
         p[n++] = 0xe1000000u | (it->kind == PC_ITEM_LINE ? it->mode & 0x1ffu : 0u);
     switch (it->kind) {
     case PC_ITEM_MODE_SET:
@@ -2269,9 +2285,7 @@ static unsigned lower(const pc_item* it, uint32_t* p, int drawn)
         p[n++] = 0xe6000000u | (it->x[0] ? 1u : 0u);
         break;
     case PC_ITEM_AREA: {
-        int top = it->y[0], bottom = it->y[0] + it->h - 1; /* (the end screen's wheel at rest: its window's lines and the font's margin) */
-        if (drawn && it->call && pc_ui_traced_area)
-            pc_ui_traced_area(it->call, &top, &bottom);
+        int top = it->y[0], bottom = it->y[0] + it->h - 1;
         p[n++] = 0xe3000000u | ((uint32_t)top & 0x3ffu) << 10 | ((uint32_t)it->x[0] & 0x3ffu);
         p[n++] = 0xe4000000u | ((uint32_t)bottom & 0x3ffu) << 10 | ((uint32_t)(it->x[0] + it->w - 1) & 0x3ffu);
         if (it->flags & PC_ITEM_OFFSET)
@@ -2317,9 +2331,9 @@ static unsigned lower(const pc_item* it, uint32_t* p, int drawn)
         break;
     }
     }
-    if (it->flags & PC_ITEM_BRACKET)
+    if ((it->flags & PC_ITEM_BRACKET) && !drawn)
         p[n++] = 0xe1000200u;
-    if (it->flags & PC_ITEM_AFTER)
+    if ((it->flags & PC_ITEM_AFTER) && !drawn)
         p[n++] = 0xe1000000u | it->after;
     return n;
 }
@@ -2539,9 +2553,9 @@ void pc_frame_draw_now(int first)
     kept_flush();
     const int swept = text_swept;
     text_swept = pc_item_frame.count; /* (no text records: the items are given back) */
-    pc_frame_drawing_immediate = 1, made_order = 1;
+    pc_frame_drawing_immediate = 1, made_order = 1, drawing_now = 1;
     draw_run(first, pc_item_frame.count - first);
-    pc_frame_drawing_immediate = 0, made_order = 0; /* (what it recorded stays batched, as a packet's did) */
+    pc_frame_drawing_immediate = 0, made_order = 0, drawing_now = 0; /* (what it recorded stays batched, as a packet's did) */
     text_swept = swept;
     pc_frame_rewind(first);
 }
@@ -2584,37 +2598,67 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
     pc_frame_drawing_wire = it->flags & PC_ITEM_WIRE ? it->wire : NULL;
     pc_frame_drawing_sphere = index >= 0 && index < ITEMS && it->kind == PC_ITEM_LINE ? sphere_item[index] : 0;
     pc_frame_drawing_sub = it->has_sub ? it->sub : NULL;
+    /* The state it sets is applied as it is (boot_runtime.c pc_draw_state_*), in the order its words had: the texture window, the mode set
+     * before it, the state item itself or the mode it draws with, then its primitive, then the mode left after it. */
     if ((it->flags & PC_ITEM_WINDOW) && pc_tex_window_word(it->tw) != window) {
-        at[18] = 0x01ffffffu; /* one word: GP0 E2, the texture window */
-        at[19] = 0xe2000000u | pc_tex_window_e2(it->tw);
+        pc_draw_state_window(it->tw);
         window = pc_tex_window_word(it->tw);
-        pc_draw_item_packet(at + 18);
     }
     if (textured_poly && (it->flags & PC_ITEM_BEFORE) && it->before != mode) {
-        at[0] = 0x01ffffffu; /* one word: GP0 E1, set before the polygon (its dither bits stay) */
-        at[1] = 0xe1000000u | it->before;
+        pc_draw_state_mode(it->before); /* (set before the polygon: its dither bits stay) */
         mode = it->before;
-        pc_draw_item_packet(at);
     }
-    if (it->kind == PC_ITEM_MODE_SET && it->mode != PC_ITEM_INHERIT)
-        mode = it->mode; /* (its packet is the mode) */
-    if (it->kind == PC_ITEM_AREA || it->kind == PC_ITEM_MODE_SET || it->kind == PC_ITEM_MASK || it->kind == PC_ITEM_COPY || it->kind == PC_ITEM_NATIVE) {
-        /* (a state: no draw mode of its own) */
-    } else if (it->flags & PC_ITEM_BRACKET)
-        mode = 0x200; /* (its words end with the mode set) */
-    else if (!textured_poly && it->mode != PC_ITEM_INHERIT && it->mode != mode) {
-        at[0] = 0x01ffffffu; /* one word: GP0 E1, as SetDrawTPage wrote */
-        at[1] = 0xe1000000u | it->mode;
+    const int state = it->kind == PC_ITEM_AREA || it->kind == PC_ITEM_MODE_SET || it->kind == PC_ITEM_MASK || it->kind == PC_ITEM_COPY;
+    if (it->kind == PC_ITEM_MODE_SET) {
+        if (it->mode != PC_ITEM_INHERIT) { /* (INHERIT: a texture window alone) */
+            pc_draw_state_mode(it->mode);
+            mode = it->mode;
+        }
+    } else if (it->kind == PC_ITEM_AREA) {
+        int top = it->y[0], bottom = it->y[0] + it->h - 1; /* (the end screen's wheel at rest: its window's lines and the font's margin) */
+        if (it->call && pc_ui_traced_area)
+            pc_ui_traced_area(it->call, &top, &bottom);
+        const int offset[2] = { it->x[1], it->y[1] };
+        pc_draw_state_area(it->x[0], top, it->x[0] + it->w - 1, bottom, it->flags & PC_ITEM_OFFSET ? offset : NULL);
+    } else if (it->kind == PC_ITEM_MASK)
+        pc_draw_state_mask(it->x[0] != 0);
+    else if (it->kind == PC_ITEM_COPY)
+        pc_draw_state_copy(it->x[0], it->y[0], it->x[1], it->y[1], it->w, it->h);
+    else if (it->kind == PC_ITEM_NATIVE) {
+        /* (a native list's marker: no draw mode of its own) */
+    } else if (it->flags & PC_ITEM_BRACKET) {
+        /* (its primitive's own modes: below) */
+    } else if (!textured_poly && it->mode != PC_ITEM_INHERIT && it->mode != mode) {
+        pc_draw_state_mode(it->mode); /* (as SetDrawTPage set it) */
         mode = it->mode;
-        pc_draw_item_packet(at);
     } else if (textured_poly && mode >= 0)
         mode = (mode & ~0x1ff) | (it->mode & 0x1ff);
-    lowered_picture = 0;
-    unsigned words = lower(it, at + 3, 1);
-    pc_frame_drawing_picture = lowered_picture;
-    at[2] = words << 24;
-    pc_frame_drawing_hidden = (it->flags & PC_ITEM_HW_HIDDEN) != 0 || (index >= 0 && index == ui_published_item);
-    pc_draw_item_packet(at + 2);
+    if (!state && it->kind != PC_ITEM_NATIVE && !textured_poly && !(it->flags & PC_ITEM_BRACKET) && it->mode == PC_ITEM_INHERIT)
+        ++inherited[drawing_now ? 3 : pc_frame_drawing_immediate ? 2 : index >= 0 && index == ui_published_item ? 1 : 0];
+    /* The modes its primitive draws with and leaves: a bracket's (dither off; a textured polygon's page is in its own words), then dither on
+     * left after it; the mode an AFTER item leaves. */
+    unsigned lead[1], tail[2];
+    int leads = 0, tails = 0;
+    if (it->flags & PC_ITEM_BRACKET) {
+        lead[leads++] = it->kind == PC_ITEM_LINE ? it->mode & 0x1ffu : 0u;
+        tail[tails++] = 0x200;
+        mode = 0x200;
+    }
+    if (it->flags & PC_ITEM_AFTER) {
+        tail[tails++] = it->after;
+        mode = it->after;
+    }
+    if (state) {
+        for (int k = 0; k < tails; k++) /* (a state item's AFTER: none is made, but it is what the flag says) */
+            pc_draw_state_mode(tail[k]);
+    } else {
+        lowered_picture = 0;
+        unsigned words = lower(it, at + 3, 1);
+        pc_frame_drawing_picture = lowered_picture;
+        at[2] = words << 24;
+        pc_frame_drawing_hidden = (it->flags & PC_ITEM_HW_HIDDEN) != 0 || (index >= 0 && index == ui_published_item);
+        pc_draw_item_packet(at + 2, lead, leads, tail, tails);
+    }
     pc_frame_drawing_hidden = 0;
     pc_frame_drawing_picture = 0;
     pc_frame_drawing_placement.geometry = PC_VIEW_UNPLACED;
@@ -2625,8 +2669,6 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
     pc_frame_drawing_wire = NULL;
     pc_frame_drawing_sphere = 0;
     pc_frame_drawing_sub = NULL;
-    if (it->flags & PC_ITEM_AFTER)
-        mode = it->after; /* (left set after it) */
     *mode_in = mode;
     *window_in = window;
 }
