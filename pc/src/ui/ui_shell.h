@@ -10,7 +10,7 @@ extern "C" {
 /* Settings key ui_menus: 0 the game's own menus (default), 1 modern. */
 extern int pc_ui_menus;
 
-/* Buttons in the shell's own order (bridge maps libetc PAD bits to these). */
+/* Buttons in the shell's own order (bridge maps PAD_* bits to these). */
 enum {
     PC_UI_UP = 1 << 0, PC_UI_DOWN = 1 << 1, PC_UI_LEFT = 1 << 2, PC_UI_RIGHT = 1 << 3,
     PC_UI_CONFIRM = 1 << 4, PC_UI_BACK = 1 << 5, PC_UI_EXIT = 1 << 6, PC_UI_ALT = 1 << 7,

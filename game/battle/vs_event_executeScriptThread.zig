@@ -14,7 +14,7 @@ pub fn vs_event_executeScriptThread(arg0: [*c][*c]u8, arg1: c_short) callconv(.c
     var script: [*c]u8 = arg0[0];
 
     if (arg1 == 0 and v.g.vs_event_skipState().* == 1 and
-        ((v.g.vs_main_buttonsPressed().all & (1 << 11)) != 0 or v.g.vs_event_isSkipForced().* != 0))
+        ((v.g.vs_main_buttonsPressed().all & btn.start) != 0 or v.g.vs_event_isSkipForced().* != 0))
     {
         v.g.vs_event_isSkipForced().* = 0;
         v.g.vs_event_threadWaitFrames()[3] = 0;
@@ -75,3 +75,5 @@ pub fn vs_event_executeScriptThread(arg0: [*c][*c]u8, arg1: c_short) callconv(.c
         return 0;
     }
 }
+
+const btn = common.buttons;

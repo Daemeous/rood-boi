@@ -5,7 +5,7 @@
 #include "pc/src/game/MENU/MAINMENU.PRG/58EC.h"
 #include "gpu.h"
 #include "scratch.h"
-#include <libetc.h>
+#include "pc/src/pad_input.h"
 #ifdef ROOD_PC
 #include "pc/src/classic/classic_hook.h"
 #include "pc/src/game/spriteItem.h"
@@ -20,17 +20,17 @@
  */
 static int _itemPaging(int items, int page)
 {
-    if ((vs_main_buttonsState & (PADL1 | PADR1)) != (PADL1 | PADR1)) {
+    if ((vs_main_buttonsState & (PAD_L1 | PAD_R1)) != (PAD_L1 | PAD_R1)) {
 
         int previousPage = page;
 
         items = vs_mainMenu_getItemCount(items, NULL);
 
-        if (vs_main_buttonRepeat & PADL1) {
+        if (vs_main_buttonRepeat & PAD_L1) {
             page += items - 1;
         }
 
-        if (vs_main_buttonRepeat & PADR1) {
+        if (vs_main_buttonRepeat & PAD_R1) {
             ++page;
         }
 
@@ -38,7 +38,7 @@ static int _itemPaging(int items, int page)
             page -= items;
         }
 
-        if ((vs_main_buttonsPressed.all & (PADL1 | PADR1)) && (page == previousPage)) {
+        if ((vs_main_buttonsPressed.all & (PAD_L1 | PAD_R1)) && (page == previousPage)) {
             vs_battle_playInvalidSfx();
         }
     }

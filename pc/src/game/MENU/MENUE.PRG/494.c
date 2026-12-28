@@ -14,7 +14,7 @@
 #include "vs_string.h"
 #include "pc/src/game/menuItem.h"
 #include "pc/src/widescreen.h"
-#include <libetc.h>
+#include "pc/src/pad_input.h"
 #include <stdio.h>
 #include <libgpu.h>
 #include "pc/src/disc_text.h"
@@ -344,48 +344,48 @@ static int _showMenu(void)
     case showSubMenu:
         currentPage = _scrollPosition / 10;
         lastPage = _lineCount / 10;
-        if (vs_main_buttonsPressed.all & (PADRright | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_CIRCLE | PAD_CROSS)) {
             _showMenuState = initMenu;
         }
-        if (vs_main_buttonsPressed.all & PADRup) {
+        if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
             _showMenuState = 7;
         }
-        if (vs_main_buttonsPressed.all & PADstart) {
+        if (vs_main_buttonsPressed.all & PAD_START) {
             currentPage = 0;
             _scrollPosition = 0;
-        } else if (vs_main_buttonsPreviousState & PADRleft) {
-            if ((vs_main_buttonsPressed.all & PADLup) && (currentPage == 0)
+        } else if (vs_main_buttonsPreviousState & PAD_SQUARE) {
+            if ((vs_main_buttonsPressed.all & PAD_UP) && (currentPage == 0)
                 && (lastPage > 0)) {
                 currentPage = lastPage;
                 _scrollPosition = lastPage * 10;
                 vs_main_playSfxDefault(0x7E, VS_SFX_MENUCHANGE);
-            } else if ((vs_main_buttonsPressed.all & PADLdown)
+            } else if ((vs_main_buttonsPressed.all & PAD_DOWN)
                        && (currentPage == lastPage) && (lastPage > 0)) {
                 currentPage = 0;
                 _scrollPosition = 0;
                 vs_main_playSfxDefault(0x7E, VS_SFX_MENUCHANGE);
-            } else if ((vs_main_buttonRepeat & PADLup) && (currentPage > 0)) {
+            } else if ((vs_main_buttonRepeat & PAD_UP) && (currentPage > 0)) {
                 --currentPage;
                 _scrollPosition = currentPage * 10;
                 vs_main_playSfxDefault(0x7E, VS_SFX_MENUCHANGE);
-            } else if ((vs_main_buttonRepeat & PADLdown) && (currentPage < lastPage)) {
+            } else if ((vs_main_buttonRepeat & PAD_DOWN) && (currentPage < lastPage)) {
                 ++currentPage;
                 _scrollPosition = currentPage * 10;
                 vs_main_playSfxDefault(0x7E, VS_SFX_MENUCHANGE);
             }
         } else {
-            if ((vs_main_buttonsPressed.all & PADLup) && (_scrollPosition == 0)
+            if ((vs_main_buttonsPressed.all & PAD_UP) && (_scrollPosition == 0)
                 && (_lineCount > 0)) {
                 _scrollPosition = _lineCount;
                 vs_main_playSfxDefault(0x7E, VS_SFX_MENUCHANGE);
-            } else if (vs_main_buttonsPressed.all & PADLdown
+            } else if (vs_main_buttonsPressed.all & PAD_DOWN
                        && (_scrollPosition == _lineCount) && (_scrollPosition > 0)) {
                 _scrollPosition = 0;
                 vs_main_playSfxDefault(0x7E, VS_SFX_MENUCHANGE);
-            } else if ((vs_main_buttonRepeat & PADLup) && (_scrollPosition > 0)) {
+            } else if ((vs_main_buttonRepeat & PAD_UP) && (_scrollPosition > 0)) {
                 --_scrollPosition;
                 vs_main_playSfxDefault(0x7E, VS_SFX_MENUCHANGE);
-            } else if ((vs_main_buttonRepeat & PADLdown)
+            } else if ((vs_main_buttonRepeat & PAD_DOWN)
                        && (_scrollPosition < _lineCount)) {
                 ++_scrollPosition;
                 vs_main_playSfxDefault(0x7E, VS_SFX_MENUCHANGE);
@@ -415,7 +415,7 @@ static int _showMenu(void)
             .scrollPositions[vs_battle_manualDisplayState.currentManual] =
             _scrollPosition;
         if (_showMenuState != showSubMenu) {
-            if (vs_main_buttonsPressed.all & PADRright) {
+            if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
                 vs_main_playSfxDefault(0x7E, VS_SFX_MENUSELECT);
             } else {
                 vs_main_playSfxDefault(0x7E, VS_SFX_MENULEAVE);
@@ -830,7 +830,7 @@ static void _drawPaginationArrow(enum arrowType_e arrowType)
     }
 
     vs_menu_ft4(-7, 0, vs_iconsPage(semiTransparencyHalf),
-        (vs_main_buttonsPreviousState & PADRleft) ? vs_fontClut(1, 0, 0) : vs_fontClut(1, 16, 0), 0, 1, 0, vs_getXY(152, y),
+        (vs_main_buttonsPreviousState & PAD_SQUARE) ? vs_fontClut(1, 0, 0) : vs_fontClut(1, 16, 0), 0, 1, 0, vs_getXY(152, y),
         vs_getXY(168, y), vs_getXY(152, y + 16), vs_getXY(168, y + 16), (arrowType * 16) | (48 << 8),
         (arrowType * 16 + 16) | (48 << 8), (arrowType * 16) | (64 << 8), (arrowType * 16 + 16) | (64 << 8));
 }

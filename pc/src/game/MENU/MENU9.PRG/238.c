@@ -36,7 +36,7 @@
 #include "gpu.h"
 #include "pc/src/game/menuItem.h"
 #include "pc/src/game/spriteItem.h"
-#include <libetc.h>
+#include "pc/src/pad_input.h"
 #include <stdio.h>
 #include <strings.h>
 #ifdef ROOD_PC
@@ -707,7 +707,7 @@ int _menuInput(void)
     case 5:
         if ((vs_battle_menu9CursorMemory.titleRow == 0)
             && (vs_battle_menu9CursorMemory.titlePage == 0)
-            && (vs_main_buttonsPressed.all & PADLup)) {
+            && (vs_main_buttonsPressed.all & PAD_UP)) {
 
             vs_main_playSfxDefault(0x7E, VS_SFX_MENUCHANGE);
             vs_battle_menu9CursorMemory.titlePage = 0x18;
@@ -715,14 +715,14 @@ int _menuInput(void)
 
         } else if ((vs_battle_menu9CursorMemory.titleRow == 7)
                    && (vs_battle_menu9CursorMemory.titlePage == 24)
-                   && (vs_main_buttonsPressed.all & PADLdown)) {
+                   && (vs_main_buttonsPressed.all & PAD_DOWN)) {
 
             vs_main_playSfxDefault(0x7E, VS_SFX_MENUCHANGE);
             vs_battle_menu9CursorMemory.titlePage = 0;
             vs_battle_menu9CursorMemory.titleRow = 0;
 
         } else {
-            if (vs_main_buttonRepeat & PADLup) {
+            if (vs_main_buttonRepeat & PAD_UP) {
                 if (vs_battle_menu9CursorMemory.titleRow >= 2) {
 
                     vs_main_playSfxDefault(0x7E, VS_SFX_MENUCHANGE);
@@ -740,7 +740,7 @@ int _menuInput(void)
                         vs_main_playSfxDefault(0x7E, VS_SFX_MENUCHANGE);
                     }
                 }
-            } else if (vs_main_buttonRepeat & PADLdown) {
+            } else if (vs_main_buttonRepeat & PAD_DOWN) {
                 if (vs_battle_menu9CursorMemory.titleRow >= 6U) {
 
                     if (vs_battle_menu9CursorMemory.titlePage < 0x18U) {
@@ -762,14 +762,14 @@ int _menuInput(void)
                 }
             }
         }
-        if (vs_main_buttonsPressed.all & (PADRup | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CROSS)) {
 
             vs_main_playSfxDefault(0x7E, 6);
             vs_mainMenu_dismissInformationBox();
 
             ++_menuState;
 
-            if (vs_main_buttonsPressed.all & PADRup) {
+            if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
                 _nextState = 1;
             } else {
                 _nextState = 0;
@@ -812,7 +812,7 @@ int _menuInput(void)
     case 8:
         if ((vs_battle_menu9CursorMemory.recordTimeRow == 0)
             && (vs_battle_menu9CursorMemory.recordTimePage == 0)
-            && (vs_main_buttonsPressed.all & PADLup)) {
+            && (vs_main_buttonsPressed.all & PAD_UP)) {
 
             vs_main_playSfxDefault(0x7E, 4);
 
@@ -821,7 +821,7 @@ int _menuInput(void)
 
         } else if ((vs_battle_menu9CursorMemory.recordTimeRow == 7)
                    && (vs_battle_menu9CursorMemory.recordTimePage == 0xF)
-                   && (vs_main_buttonsPressed.all & PADLdown)) {
+                   && (vs_main_buttonsPressed.all & PAD_DOWN)) {
 
             vs_main_playSfxDefault(0x7E, 4);
 
@@ -829,7 +829,7 @@ int _menuInput(void)
             vs_battle_menu9CursorMemory.recordTimeRow = 0;
 
         } else {
-            if (vs_main_buttonRepeat & PADLup) {
+            if (vs_main_buttonRepeat & PAD_UP) {
                 if (vs_battle_menu9CursorMemory.recordTimeRow >= 2) {
 
                     vs_main_playSfxDefault(0x7E, 4);
@@ -850,7 +850,7 @@ int _menuInput(void)
                         vs_main_playSfxDefault(0x7E, 4);
                     }
                 }
-            } else if (vs_main_buttonRepeat & PADLdown) {
+            } else if (vs_main_buttonRepeat & PAD_DOWN) {
                 if (vs_battle_menu9CursorMemory.recordTimeRow >= 6) {
                     if (vs_battle_menu9CursorMemory.recordTimePage < 0xF) {
 
@@ -873,14 +873,14 @@ int _menuInput(void)
                 }
             }
         }
-        if (vs_main_buttonsPressed.all & (PADRup | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CROSS)) {
 
             vs_main_playSfxDefault(0x7E, 6);
             vs_mainMenu_dismissInformationBox();
 
             ++_menuState;
 
-            if (vs_main_buttonsPressed.all & PADRup) {
+            if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
                 _nextState = 1;
             } else {
                 _nextState = 0;
@@ -917,14 +917,14 @@ int _menuInput(void)
         break;
 
     case 11:
-        if (vs_main_buttonRepeat & PADLup) {
+        if (vs_main_buttonRepeat & PAD_UP) {
 
             vs_main_playSfxDefault(0x7E, 4);
 
             vs_battle_menu9CursorMemory.gazettePage =
                 (vs_battle_menu9CursorMemory.gazettePage - 1) & 7;
         } else {
-            if (vs_main_buttonRepeat & PADLdown) {
+            if (vs_main_buttonRepeat & PAD_DOWN) {
 
                 vs_main_playSfxDefault(0x7E, 4);
 
@@ -933,7 +933,7 @@ int _menuInput(void)
             }
         }
 
-        if (vs_main_buttonsPressed.all & (PADRup | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CROSS)) {
 
             vs_main_playSfxDefault(0x7E, 6);
             vs_mainMenu_dismissInformationBox();
@@ -941,7 +941,7 @@ int _menuInput(void)
 
             ++_menuState;
 
-            if (vs_main_buttonsPressed.all & PADRup) {
+            if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
                 _nextState = 1;
             } else {
                 _nextState = 0;
@@ -998,7 +998,7 @@ int _menuInput(void)
     case 14:
         if ((vs_battle_menu9CursorMemory.encyclopaediaRow == 0)
             && (vs_battle_menu9CursorMemory.encyclopaediaPage == 0)
-            && (vs_main_buttonsPressed.all & PADLup)) {
+            && (vs_main_buttonsPressed.all & PAD_UP)) {
 
             vs_main_playSfxDefault(0x7E, 4);
             vs_battle_menu9CursorMemory.encyclopaediaPage = 0x46;
@@ -1006,13 +1006,13 @@ int _menuInput(void)
 
         } else if ((vs_battle_menu9CursorMemory.encyclopaediaRow == 7)
                    && (vs_battle_menu9CursorMemory.encyclopaediaPage == 0x46)
-                   && (vs_main_buttonsPressed.all & PADLdown)) {
+                   && (vs_main_buttonsPressed.all & PAD_DOWN)) {
 
             vs_main_playSfxDefault(0x7E, 4);
             vs_battle_menu9CursorMemory.encyclopaediaPage = 0;
             vs_battle_menu9CursorMemory.encyclopaediaRow = 0;
 
-        } else if (vs_main_buttonRepeat & PADLup) {
+        } else if (vs_main_buttonRepeat & PAD_UP) {
 
             if (vs_battle_menu9CursorMemory.encyclopaediaRow > 1) {
                 vs_main_playSfxDefault(0x7E, 4);
@@ -1025,7 +1025,7 @@ int _menuInput(void)
                 vs_main_playSfxDefault(0x7E, 4);
             }
 
-        } else if (vs_main_buttonRepeat & PADLdown) {
+        } else if (vs_main_buttonRepeat & PAD_DOWN) {
             if (vs_battle_menu9CursorMemory.encyclopaediaRow >= 6) {
                 if (vs_battle_menu9CursorMemory.encyclopaediaPage < 0x46) {
 
@@ -1044,7 +1044,7 @@ int _menuInput(void)
                 vs_main_playSfxDefault(0x7E, 4);
             }
         }
-        if (vs_main_buttonsPressed.all & PADRright) {
+        if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
             if (_monBinData[vs_battle_menu9CursorMemory.encyclopaediaPage
                             + vs_battle_menu9CursorMemory.encyclopaediaRow]
                     .unlocked
@@ -1063,14 +1063,14 @@ int _menuInput(void)
                 vs_main_playSfxDefault(0x7E, 7);
             }
 
-        } else if (vs_main_buttonsPressed.all & (PADRup | PADRdown)) {
+        } else if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CROSS)) {
 
             vs_main_playSfxDefault(0x7E, 6);
             vs_mainMenu_dismissInformationBox();
 
             ++_menuState;
 
-            if (vs_main_buttonsPressed.all & PADRup) {
+            if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
                 _nextState = 1;
             } else {
                 _nextState = 0;
@@ -1152,7 +1152,7 @@ int _menuInput(void)
             _renderEnemyNavigation(1);
         }
 
-        if (vs_main_buttonsPressed.all & (PADRup | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CROSS)) {
 
             vs_main_playSfxDefault(0x7E, 6);
 
@@ -1162,7 +1162,7 @@ int _menuInput(void)
 
             ++_menuState;
 
-            if (vs_main_buttonsPressed.all & PADRup) {
+            if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
                 vs_mainMenu_dismissInformationBox();
                 _nextState = 1;
             } else {
@@ -1174,18 +1174,18 @@ int _menuInput(void)
         _zoomColor = vs_getRGB888(128, 128, 128);
 
         /* The D-pad with L2 or R2 (the game's sticks read here were the PS1 analog pad's: centred on PC). */
-        if (vs_main_buttonsPreviousState & PADL2) {
+        if (vs_main_buttonsPreviousState & PAD_L2) {
             _zoomColor = vs_getRGB888(32, 32, 32);
 
-            if (vs_main_buttonsPreviousState & PADLup) {
+            if (vs_main_buttonsPreviousState & PAD_UP) {
                 _cameraAngles.vx += 0x40;
-            } else if (vs_main_buttonsPreviousState & PADLdown) {
+            } else if (vs_main_buttonsPreviousState & PAD_DOWN) {
                 _cameraAngles.vx -= 0x40;
             }
 
-            if (vs_main_buttonsPreviousState & PADLright) {
+            if (vs_main_buttonsPreviousState & PAD_RIGHT) {
                 _cameraAngles.vy = _cameraAngles.vy + 0x40;
-            } else if (vs_main_buttonsPreviousState & PADLleft) {
+            } else if (vs_main_buttonsPreviousState & PAD_LEFT) {
                 _cameraAngles.vy = _cameraAngles.vy - 0x40;
             }
 
@@ -1197,12 +1197,12 @@ int _menuInput(void)
                 _cameraAngles.vx = 0x400;
             }
 
-        } else if (vs_main_buttonsPreviousState & PADR2) {
+        } else if (vs_main_buttonsPreviousState & PAD_R2) {
             _rotationColor = vs_getRGB888(32, 32, 32);
 
-            if (vs_main_buttonsPreviousState & PADLup) {
+            if (vs_main_buttonsPreviousState & PAD_UP) {
                 _cameraDistance -= 0x40;
-            } else if (vs_main_buttonsPreviousState & PADLdown) {
+            } else if (vs_main_buttonsPreviousState & PAD_DOWN) {
                 _cameraDistance += 0x40;
             }
 
@@ -1215,25 +1215,25 @@ int _menuInput(void)
             }
         }
 
-        if (vs_main_buttonsPressed.all & PADselect) {
+        if (vs_main_buttonsPressed.all & PAD_SELECT) {
             _toggleMenuAction(_hideUi);
             _hideUi ^= 1;
         }
 
-        if ((vs_main_buttonsPreviousState & (PADL1 | PADR1)) != (PADL1 | PADR1)) {
+        if ((vs_main_buttonsPreviousState & (PAD_L1 | PAD_R1)) != (PAD_L1 | PAD_R1)) {
 
-            if (vs_main_buttonsPressed.all & (PADL1 | PADR1)) {
+            if (vs_main_buttonsPressed.all & (PAD_L1 | PAD_R1)) {
                 _enemySkipDelay = 0;
             }
 
-            if (vs_main_buttonRepeat & PADR1) {
+            if (vs_main_buttonRepeat & PAD_R1) {
                 if (_enemySkipDelay == 0) {
                     if (_monBinData[_selectedEnemy].next != _selectedEnemy) {
 
                         vs_main_playSfxDefault(0x7E, 11);
 
                         _selectedEnemy = _monBinData[_selectedEnemy].next;
-                        _buttonHeld = PADR1;
+                        _buttonHeld = PAD_R1;
 
                         _setEnemyDescription();
                     }
@@ -1241,14 +1241,14 @@ int _menuInput(void)
                 _enemySkipDelay = (_enemySkipDelay + 1) & 3;
             }
 
-            if (vs_main_buttonRepeat & PADL1) {
+            if (vs_main_buttonRepeat & PAD_L1) {
                 if (_enemySkipDelay == 0) {
                     if (_monBinData[_selectedEnemy].prev != _selectedEnemy) {
 
                         vs_main_playSfxDefault(0x7E, 11);
 
                         _selectedEnemy = _monBinData[_selectedEnemy].prev;
-                        _buttonHeld = PADL1;
+                        _buttonHeld = PAD_L1;
 
                         _setEnemyDescription();
                     }
@@ -1269,7 +1269,7 @@ int _menuInput(void)
 
         if (vs_main_buttonsReleased & _buttonHeld) {
 
-            if (_buttonHeld == PADR1) {
+            if (_buttonHeld == PAD_R1) {
                 _buttonHeld = 1;
             } else {
                 _buttonHeld = 2;

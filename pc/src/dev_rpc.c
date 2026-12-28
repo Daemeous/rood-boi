@@ -1146,15 +1146,6 @@ static void serve_waiters(void)
     }
 }
 
-static const struct {
-    const char* name;
-    unsigned bit;
-} button_names[] = {
-    { "l2", 1u << 0 }, { "r2", 1u << 1 }, { "l1", 1u << 2 }, { "r1", 1u << 3 },
-    { "triangle", 1u << 4 }, { "circle", 1u << 5 }, { "cross", 1u << 6 }, { "square", 1u << 7 },
-    { "select", 1u << 8 }, { "l3", 1u << 9 }, { "r3", 1u << 10 }, { "start", 1u << 11 },
-    { "up", 1u << 12 }, { "right", 1u << 13 }, { "down", 1u << 14 }, { "left", 1u << 15 },
-};
 static int parse_buttons(const char* v, unsigned* mask)
 {
     char name[32];
@@ -1163,9 +1154,9 @@ static int parse_buttons(const char* v, unsigned* mask)
         return 0;
     if (*v == '"') {
         string_value(v, name, sizeof name);
-        for (size_t i = 0; i < sizeof button_names / sizeof *button_names; i++)
-            if (!strcmp(name, button_names[i].name))
-                return *mask = button_names[i].bit, 1;
+        for (int i = 0; i < PC_PAD_BUTTONS; i++) /* (the buttons' one table: button_prompt_ids.h, pad_input.h) */
+            if (!strcmp(name, pc_pad_button_names[i]))
+                return *mask = 1u << i, 1;
         return 0;
     }
     if (*v != '[')

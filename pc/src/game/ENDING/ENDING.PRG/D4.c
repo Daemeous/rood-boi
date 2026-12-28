@@ -14,7 +14,7 @@
 #include "pc/src/hud/ui_damage.h"
 #include "pc/src/widescreen.h"
 #include "pc/src/gte_value.h"
-#include <libetc.h>
+#include "pc/src/pad_input.h"
 #include <memory.h>
 #include <stdio.h>
 #include <abs.h>
@@ -1142,7 +1142,7 @@ static void _renderCreditsFrame(void)
     _renderElements();
     vs_ending_creditsDecodeIllustrationStep();
 
-    if ((vs_main_buttonsPressed.all & PADstart) && (_skipInvoked == 0)) {
+    if ((vs_main_buttonsPressed.all & PAD_START) && (_skipInvoked == 0)) {
         _addRenderer(vs_ending_creditsFadeOutForSkip);
         _skipInvoked = 1;
     }

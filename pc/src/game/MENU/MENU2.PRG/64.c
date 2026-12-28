@@ -9,7 +9,7 @@
 #include "pc/src/game/MENU/MAINMENU.PRG/58EC.h"
 #include "build/assets/MENU/MENU2.PRG/battleAbilities.h"
 #include "vs_string.h"
-#include <libetc.h>
+#include "pc/src/pad_input.h"
 #include "pc/src/widescreen.h"
 #include "pc/src/disc_text.h"
 
@@ -364,17 +364,17 @@ static int _abilityMenu(void)
             }
         }
 
-        if (vs_main_buttonsPressed.all & PADRright) {
+        if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
             _mapAbility(_selectedAbilityType, 0, selectedAbility);
-        } else if (vs_main_buttonsPressed.all & PADRup) {
+        } else if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
             _mapAbility(_selectedAbilityType, 1, selectedAbility);
-        } else if (vs_main_buttonsPressed.all & PADRleft) {
+        } else if (vs_main_buttonsPressed.all & PAD_SQUARE) {
             _mapAbility(_selectedAbilityType, 2, selectedAbility);
         }
 
         vs_battle_getMenuItem(_highlightedAbility + 20)->selected = 0;
 
-        if (vs_main_buttonsPressed.all & PADRdown) {
+        if (vs_main_buttonsPressed.all & PAD_CROSS) {
 
             vs_battle_playMenuLeaveSfx();
             vs_main_freeHeapR(_abilityText);
@@ -386,7 +386,7 @@ static int _abilityMenu(void)
             return 1;
         }
 
-        if (vs_main_buttonRepeat & PADLup) {
+        if (vs_main_buttonRepeat & PAD_UP) {
             if (_abilityCount < 9) {
                 if (_highlightedAbility == 0) {
                     _highlightedAbility = _abilityCount - 1;
@@ -396,7 +396,7 @@ static int _abilityMenu(void)
             } else {
                 if (_firstAbility == 0) {
                     if (_highlightedAbility == 0) {
-                        if (vs_main_buttonsPressed.all & PADLup) {
+                        if (vs_main_buttonsPressed.all & PAD_UP) {
                             _highlightedAbility = 7;
                             _firstAbility = _abilityCount - 8;
                         }
@@ -413,7 +413,7 @@ static int _abilityMenu(void)
             }
         }
 
-        if (vs_main_buttonRepeat & PADLdown) {
+        if (vs_main_buttonRepeat & PAD_DOWN) {
             if (_abilityCount < 9) {
                 if (_highlightedAbility == (_abilityCount - 1)) {
                     _highlightedAbility = 0;
@@ -423,7 +423,7 @@ static int _abilityMenu(void)
             } else {
                 if (_firstAbility == (_abilityCount - 8)) {
                     if (_highlightedAbility == 7) {
-                        if (vs_main_buttonsPressed.all & PADLdown) {
+                        if (vs_main_buttonsPressed.all & PAD_DOWN) {
                             _highlightedAbility = 0;
                             _firstAbility = 0;
                         }

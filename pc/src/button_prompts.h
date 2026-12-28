@@ -145,7 +145,7 @@ void pc_button_prompts_shown_reset(void);
  *             ImVec2(pos.x + g.w, pos.y + g.h), ImVec2(g.uv0[0], g.uv0[1]), ImVec2(g.uv1[0], g.uv1[1]));
  *
  * - pc_prompt_glyph(button, size_px): the icon of PS1 button `button`
- *   (PC_PROMPT_*, libetc pad bit index; PC_PROMPT_TRAVEL: the Travel action's
+ *   (PC_PROMPT_*, the pad bit index; PC_PROMPT_TRAVEL: the Travel action's
  *   key or pad element) for the device drawn now, `size_px`
  *   high (4..128; width from the icon's shape: key caps such as Enter are
  *   wider). texture is an ImTextureData* (use its GetTexRef(): valid at once,

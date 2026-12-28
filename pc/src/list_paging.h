@@ -13,9 +13,9 @@ extern "C" {
 
 extern int pc_list_page_step;
 
-/* The buttons (libetc PAD bits) that switch an item list's category: L2 / R2 while paging is on, else L1 / R1. */
-#define PC_LIST_SWITCH_PREV (pc_list_page_step > 0 ? PADL2 : PADL1)
-#define PC_LIST_SWITCH_NEXT (pc_list_page_step > 0 ? PADR2 : PADR1)
+/* The buttons (pad_input.h PAD_*) that switch an item list's category: L2 / R2 while paging is on, else L1 / R1. */
+#define PC_LIST_SWITCH_PREV (pc_list_page_step > 0 ? PAD_L2 : PAD_L1)
+#define PC_LIST_SWITCH_NEXT (pc_list_page_step > 0 ? PAD_R2 : PAD_R1)
 
 /* The row the cursor goes to from `row` of `count` rows for `dir` (-1 L1, +1 R1, 0 neither or both). */
 static inline int pc_list_page_target(int row, int count, int dir)

@@ -11,8 +11,7 @@
 #include <string.h>
 #include <strings.h>
 
-const char* const pc_pad_button_names[PC_PAD_BUTTONS] = { "l2", "r2", "l1", "r1", "triangle", "circle", "cross",
-    "square", "select", "l3", "r3", "start", "up", "right", "down", "left" };
+const char* const pc_pad_button_names[PC_PAD_BUTTONS] = { PC_PROMPT_NAMES };
 
 /* The defaults (README "Controls"). */
 #define DEFAULT_KEYS                                                                                    \
@@ -33,7 +32,7 @@ const char* const pc_pad_button_names[PC_PAD_BUTTONS] = { "l2", "r2", "l1", "r1"
             SDL_GAMEPAD_BUTTON_EAST,  /* Circle, the original game's confirm */                 \
             SDL_GAMEPAD_BUTTON_SOUTH, /* Cross */                                               \
             SDL_GAMEPAD_BUTTON_WEST,  /* Square */                                              \
-            SDL_GAMEPAD_BUTTON_BACK,  /* Select (libetc PADselect = 1 << 8) */                  \
+            SDL_GAMEPAD_BUTTON_BACK,  /* Select */                                              \
             SDL_GAMEPAD_BUTTON_LEFT_STICK, SDL_GAMEPAD_BUTTON_RIGHT_STICK, SDL_GAMEPAD_BUTTON_START, \
             SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_DPAD_DOWN, \
             SDL_GAMEPAD_BUTTON_DPAD_LEFT,                                                       \
@@ -85,13 +84,13 @@ unsigned pc_controller_stick_dpad(const PcControllerState* s)
     unsigned result = 0;
     int x = s->axes[SDL_GAMEPAD_AXIS_LEFTX], y = s->axes[SDL_GAMEPAD_AXIS_LEFTY];
     if (x < -12000)
-        result |= 1u << 15;
+        result |= PAD_LEFT;
     if (x > 12000)
-        result |= 1u << 13;
+        result |= PAD_RIGHT;
     if (y < -12000)
-        result |= 1u << 12;
+        result |= PAD_UP;
     if (y > 12000)
-        result |= 1u << 14;
+        result |= PAD_DOWN;
     return result;
 }
 

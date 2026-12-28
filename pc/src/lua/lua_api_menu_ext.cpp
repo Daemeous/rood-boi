@@ -16,6 +16,7 @@
 // under the plugin's budget and may read the core's effects (rood.game.effect.check); an action may also run them: only the
 // core moves anything, with the game's own logic (menu_effects.h). An entry whose plugin is not loaded is not listed.
 #include "rl_internal.h"
+#include "button_prompt_ids.h" /* PC_PROMPT_NAMES */
 #include "ui/menu_effects.h"
 #include "ui/menu_ext.h"
 #include "ui/workshop_screen.h"
@@ -548,8 +549,7 @@ int api_screen_prompts(lua_State* L)
     screen_guard(L, "prompts");
     if (!pc_ws_prompts_set)
         return luaL_error(L, "rood.game.workshop_screen: not available in this build");
-    static const char* const BUTTON[] = { "l2", "r2", "l1", "r1", "triangle", "circle", "cross", "square", "select", "l3", "r3",
-        "start", "up", "right", "down", "left", "travel" }; // button_prompts.h PC_PROMPT_*, in order
+    static const char* const BUTTON[] = { PC_PROMPT_NAMES, "travel" }; // button_prompt_ids.h PC_PROMPT_*, in order
     auto button = [&](int idx) {
         const char* name = luaL_checkstring(L, idx);
         for (int i = 0; i < 17; ++i)

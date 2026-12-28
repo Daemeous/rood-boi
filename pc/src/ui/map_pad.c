@@ -1,8 +1,8 @@
 /* The map screen's analog controls (map_pad.h). */
 #include "map_pad.h"
+#include "../pad_input.h" /* PAD_* */
 
 enum {
-    PAD_L2 = 1, PAD_R2 = 2, PAD_START = 0x800, PAD_DPAD = 0xF000,
     TURN = 64,            /* MENU5's rotate step, a frame at full deflection */
     ZOOM = 16,            /* ONE / 256: its zoom step */
     PITCH_MAX = 1024,

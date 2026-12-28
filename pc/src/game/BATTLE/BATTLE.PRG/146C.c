@@ -18,7 +18,6 @@
 #include "pc/src/game/SLUS_010.40/32154.h"
 #include "pc/src/game/BATTLE/INITBTL.PRG/18.h"
 #include <abs.h>
-#include <libetc.h>
 #include <libgpu.h>
 #include <libgte.h>
 #include <limits.h>

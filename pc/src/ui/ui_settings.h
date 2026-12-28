@@ -66,7 +66,7 @@ typedef struct {
     char reason[192];
     int index, count;  /* choice / toggle: current choice (-1: none matches) and the number of choices */
     float min, max, step, number; /* slider */
-    int button;        /* binding: PS1 button (libetc bit index, PC_PROMPT_*); else -1 */
+    int button;        /* binding: PS1 button (pad bit index, PC_PROMPT_*); else -1 */
     char keys[48];     /* binding: the keys ("Z, Return"; "None") */
     char pad[32];      /* binding: the gamepad element ("East"; "None") */
     int game_option;   /* 1: the game's option, saved with the game, not in settings.cfg */

@@ -59,7 +59,7 @@
 #include "item_names.h"
 #include "name_sort.h"
 #include "ui_shell.h"
-#include <libetc.h>
+#include "../pad_input.h"
 #include "pc/src/disc_text.h"
 #include "pc/src/list_paging.h"
 
@@ -428,11 +428,11 @@ static void list_row_down(int wrap)
 static void list_page(const pad* in)
 {
     int row = S.list.sel + S.list.page, dir = 0, to;
-    if ((in->held & (PADL1 | PADR1)) == (PADL1 | PADR1))
+    if ((in->held & (PAD_L1 | PAD_R1)) == (PAD_L1 | PAD_R1))
         return;
-    dir = !!(in->repeat & PADR1) - !!(in->repeat & PADL1);
+    dir = !!(in->repeat & PAD_R1) - !!(in->repeat & PAD_L1);
     to = pc_list_page_target(row, S.list.count, dir);
-    if (to == row && dir != 0 && pc_list_page_step > 0 && (in->pressed & (PADL1 | PADR1)))
+    if (to == row && dir != 0 && pc_list_page_step > 0 && (in->pressed & (PAD_L1 | PAD_R1)))
         INVALID_SFX();
     while (S.list.sel + S.list.page < to)
         list_row_down(0);
@@ -445,12 +445,12 @@ static void list_page(const pad* in)
 static int list_input(const pad* in)
 {
     int absRow = S.list.sel + S.list.page;
-    if (in->pressed & PADRup) {
+    if (in->pressed & PAD_TRIANGLE) {
         LEAVE_SFX();
         list_store();
         return -3;
     }
-    if (in->pressed & PADRright) {
+    if (in->pressed & PAD_CIRCLE) {
         if (row_selectable(absRow)) {
             SEL_SFX();
             list_store();
@@ -458,15 +458,15 @@ static int list_input(const pad* in)
         }
         INVALID_SFX();
     }
-    if (in->pressed & PADRdown) {
+    if (in->pressed & PAD_CROSS) {
         LEAVE_SFX();
         list_store();
         return -2;
     }
-    if (in->repeat & PADLup)
-        list_row_up(in->pressed & PADLup);
-    if (in->repeat & PADLdown)
-        list_row_down(in->pressed & PADLdown);
+    if (in->repeat & PAD_UP)
+        list_row_up(in->pressed & PAD_UP);
+    if (in->repeat & PAD_DOWN)
+        list_row_down(in->pressed & PAD_DOWN);
     list_page(in);
     if (absRow != (S.list.sel + S.list.page))
         CHANGE_SFX();
@@ -526,22 +526,22 @@ static void act_store(void)
 static int act_input(const pad* in)
 {
     int selected = S.act.sel + S.act.off, n = S.act.count;
-    if (in->pressed & PADRup) {
+    if (in->pressed & PAD_TRIANGLE) {
         act_store();
         return -3;
     }
-    if (in->pressed & PADRright) {
+    if (in->pressed & PAD_CIRCLE) {
         if (S.act.enabled[selected]) {
             act_store();
             return selected;
         }
         INVALID_SFX();
     }
-    if (in->pressed & PADRdown) {
+    if (in->pressed & PAD_CROSS) {
         act_store();
         return -2;
     }
-    if (in->repeat & PADLup) {
+    if (in->repeat & PAD_UP) {
         if (n < 8) {
             if (S.act.sel == 0)
                 S.act.sel = n - 1;
@@ -549,7 +549,7 @@ static int act_input(const pad* in)
                 --S.act.sel;
         } else if (S.act.off == 0) {
             if (S.act.sel == 0) {
-                if (in->pressed & PADLup) {
+                if (in->pressed & PAD_UP) {
                     S.act.sel = 6;
                     S.act.off = n - 7;
                 }
@@ -562,7 +562,7 @@ static int act_input(const pad* in)
             --S.act.sel;
         }
     }
-    if (in->repeat & PADLdown) {
+    if (in->repeat & PAD_DOWN) {
         if (n < 8) {
             if (S.act.sel == (n - 1))
                 S.act.sel = 0;
@@ -570,7 +570,7 @@ static int act_input(const pad* in)
                 ++S.act.sel;
         } else if (S.act.off == (n - 7)) {
             if (S.act.sel == 6) {
-                if (in->pressed & PADLdown) {
+                if (in->pressed & PAD_DOWN) {
                     S.act.sel = 0;
                     S.act.off = 0;
                 }
@@ -820,19 +820,19 @@ static void detail_open(int tab, int index) /* vs_menu_containerUpdateItemDetail
 static void tabs(const pad* in, int in_list)
 {
     /* Left / L1 and Right / R1; L2 / R2 for L1 / R1 while list paging is on (list_paging.h): L1 / R1 page the list */
-    const unsigned prev = PADLleft | PC_LIST_SWITCH_PREV, next = PADLright | PC_LIST_SWITCH_NEXT;
+    const unsigned prev = PAD_LEFT | PC_LIST_SWITCH_PREV, next = PAD_RIGHT | PC_LIST_SWITCH_NEXT;
     int tab = tab_now();
     unsigned s3 = in->held & prev, s2 = in->held & next, a2;
     int t0 = s2 != 0 ? (s3 != 0) ^ 1 : (s3 != 0) & 1;
     if (t0 != 0) {
         a2 = prev;
         if (s3 == prev)
-            a2 = PADLleft;
+            a2 = PAD_LEFT;
         if (in->repeat & a2)
             tab = (tab - 1) & 7;
         a2 = next;
         if (s2 == next)
-            a2 = PADLright;
+            a2 = PAD_RIGHT;
         if (in->repeat & a2)
             tab = (tab + 1) & 7;
         if (tab != tab_now()) {
@@ -863,21 +863,21 @@ static int list_step(const pad* in)
         return 0;
     }
     if (S.empty) {
-        if (in->pressed & PADRup) {
+        if (in->pressed & PAD_TRIANGLE) {
             LEAVE_SFX();
             return -2;
         }
-        if (in->pressed & PADRdown) {
+        if (in->pressed & PAD_CROSS) {
             LEAVE_SFX();
             return cross(tab);
         }
-        if (in->pressed & (PADRright | PADRleft))
+        if (in->pressed & (PAD_CIRCLE | PAD_SQUARE))
             INVALID_SFX();
         tabs(in, 1);
         return 0;
     }
     if (S.list.active) {
-        if (in->pressed & PADRleft) { /* Square: the details (tabs 0..5) */
+        if (in->pressed & PAD_SQUARE) { /* Square: the details (tabs 0..5) */
             if (tab < 6) {
                 SEL_SFX();
                 list_store();
@@ -915,7 +915,7 @@ static int list_step(const pad* in)
 static int pick2_step(const pad* in) /* state 6 */
 {
     int r, row;
-    if (in->pressed & PADRleft)
+    if (in->pressed & PAD_SQUARE)
         INVALID_SFX();
     r = list_input(in);
     if (r == -1)
@@ -1010,10 +1010,10 @@ static int discard_qty_step(const pad* in) /* _discardMenu determineDiscardAmoun
 {
     static const char steps[] = { 1, 10, 100 };
     int i, a0, a2;
-    if (in->pressed & (PADRup | PADRright | PADRdown)) {
-        if (in->pressed & (PADRup | PADRdown)) {
+    if (in->pressed & (PAD_TRIANGLE | PAD_CIRCLE | PAD_CROSS)) {
+        if (in->pressed & (PAD_TRIANGLE | PAD_CROSS)) {
             LEAVE_SFX();
-            if (in->pressed & PADRup)
+            if (in->pressed & PAD_TRIANGLE)
                 return -2;
             rebuild();
             return 0;
@@ -1033,9 +1033,9 @@ static int discard_qty_step(const pad* in) /* _discardMenu determineDiscardAmoun
     }
     i = 0;
     a0 = a2 = S.disc_count;
-    if (in->repeat & PADLup)
+    if (in->repeat & PAD_UP)
         i = 1;
-    if (in->repeat & PADLdown)
+    if (in->repeat & PAD_DOWN)
         --i;
     if (i == 1)
         a0 = S.disc_count + steps[S.disc_step];
@@ -1047,9 +1047,9 @@ static int discard_qty_step(const pad* in) /* _discardMenu determineDiscardAmoun
     }
     i = 0;
     a0 = S.disc_step;
-    if (in->repeat & PADLright)
+    if (in->repeat & PAD_RIGHT)
         i = -1;
-    if (in->repeat & PADLleft)
+    if (in->repeat & PAD_LEFT)
         ++i;
     if (i == 1) {
         if ((a0 & 0xFF) == 2) {
@@ -1094,24 +1094,24 @@ static int sort_step(const pad* in)
 static int detail_step(const pad* in) /* the navigation's handleInput (_pollItemNavigation 677) */
 {
     int prev, count, sel;
-    if (in->pressed & (PADRup | PADRdown)) {
+    if (in->pressed & (PAD_TRIANGLE | PAD_CROSS)) {
         LEAVE_SFX(); /* vs_menu_containerExitDetailsView */
-        if (in->pressed & PADRup)
+        if (in->pressed & PAD_TRIANGLE)
             return -2;
         rebuild(); /* state 7 -> 1 */
         return 0;
     }
     sel = S.detail_sel;
-    if ((in->held & (PADL1 | PADR1)) != (PADL1 | PADR1)) {
+    if ((in->held & (PAD_L1 | PAD_R1)) != (PAD_L1 | PAD_R1)) {
         prev = sel;
         count = pc_ctr_count(S.detail_cat, &vs_menuD_containerData->data);
-        if (in->repeat & PADL1)
+        if (in->repeat & PAD_L1)
             sel = sel - 1 + count;
-        if (in->repeat & PADR1)
+        if (in->repeat & PAD_R1)
             ++sel;
         if (sel >= count)
             sel -= count;
-        if ((in->pressed & (PADL1 | PADR1)) && (sel == prev))
+        if ((in->pressed & (PAD_L1 | PAD_R1)) && (sel == prev))
             INVALID_SFX();
     }
     if (sel != S.detail_sel) {
@@ -1152,17 +1152,17 @@ static void step(const pad* in)
     switch (S.mode) {
     case PC_UI_CTR_TOP: {
         int var_s1 = vs_menu_frameworkMenuMemory.directionSelection;
-        if (in->pressed & PADRup) {
+        if (in->pressed & PAD_TRIANGLE) {
             LEAVE_SFX();
             hand_back(-2);
             return;
         }
-        if (in->pressed & PADRdown) {
+        if (in->pressed & PAD_CROSS) {
             LEAVE_SFX();
             hand_back(-1);
             return;
         }
-        if (in->pressed & PADRright) {
+        if (in->pressed & PAD_CIRCLE) {
             SEL_SFX();
             if (var_s1 + 1 < 3)
                 mode_init(var_s1 + 1);
@@ -1170,9 +1170,9 @@ static void step(const pad* in)
                 hand_back(var_s1 + 1);
             return;
         }
-        if (in->repeat & PADLup)
+        if (in->repeat & PAD_UP)
             var_s1 += 2;
-        if (in->repeat & PADLdown)
+        if (in->repeat & PAD_DOWN)
             ++var_s1;
         if (var_s1 >= 3)
             var_s1 -= 3;
@@ -1469,20 +1469,20 @@ static void split_tab(int tab)
 static void split_step(const pad* in)
 {
     int tab = tab_now(), abs;
-    if (in->pressed & PADRup) { /* Triangle: out, as anywhere in MENUD (234.c state 5: -2) */
+    if (in->pressed & PAD_TRIANGLE) { /* Triangle: out, as anywhere in MENUD (234.c state 5: -2) */
         LEAVE_SFX();
         split_store_cursor();
         hand_back(-2);
         return;
     }
-    if (in->pressed & PADRdown) { /* Cross: End, the top menu's third row (code 3: the save) */
+    if (in->pressed & PAD_CROSS) { /* Cross: End, the top menu's third row (code 3: the save) */
         SEL_SFX();
         split_store_cursor();
         hand_back(3);
         return;
     }
-    if (in->pressed & (PADLleft | PADLright)) {
-        split_side(in->pressed & PADLleft ? 0 : 1);
+    if (in->pressed & (PAD_LEFT | PAD_RIGHT)) {
+        split_side(in->pressed & PAD_LEFT ? 0 : 1);
         return;
     }
     if (in->repeat & (PC_LIST_SWITCH_PREV | PC_LIST_SWITCH_NEXT)) { /* L1 / R1, or L2 / R2 while L1 / R1 page */
@@ -1490,17 +1490,17 @@ static void split_step(const pad* in)
         return;
     }
     if (S.empty) {
-        if (in->pressed & (PADRright | PADRleft))
+        if (in->pressed & (PAD_CIRCLE | PAD_SQUARE))
             INVALID_SFX();
         return;
     }
     abs = S.list.sel + S.list.page;
-    if (in->pressed & PADRright) {
+    if (in->pressed & PAD_CIRCLE) {
         split_store_cursor();
         split_move(abs + 1);
         return;
     }
-    if (in->pressed & PADRleft) { /* Square: the row's menu, on the direction entered as the top menu enters it */
+    if (in->pressed & PAD_SQUARE) { /* Square: the row's menu, on the direction entered as the top menu enters it */
         pc_ctr c = ctx();
         SEL_SFX();
         split_store_cursor();
@@ -1514,9 +1514,9 @@ static void split_step(const pad* in)
     }
     {
         pad ud = *in; /* the cursor's buttons: Up / Down, L1 / R1 (paging) */
-        ud.pressed &= PADLup | PADLdown | PADL1 | PADR1;
-        ud.repeat &= PADLup | PADLdown | PADL1 | PADR1;
-        ud.held &= PADLup | PADLdown | PADL1 | PADR1;
+        ud.pressed &= PAD_UP | PAD_DOWN | PAD_L1 | PAD_R1;
+        ud.repeat &= PAD_UP | PAD_DOWN | PAD_L1 | PAD_R1;
+        ud.held &= PAD_UP | PAD_DOWN | PAD_L1 | PAD_R1;
         if (ud.repeat) {
             list_input(&ud);
             split_store_cursor();
@@ -1807,18 +1807,18 @@ static void fill(void)
 static unsigned bits_to_pad(unsigned b)
 {
     unsigned p = 0;
-    if (b & PC_UI_UP) p |= PADLup;
-    if (b & PC_UI_DOWN) p |= PADLdown;
-    if (b & PC_UI_LEFT) p |= PADLleft;
-    if (b & PC_UI_RIGHT) p |= PADLright;
-    if (b & PC_UI_CONFIRM) p |= PADRright;
-    if (b & PC_UI_BACK) p |= PADRdown;
-    if (b & PC_UI_EXIT) p |= PADRup;
-    if (b & PC_UI_ALT) p |= PADRleft;
-    if (b & PC_UI_TAB_PREV) p |= PADL1;
-    if (b & PC_UI_TAB_NEXT) p |= PADR1;
-    if (b & PC_UI_SUB_PREV) p |= PADL2; /* (the category's hint while list paging is on: ui_container_draw.cpp) */
-    if (b & PC_UI_SUB_NEXT) p |= PADR2;
+    if (b & PC_UI_UP) p |= PAD_UP;
+    if (b & PC_UI_DOWN) p |= PAD_DOWN;
+    if (b & PC_UI_LEFT) p |= PAD_LEFT;
+    if (b & PC_UI_RIGHT) p |= PAD_RIGHT;
+    if (b & PC_UI_CONFIRM) p |= PAD_CIRCLE;
+    if (b & PC_UI_BACK) p |= PAD_CROSS;
+    if (b & PC_UI_EXIT) p |= PAD_TRIANGLE;
+    if (b & PC_UI_ALT) p |= PAD_SQUARE;
+    if (b & PC_UI_TAB_PREV) p |= PAD_L1;
+    if (b & PC_UI_TAB_NEXT) p |= PAD_R1;
+    if (b & PC_UI_SUB_PREV) p |= PAD_L2; /* (the category's hint while list paging is on: ui_container_draw.cpp) */
+    if (b & PC_UI_SUB_NEXT) p |= PAD_R2;
     return p;
 }
 
@@ -2088,13 +2088,13 @@ static unsigned pad_bits(unsigned press)
 {
     unsigned p = 0;
     if (press & PC_UI_DATA_PRESS_UP)
-        p |= PADLup;
+        p |= PAD_UP;
     if (press & PC_UI_DATA_PRESS_DOWN)
-        p |= PADLdown;
+        p |= PAD_DOWN;
     if (press & PC_UI_DATA_PRESS_CIRCLE)
-        p |= PADRright;
+        p |= PAD_CIRCLE;
     if (press & PC_UI_DATA_PRESS_CROSS)
-        p |= PADRdown;
+        p |= PAD_CROSS;
     return p;
 }
 

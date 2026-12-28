@@ -18,16 +18,16 @@ pub fn vs_field_updateFirstPersonCamera() callconv(.c) void {
     var actor: v.func_8006EBF8_t = undefined;
     const camera = &v.g.vs_battle_cameraCurrentSpherical().values;
     const held = v.g.vs_main_buttonsPreviousState();
-    if (held.* & @as(c_int, if (invertY()) 1 << 14 else 1 << 12) != 0) {
+    if (held.* & @as(c_int, if (invertY()) btn.down else btn.up) != 0) {
         camera.pitch = @rem(camera.pitch -% 32, 4096);
     }
-    if (held.* & @as(c_int, if (invertY()) 1 << 12 else 1 << 14) != 0) {
+    if (held.* & @as(c_int, if (invertY()) btn.up else btn.down) != 0) {
         camera.pitch = @rem(camera.pitch +% 32, 4096);
     }
-    if (held.* & (1 << 15) != 0) {
+    if (held.* & btn.left != 0) {
         camera.yaw = @rem(camera.yaw -% 32, 4096);
     }
-    if (held.* & (1 << 13) != 0) {
+    if (held.* & btn.right != 0) {
         camera.yaw = @rem(camera.yaw +% 32, 4096);
     }
     const port = &v.g.vs_main_padInput()[0];
@@ -72,3 +72,5 @@ pub fn vs_field_updateFirstPersonCamera() callconv(.c) void {
     position.vy = (@as(c_int, actor.location.position.vy) -% 180) *% 4096;
     c._setCameraLookAtFromAngles(@ptrCast(camera));
 }
+
+const btn = @import("common").buttons;

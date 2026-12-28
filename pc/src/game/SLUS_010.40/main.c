@@ -23,7 +23,7 @@ extern void pc_xa_stream_start(int asset);
 extern void pc_xa_stream_stop(void);
 extern void pc_unimplemented(const char*) __attribute__((noreturn));
 #include <libapi.h>
-#include <libetc.h>
+#include "pc/src/pad_input.h"
 #include <libpad.h>
 #include <libsnd.h>
 #include <libspu.h>
@@ -9134,7 +9134,7 @@ int vs_main_processPadState(void)
         }
     }
 
-#define VS_RESET (PADstart | PADselect | PADR1 | PADR2 | PADL1 | PADL2)
+#define VS_RESET (PAD_START | PAD_SELECT | PAD_R1 | PAD_R2 | PAD_L1 | PAD_L2)
 
 #ifdef ROOD_PC
     /* Quit to title (pc/src/quit_options.c): the soft reset below, taken where it is

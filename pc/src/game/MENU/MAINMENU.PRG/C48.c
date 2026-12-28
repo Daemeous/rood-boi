@@ -36,7 +36,7 @@ static int pcSlideMoving; /* the panel being drawn is sliding: set by its body *
 #include "build/assets/BATTLE/BATTLE.PRG/menuStrings.h"
 #include "gpu.h"
 #include "vs_string.h"
-#include <libetc.h>
+#include "pc/src/pad_input.h"
 #include <limits.h>
 
 #ifdef ROOD_PC
@@ -692,8 +692,8 @@ void vs_mainMenu_miscItemsShortcutMenu(int initialize)
 
     case waitForInput:
         if (noItems) {
-            if (vs_main_buttonsPressed.all & (PADRup | PADRright | PADRdown)) {
-                if (vs_main_buttonsPressed.all & PADRright) {
+            if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CIRCLE | PAD_CROSS)) {
+                if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
 
                     vs_battle_playInvalidSfx();
 
@@ -1101,7 +1101,7 @@ void vs_mainMenu_drawClassAffinityType(int arg0)
 
         if (vs_menu_frameworkStatPagePanelSlideStep != 0) {
             --vs_menu_frameworkStatPagePanelSlideStep;
-        } else if (vs_main_buttonsPressed.all & PADRleft) {
+        } else if (vs_main_buttonsPressed.all & PAD_SQUARE) {
             statPage = _getNextStatPage(statPage);
             if (statPage != vs_mainMenu_itemStatPage) {
                 vs_main_playSfxDefault(0x7E, 14);

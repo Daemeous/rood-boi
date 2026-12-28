@@ -4,7 +4,6 @@
 #include <sys/types.h>
 #include <libgte.h>
 #include <libgpu.h>
-#include <libetc.h>
 #include "pc/src/psx_types.h"
 
 #include "pc/src/pad_input.h"

@@ -11,7 +11,7 @@
 #include "build/assets/MENU/ITEMNAME.BIN.h"
 #include "gpu.h"
 #include "vs_string.h"
-#include <libetc.h>
+#include "pc/src/pad_input.h"
 #include <string.h>
 
 /* The status views read a weapon's and a shield's parts through the arrays vs_mainMenu_weapons / _shields point at: the bag's
@@ -905,13 +905,13 @@ void vs_mainMenu_renderStatusView(void)
     int direction = 0;
     int i = selectedElement;
 
-    if (vs_main_buttonRepeat & PADLup) {
+    if (vs_main_buttonRepeat & PAD_UP) {
         direction = 1;
-    } else if (vs_main_buttonRepeat & PADLdown) {
+    } else if (vs_main_buttonRepeat & PAD_DOWN) {
         direction = 2;
-    } else if (vs_main_buttonRepeat & PADLleft) {
+    } else if (vs_main_buttonRepeat & PAD_LEFT) {
         direction = 3;
-    } else if (vs_main_buttonRepeat & PADLright) {
+    } else if (vs_main_buttonRepeat & PAD_RIGHT) {
         direction = 4;
     }
 

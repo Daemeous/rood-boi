@@ -8,8 +8,8 @@ fn state() *v.vs_battle_ActionState {
     return v.g.vs_battle_actionState().*.?;
 }
 
-/// The chain (triangle, square, circle: 0x10, 0x20, 0x80) buttons.
-const ability_buttons: u32 = (1 << 4) | (1 << 5) | (1 << 7);
+/// The chain buttons (triangle, circle, square).
+const ability_buttons: u32 = btn.triangle | btn.circle | btn.square;
 
 /// An input attempt that missed: no ability.
 fn missed() void {
@@ -55,11 +55,11 @@ pub fn timingWindow() callconv(.c) void {
     const pressed = &v.g.vs_main_buttonsPressed().all;
     if (pressed.* & ability_buttons != 0) {
         var button: c_int = undefined;
-        if (pressed.* & (1 << 7) != 0) {
+        if (pressed.* & btn.square != 0) {
             button = 3;
-        } else if (pressed.* & (1 << 4) != 0) {
+        } else if (pressed.* & btn.triangle != 0) {
             button = 2;
-        } else if (pressed.* & (1 << 5) != 0) {
+        } else if (pressed.* & btn.circle != 0) {
             button = 1;
         }
         const index: usize = @intCast(button - 1); // button is 1..3: one of its bits is set
@@ -165,3 +165,5 @@ pub fn timingWindow() callconv(.c) void {
         c.vs_battle_advanceBattleAbilitySequence();
     }
 }
+
+const btn = @import("common").buttons;

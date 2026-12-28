@@ -13,6 +13,7 @@
 #include "cutscene_internal.h"
 #include "game_clock.h" /* game time: pc_clock_seconds */
 #include "cutscene_sequencer.h"
+#include "pad_input.h" /* PAD_* */
 #include "light_prefabs.h"
 #include "photo.h"
 #include "photo_internal.h"
@@ -763,7 +764,7 @@ void answer(bool vsync)
     if (vsync && recipe.press_frames == 0 && recipe.press_wait-- <= 0 && pc_battle_event_waiting
         && pc_battle_event_waiting()) {
         int mask = pc_battle_event_waiting();
-        recipe.press = (unsigned)(mask & 0x20 ? 0x20 : mask & -mask);
+        recipe.press = (unsigned)(mask & PAD_CIRCLE ? PAD_CIRCLE : mask & -mask);
         recipe.press_frames = 4;
         recipe.press_wait = 4; /* (released between presses) */
     }
@@ -812,14 +813,14 @@ void story_service(bool vsync)
         if (recipe.press_frames > 0 || recipe.press_wait-- > 0)
             return;
         if (&pc_title_cursor && pc_title_cursor != 0 && recipe.phase == 1) {
-            recipe.press = 1u << 12; /* Up (boot_controller.h order: ... start up right down left) */
+            recipe.press = PAD_UP;
             recipe.press_frames = 2;
             recipe.press_wait = 20;
             if (recipe.waited > 600)
                 recipe.phase = 2;
             return;
         }
-        recipe.press = 1u << 11; /* Start */
+        recipe.press = PAD_START;
         recipe.press_frames = 4;
         recipe.phase = 3;
         recipe.waited = 0;
@@ -896,7 +897,7 @@ void recipe_service(bool vsync)
         /* At the title menu: frame 0 is the Start press (held 4 frames, as the tests' checkpoint does). */
         begin_take(s.id, s.name, false);
         for (int i = 0; i < 4; i++)
-            take.inject[i] = 1u << 11; /* Start (boot_controller.h order: l2 r2 l1 r1 tri cir cro sqr sel l3 r3 start) */
+            take.inject[i] = PAD_START;
         finish_recipe(nullptr);
         playing = true;
         pc_rpc_set_paused(0);
@@ -1001,7 +1002,7 @@ void auto_advance(int f)
     if (++dialogue_wait < std::max(1, (int)(pc_clock_fields(pc_cutscene_dialogue_seconds) + 0.5)))
         return;
     dialogue_wait = 0;
-    unsigned press = (unsigned)(mask & 0x20 ? 0x20 : mask & -mask); /* Circle, or the lowest awaited */
+    unsigned press = (unsigned)(mask & PAD_CIRCLE ? PAD_CIRCLE : mask & -mask); /* Circle, or the lowest awaited */
     for (int i = 1; i <= 4; i++) /* (held 4 vsyncs: a game frame may take 2 to 4) */
         take.inject[f + i] |= press;
 }

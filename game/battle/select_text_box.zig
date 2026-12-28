@@ -43,16 +43,16 @@ pub fn selectTextBox(box_mask: u8) callconv(.c) c_int {
         selected = selector.selectedIndex;
         count = selector.count;
         const buttons = v.g.vs_main_buttonsPressed().all;
-        if ((buttons & 0xFF) != 0) {
+        if ((buttons & (btn.l2 | btn.r2 | btn.l1 | btn.r1 | btn.triangle | btn.circle | btn.cross | btn.square)) != 0) {
             c.vs_battle_playMenuSelectSfx();
             selector.count = 0;
             return selected + 1;
         }
-        if ((buttons & (1 << 12)) != 0) {
+        if ((buttons & btn.up) != 0) {
             const previous = selected - 1;
             selected = @bitCast(psx.conv(c_uint, previous) +% count);
         }
-        if ((buttons & (1 << 14)) != 0) {
+        if ((buttons & btn.down) != 0) {
             selected += 1;
         }
         selected = @bitCast(psx.conv(c_uint, selected) % count); // unsigned, as the C's u_int count makes it
@@ -80,3 +80,5 @@ pub fn selectTextBox(box_mask: u8) callconv(.c) c_int {
     }
     return 0;
 }
+
+const btn = common.buttons;

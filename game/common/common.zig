@@ -11,6 +11,7 @@ pub const object = @import("object.zig");
 pub const view = @import("view.zig");
 pub const scratch = @import("scratch.zig");
 pub const pad = @import("pad.zig");
+pub const buttons = @import("buttons.zig");
 pub const port_arena = @import("port_arena.zig");
 pub const analog = @import("analog.zig");
 pub const image = @import("image.zig");

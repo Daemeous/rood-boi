@@ -24,7 +24,7 @@
 #include "gpu.h"
 #include "pc/src/game/interfaceImages.h"
 #include "pc/src/game/menuItem.h"
-#include <libetc.h>
+#include "pc/src/pad_input.h"
 #include "pc/src/disc_text.h"
 
 static u_short _statusStrings[] = {
@@ -469,13 +469,13 @@ static int _updateEquipmentDetailSelection(u_int newSelection, int flags)
     int direction = 0;
     int previousSelection = newSelection;
 
-    if (vs_main_buttonRepeat & PADLup) {
+    if (vs_main_buttonRepeat & PAD_UP) {
         direction = 1;
-    } else if (vs_main_buttonRepeat & PADLdown) {
+    } else if (vs_main_buttonRepeat & PAD_DOWN) {
         direction = 2;
-    } else if (vs_main_buttonRepeat & PADLleft) {
+    } else if (vs_main_buttonRepeat & PAD_LEFT) {
         direction = 3;
-    } else if (vs_main_buttonRepeat & PADLright) {
+    } else if (vs_main_buttonRepeat & PAD_RIGHT) {
         direction = 4;
     }
     if (direction != 0) {
@@ -1013,31 +1013,31 @@ static int _navigateStatusModifiers(vs_battle_actor2* actor, int arg1)
 
         arg1 = 1;
 
-        if (vs_main_buttonsPressed.all & PADRup) {
+        if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
             return 2;
         }
 
-        if (vs_main_buttonsPressed.all & PADRdown) {
+        if (vs_main_buttonsPressed.all & PAD_CROSS) {
             return 3;
         }
 
-        if (vs_main_buttonsState & PADRleft) {
+        if (vs_main_buttonsState & PAD_SQUARE) {
 
             xPos = vs_battle_mapStickDeadZone(vs_main_stickPosBuf.rStickX);
             yPos = vs_battle_mapStickDeadZone(vs_main_stickPosBuf.rStickY);
 
             if (xPos == 0) {
                 if (yPos == 0) {
-                    if (vs_main_buttonsState & PADLup) {
+                    if (vs_main_buttonsState & PAD_UP) {
                         yPos = -64;
                     }
-                    if (vs_main_buttonsState & PADLdown) {
+                    if (vs_main_buttonsState & PAD_DOWN) {
                         yPos = 64;
                     }
-                    if (vs_main_buttonsState & PADLleft) {
+                    if (vs_main_buttonsState & PAD_LEFT) {
                         xPos = -64;
                     }
-                    if (vs_main_buttonsState & PADLright) {
+                    if (vs_main_buttonsState & PAD_RIGHT) {
                         xPos = 64;
                     }
                 }
@@ -1059,7 +1059,7 @@ static int _navigateStatusModifiers(vs_battle_actor2* actor, int arg1)
 
         yPos = selectedStatusModifier;
 
-        if (vs_main_buttonRepeat & PADLup) {
+        if (vs_main_buttonRepeat & PAD_UP) {
             if (yPos < 8) {
                 vs_battle_playMenuChangeSfx();
                 _selectedElement = 11;
@@ -1068,7 +1068,7 @@ static int _navigateStatusModifiers(vs_battle_actor2* actor, int arg1)
             yPos -= 8;
         }
 
-        if (vs_main_buttonRepeat & PADLdown) {
+        if (vs_main_buttonRepeat & PAD_DOWN) {
             if ((statusModifierCount >= 8) && (yPos < 8)) {
                 yPos += 8;
                 if (yPos >= statusModifierCount) {
@@ -1077,13 +1077,13 @@ static int _navigateStatusModifiers(vs_battle_actor2* actor, int arg1)
             }
         }
 
-        if (vs_main_buttonRepeat & PADLleft) {
+        if (vs_main_buttonRepeat & PAD_LEFT) {
             if (yPos & 7) {
                 --yPos;
             }
         }
 
-        if (vs_main_buttonRepeat & PADLright) {
+        if (vs_main_buttonRepeat & PAD_RIGHT) {
 
             if (((yPos & 7) == 7) || (yPos == statusModifierCount - 1)) {
                 vs_battle_playMenuChangeSfx();
@@ -1664,17 +1664,17 @@ static int _equipmentDetailScreen(int row)
         break;
 
     case 2:
-        if ((vs_main_buttonsState & (PADL1 | PADR1)) != (PADL1 | PADR1)) {
+        if ((vs_main_buttonsState & (PAD_L1 | PAD_R1)) != (PAD_L1 | PAD_R1)) {
             int a1;
             var_s0_2 = 0;
             equipmentCount = _getEquipmentListRowCount();
             var_s2 = _selectedEquipmentRow;
 
-            if (vs_main_buttonRepeat & PADL1) {
+            if (vs_main_buttonRepeat & PAD_L1) {
                 var_s0_2 = equipmentCount - 1;
             }
 
-            if (vs_main_buttonRepeat & PADR1) {
+            if (vs_main_buttonRepeat & PAD_R1) {
                 var_s0_2 = 1;
             }
 
@@ -1908,12 +1908,12 @@ static int _equipmentDetailScreen(int row)
         vs_mainMenu_cursorColor = _equipmentDetailSelectedElement != 9;
         _cursorAnimState = vs_mainMenu_renderCursor(_cursorAnimState, i);
 
-        if (vs_main_buttonsPressed.all & PADRup) {
+        if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
             _exitEquipmentDetail(1);
             return -1;
         }
 
-        if (vs_main_buttonsPressed.all & PADRdown) {
+        if (vs_main_buttonsPressed.all & PAD_CROSS) {
             _initEquipmentScreen(_selectedActor - 1);
             _exitEquipmentDetail(1);
             vs_mainMenu_setMenuCommand(menuActionMenu);
@@ -2075,16 +2075,16 @@ static int _equipmentScreen(int element)
             break;
         }
 
-        if ((vs_main_buttonsState & (PADL1 | PADR1)) != (PADL1 | PADR1)) {
+        if ((vs_main_buttonsState & (PAD_L1 | PAD_R1)) != (PAD_L1 | PAD_R1)) {
 
             i = _selectedActor - 1;
 
-            if (vs_main_buttonsPressed.all & PADL1) {
+            if (vs_main_buttonsPressed.all & PAD_L1) {
                 i = _getNextValidActor(i, 14);
                 temp_s5 = 1;
             }
 
-            if (vs_main_buttonsPressed.all & PADR1) {
+            if (vs_main_buttonsPressed.all & PAD_R1) {
                 i = _getNextValidActor(i, 1);
                 temp_s5 = 1 | (1 << 4);
             }
@@ -2426,21 +2426,21 @@ int vs_menu4_exec(u_char* state)
             }
         } else if (vs_mainMenu_loadItemText(0) != 0) {
             if (_renderLimbUi(-3) == 2) {
-                if (vs_main_buttonsPressed.all & PADRup) {
+                if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
 
                     vs_battle_playMenuLeaveSfx();
 
                     *state = waitQuitToBattle;
                     break;
 
-                } else if (vs_main_buttonsPressed.all & PADRdown) {
+                } else if (vs_main_buttonsPressed.all & PAD_CROSS) {
 
                     vs_battle_playMenuLeaveSfx();
 
                     *state = waitQuitToMenu;
                     break;
 
-                } else if ((vs_main_buttonsPressed.all & PADRright)
+                } else if ((vs_main_buttonsPressed.all & PAD_CIRCLE)
                            && ((_selectedElement < _getLimbCount(_selectedActor - 1))
                                != 0)) {
 
@@ -2460,7 +2460,7 @@ int vs_menu4_exec(u_char* state)
                     var_s6 = temp_s0_2 < _getLimbCount(_selectedActor - 1);
                 }
 
-                if (vs_main_buttonsPressed.all & PADRleft) {
+                if (vs_main_buttonsPressed.all & PAD_SQUARE) {
                     if (var_s6 != 0) {
 
                         vs_battle_playMenuSelectSfx();
@@ -2475,23 +2475,23 @@ int vs_menu4_exec(u_char* state)
                     vs_battle_playInvalidSfx();
                 }
 
-                if (vs_main_buttonsState & PADL2) {
+                if (vs_main_buttonsState & PAD_L2) {
 
                     userInput = vs_battle_mapStickDeadZone(vs_main_stickPosBuf.rStickX);
                     limbs = vs_battle_mapStickDeadZone(vs_main_stickPosBuf.rStickY);
 
                     if (userInput == 0) {
                         if (limbs == 0) {
-                            if (vs_main_buttonsState & PADLup) {
+                            if (vs_main_buttonsState & PAD_UP) {
                                 limbs = -64;
                             }
-                            if (vs_main_buttonsState & PADLdown) {
+                            if (vs_main_buttonsState & PAD_DOWN) {
                                 limbs = 64;
                             }
-                            if (vs_main_buttonsState & PADLleft) {
+                            if (vs_main_buttonsState & PAD_LEFT) {
                                 userInput = -64;
                             }
-                            if (vs_main_buttonsState & PADLright) {
+                            if (vs_main_buttonsState & PAD_RIGHT) {
                                 userInput = 64;
                             }
                         }
@@ -2511,15 +2511,15 @@ int vs_menu4_exec(u_char* state)
                     userInput = _selectedElement;
                     limbs = vs_menu_statusLimbNavigation[userInput];
 
-                    if (vs_main_buttonRepeat & PADLup) {
+                    if (vs_main_buttonRepeat & PAD_UP) {
                         userInput = limbs;
-                    } else if (vs_main_buttonRepeat & PADLdown) {
+                    } else if (vs_main_buttonRepeat & PAD_DOWN) {
                         userInput = limbs >> 8;
-                    } else if (vs_main_buttonRepeat & PADLleft) {
+                    } else if (vs_main_buttonRepeat & PAD_LEFT) {
                         userInput = limbs >> 16;
                     } else {
                         userInput = _selectedElement;
-                        if (vs_main_buttonRepeat & PADLright) {
+                        if (vs_main_buttonRepeat & PAD_RIGHT) {
                             userInput = limbs >> 24;
                         }
                     }
@@ -2547,9 +2547,9 @@ int vs_menu4_exec(u_char* state)
                             _renderLimbUi(userInput + 1);
                         } else {
                             userInput = 6;
-                            if (!(vs_main_buttonRepeat & PADLdown)) {
+                            if (!(vs_main_buttonRepeat & PAD_DOWN)) {
                                 userInput = limbs - 1;
-                                if (!(vs_main_buttonRepeat & PADLup)) {
+                                if (!(vs_main_buttonRepeat & PAD_UP)) {
                                     _selectedElement = userInput;
                                 }
                             }
@@ -2580,12 +2580,12 @@ int vs_menu4_exec(u_char* state)
             }
             userInput = _selectedActor - 1;
 
-            if (vs_main_buttonsPressed.all & PADR1) {
+            if (vs_main_buttonsPressed.all & PAD_R1) {
                 userInput = _getNextValidActor(userInput, 1);
                 limbs = 17;
             }
 
-            if (vs_main_buttonsPressed.all & PADL1) {
+            if (vs_main_buttonsPressed.all & PAD_L1) {
                 userInput = _getNextValidActor(userInput, 14);
                 limbs = 1;
             }
@@ -2650,12 +2650,12 @@ int vs_menu4_exec(u_char* state)
 
             userInput = _selectedActor - 1;
 
-            if (vs_main_buttonsPressed.all & PADR1) {
+            if (vs_main_buttonsPressed.all & PAD_R1) {
                 userInput = _getNextValidActor(userInput, 1);
                 limbs = 17;
             }
 
-            if (vs_main_buttonsPressed.all & PADL1) {
+            if (vs_main_buttonsPressed.all & PAD_L1) {
                 userInput = _getNextValidActor(userInput, 14);
                 limbs = 1;
             }
@@ -2704,12 +2704,12 @@ int vs_menu4_exec(u_char* state)
     case 9:
         if (animWait != 0) {
             _animationStep = 128 - vs_battle_rowAnimationSteps[--animWait];
-        } else if (vs_main_buttonsPressed.all & (PADRup | PADRdown)) {
+        } else if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CROSS)) {
 
             vs_battle_playMenuLeaveSfx();
             vs_mainMenu_drawClassAffinityType(-1);
 
-            if (vs_main_buttonsPressed.all & PADRup) {
+            if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
                 *state = waitQuitToBattle;
                 break;
             }
@@ -2717,17 +2717,17 @@ int vs_menu4_exec(u_char* state)
             animWait = 10;
             *state = 10;
         } else {
-            if ((vs_main_buttonsState & (PADL1 | PADR1)) != (PADL1 | PADR1)) {
+            if ((vs_main_buttonsState & (PAD_L1 | PAD_R1)) != (PAD_L1 | PAD_R1)) {
 
                 userInput = _selectedElement;
                 limbs = _getLimbCount(_selectedActor - 1);
 
-                if (vs_main_buttonRepeat & PADL1) {
+                if (vs_main_buttonRepeat & PAD_L1) {
                     char new_var = 1;
                     userInput = (userInput - new_var) + limbs;
                 }
 
-                if (vs_main_buttonRepeat & PADR1) {
+                if (vs_main_buttonRepeat & PAD_R1) {
                     ++userInput;
                 }
 
@@ -2752,12 +2752,12 @@ int vs_menu4_exec(u_char* state)
                 userInput = limbs - 1;
             }
 
-            if (vs_main_buttonRepeat & PADLup) {
+            if (vs_main_buttonRepeat & PAD_UP) {
                 char new_var = 1;
                 userInput = (userInput - new_var) + limbs;
             }
 
-            if (vs_main_buttonRepeat & PADLdown) {
+            if (vs_main_buttonRepeat & PAD_DOWN) {
                 ++userInput;
             }
 

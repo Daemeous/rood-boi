@@ -79,7 +79,7 @@ pub fn vs_menu_frameworkUpdateMainMenuSelection(mode_arg: c_int) callconv(.c) c_
         return 0;
     }
     const pressed: c_uint = v.g.vs_main_buttonsPressed().all;
-    if ((pressed & (1 << 5)) != 0) {
+    if ((pressed & btn.circle) != 0) {
         c.vs_battle_playMenuSelectSfx();
         psx.at(items, selected).selected = 1;
         psx.at(items, selected).backgroundWidth = 1;
@@ -87,7 +87,7 @@ pub fn vs_menu_frameworkUpdateMainMenuSelection(mode_arg: c_int) callconv(.c) c_
         return @bitCast(selected +% 1);
     }
     psx.at(items, selected).selected = 0;
-    if ((pressed & ((1 << 4) | (1 << 6))) != 0) {
+    if ((pressed & (btn.triangle | btn.cross)) != 0) {
         c.vs_battle_playMenuLeaveSfx();
         v.g.textBoxes()[7].state = 0;
         return -1;
@@ -112,7 +112,7 @@ pub fn vs_menu_frameworkUpdateMainMenuSelection(mode_arg: c_int) callconv(.c) c_
     psx.at(items, selected).selected = 1;
     v.g.vs_menu_mainMenuCursorAnimation().* = c.vs_battle_drawCursor(v.g.vs_menu_mainMenuCursorAnimation().*, (@as(c_int, psx.at(items, selected).y) >> 4) - 1);
     if (psx.at(items, selected).unselectable != 0) {
-        if ((v.g.vs_main_buttonsState().* & ((1 << 12) | (1 << 14))) != 0) {
+        if ((v.g.vs_main_buttonsState().* & (btn.up | btn.down)) != 0) {
             return 0;
         }
         c.vs_battle_initInformationTextBox(1);
@@ -141,3 +141,5 @@ pub fn vs_menu_frameworkUpdateMainMenuSelection(mode_arg: c_int) callconv(.c) c_
     }
     return 0;
 }
+
+const btn = common.buttons;

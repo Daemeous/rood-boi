@@ -35,8 +35,6 @@ extern u_char vs_battle_actionCategoryIncludesSource[], vs_battle_actionCategory
 int vs_actors_actorFacingDeltaToPoint(D_800F4538_t* actor, SVECTOR* point);
 extern void pc_lua_battle_targets(int count, int action, int hidden, int direct) __attribute__((weak)); /* no Lua host: no event */
 
-#define CIRCLE 0x20
-
 /* The plugin's settings (host state: a save state or a rewind does not change them). */
 static int mode_on __attribute__((section(".data.rood_host")));
 static double mode_hold __attribute__((section(".data.rood_host"))) = 0.33;
@@ -205,7 +203,7 @@ int pc_battle_attack_button(int ready)
         return PC_ATTACK_GAME;
     }
     if (now.waiting) {
-        if (vs_main_buttonsState & CIRCLE) {
+        if (vs_main_buttonsState & PAD_CIRCLE) {
             if (_buttonHeldFrameCount[5] >= pc_clock_fields(mode_hold)) { /* (the count is in fields) */
                 now.waiting = 0;
                 seen.holds++;
@@ -214,14 +212,14 @@ int pc_battle_attack_button(int ready)
             return PC_ATTACK_WAIT;
         }
         now.waiting = 0;
-        if (vs_main_buttonsReleased & CIRCLE) { /* let go this frame: a tap */
+        if (vs_main_buttonsReleased & PAD_CIRCLE) { /* let go this frame: a tap */
             seen.taps++;
             now.hidden = 1;
             return PC_ATTACK_HIDDEN;
         }
         return PC_ATTACK_GAME; /* let go while the field was not reading it */
     }
-    if (vs_main_buttonsPressed.all & CIRCLE) {
+    if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
         if (mode_hold <= 0) {
             seen.holds++;
             return PC_ATTACK_SCREEN;

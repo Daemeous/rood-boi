@@ -7,7 +7,6 @@
 #include "gte_value.h"
 #include "frames.h"
 #include <libgpu.h>
-#include <libetc.h>
 #include <libpad.h>
 #include "host_format.h"
 #include "upload_mode.h"

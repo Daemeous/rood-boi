@@ -23,7 +23,6 @@
 #include "vs_string.h"
 #include "gpu.h"
 #include <memory.h>
-#include <libetc.h>
 #include "pc/src/game_random.h"
 #include <rand.h>
 #include <abs.h>

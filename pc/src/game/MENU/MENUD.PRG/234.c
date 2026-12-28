@@ -15,9 +15,9 @@
 #include "vs_string.h"
 #include "gpu.h"
 #include "pc/src/game/spriteItem.h"
-#include <libetc.h>
+#include "pc/src/pad_input.h"
 #include <memory.h>
-#include <libetc.h>
+#include "pc/src/pad_input.h"
 #include <limits.h>
 #ifdef ROOD_PC
 #include "pc/src/classic/classic_hook.h"
@@ -199,19 +199,19 @@ static int _pollItemNavigation(int itemCategory, int currentSelection)
     int count;
     int temp_a0;
 
-    if ((vs_main_buttonsState & (PADL1 | PADR1)) != (PADL1 | PADR1)) {
+    if ((vs_main_buttonsState & (PAD_L1 | PAD_R1)) != (PAD_L1 | PAD_R1)) {
 
         previousSelection = currentSelection;
         count = _countContainerItems(itemCategory, &vs_menuD_containerData->data);
         temp_a0 = count;
 
-        if (vs_main_buttonRepeat & PADL1) {
+        if (vs_main_buttonRepeat & PAD_L1) {
             int temp = currentSelection - 1;
             currentSelection = temp + count;
         }
 
         do {
-            if (vs_main_buttonRepeat & PADR1) {
+            if (vs_main_buttonRepeat & PAD_R1) {
                 ++currentSelection;
             }
             if (currentSelection >= temp_a0) {
@@ -219,7 +219,7 @@ static int _pollItemNavigation(int itemCategory, int currentSelection)
             }
         } while (0);
 
-        if ((vs_main_buttonsPressed.all & (PADL1 | PADR1))
+        if ((vs_main_buttonsPressed.all & (PAD_L1 | PAD_R1))
             && (currentSelection == previousSelection)) {
             vs_battle_playInvalidSfx();
         }
@@ -347,7 +347,7 @@ void vs_menu_containerExitDetailsView(int arg0)
     vs_mainMenu_drawClassAffinityType(-1);
     vs_mainMenu_renderEquipStats(2);
     vs_menu_containerDetailsViewPhase = 2;
-    vs_menu_containerDetailsClosedWithTriangle = vs_main_buttonsPressed.all & PADRup;
+    vs_menu_containerDetailsClosedWithTriangle = vs_main_buttonsPressed.all & PAD_TRIANGLE;
     if (arg0 != 0) {
         vs_mainMenu_renderDpPpBars(4);
     }
@@ -419,7 +419,7 @@ int _weaponNavigation(int weaponIndex)
         vs_menu_containerWeaponDetailsStep = handleInput;
         break;
     case handleInput:
-        if (vs_main_buttonsPressed.all & (PADRup | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CROSS)) {
             vs_menu_containerExitDetailsView(1);
             vs_menu_containerWeaponDetailsStep = exit;
         } else {
@@ -486,7 +486,7 @@ int _bladeNavigation(int bladeIndex)
         }
         break;
     case handleInput:
-        if (vs_main_buttonsPressed.all & (PADRup | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CROSS)) {
             vs_menu_containerExitDetailsView(1);
             vs_menu_containerBladeDetailsStep = exit;
         } else {
@@ -555,7 +555,7 @@ int _gripNavigation(int arg0)
         }
         break;
     case 2:
-        if (vs_main_buttonsPressed.all & (PADRup | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CROSS)) {
             vs_menu_containerExitDetailsView(0);
             vs_menu_containerGripDetailsStep = 3U;
         } else {
@@ -644,7 +644,7 @@ int _shieldNavigation(int arg0)
         }
         break;
     case 2:
-        if (vs_main_buttonsPressed.all & (PADRup | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CROSS)) {
             vs_menu_containerExitDetailsView(1);
             vs_menu_containerShieldDetailsStep = 3;
         } else {
@@ -714,7 +714,7 @@ int _armorNavigation(int arg0)
         }
         break;
     case 2:
-        if (vs_main_buttonsPressed.all & (PADRup | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CROSS)) {
             vs_menu_containerExitDetailsView(1);
             vs_menu_containerArmorDetailsStep = 3;
         } else {
@@ -773,10 +773,10 @@ int _gemNavigation(int arg0)
         }
         break;
     case 2:
-        if (vs_main_buttonsPressed.all & (PADRup | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CROSS)) {
             vs_menu_containerExitDetailsView(0);
             vs_menu_containerGemDetailsStep = 3;
-            vs_menu_containerDetailsClosedWithTriangle = vs_main_buttonsPressed.all & 0x10;
+            vs_menu_containerDetailsClosedWithTriangle = vs_main_buttonsPressed.all & PAD_TRIANGLE;
         } else {
             temp_v0_2 = _pollItemNavigation(5, vs_menu_containerGemDetailsItemIndex);
             if (temp_v0_2 != vs_menu_containerGemDetailsItemIndex) {
@@ -1160,16 +1160,16 @@ int _discardMenu(int arg0)
         state = determineDiscardAmount;
         // Fallthrough
     case determineDiscardAmount:
-        if (vs_main_buttonsPressed.all & (PADRup | PADRright | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CIRCLE | PAD_CROSS)) {
             i = vs_battle_toBCD(discardCount);
             countTemplate[4] = i & 0xF;
             i = vs_battle_toBCD(i >> 4);
             countTemplate[3] = i & 0xF;
             countTemplate[2] = i >> 4;
             vs_battle_setMenuItem(0x22, 0, 0x82, 0x7E, 0, countTemplate);
-            if (vs_main_buttonsPressed.all & (PADRup | PADRdown)) {
+            if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CROSS)) {
                 vs_battle_playMenuLeaveSfx();
-                if ((vs_main_buttonsPressed.all & PADRup)) {
+                if ((vs_main_buttonsPressed.all & PAD_TRIANGLE)) {
                     return -2;
                 }
                 return -1;
@@ -1185,10 +1185,10 @@ int _discardMenu(int arg0)
 
         i = 0;
         a0 = a2 = discardCount;
-        if (vs_main_buttonRepeat & PADLup) {
+        if (vs_main_buttonRepeat & PAD_UP) {
             i = 1;
         }
-        if (vs_main_buttonRepeat & PADLdown) {
+        if (vs_main_buttonRepeat & PAD_DOWN) {
             --i;
         }
         if (i == 1) {
@@ -1203,10 +1203,10 @@ int _discardMenu(int arg0)
         }
         i = 0;
         a0 = discardStep;
-        if (vs_main_buttonRepeat & PADLright) {
+        if (vs_main_buttonRepeat & PAD_RIGHT) {
             i = -1;
         }
-        if (vs_main_buttonRepeat & PADLleft) {
+        if (vs_main_buttonRepeat & PAD_LEFT) {
             ++i;
         }
         if (i == 1) {
@@ -1755,11 +1755,11 @@ loop_1:
     case 2:
         vs_menu_containerControlsPanelMode = 1;
         if (vs_menu_containerCategoryEmpty != 0) {
-            if (vs_main_buttonsPressed.all & 0x10) {
+            if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
                 vs_battle_playMenuLeaveSfx();
                 return -2;
             }
-            if (vs_main_buttonsPressed.all & 0x40) {
+            if (vs_main_buttonsPressed.all & PAD_CROSS) {
                 vs_battle_playMenuLeaveSfx();
                 if (storage->itemsToTransfer[0] == 0) {
                     return -1;
@@ -1774,7 +1774,7 @@ loop_1:
                 }
                 break;
             }
-            if (vs_main_buttonsPressed.all & 0xA0) {
+            if (vs_main_buttonsPressed.all & (PAD_CIRCLE | PAD_SQUARE)) {
                 vs_battle_playInvalidSfx();
             }
         } else {
@@ -1783,7 +1783,7 @@ loop_1:
             vs_menu_containerControlsPanelMode = temp_s0 + 1;
             vs_menu_containerItemListSelectedRow = vs_mainmenu_getSelectedRow() + 1;
             if (vs_menu_containerItemListSelectedRow == 0) {
-                if (vs_main_buttonsPressed.all & 0x80) {
+                if (vs_main_buttonsPressed.all & PAD_SQUARE) {
                     if ((temp_s0 != 0) && (vs_mainmenu_ready() != 0)) {
                         vs_battle_playMenuSelectSfx();
                         {
@@ -1844,7 +1844,7 @@ loop_1:
 #ifdef ROOD_PC
     {
         /* Left / L1 and Right / R1; L2 / R2 for L1 / R1 while list paging is on (list_paging.h): L1 / R1 page the list */
-        const int prevButtons = PADLleft | PC_LIST_SWITCH_PREV, nextButtons = PADLright | PC_LIST_SWITCH_NEXT;
+        const int prevButtons = PAD_LEFT | PC_LIST_SWITCH_PREV, nextButtons = PAD_RIGHT | PC_LIST_SWITCH_NEXT;
 #else
     {
         const int prevButtons = 0x8004, nextButtons = 0x2008;
@@ -1860,14 +1860,14 @@ loop_1:
         if (temp_s0 != 0) {
             var_a2 = prevButtons;
             if (temp_s3 == prevButtons) {
-                var_a2 = PADLleft;
+                var_a2 = PAD_LEFT;
             }
             if (vs_main_buttonRepeat & var_a2) {
                 var_s4 = (var_s4 - 1) & 7;
             }
             var_a2 = nextButtons;
             if (temp_s2 == nextButtons) {
-                var_a2 = PADLright;
+                var_a2 = PAD_RIGHT;
             }
             var_v0_3 = vs_main_buttonRepeat & var_a2;
             if (var_v0_3 != 0) {
@@ -1910,7 +1910,7 @@ loop_1:
         }
         break;
     case 6:
-        if (vs_main_buttonsPressed.all & 0x80) {
+        if (vs_main_buttonsPressed.all & PAD_SQUARE) {
             vs_battle_playInvalidSfx();
         }
         temp_s3 = vs_mainmenu_getSelectedRow() + 1;
@@ -2359,16 +2359,16 @@ int vs_menu_containerUpdateTransferDirection(int arg0)
         for (i = 0; i < 2; ++i) {
             vs_battle_getMenuItem(i + 0xA)->selected = i == var_s1;
         }
-        if (vs_main_buttonsPressed.all & 0x10) {
+        if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
             vs_battle_playMenuLeaveSfx();
             vs_mainMenu_clearMenuExcept(vs_mainMenu_menuItemIds_none);
             return -2;
         }
-        if (vs_main_buttonsPressed.all & 0x40) {
+        if (vs_main_buttonsPressed.all & PAD_CROSS) {
             vs_battle_playMenuLeaveSfx();
             return -1;
         }
-        if (vs_main_buttonsPressed.all & 0x20) {
+        if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
             vs_battle_playMenuSelectSfx();
             return var_s1 + 1;
         }
@@ -2391,10 +2391,10 @@ int vs_menu_containerUpdateTransferDirection(int arg0)
         v = 0x1A;
         vs_menu_containerTransferDirectionCursorAnimation = vs_mainMenu_renderCursor(
             vs_menu_containerTransferDirectionCursorAnimation, (((var_s1 * 0x10) - (((var_s1 * 2) & 4) - v)) << 0x10) | 0xB4);
-        if (vs_main_buttonRepeat & 0x1000) {
+        if (vs_main_buttonRepeat & PAD_UP) {
             var_s1 += 2;
         }
-        if (vs_main_buttonRepeat & 0x4000) {
+        if (vs_main_buttonRepeat & PAD_DOWN) {
             ++var_s1;
         }
         if (var_s1 >= 3) {

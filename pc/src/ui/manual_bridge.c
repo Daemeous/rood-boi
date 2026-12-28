@@ -29,7 +29,7 @@
 #include "../../../pc/src/game/SLUS_010.40/main.h"
 #include "manual_parse.h"
 #include "ui_manual.h"
-#include <libetc.h>
+#include "../pad_input.h"
 #include "pc/src/disc_text.h"
 
 extern int vs_field_isFieldRenderingEnabled; /* BATTLE 146C.c: the world runs (vs_field_setFieldRenderingEnabled) */
@@ -133,8 +133,8 @@ void pc_ui_manual_bridge_fill(int settling)
     }
     pc_ui_manual_fill(vs_main_settings.cursorMemory, vs_battle_manualDisplayState.currentManual,
         vs_battle_manualDisplayState.scrollPositions, line_count, loaded);
-    pc_ui_manual_buttons(!settling && (vs_main_buttonsPreviousState & PADRleft) != 0,
-        !settling && (vs_main_buttonsPressed.all & PADstart) != 0);
+    pc_ui_manual_buttons(!settling && (vs_main_buttonsPreviousState & PAD_SQUARE) != 0,
+        !settling && (vs_main_buttonsPressed.all & PAD_START) != 0);
 }
 
 /* After the shell's tick: its events applied, the shown topic read, its animations stepped and its text

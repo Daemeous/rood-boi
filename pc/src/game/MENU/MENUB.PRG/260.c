@@ -373,11 +373,11 @@ static int _disassembleItem(int itemIndex)
         vs_battle_getMenuItem(30 + vs_menu_lootDisassemblyYesNoChoice)->selected = 1;
         vs_battle_getMenuItem(31 - vs_menu_lootDisassemblyYesNoChoice)->selected = 0;
 
-        if (vs_main_buttonsPressed.all & (PADRright | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_CIRCLE | PAD_CROSS)) {
             vs_mainMenu_menuItemFlyoutRight(30);
             vs_mainMenu_menuItemFlyoutRight(31);
             _showLoot = 0;
-            if ((vs_menu_lootDisassemblyYesNoChoice != 0) || (vs_main_buttonsPressed.all & PADRdown)) {
+            if ((vs_menu_lootDisassemblyYesNoChoice != 0) || (vs_main_buttonsPressed.all & PAD_CROSS)) {
                 vs_battle_playMenuLeaveSfx();
                 state = finalize;
             } else {
@@ -390,7 +390,7 @@ static int _disassembleItem(int itemIndex)
             break;
         }
 
-        if (vs_main_buttonRepeat & (PADLup | PADLdown)) {
+        if (vs_main_buttonRepeat & (PAD_UP | PAD_DOWN)) {
             vs_battle_playMenuChangeSfx();
             vs_menu_lootDisassemblyYesNoChoice = (1 - vs_menu_lootDisassemblyYesNoChoice);
         }
@@ -608,14 +608,14 @@ static int _consolidateMiscItems(int lootIndex)
         vs_battle_getMenuItem(30 + vs_menu_lootStackConsolidationYesNoChoice)->selected = 1;
         vs_battle_getMenuItem(31 - vs_menu_lootStackConsolidationYesNoChoice)->selected = 0;
 
-        if (vs_main_buttonsPressed.all & 0x60) {
+        if (vs_main_buttonsPressed.all & (PAD_CIRCLE | PAD_CROSS)) {
 
             vs_mainMenu_menuItemFlyoutRight(30);
             vs_mainMenu_menuItemFlyoutRight(31);
 
             _showLoot = 0;
 
-            if ((vs_menu_lootStackConsolidationYesNoChoice != 0) || (vs_main_buttonsPressed.all & PADRdown)) {
+            if ((vs_menu_lootStackConsolidationYesNoChoice != 0) || (vs_main_buttonsPressed.all & PAD_CROSS)) {
                 vs_battle_playMenuLeaveSfx();
                 state = 6;
             } else {
@@ -632,7 +632,7 @@ static int _consolidateMiscItems(int lootIndex)
             break;
         }
 
-        if (vs_main_buttonRepeat & (PADLup | PADLdown)) {
+        if (vs_main_buttonRepeat & (PAD_UP | PAD_DOWN)) {
             vs_battle_playMenuChangeSfx();
             vs_menu_lootStackConsolidationYesNoChoice = 1 - vs_menu_lootStackConsolidationYesNoChoice;
         }
@@ -1382,7 +1382,7 @@ static int _discardItems(int init)
         vs_battle_getMenuItem(30 + vs_menu_lootLeaveConfirmationYesNoChoice)->selected = 1;
         vs_battle_getMenuItem(31 - vs_menu_lootLeaveConfirmationYesNoChoice)->selected = 0;
 
-        if (vs_main_buttonsPressed.all & (PADRright | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_CIRCLE | PAD_CROSS)) {
 
             vs_mainMenu_menuItemFlyoutRight(30);
             vs_mainMenu_menuItemFlyoutRight(31);
@@ -1391,7 +1391,7 @@ static int _discardItems(int init)
                 vs_mainMenu_dismissInformationBox();
             }
 
-            if ((vs_menu_lootLeaveConfirmationYesNoChoice == 0) && !(vs_main_buttonsPressed.all & PADRdown)) {
+            if ((vs_menu_lootLeaveConfirmationYesNoChoice == 0) && !(vs_main_buttonsPressed.all & PAD_CROSS)) {
                 int var_v1;
                 vs_main_playSfxDefault(0x7E, 0x1C);
                 var_v1 = 1;
@@ -1406,7 +1406,7 @@ static int _discardItems(int init)
             return -1;
         }
 
-        if (vs_main_buttonRepeat & (PADLup | PADLdown)) {
+        if (vs_main_buttonRepeat & (PAD_UP | PAD_DOWN)) {
             vs_battle_playMenuChangeSfx();
             vs_menu_lootLeaveConfirmationYesNoChoice = (1 - vs_menu_lootLeaveConfirmationYesNoChoice);
         }
@@ -1529,7 +1529,7 @@ static int _organizeInventory(_lootListItem* loot)
         vs_battle_getMenuItem(31 - selectedRow)->selected = 0;
 #endif
 
-        if (vs_main_buttonsPressed.all & (PADRright | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_CIRCLE | PAD_CROSS)) {
 
             vs_mainMenu_menuItemFlyoutRight(30);
             vs_mainMenu_menuItemFlyoutRight(31);
@@ -1539,7 +1539,7 @@ static int _organizeInventory(_lootListItem* loot)
             }
 #endif
 
-            if (vs_main_buttonsPressed.all & PADRdown) {
+            if (vs_main_buttonsPressed.all & PAD_CROSS) {
                 vs_battle_playMenuLeaveSfx();
                 return -1;
             }
@@ -1561,8 +1561,8 @@ static int _organizeInventory(_lootListItem* loot)
 #ifdef ROOD_PC
         /* the rows on offer (the first action if any, Organize inventory, the plugin's if it is on offer): Up and Down walk them,
          * as the original's two-row toggle does with two */
-        if (((availableAction != 0) + storable) != 0 && (vs_main_buttonRepeat & (PADLup | PADLdown))) {
-            int step = (vs_main_buttonRepeat & PADLdown) ? 1 : 2;
+        if (((availableAction != 0) + storable) != 0 && (vs_main_buttonRepeat & (PAD_UP | PAD_DOWN))) {
+            int step = (vs_main_buttonRepeat & PAD_DOWN) ? 1 : 2;
 
             vs_battle_playMenuChangeSfx();
             do {
@@ -1575,7 +1575,7 @@ static int _organizeInventory(_lootListItem* loot)
         } else
 #else
         if (availableAction != 0) {
-            if (vs_main_buttonRepeat & (PADLup | PADLdown)) {
+            if (vs_main_buttonRepeat & (PAD_UP | PAD_DOWN)) {
                 vs_battle_playMenuChangeSfx();
                 selectedRow = 1 - selectedRow;
             }
@@ -1741,7 +1741,7 @@ static int _overflowPrompt(int init)
         vs_battle_getMenuItem(30 + selected)->selected = 1;
         vs_battle_getMenuItem(31 - selected)->selected = 0;
 
-        if (vs_main_buttonsPressed.all & (PADRright | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_CIRCLE | PAD_CROSS)) {
 
             vs_mainMenu_menuItemFlyoutRight(30);
             vs_mainMenu_menuItemFlyoutRight(31);
@@ -1750,7 +1750,7 @@ static int _overflowPrompt(int init)
                 vs_mainMenu_dismissInformationBox();
             }
 
-            if (vs_main_buttonsPressed.all & PADRdown) {
+            if (vs_main_buttonsPressed.all & PAD_CROSS) {
                 vs_battle_playMenuLeaveSfx();
                 return -1;
             }
@@ -1759,7 +1759,7 @@ static int _overflowPrompt(int init)
             return selected + 1;
         }
 
-        if (vs_main_buttonRepeat & (PADLup | PADLdown)) {
+        if (vs_main_buttonRepeat & (PAD_UP | PAD_DOWN)) {
             vs_battle_playMenuChangeSfx();
             selected = 1 - selected;
         }
@@ -1875,7 +1875,7 @@ int _processLootMenu(int initialize)
     case processInput:
         _controlsEnabled = 1;
 
-        if (vs_main_buttonsPressed.all & PADRdown) {
+        if (vs_main_buttonsPressed.all & PAD_CROSS) {
 
             vs_battle_playMenuLeaveSfx();
 
@@ -1886,7 +1886,7 @@ int _processLootMenu(int initialize)
             state = discard;
             break;
 
-        } else if (vs_main_buttonsPressed.all & PADRleft) {
+        } else if (vs_main_buttonsPressed.all & PAD_SQUARE) {
 
 #ifdef ROOD_PC
             if (_lootOverflow() != 0) { /* some rows would stay behind, and a plugin's hook wants to ask */
@@ -1937,7 +1937,7 @@ int _processLootMenu(int initialize)
         lootIndex = _selectedLoot + _lootListOffset;
         loot = &_lootList[lootIndex];
 
-        if (vs_main_buttonsPressed.all & PADRright) {
+        if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
             if (loot->state == 0) {
 
                 vs_battle_playMenuSelectSfx();
@@ -1971,12 +1971,12 @@ int _processLootMenu(int initialize)
         } else {
             i = lootIndex;
 
-            if (vs_main_buttonRepeat & PADLup) {
-                _lootRowUp(vs_main_buttonsPressed.all & PADLup);
+            if (vs_main_buttonRepeat & PAD_UP) {
+                _lootRowUp(vs_main_buttonsPressed.all & PAD_UP);
             }
 
-            if (vs_main_buttonRepeat & PADLdown) {
-                _lootRowDown(vs_main_buttonsPressed.all & PADLdown);
+            if (vs_main_buttonRepeat & PAD_DOWN) {
+                _lootRowDown(vs_main_buttonsPressed.all & PAD_DOWN);
             }
 #ifdef ROOD_PC
             {

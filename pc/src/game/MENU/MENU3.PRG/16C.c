@@ -203,7 +203,7 @@ static void _processEquipSubMenu(int hasSfx)
         break;
 
     case 17:
-        if (vs_main_buttonsPressed.all & PADRup) {
+        if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
 
             // Pointless check, value is always 0 in practice
             if (!(hasSfx & 2)) {
@@ -218,7 +218,7 @@ static void _processEquipSubMenu(int hasSfx)
             break;
         }
 
-        if (vs_main_buttonsPressed.all & PADRright) {
+        if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
             if (menuItem->unselectable) {
                 vs_battle_playInvalidSfx();
             } else {
@@ -241,7 +241,7 @@ static void _processEquipSubMenu(int hasSfx)
 
         menuItem->selected = 0;
 
-        if (vs_main_buttonsPressed.all & PADRdown) {
+        if (vs_main_buttonsPressed.all & PAD_CROSS) {
 
             vs_battle_playMenuLeaveSfx();
             vs_main_freeHeapR(_itemsText);
@@ -252,7 +252,7 @@ static void _processEquipSubMenu(int hasSfx)
             break;
         }
 
-        if (vs_main_buttonRepeat & PADLup) {
+        if (vs_main_buttonRepeat & PAD_UP) {
             if (_menuRowCount < 7 || _itemsFirstRow == 0) {
                 if (_selectedItemRow != 0) {
                     --_selectedItemRow;
@@ -264,7 +264,7 @@ static void _processEquipSubMenu(int hasSfx)
             }
         }
 
-        if (vs_main_buttonRepeat & PADLdown) {
+        if (vs_main_buttonRepeat & PAD_DOWN) {
             if (_menuRowCount < 7) {
                 if (_selectedItemRow < (_menuRowCount - 1)) {
                     ++_selectedItemRow;
@@ -1189,7 +1189,7 @@ static int _equipMenu(int initialize)
         break;
 
     case topMenu:
-        if (vs_main_buttonsPressed.all & PADRleft) {
+        if (vs_main_buttonsPressed.all & PAD_SQUARE) {
             vs_battle_playInvalidSfx();
         }
 

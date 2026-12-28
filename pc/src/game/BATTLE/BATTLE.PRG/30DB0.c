@@ -11,7 +11,6 @@
 #include "build/src/include/lbas.h"
 #include "gpu.h"
 #include <libgte.h>
-#include <libetc.h>
 #include <memory.h>
 #include "pc/src/psx_types.h"
 #ifdef ROOD_PC

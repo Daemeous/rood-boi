@@ -21,7 +21,7 @@
 #include "pc/src/save_picture.h"
 #include "pc/src/game_save_live.h"
 #include <string.h>
-#include <libetc.h>
+#include "pc/src/pad_input.h"
 
 #ifdef ROOD_PC
 #include "pc/src/classic/classic_hook.h"
@@ -1306,7 +1306,7 @@ static void _drawFileMenu(int framebuf)
                 (_cursorFileOpSaturation[_selectCursorColor] << 16)
                     | vs_iconsPage(semiTransparencyHalf)));
         _selectCursorColor = (_selectCursorColor + 1) & 0xF;
-        if (vs_main_buttonsPressed.all & PADRup) {
+        if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
             vs_main_playSfxDefault(0x7E, VS_SFX_INVALID);
         }
     } else {
@@ -1498,7 +1498,7 @@ static void _pcPlace(int row, short* page, char* slot)
 /* Up and Down in the list: the hand moves in the window, then the window along the list. */
 static void _pcMoveHand(short* page, char* slot)
 {
-    if (vs_main_buttonRepeat & PADLup) {
+    if (vs_main_buttonRepeat & PAD_UP) {
         if (*slot == 0) {
             if (*page != 0) {
                 --*page;
@@ -1507,7 +1507,7 @@ static void _pcMoveHand(short* page, char* slot)
             --*slot;
         }
     }
-    if (vs_main_buttonRepeat & PADLdown) {
+    if (vs_main_buttonRepeat & PAD_DOWN) {
         if (*slot == 2) {
             if (*page + 3 < _pcCount) {
                 ++*page;
@@ -1557,13 +1557,13 @@ static int _promptConfirm(int arg0)
     case handleInput:
         _fileMenuElements[cancelled + 3].selected = 1;
         _fileMenuElements[4 - cancelled].selected = 0;
-        if (vs_main_buttonsPressed.all & (PADRdown | PADRright)) {
+        if (vs_main_buttonsPressed.all & (PAD_CROSS | PAD_CIRCLE)) {
             _selectCursorXy = 0;
             for (i = 3; i < 5; ++i) {
                 _fileMenuElements[i].state = 4;
                 _fileMenuElements[i].targetPosition = -126;
             }
-            if (vs_main_buttonsPressed.all & PADRright) {
+            if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
                 if (cancelled == 0) {
                     vs_main_playSfxDefault(0x7E, VS_SFX_MENUSELECT);
                     return 1;
@@ -1572,7 +1572,7 @@ static int _promptConfirm(int arg0)
             vs_main_playSfxDefault(0x7E, VS_SFX_MENULEAVE);
             return -1;
         }
-        if (vs_main_buttonRepeat & (PADLup | PADLdown)) {
+        if (vs_main_buttonRepeat & (PAD_UP | PAD_DOWN)) {
             vs_main_playSfxDefault(0x7E, VS_SFX_MENUCHANGE);
             cancelled = 1 - cancelled;
         }
@@ -1658,14 +1658,14 @@ static int _showSaveFilesMenu(int initFlag)
         /* fallthrough */
     case handleInput:
         _memoryCardMessage = _pcFirstLine(0, VS_MCMAN_BIN_OFFSET_selectFile);
-        if (vs_main_buttonsPressed.all & PADRdown) {
+        if (vs_main_buttonsPressed.all & PAD_CROSS) {
             vs_main_playSfxDefault(0x7E, VS_SFX_MENULEAVE);
             _selectCursorXy = 0;
             state = leave;
         } else {
             _pcBindRows(page);
             val = slot + page;
-            if (vs_main_buttonsPressed.all & PADRright) {
+            if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
                 if (_saveFileInfo[val].summary.base.slotState != slotStateUnavailable) {
                     vs_main_playSfxDefault(0x7E, VS_SFX_MENUSELECT);
                     _PC_ELEMENT(val)->selected = 1;
@@ -1987,7 +1987,7 @@ static int _showLoadFilesMenu(int initFlag)
         _memoryCardMessage = _pcFirstLine(0, VS_MCMAN_BIN_OFFSET_selectFile);
         // fallthrough
     case handleInput:
-        if (vs_main_buttonsPressed.all & PADRdown) {
+        if (vs_main_buttonsPressed.all & PAD_CROSS) {
             vs_main_playSfxDefault(0x7E, VS_SFX_MENULEAVE);
             for (i = 5; i < 10; ++i) {
                 _clearFileMenuElement(i);
@@ -1999,7 +1999,7 @@ static int _showLoadFilesMenu(int initFlag)
 
         currentSlot = selectedSlot + page;
 
-        if (vs_main_buttonsPressed.all & PADRright) {
+        if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
             if (_saveFileInfo[currentSlot].summary.base.slotState >= slotStateInUse) {
                 vs_main_playSfxDefault(0x7E, VS_SFX_MENUSELECT);
                 _PC_ELEMENT(currentSlot)->selected = 1;
@@ -2412,7 +2412,7 @@ static int _displayGameOverScreen(int init)
     if (color1 < 128) {
         color1 += 8;
     } else {
-        if (vs_main_buttonsPressed.all & (PADstart | PADRright)) {
+        if (vs_main_buttonsPressed.all & (PAD_START | PAD_CIRCLE)) {
             vs_battle_playMenuSelectSfx();
             vs_audio_fadeMusicSlotVolume(1, 0, 60);
 #ifdef ROOD_PC
@@ -2421,7 +2421,7 @@ static int _displayGameOverScreen(int init)
             color1 = -128;
             return 0;
         }
-        if (vs_main_buttonsPressed.all & (PADselect | PADLup | PADLdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_SELECT | PAD_UP | PAD_DOWN)) {
             vs_battle_playMenuChangeSfx();
             selectedOption = 1 - selectedOption;
         }
@@ -2648,13 +2648,13 @@ static int _promptYesNo(int initParams)
         vs_battle_getMenuItem(31 - selectedOption)->selected = 0;
         buttons = vs_main_buttonsPressed.all;
         if (cancelWithMenuButton == 0) {
-            if (buttons & PADRup) {
-                buttons -= PADRup;
+            if (buttons & PAD_TRIANGLE) {
+                buttons -= PAD_TRIANGLE;
                 vs_battle_playInvalidSfx();
             }
         }
-        if (buttons & (PADRup | PADRright | PADRdown)) {
-            if ((selectedOption != 0) || (buttons & (PADRup | PADRdown))) {
+        if (buttons & (PAD_TRIANGLE | PAD_CIRCLE | PAD_CROSS)) {
+            if ((selectedOption != 0) || (buttons & (PAD_TRIANGLE | PAD_CROSS))) {
                 vs_battle_playMenuLeaveSfx();
                 vs_mainMenu_clearMenuExcept(vs_mainMenu_menuItemIds_none);
                 selectedOption = -1;
@@ -2666,7 +2666,7 @@ static int _promptYesNo(int initParams)
             state = returnSelection;
         } else {
             cursorAnimation = vs_battle_drawCursor(cursorAnimation, selectedOption + 8);
-            if (vs_main_buttonRepeat & (PADLup | PADLdown)) {
+            if (vs_main_buttonRepeat & (PAD_UP | PAD_DOWN)) {
                 vs_battle_playMenuChangeSfx();
                 selectedOption = 1 - selectedOption;
             }

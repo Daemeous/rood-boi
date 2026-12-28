@@ -6,7 +6,6 @@
 #include "target_block.h"
 #include "pc/src/game/SLUS_010.40/main.h"
 #include "build/src/include/lbas.h"
-#include <libetc.h>
 
 extern u_char vs_event_opcodeSizes[256]; /* the size of each event opcode, by opcode byte */
 extern int (*_opcodeFunctionTable[])(u_char*, short);

@@ -111,6 +111,18 @@ RULES = {
     "pad_dead": re.compile(r"\bvs_main_padInput\s*\[\s*[01]\s*\]\s*\.\s*(?:analog|[lr]Stick[XY])\b|\bvs_main_padInput\s*\[\s*1\s*\]"
                            r"|\b(?:vs_main_)?(?:readPad|padConnect)\s*\(\s*1\s*\)|\b(?:vs_render_)?isFrameStepPaused\b|\bstepPausePad\b"
                            r"|\bvs_main_stickPosBuf(?:\(\))?\.[lr]Stick[XY]\b"),
+    # The pad's buttons by name (C5 T20-4): one table, pad_input.h PAD_* with button_prompt_ids.h's ids and names (and game/common/buttons.zig, checked
+    # against it). Counted: the pad library's bit macros (PADLup, PADRdown, ...), a raw number masked against or compared with a button word (the
+    # vs_main_buttons* words, the repeat word, the snapshot's buttons), and a second table: a button bit defined by number, a list of the buttons'
+    # names spelled out. The table's own files are left out. Baseline 0: it is not allowed to rise.
+    "pad_bits": re.compile(r"\bPAD(?:L(?:up|down|left|right|1|2)|R(?:up|down|left|right|1|2)|start|select|[h-o])\b"
+                           r"|(?:\bvs_main_buttons\w*|\bvs_main_buttonRepeat|\bbuttonsPressed|\bpadInput)(?:\(\))?(?:\[\s*0\s*\])?(?:\.\*|\.all|\.buttons)?"
+                           r"\s*(?:&|\||==|!=|&=|\|=)\s*~?\(*\s*(?:0x[0-9A-Fa-f]+|1u?\s*<<\s*\d+|[1-9]\d*)\b(?!\s*<<)"
+                           r"|\b(?:(?:PAD|BTN|BUTTON)_?(?:TRI(?:ANGLE)?|CIRCLE|CROSS|SQUARE|DPAD|START|SELECT|[LR][123]|UP|DOWN|LEFT|RIGHT)|TRIANGLE|CIRCLE|CROSS|SQUARE)"
+                           r"(?:\s*=|\s+(?=\(|0x|\d))\s*\(?\s*(?:0x[0-9A-Fa-f]+|1u?\s*<<\s*\d+|\d+)"
+                           r"|\bpub const (?:l1|l2|r1|r2|triangle|circle|cross|square|select|start|up|down|left|right)\s*=\s*(?:0x|1\s*<<)"
+                           r'|"(?:l2|triangle)"\s*,\s*"(?:r2|circle)"|\{\s*"(?:[lr][123]|triangle|circle|cross|square|start|select|up|down|left|right)"\s*,\s*(?:1u?\s*<<|0x)'
+                           r'|\{\s*PAD_[A-Z0-9]+\s*,\s*"'),
     # The VRAM lane (pc/docs/plans/2026-11-17-vram.md, T5): the game's 1024 x 512 array and the calls that move pixels in and out of it.
     # vram_direct: a reader that indexes a VRAM image by hand (`vram[...]`, `vram + y * 1024`): the readers go through pc/src/vram_texels.h (T5-1);
     # vram_pointer: code that fetches the game's array (pc_native_vram) or names the renderer's copy outside the VRAM module; both leave out the
@@ -173,6 +185,8 @@ ONLY_UNDER = {"sdk_random": ("game/", "pc/src/game/", "pc/src/boot_sdk.c"),
 # Rules that leave out paths: the SDK's own libgpu and the walker that draws the packets (they are what the game's
 # packets are for, T16), and the typed items' lowering to packets (it goes when a renderer takes items directly).
 SKIP_FOR = {"pad_dead": ("game/battle/vs_battle_updateSphereTargetPosition.zig", "pc/src/game/MENU/MENU4.PRG/120.c"),
+            # the buttons' table and its checks against the pad library's macros
+            "pad_bits": ("pc/src/pad_input.h", "pc/src/button_prompt_ids.h", "game/common/buttons.zig", "pc/src/psx_sdk_layout.c"),
             # the PS1 build's own register map and SDK sources (the decompilation matches them; the PC build compiles none of them: the sound
             # driver reaches the chip through hw.h's SPU_REG and pc_spu_regs, and the root counters, pad and MDEC-DMA calls are replaced)
             "io_register": ("pc/src/game/include/hw.h", "pc/src/game/TITLE/TITLE.PRG/libpress/LIBPRESS.c"),

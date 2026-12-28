@@ -166,21 +166,20 @@ extern "C" void pc_photo_input_tick(void)
     /* (the left stick's D-pad is the camera's here, never the rows') */
     unsigned pad = pc_controller_buttons() & ~pc_controller_stick_only(), rpc = pc_rpc_buttons ? pc_rpc_buttons() : 0;
     unsigned held = key_bits | pad | rpc;
-    const unsigned START = 1u << 11;
     pc_photo_input_swallowed &= held; /* (the safety's Start, until it is let go) */
     if (input_owner.empty()) {
         /* The safety: Start while a plugin holds the game, nothing captured (the edge). */
-        bool start = (pad & START) != 0;
+        bool start = (pad & PAD_START) != 0;
         if (start && !start_seen && photo::paused()) {
             fprintf(stderr, "[photo] Start: every plugin's photo holds released\n");
             pc_photo_release_all();
-            pc_photo_input_swallowed |= START;
+            pc_photo_input_swallowed |= PAD_START;
         }
         start_seen = start;
         last_buttons = held;
         return;
     }
-    start_seen = (pad & START) != 0;
+    start_seen = (pad & PAD_START) != 0;
     unsigned changed = held ^ last_buttons;
     for (int b = 0; b < PC_PAD_BUTTONS && changed; b++) {
         unsigned bit = 1u << b;
@@ -193,9 +192,9 @@ extern "C" void pc_photo_input_tick(void)
     }
     last_buttons = held;
     last_sources[0] = key_bits, last_sources[1] = pad, last_sources[2] = rpc;
-    if ((changed & START) && (held & START)) {
+    if ((changed & PAD_START) && (held & PAD_START)) {
         input_release("start"); /* the safety: Start gives the input back (the game sees it from its next press) */
-        pc_photo_input_swallowed |= START;
+        pc_photo_input_swallowed |= PAD_START;
     }
 }
 

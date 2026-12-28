@@ -11,7 +11,7 @@
 #include "pc/src/ui/name_sort.h"
 #include <string.h>
 #endif
-#include <libetc.h>
+#include "pc/src/pad_input.h"
 #include <limits.h>
 #ifdef ROOD_PC
 /* By name (pc/src/ui/name_sort.h, items_bridge.c): the sort list's extra row, and its sort */
@@ -92,7 +92,7 @@ static void _exitStatusView(int clearDpPp)
     vs_mainMenu_renderEquipStats(2);
 
     _selectedItemCategoryIconOnTop = 2;
-    _exitToBattle = vs_main_buttonsPressed.all & PADRup;
+    _exitToBattle = vs_main_buttonsPressed.all & PAD_TRIANGLE;
 
     if (clearDpPp != 0) {
         vs_mainMenu_renderDpPpBars(4);
@@ -159,7 +159,7 @@ static int _weaponStatusView(int itemInfo)
         break;
 
     case manageInput:
-        if (vs_main_buttonsPressed.all & (PADRup | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CROSS)) {
             _exitStatusView(1);
             state = 3;
             break;
@@ -248,7 +248,7 @@ static int _bladeStatusView(int itemInfo)
         break;
 
     case manageInput:
-        if (vs_main_buttonsPressed.all & (PADRup | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CROSS)) {
             _exitStatusView(1);
             state = returnMenuReady;
             break;
@@ -336,7 +336,7 @@ static int _gripStatusView(int itemInfo)
         break;
 
     case manageInput:
-        if (vs_main_buttonsPressed.all & (PADRup | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CROSS)) {
             _exitStatusView(0);
             state = returnMenuReady;
         } else {
@@ -448,7 +448,7 @@ static int _shieldStatusView(int itemInfo)
         break;
 
     case manageInput:
-        if (vs_main_buttonsPressed.all & (PADRup | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CROSS)) {
             _exitStatusView(1);
             state = returnMenuReady;
             break;
@@ -538,7 +538,7 @@ static int _armorStatusView(int itemInfo)
         break;
 
     case manageInput:
-        if (vs_main_buttonsPressed.all & (PADRup | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CROSS)) {
             _exitStatusView(1);
             status = returnMenuReady;
 
@@ -623,11 +623,11 @@ static int _gemStatusView(int itemInfo)
         break;
 
     case manageInput:
-        if (vs_main_buttonsPressed.all & (PADRup | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CROSS)) {
             _exitStatusView(0);
 
             state = returnMenuReady;
-            _exitToBattle = vs_main_buttonsPressed.all & PADRup;
+            _exitToBattle = vs_main_buttonsPressed.all & PAD_TRIANGLE;
 
             break;
         }
@@ -1495,7 +1495,7 @@ static int _discardMenu(int params)
         // Fallthrough
 
     case determineDiscardAmount:
-        if (vs_main_buttonsPressed.all & (PADRup | PADRright | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CIRCLE | PAD_CROSS)) {
 
             i = vs_battle_toBCD(discardCount);
 
@@ -1508,11 +1508,11 @@ static int _discardMenu(int params)
 
             vs_battle_setMenuItem(34, 0, 130, 126, 0, discardTemplate);
 
-            if (vs_main_buttonsPressed.all & (PADRup | PADRdown)) {
+            if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CROSS)) {
 
                 vs_battle_playMenuLeaveSfx();
 
-                if (vs_main_buttonsPressed.all & PADRup) {
+                if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
                     return -2;
                 }
 
@@ -1533,11 +1533,11 @@ static int _discardMenu(int params)
         i = 0;
         nextStep = nextCount = discardCount;
 
-        if (vs_main_buttonRepeat & PADLup) {
+        if (vs_main_buttonRepeat & PAD_UP) {
             i = 1;
         }
 
-        if (vs_main_buttonRepeat & PADLdown) {
+        if (vs_main_buttonRepeat & PAD_DOWN) {
             --i;
         }
 
@@ -1556,11 +1556,11 @@ static int _discardMenu(int params)
         i = 0;
         nextStep = discardStep;
 
-        if (vs_main_buttonRepeat & PADLright) {
+        if (vs_main_buttonRepeat & PAD_RIGHT) {
             --i;
         }
 
-        if (vs_main_buttonRepeat & PADLleft) {
+        if (vs_main_buttonRepeat & PAD_LEFT) {
             ++i;
         }
 

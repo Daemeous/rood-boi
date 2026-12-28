@@ -2,6 +2,8 @@
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_keycode.h>
 #include <stdio.h>
+
+#include "pad_input.h" /* PAD_*, the buttons' one table (button_prompt_ids.h PC_PROMPT_*, PC_PROMPT_NAMES) */
 /* A gamepad in SDL's positional layout (south/east/west/north face buttons,
  * whatever the labels), as read from the GameController database mapping. */
 typedef struct {
@@ -15,7 +17,7 @@ unsigned pc_controller_stick_dpad(const PcControllerState*);
 
 /* Bindings (boot_controller.c, settings bind_key_<button> / bind_pad_<button>):
  * which key and which gamepad element press each PS1 button. PS1 buttons
- * are libetc pad bits 0..15 (L2 R2 L1 R1 Triangle Circle Cross Square Select
+ * are the pad bits 0..15 (pad_input.h PAD_*: L2 R2 L1 R1 Triangle Circle Cross Square Select
  * L3 R3 Start Up Right Down Left); their names are pc_pad_button_names. */
 #define PC_PAD_BUTTONS 16
 /* Binding slots: the 16 PS1 buttons, then the port's own actions, which never

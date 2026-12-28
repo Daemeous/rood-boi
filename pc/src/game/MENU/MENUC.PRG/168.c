@@ -17,7 +17,7 @@
 #include "build/src/include/asset_ids.h"
 #include "vs_string.h"
 #include "gpu.h"
-#include <libetc.h>
+#include "pc/src/pad_input.h"
 #include <memory.h>
 #ifdef ROOD_PC
 #include "pc/src/classic/classic_hook.h"
@@ -191,14 +191,14 @@ static int _confirmationPrompt(int arg0)
         for (i = 0; i < 2; ++i) {
             vs_battle_getMenuItem(i + 29)->selected = i == selectedOption;
         }
-        if (vs_main_buttonsPressed.all & PADRup) {
+        if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
             action = 3;
-        } else if (vs_main_buttonsPressed.all & PADRdown) {
+        } else if (vs_main_buttonsPressed.all & PAD_CROSS) {
             action = 2;
-        } else if (vs_main_buttonsPressed.all & PADRright) {
+        } else if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
             action = selectedOption + 1;
         } else {
-            if (vs_main_buttonRepeat & (PADLup | PADLdown)) {
+            if (vs_main_buttonRepeat & (PAD_UP | PAD_DOWN)) {
                 vs_battle_playMenuChangeSfx();
                 selectedOption = 1 - selectedOption;
             }
@@ -263,18 +263,18 @@ static int _confirmCombine(int arg0)
         for (i = 0; i < 3; ++i) {
             vs_battle_getMenuItem(i + 29)->selected = i == selectedOption;
         }
-        if (vs_main_buttonsPressed.all & PADRup) {
+        if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
             action = 3;
-        } else if (vs_main_buttonsPressed.all & PADRdown) {
+        } else if (vs_main_buttonsPressed.all & PAD_CROSS) {
             action = 2;
-        } else if (vs_main_buttonsPressed.all & PADRright) {
+        } else if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
             action = selectedOption + 1;
         } else {
             i = selectedOption;
-            if (vs_main_buttonRepeat & PADLup) {
+            if (vs_main_buttonRepeat & PAD_UP) {
                 i += 2;
             }
-            if (vs_main_buttonRepeat & PADLdown) {
+            if (vs_main_buttonRepeat & PAD_DOWN) {
                 ++i;
             }
             if (i >= 3) {
@@ -403,7 +403,7 @@ static int _leaveItemSlotSelection(int arg0)
 
     vs_mainMenu_setMenuCommand(menuActionMenu);
 
-    return vs_main_buttonsPressed.all & PADRup ? -2 : -1;
+    return vs_main_buttonsPressed.all & PAD_TRIANGLE ? -2 : -1;
 }
 
 static u_short* _itemsList;
@@ -563,7 +563,7 @@ static void _navigateItemsList(int arg0)
             return;
 
         case 17:
-            if (vs_main_buttonsPressed.all & PADRup) {
+            if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
                 if (!(arg0 & 2)) {
                     vs_battle_playMenuLeaveSfx();
                 }
@@ -575,7 +575,7 @@ static void _navigateItemsList(int arg0)
                 return;
             }
 
-            if (vs_main_buttonsPressed.all & PADRright) {
+            if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
                 if (menuItem->unselectable != 0) {
                     vs_battle_playInvalidSfx();
                 } else {
@@ -597,7 +597,7 @@ static void _navigateItemsList(int arg0)
 
             menuItem->selected = 0;
 
-            if (vs_main_buttonsPressed.all & PADRdown) {
+            if (vs_main_buttonsPressed.all & PAD_CROSS) {
 
                 vs_battle_playMenuLeaveSfx();
                 vs_main_freeHeapR(_itemsList);
@@ -607,11 +607,11 @@ static void _navigateItemsList(int arg0)
                 return;
             }
 
-            if (vs_main_buttonRepeat & PADLup) {
+            if (vs_main_buttonRepeat & PAD_UP) {
                 _itemsListRowUp();
             }
 
-            if (vs_main_buttonRepeat & PADLdown) {
+            if (vs_main_buttonRepeat & PAD_DOWN) {
                 _itemsListRowDown();
             }
 #ifdef ROOD_PC
@@ -1221,7 +1221,7 @@ static int _assembleMenu(int arg0)
         break;
     case 2:
         if (vs_mainmenu_ready() != 0) {
-            if (!(vs_main_buttonsPressed.all & PADRup)) {
+            if (!(vs_main_buttonsPressed.all & PAD_TRIANGLE)) {
 
                 if (itemInfo != 0) {
                     _assembleWeapon(
@@ -1229,7 +1229,7 @@ static int _assembleMenu(int arg0)
                     _drawOk(gemSlots + 2, vs_menu_setupAssemblyOkBlinkPhase);
                 }
 
-                if (vs_main_buttonsPressed.all & PADRdown) {
+                if (vs_main_buttonsPressed.all & PAD_CROSS) {
 
                     itemSlot = _popSelectionHistory(5);
                     _disassembleWeapon(_combiningItem);
@@ -1272,7 +1272,7 @@ static int _assembleMenu(int arg0)
                     break;
                 }
 
-                if ((vs_main_buttonsPressed.all & PADstart) && (itemInfo != 0)) {
+                if ((vs_main_buttonsPressed.all & PAD_START) && (itemInfo != 0)) {
                     vs_battle_playMenuSelectSfx();
                     vs_battle_getMenuItem(selectedOption + 11)->selected = 0;
                     selectedOption = gemSlots + 2;
@@ -1282,7 +1282,7 @@ static int _assembleMenu(int arg0)
 
                 i = selectedOption;
 
-                if (vs_main_buttonsPressed.all & PADRright) {
+                if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
                     vs_battle_playMenuSelectSfx();
                     if (i == (gemSlots + 2)) {
                         state = 6;
@@ -1314,14 +1314,14 @@ static int _assembleMenu(int arg0)
                         break;
                     }
                 }
-                if (vs_main_buttonRepeat & PADLup) {
+                if (vs_main_buttonRepeat & PAD_UP) {
                     if (i == 0) {
                         i = gemSlots + itemInfo + 1;
                     } else {
                         --i;
                     }
                 }
-                if (vs_main_buttonRepeat & PADLdown) {
+                if (vs_main_buttonRepeat & PAD_DOWN) {
                     if (i == (gemSlots + itemInfo + 1)) {
                         i = 0;
                     } else {
@@ -1753,13 +1753,13 @@ static int _attachGemsMenu(int arg0)
         break;
     case 5:
         if (vs_mainmenu_ready() != 0) {
-            if (!(vs_main_buttonsPressed.all & PADRup)) {
+            if (!(vs_main_buttonsPressed.all & PAD_TRIANGLE)) {
                 vs_menu_setupGemAttachmentOkBlinkPhase += 16;
                 _drawOk(gemSlots + ((1 - isShield) * 2), vs_menu_setupGemAttachmentOkBlinkPhase);
-                if (vs_main_buttonsPressed.all & PADRdown) {
+                if (vs_main_buttonsPressed.all & PAD_CROSS) {
                     _attachGems(targetGems, isShield);
                     state = 0;
-                } else if (vs_main_buttonsPressed.all & PADstart) {
+                } else if (vs_main_buttonsPressed.all & PAD_START) {
                     int new_var2 = 11;
                     vs_battle_playMenuSelectSfx();
                     vs_battle_getMenuItem(((1 - isShield) * 2) + (vs_menu_setupSelectedGemSlot + new_var2))
@@ -1768,7 +1768,7 @@ static int _attachGemsMenu(int arg0)
                     vs_menu_setupSelectedGemSlot = gemSlots;
                 } else {
                     itemInfo = vs_menu_setupSelectedGemSlot;
-                    if (vs_main_buttonsPressed.all & PADRright) {
+                    if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
                         vs_battle_playMenuSelectSfx();
                         if (itemInfo == gemSlots) {
                             state = 7;
@@ -1781,14 +1781,14 @@ static int _attachGemsMenu(int arg0)
                             state = 6;
                         }
                     } else {
-                        if (vs_main_buttonRepeat & 0x1000) {
+                        if (vs_main_buttonRepeat & PAD_UP) {
                             if (itemInfo == 0) {
                                 itemInfo = gemSlots;
                             } else {
                                 --itemInfo;
                             }
                         }
-                        if (vs_main_buttonRepeat & 0x4000) {
+                        if (vs_main_buttonRepeat & PAD_DOWN) {
                             if (itemInfo == gemSlots) {
                                 itemInfo = 0;
                             } else {
@@ -2523,7 +2523,7 @@ static int _repairMenu(int arg0)
         if (vs_main_buttonsPressed.pad[0].low != 0) {
             vs_battle_playMenuLeaveSfx();
             vs_mainMenu_menuItemFlyoutRight(0xE);
-            if (vs_main_buttonsPressed.all & PADRup) {
+            if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
                 return -2;
             }
             vs_mainMenu_initInformationBox();
@@ -2846,7 +2846,7 @@ static int _combineBladeMenu(int arg0)
     case 2:
         if (vs_mainmenu_ready()) {
 
-            if (vs_main_buttonsPressed.all & PADRup) {
+            if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
                 return _leaveItemSlotSelection(1);
             }
 
@@ -2854,7 +2854,7 @@ static int _combineBladeMenu(int arg0)
                 _drawOk(2, vs_menu_setupBladeCombinationOkBlinkPhase);
             }
 
-            if (vs_main_buttonsPressed.all & PADRdown) {
+            if (vs_main_buttonsPressed.all & PAD_CROSS) {
 
                 temp_v0_2 = _popSelectionHistory(5);
 
@@ -2887,7 +2887,7 @@ static int _combineBladeMenu(int arg0)
                 return _leaveItemSlotSelection(1);
             }
 
-            if ((vs_main_buttonsPressed.all & PADstart) && (var_s1 != 0)) {
+            if ((vs_main_buttonsPressed.all & PAD_START) && (var_s1 != 0)) {
 
                 vs_battle_playMenuSelectSfx();
                 vs_battle_getMenuItem(vs_menu_setupBladeCombinationRow + 10)->selected = 0;
@@ -2901,7 +2901,7 @@ static int _combineBladeMenu(int arg0)
 
             i_2 = vs_menu_setupBladeCombinationRow;
 
-            if (vs_main_buttonsPressed.all & PADRright) {
+            if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
                 if (i_2 == 0) {
                     vs_battle_playInvalidSfx();
                 } else {
@@ -2920,7 +2920,7 @@ static int _combineBladeMenu(int arg0)
                 }
             }
 
-            if (vs_main_buttonRepeat & PADLup) {
+            if (vs_main_buttonRepeat & PAD_UP) {
                 if (i_2 == 0) {
                     i_2 = var_s1 + 2;
                 } else {
@@ -2928,7 +2928,7 @@ static int _combineBladeMenu(int arg0)
                 }
             }
 
-            if (vs_main_buttonRepeat & PADLdown) {
+            if (vs_main_buttonRepeat & PAD_DOWN) {
                 if (i_2 == (var_s1 + 2)) {
                     i_2 = 0;
                 } else {
@@ -3445,13 +3445,13 @@ static int _combineShieldMenu(int arg0)
 
     case 2:
         if (vs_mainmenu_ready() != 0) {
-            if (!(vs_main_buttonsPressed.all & PADRup)) {
+            if (!(vs_main_buttonsPressed.all & PAD_TRIANGLE)) {
 
                 if (var_s1 != 0) {
                     _drawOk(2, vs_menu_setupShieldCombinationOkBlinkPhase);
                 }
 
-                if (vs_main_buttonsPressed.all & PADRdown) {
+                if (vs_main_buttonsPressed.all & PAD_CROSS) {
 
                     temp_s2 = _popSelectionHistory(5);
 
@@ -3483,7 +3483,7 @@ static int _combineShieldMenu(int arg0)
                     return _leaveItemSlotSelection(1);
                 }
 
-                if ((vs_main_buttonsPressed.all & PADstart) && (var_s1 != 0)) {
+                if ((vs_main_buttonsPressed.all & PAD_START) && (var_s1 != 0)) {
                     vs_battle_playMenuSelectSfx();
                     vs_battle_getMenuItem(vs_menu_setupShieldCombinationRow + 0xA)->selected = 0;
 
@@ -3496,7 +3496,7 @@ static int _combineShieldMenu(int arg0)
 
                 temp_s2 = vs_menu_setupShieldCombinationRow;
 
-                if (vs_main_buttonsPressed.all & PADRright) {
+                if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
 
                     if (temp_s2 == 0) {
                         vs_battle_playInvalidSfx();
@@ -3516,7 +3516,7 @@ static int _combineShieldMenu(int arg0)
                     }
                 }
 
-                if (vs_main_buttonRepeat & PADLup) {
+                if (vs_main_buttonRepeat & PAD_UP) {
                     if (temp_s2 == 0) {
                         temp_s2 = var_s1 + 2;
                     } else {
@@ -3524,7 +3524,7 @@ static int _combineShieldMenu(int arg0)
                     }
                 }
 
-                if (vs_main_buttonRepeat & PADLdown) {
+                if (vs_main_buttonRepeat & PAD_DOWN) {
                     if (temp_s2 == (var_s1 + 2)) {
                         temp_s2 = 0;
                     } else {
@@ -3987,11 +3987,11 @@ static int _combineArmorMenu(int arg0)
         break;
     case 2:
         if (vs_mainmenu_ready() != 0) {
-            if (!(vs_main_buttonsPressed.all & PADRup)) {
+            if (!(vs_main_buttonsPressed.all & PAD_TRIANGLE)) {
                 if (var_s1 != 0) {
                     _drawOk(2, vs_menu_setupArmorCombinationOkBlinkPhase);
                 }
-                if (vs_main_buttonsPressed.all & PADRdown) {
+                if (vs_main_buttonsPressed.all & PAD_CROSS) {
                     int temp_v0_2 = _popSelectionHistory(5);
                     if (temp_v0_2 != 0) {
                         vs_battle_playMenuLeaveSfx();
@@ -4012,7 +4012,7 @@ static int _combineArmorMenu(int arg0)
                     }
                     return _leaveItemSlotSelection(1);
                 }
-                if (vs_main_buttonsPressed.all & PADstart) {
+                if (vs_main_buttonsPressed.all & PAD_START) {
                     if (var_s1 != 0) {
                         vs_battle_playMenuSelectSfx();
                         vs_battle_getMenuItem(vs_menu_setupArmorCombinationRow + 10)->selected = 0;
@@ -4023,7 +4023,7 @@ static int _combineArmorMenu(int arg0)
                     }
                 }
                 i_2 = vs_menu_setupArmorCombinationRow;
-                if (vs_main_buttonsPressed.all & PADRright) {
+                if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
                     if (i_2 == 0) {
                         vs_battle_playInvalidSfx();
                     } else {
@@ -4038,14 +4038,14 @@ static int _combineArmorMenu(int arg0)
                         break;
                     }
                 }
-                if (vs_main_buttonRepeat & PADLup) {
+                if (vs_main_buttonRepeat & PAD_UP) {
                     if (i_2 == 0) {
                         i_2 = var_s1 + 2;
                     } else {
                         --i_2;
                     }
                 }
-                if (vs_main_buttonRepeat & PADLdown) {
+                if (vs_main_buttonRepeat & PAD_DOWN) {
                     if (i_2 == (var_s1 + 2)) {
                         i_2 = 0;
                     } else {
@@ -4588,7 +4588,7 @@ int vs_menuC_exec(u_char* state)
     case 12: /* a plugin's workshop screen; the plugin's effects may reload Ashley's models (as state 6 of the combines) */
         if (_screenLoading()) {
             /* a reload under way is finished first, as the original's states 6 / 7 do: an exit asked meanwhile waits for it */
-            if (vs_main_buttonsPressed.all & PADRup) {
+            if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
                 _screenExit = 1;
             }
             break;
@@ -4607,7 +4607,7 @@ int vs_menuC_exec(u_char* state)
             }
             pc_craft_category_frame(_screenCategory);
             if (_screenExit == 0) {
-                if (!_screenSorting && !sortedNow && (vs_main_buttonsPressed.all & PADRup)) { /* Triangle: the menu closes, as from the Combine top menu */
+                if (!_screenSorting && !sortedNow && (vs_main_buttonsPressed.all & PAD_TRIANGLE)) { /* Triangle: the menu closes, as from the Combine top menu */
                     _screenExit = 1;
                 } else {
                     switch (pc_ws_screen_tick(PC_WS_LOOK_CLASSIC)) {

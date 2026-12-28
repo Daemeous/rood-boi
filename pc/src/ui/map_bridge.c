@@ -39,12 +39,11 @@
 #include "ui_shell.h"
 #include "map_frame.h"
 #include "map_pad.h"
-#include <libetc.h>
 
 extern u_short _mapNames[]; /* MENU5 4D8.c: the area names (index = scene id) */
 extern unsigned pc_vsync_count(void) __attribute__((weak));
 int pc_ui_text_decode(const unsigned char* text, int max_bytes, char* out, int out_size); /* ui_text.c */
-unsigned pc_ui_map_buttons(unsigned pad); /* menu_bridge.c: libetc PAD bits to PC_UI_* */
+unsigned pc_ui_map_buttons(unsigned pad); /* menu_bridge.c: PAD_* bits to PC_UI_* */
 int pc_ui_shell_step_tab(int dir);        /* ui_shell.cpp */
 
 extern vs_main_HeapHeader heapA; /* main.c: the game heap's free list (vs_main_allocHeap) */

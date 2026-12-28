@@ -118,7 +118,7 @@ pub fn renderTextImmediate(arg0: ?*v.vs_battle_textBox, arg1_in: c_int) callconv
             } else {
                 switch (currentChar -% 229) {
                     2 => {
-                        if (v.g.vs_main_buttonsPressed().all & (1 << 5) != 0) {
+                        if (v.g.vs_main_buttonsPressed().all & btn.circle != 0) {
                             box.speed = 0xFFFF;
                         }
                         done = 1;
@@ -174,3 +174,5 @@ pub fn renderTextImmediate(arg0: ?*v.vs_battle_textBox, arg1_in: c_int) callconv
     c.vs_battle_renderImage(frames.xy(frames.buffer(v.g.vs_main_frameBuf().*), x, _y), @ptrCast(b), width | (height << 0x10), image.picture, "text.immediate");
     c.vs_main_freeHeapR(@ptrCast(b));
 }
+
+const btn = common.buttons;

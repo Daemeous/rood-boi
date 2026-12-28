@@ -56,7 +56,7 @@
 #include "../classic/classic_hook.h"
 #include "../menu_edges.h"
 #include "../widescreen.h"
-#include <libetc.h>
+#include "../pad_input.h"
 #include <string.h>
 extern void pc_frame_text_host_begin(void); /* draw_items.h: our pages draw text as the host */
 extern void pc_frame_text_host_end(void);
@@ -651,7 +651,7 @@ static int peek_update(void)
 {
     pc_option_row r;
     int on = S.state == S_PAGE && S.count && row_info(S.cursor, &r) && r.row.preview && r.row.enabled
-          && (vs_main_buttonsState & PADRleft) && pc_ui_settings_capture_button() < 0;
+          && (vs_main_buttonsState & PAD_SQUARE) && pc_ui_settings_capture_button() < 0;
     pc_option_peek_keep_hud(on && r.row.hud);
     pc_option_peek(on, on ? r.row.label : NULL, on ? r.row.value : NULL);
     return on;
@@ -926,23 +926,23 @@ static void page_input(void)
     u_int pressed = vs_main_buttonsPressed.all, repeat = (u_int)vs_main_buttonRepeat, nav = 0;
     if (pc_ui_settings_capture_button() >= 0)
         return; /* a binding capture takes the keys and pad (boot_window.c) */
-    if (pressed & PADRup) {
+    if (pressed & PAD_TRIANGLE) {
         vs_battle_playMenuLeaveSfx();
         leave(-2);
         return;
     }
     if (pc_option_peek_active()) { /* the preview: Left / Right change the value, nothing else moves */
-        if (repeat & PADLleft)
+        if (repeat & PAD_LEFT)
             step_value(-1);
-        else if (repeat & PADLright)
+        else if (repeat & PAD_RIGHT)
             step_value(1);
         return;
     }
-    if (pressed & PADRright) {
+    if (pressed & PAD_CIRCLE) {
         activate();
         return;
     }
-    if (pressed & PADRdown) {
+    if (pressed & PAD_CROSS) {
         vs_battle_playMenuLeaveSfx();
         if (S.depth > 0)
             go(NULL, 0);
@@ -950,13 +950,13 @@ static void page_input(void)
             leave(-1);
         return;
     }
-    if (repeat & PADLup)
+    if (repeat & PAD_UP)
         nav |= OPTIONS_NAV_UP;
-    if (repeat & PADLdown)
+    if (repeat & PAD_DOWN)
         nav |= OPTIONS_NAV_DOWN;
-    if (pressed & PADLup)
+    if (pressed & PAD_UP)
         nav |= OPTIONS_NAV_FRESH_UP;
-    if (pressed & PADLdown)
+    if (pressed & PAD_DOWN)
         nav |= OPTIONS_NAV_FRESH_DOWN;
     if (nav) {
         options_nav_state st = { S.count, S.cursor, S.top, S.selectable, ROWS };
@@ -982,9 +982,9 @@ static void page_input(void)
         }
         return;
     }
-    if (repeat & PADLleft)
+    if (repeat & PAD_LEFT)
         step_value(-1);
-    else if (repeat & PADLright)
+    else if (repeat & PAD_RIGHT)
         step_value(1);
 }
 
@@ -1181,21 +1181,21 @@ int pc_options_exec(void)
         }
         confirm_info();
         if (vs_mainmenu_ready()) {
-            if (pressed & PADRup) {
+            if (pressed & PAD_TRIANGLE) {
                 pc_display_confirm_revert();
                 vs_battle_playMenuLeaveSfx();
                 leave(-2);
                 return 0;
             }
-            if (pressed & PADRright) {
+            if (pressed & PAD_CIRCLE) {
                 confirm_done(S.confirm_focus == 0);
                 return 0;
             }
-            if (pressed & PADRdown) {
+            if (pressed & PAD_CROSS) {
                 confirm_done(0);
                 return 0;
             }
-            if (repeat & (PADLup | PADLdown)) {
+            if (repeat & (PAD_UP | PAD_DOWN)) {
                 S.confirm_focus ^= 1;
                 vs_battle_playMenuChangeSfx();
             }
@@ -1220,12 +1220,12 @@ int pc_options_exec(void)
             return 0;
         }
         if (vs_mainmenu_ready()) {
-            if (pressed & PADRup) { /* Triangle: no, and the menu closes */
+            if (pressed & PAD_TRIANGLE) { /* Triangle: no, and the menu closes */
                 vs_battle_playMenuLeaveSfx();
                 leave(-2);
                 return 0;
             }
-            if (pressed & PADRright) { /* Circle */
+            if (pressed & PAD_CIRCLE) { /* Circle */
                 if (S.confirm_focus == 0) {
                     vs_battle_playMenuSelectSfx();
                     S.quit_done = 1;
@@ -1236,12 +1236,12 @@ int pc_options_exec(void)
                 leave(-1);
                 return 0;
             }
-            if (pressed & PADRdown) { /* Cross: no */
+            if (pressed & PAD_CROSS) { /* Cross: no */
                 vs_battle_playMenuLeaveSfx();
                 leave(-1);
                 return 0;
             }
-            if (repeat & (PADLup | PADLdown)) {
+            if (repeat & (PAD_UP | PAD_DOWN)) {
                 S.confirm_focus ^= 1;
                 vs_battle_playMenuChangeSfx();
             }

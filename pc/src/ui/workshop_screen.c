@@ -3,7 +3,7 @@
 #include "../../../pc/src/game/SLUS_010.40/main.h"
 #include "workshop_screen.h"
 #include "../button_prompt_ids.h"
-#include <libetc.h>
+#include "../pad_input.h"
 #include <stddef.h>
 #include <string.h>
 
@@ -95,32 +95,11 @@ void pc_ws_screen_close(void)
         host->close();
 }
 
-/* The pad's pressed edges as the plugin's button names (Triangle leaves the menu, so the plugin never sees it). */
-static const struct {
-    unsigned bit;
-    const char* name;
-} PAD[] = {
-    { PADLup, "up" }, { PADLdown, "down" }, { PADLleft, "left" }, { PADLright, "right" },
-    { PADRdown, "cross" }, { PADRright, "circle" }, { PADRleft, "square" },
-    { PADL1, "l1" }, { PADR1, "r1" }, { PADL2, "l2" }, { PADR2, "r2" },
-    { PADstart, "start" }, { PADselect, "select" },
-};
-
-/* pc_ws_screen_press takes a prompt's id as its PAD bit's index: the two orders agree. */
-static_assert(PADL2 == 1u << PC_PROMPT_L2, "PC_PROMPT_L2 is PADL2's bit");
-static_assert(PADR2 == 1u << PC_PROMPT_R2, "PC_PROMPT_R2 is PADR2's bit");
-static_assert(PADL1 == 1u << PC_PROMPT_L1, "PC_PROMPT_L1 is PADL1's bit");
-static_assert(PADR1 == 1u << PC_PROMPT_R1, "PC_PROMPT_R1 is PADR1's bit");
-static_assert(PADRup == 1u << PC_PROMPT_TRIANGLE, "PC_PROMPT_TRIANGLE is PADRup's bit");
-static_assert(PADRright == 1u << PC_PROMPT_CIRCLE, "PC_PROMPT_CIRCLE is PADRright's bit");
-static_assert(PADRdown == 1u << PC_PROMPT_CROSS, "PC_PROMPT_CROSS is PADRdown's bit");
-static_assert(PADRleft == 1u << PC_PROMPT_SQUARE, "PC_PROMPT_SQUARE is PADRleft's bit");
-static_assert(PADselect == 1u << PC_PROMPT_SELECT, "PC_PROMPT_SELECT is PADselect's bit");
-static_assert(PADstart == 1u << PC_PROMPT_START, "PC_PROMPT_START is PADstart's bit");
-static_assert(PADLup == 1u << PC_PROMPT_UP, "PC_PROMPT_UP is PADLup's bit");
-static_assert(PADLright == 1u << PC_PROMPT_RIGHT, "PC_PROMPT_RIGHT is PADLright's bit");
-static_assert(PADLdown == 1u << PC_PROMPT_DOWN, "PC_PROMPT_DOWN is PADLdown's bit");
-static_assert(PADLleft == 1u << PC_PROMPT_LEFT, "PC_PROMPT_LEFT is PADLleft's bit");
+/* The pad's pressed edges as the plugin's button names (button_prompt_ids.h), in this order (Triangle leaves the menu, so the plugin
+ * never sees it). pc_ws_screen_press takes a prompt's id, its PAD bit's index (pad_input.h). */
+static const char* const NAMES[] = { PC_PROMPT_NAMES };
+static const unsigned char PRESS_ORDER[] = { PC_PROMPT_UP, PC_PROMPT_DOWN, PC_PROMPT_LEFT, PC_PROMPT_RIGHT, PC_PROMPT_CROSS,
+    PC_PROMPT_CIRCLE, PC_PROMPT_SQUARE, PC_PROMPT_L1, PC_PROMPT_R1, PC_PROMPT_L2, PC_PROMPT_R2, PC_PROMPT_START, PC_PROMPT_SELECT };
 
 void pc_ws_screen_press(int prompt)
 {
@@ -149,9 +128,9 @@ int pc_ws_screen_tick(int look)
     pressed |= clicked;
     clicked = 0;
     if (host->button && !buttons_off)
-        for (i = 0; i < sizeof PAD / sizeof PAD[0]; ++i)
-            if (pressed & PAD[i].bit)
-                host->button(PAD[i].name);
+        for (i = 0; i < sizeof PRESS_ORDER; ++i)
+            if (pressed & 1u << PRESS_ORDER[i])
+                host->button(NAMES[PRESS_ORDER[i]]);
     result = host->tick();
     if (result != PC_WS_BACK && result != PC_WS_CLASSIC)
         return PC_WS_RUNNING;

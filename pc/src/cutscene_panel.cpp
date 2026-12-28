@@ -5,6 +5,7 @@
 #include "game_clock.h" /* game time: pc_clock_seconds */
 #include "cutscene_internal.h"
 #include "cutscene_sequencer.h"
+#include "pad_input.h" /* PAD_* */
 #include "imgui.h"
 #include "photo.h"
 
@@ -639,8 +640,6 @@ void scrub(const cutscene::Status& s, int length)
  * never opens gamepads, so it is read here): Space / Triangle play-pause, Left / Right and L2 / R2 one frame,
  * Shift+Left / Right five seconds, Page Up / Down and L1 / R1 the previous / next scene, Home restart, the
  * d-pad up / down choose a scene and Cross plays it, Square captures the frame. */
-enum : unsigned { PAD_L2 = 1u << 0, PAD_R2 = 1u << 1, PAD_L1 = 1u << 2, PAD_R1 = 1u << 3, PAD_TRI = 1u << 4,
-    PAD_CROSS = 1u << 6, PAD_SQUARE = 1u << 7, PAD_UP = 1u << 12, PAD_DOWN = 1u << 14 };
 void choose(int dir)
 {
     auto list = ordered();
@@ -675,7 +674,7 @@ void shortcuts(const cutscene::Status& s)
         choose(1);
     if ((pressed & PAD_CROSS) && !chosen_id.empty())
         play_scene(chosen_id);
-    if (s.on && !s.busy && (ImGui::IsKeyPressed(ImGuiKey_Space, false) || (pressed & PAD_TRI)))
+    if (s.on && !s.busy && (ImGui::IsKeyPressed(ImGuiKey_Space, false) || (pressed & PAD_TRIANGLE)))
         s.paused ? cutscene::play() : cutscene::pause();
     if (ImGui::IsKeyPressed(ImGuiKey_PageUp, false) || (pressed & PAD_L1))
         neighbour(-1);

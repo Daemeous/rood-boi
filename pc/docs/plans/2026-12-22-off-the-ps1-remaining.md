@@ -402,6 +402,15 @@ After B9, `commands()` decodes only rood.classic's emitted packets and the class
   repeat words, and the host tables (RPC, controller bindings, Lua, ui_shell, input_record: their spelled names unchanged). `libetc.h`
   and its dead prototypes go. Fail-before: lint rule `pad_bits` (libetc `PAD*` uses and raw button masks) counts them on main and goes to
   0; objdump -d of every game object equal before and after (names only); RPC and record tests unchanged.
+  **Done 2026-12-27.** `pad_bits` counted 586 sites on main (the `PAD*` macros in the game's C and the host's bridges, the raw masks on
+  the button words in MENU5/8/B/C/D, TITLE, fast_travel and 13 battle Zig files, and the second tables: cutscene_panel.cpp's enum,
+  map_pad.c's, battle_targeting.c's `CIRCLE`, the RPC's name/bit table, the workshop screen's, and the Lua name lists) and counts 0.
+  The one table is pad_input.h `PAD_*` (each `1 << PC_PROMPT_*`, button_prompt_ids.h, which also holds the names, `PC_PROMPT_NAMES`:
+  boot_controller's names, the RPC, Lua and the workshop screen take them), static-asserted to the frozen values there and to
+  libetc's macros in psx_sdk_layout.c; the Zig names (game/common/buttons.zig) are checked against the C table at compile time in
+  battle_exec.zig. No game or host source includes libetc.h any more (psx_sdk_layout.c's check only). objdump -d of all 593 objects
+  against main: 591 equal (battle_zig.o equal but for the compiler's anonymous symbol numbers), dev_rpc.o and ui_workshop_screen.o
+  differ by design (their own tables replaced by the shared names).
 - Gate per slice: input_latency_smoke, the input/record/replay suites (input_record_test, input_replay_stick_smoke, save_input_test,
   the input: lanes), the analog and camera smokes, objdump-equal for T20-4, the Windows build. Unfocused windows still pause and no
   gamepad input reaches the game in the background (the poll's focus rules move with it unchanged). The host's sticks (analog walking,

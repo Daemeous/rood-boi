@@ -103,7 +103,7 @@ fn caseNineteen(target: [*c]u8) void {
     if (curSlot().pulsePhase == 0x22) curSlot().pulsePhase = 0x12;
     curSlot().selected = 0;
 
-    if ((pressed() & 0x40) != 0) {
+    if ((pressed() & btn.cross) != 0) {
         c.vs_battle_playMenuLeaveSfx();
         c.vs_battle_dismissTargetSelectionRows();
         v.g.vs_battle_reuseSphereVolumes().* = @intFromBool(battleState().volumes[0].rangeKind == 2);
@@ -111,7 +111,7 @@ fn caseNineteen(target: [*c]u8) void {
         return;
     }
     target[0] = battleState().selectedTarget;
-    if ((pressed() & 0x20) != 0) {
+    if ((pressed() & btn.circle) != 0) {
         c.vs_battle_dismissTargetSelectionRows();
         v.g.vs_battle_targetSelectionStep().* = 20;
         return;
@@ -169,7 +169,7 @@ fn caseNineteen(target: [*c]u8) void {
             if (tableC70(0, i) == prev) break;
         }
         if (i != cb1) {
-            if ((pressed() & 0x8000) != 0 and cb0 != 0) {
+            if ((pressed() & btn.left) != 0 and cb0 != 0) {
                 if (i >= cb0) i = cb0 - 1;
                 pos = tableC70(1, i);
                 break :chain;
@@ -204,7 +204,7 @@ fn caseNineteen(target: [*c]u8) void {
         while (i < cb0) : (i += 1) {
             if (tableC70(1, i) == prev) break;
         }
-        if ((pressed() & 0x2000) != 0) {
+        if ((pressed() & btn.right) != 0) {
             if (i >= cb1) i = cb1 - 1;
             pos = tableC70(0, i);
             break :chain;
@@ -339,7 +339,7 @@ pub fn vs_battle_updateTargetSelectionMenu(target: [*c]u8) callconv(.c) c_int {
                 psx.setBits(&v.g.textBoxes()[7].flags.information, "headerIcon", 1);
                 const sm = v.g.sceneMessages();
                 _ = c.vs_battle_setTextBox(7, @ptrCast(psx.at(sm, psx.at(sm, 0).*)));
-                if ((pressed() & 0x60) != 0) {
+                if ((pressed() & (btn.circle | btn.cross)) != 0) {
                     c.vs_battle_playMenuLeaveSfx();
                     v.g.vs_battle_targetSelectionStep().* = 17;
                 }
@@ -368,3 +368,5 @@ pub fn vs_battle_updateTargetSelectionMenu(target: [*c]u8) callconv(.c) c_int {
     }
     return 0;
 }
+
+const btn = common.buttons;

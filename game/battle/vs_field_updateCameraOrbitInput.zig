@@ -23,11 +23,11 @@ pub fn vs_field_updateCameraOrbitInput() callconv(.c) void {
 
     if (cam.delta.yaw == 0) {
         if (!cameraInputLocked()) {
-            const held = v.g.vs_main_buttonsPreviousState().* & 0xC;
-            if (held == 8) {
+            const held = v.g.vs_main_buttonsPreviousState().* & (btn.l1 | btn.r1);
+            if (held == btn.r1) {
                 cam.delta.yaw = 1;
                 cam.delta.pitch = (cam.values.yaw -% 0x200) & ~@as(i32, 0x1FF);
-            } else if (held == 4) {
+            } else if (held == btn.l1) {
                 cam.delta.yaw = 2;
                 cam.delta.pitch = (cam.values.yaw +% 0x200) & ~@as(i32, 0x1FF);
             }
@@ -43,7 +43,7 @@ pub fn vs_field_updateCameraOrbitInput() callconv(.c) void {
             1 => {
                 cam.values.yaw -%= cam.delta.distance;
                 if (cam.values.yaw <= cam.delta.pitch +% 0x78) {
-                    if ((v.g.vs_main_buttonsPreviousState().* & 0xC) == 8 and !cameraInputLocked()) {
+                    if ((v.g.vs_main_buttonsPreviousState().* & (btn.l1 | btn.r1)) == btn.r1 and !cameraInputLocked()) {
                         cam.delta.pitch = (cam.delta.pitch -% 0x200) & ~@as(i32, 0x1FF);
                     }
                     if (cam.delta.distance > 8) {
@@ -63,7 +63,7 @@ pub fn vs_field_updateCameraOrbitInput() callconv(.c) void {
             2 => {
                 cam.values.yaw +%= cam.delta.distance;
                 if (cam.values.yaw >= cam.delta.pitch -% 0x78) {
-                    if ((v.g.vs_main_buttonsPreviousState().* & 0xC) == 4 and !cameraInputLocked()) {
+                    if ((v.g.vs_main_buttonsPreviousState().* & (btn.l1 | btn.r1)) == btn.l1 and !cameraInputLocked()) {
                         cam.delta.pitch = (cam.delta.pitch +% 0x200) & ~@as(i32, 0x1FF);
                     }
                     if (cam.delta.distance > 8) {
@@ -84,7 +84,7 @@ pub fn vs_field_updateCameraOrbitInput() callconv(.c) void {
         }
     }
 
-    if ((v.g.vs_main_buttonsPressed().all & 0x100) != 0) {
+    if ((v.g.vs_main_buttonsPressed().all & btn.select) != 0) {
         if (!cameraInputLocked()) {
             switch (cam.delta.mode) {
                 0, 1 => {
@@ -156,3 +156,5 @@ pub fn vs_field_updateCameraOrbitInput() callconv(.c) void {
         else => {},
     }
 }
+
+const btn = common.buttons;

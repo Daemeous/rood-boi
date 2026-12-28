@@ -10,7 +10,7 @@
 #include "pc/src/draw_items.h"
 #include "pc/src/widescreen.h"
 #include "vs_string.h"
-#include <libetc.h>
+#include "pc/src/pad_input.h"
 #ifdef ROOD_PC
 #include "pc/src/classic/classic_hook.h"
 #include "pc/src/menu_edges.h"
@@ -234,7 +234,7 @@ void vs_mainMenu_renderItemActionMenu(void)
             selectedAction = _selectedItemAction + _itemActionListOffset;
             previousOffset = _itemActionListOffset;
 
-            if (vs_main_buttonsPressed.all & PADRup) {
+            if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
 
                 vs_main_freeHeapR(_sortItemsTextBuf);
 
@@ -246,7 +246,7 @@ void vs_mainMenu_renderItemActionMenu(void)
                 break;
             }
 
-            if (vs_main_buttonsPressed.all & PADRright) {
+            if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
                 if (menuItem->unselectable == 0) {
                     menuItem->selected = 1;
                     vs_main_freeHeapR(_sortItemsTextBuf);
@@ -263,7 +263,7 @@ void vs_mainMenu_renderItemActionMenu(void)
 
             menuItem->selected = 0;
 
-            if (vs_main_buttonsPressed.all & PADRdown) {
+            if (vs_main_buttonsPressed.all & PAD_CROSS) {
                 vs_main_freeHeapR(_sortItemsTextBuf);
                 _sortItemsTextBuf = NULL;
                 vs_menu_frameworkMenuMemory.cursorMemories[_actionsSubMenuId * 2] = _selectedItemAction;
@@ -273,7 +273,7 @@ void vs_mainMenu_renderItemActionMenu(void)
                 break;
             }
 
-            if (vs_main_buttonRepeat & PADLup) {
+            if (vs_main_buttonRepeat & PAD_UP) {
                 if (_itemActionCount < 8) {
                     if (_selectedItemAction == 0) {
                         _selectedItemAction = _itemActionCount - 1;
@@ -282,7 +282,7 @@ void vs_mainMenu_renderItemActionMenu(void)
                     }
                 } else if (_itemActionListOffset == 0) {
                     if (_selectedItemAction == 0) {
-                        if (vs_main_buttonsPressed.all & PADLup) {
+                        if (vs_main_buttonsPressed.all & PAD_UP) {
                             _selectedItemAction = 6;
                             _itemActionListOffset = _itemActionCount - 7;
                         }
@@ -296,7 +296,7 @@ void vs_mainMenu_renderItemActionMenu(void)
                 }
             }
 
-            if (vs_main_buttonRepeat & PADLdown) {
+            if (vs_main_buttonRepeat & PAD_DOWN) {
                 if (_itemActionCount < 8) {
                     if (_selectedItemAction == (_itemActionCount - 1)) {
                         _selectedItemAction = 0;
@@ -305,7 +305,7 @@ void vs_mainMenu_renderItemActionMenu(void)
                     }
                 } else if (_itemActionListOffset == (_itemActionCount - 7)) {
                     if (_selectedItemAction == 6) {
-                        if (vs_main_buttonsPressed.all & PADLdown) {
+                        if (vs_main_buttonsPressed.all & PAD_DOWN) {
                             _selectedItemAction = 0;
                             _itemActionListOffset = 0;
                         }
@@ -381,7 +381,7 @@ void vs_mainMenu_printInformation(int sourceRow, int actionMenuState)
     if (vs_battle_rowTypeBuf[sourceRow] & 1) {
 
         if ((vs_main_settings.information == 0)
-            && (vs_main_buttonsState & (PADLup | PADLdown))) {
+            && (vs_main_buttonsState & (PAD_UP | PAD_DOWN))) {
             return;
         }
 
@@ -1139,17 +1139,17 @@ int pc_mainMenu_pageTarget(int row, int count)
     int dir = 0;
     int to;
 
-    if ((vs_main_buttonsState & (PADL1 | PADR1)) == (PADL1 | PADR1)) {
+    if ((vs_main_buttonsState & (PAD_L1 | PAD_R1)) == (PAD_L1 | PAD_R1)) {
         return row;
     }
-    if (vs_main_buttonRepeat & PADR1) {
+    if (vs_main_buttonRepeat & PAD_R1) {
         ++dir;
     }
-    if (vs_main_buttonRepeat & PADL1) {
+    if (vs_main_buttonRepeat & PAD_L1) {
         --dir;
     }
     to = pc_list_page_target(row, count, dir);
-    if ((to == row) && (dir != 0) && (pc_list_page_step > 0) && (vs_main_buttonsPressed.all & (PADL1 | PADR1))) {
+    if ((to == row) && (dir != 0) && (pc_list_page_step > 0) && (vs_main_buttonsPressed.all & (PAD_L1 | PAD_R1))) {
         vs_battle_playInvalidSfx(); /* at the list's end: as the game's own L1 / R1 paging that changes nothing */
     }
     return to;
@@ -1215,7 +1215,7 @@ void vs_mainMenu_renderItemsList(void)
             absRow = _selectedRow + _subMenuPage;
             page = _subMenuPage;
 
-            if (vs_main_buttonsPressed.all & PADRup) {
+            if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
 
                 vs_battle_playMenuLeaveSfx();
                 _freeItemsText();
@@ -1228,7 +1228,7 @@ void vs_mainMenu_renderItemsList(void)
             }
 
 #ifdef ROOD_PC
-            if (_squareList && (vs_main_buttonsPressed.all & PADRleft)) {
+            if (_squareList && (vs_main_buttonsPressed.all & PAD_SQUARE)) {
 
                 menuItem->selected = 1;
 
@@ -1244,7 +1244,7 @@ void vs_mainMenu_renderItemsList(void)
             }
 #endif
 
-            if (vs_main_buttonsPressed.all & PADRright) {
+            if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
                 if (menuItem->unselectable == 0) {
 
                     menuItem->selected = 1;
@@ -1264,7 +1264,7 @@ void vs_mainMenu_renderItemsList(void)
 
             menuItem->selected = 0;
 
-            if (vs_main_buttonsPressed.all & PADRdown) {
+            if (vs_main_buttonsPressed.all & PAD_CROSS) {
 
                 vs_battle_playMenuLeaveSfx();
                 _freeItemsText();
@@ -1276,12 +1276,12 @@ void vs_mainMenu_renderItemsList(void)
                 return;
             }
 
-            if (vs_main_buttonRepeat & PADLup) {
-                _listRowUp(vs_main_buttonsPressed.all & PADLup);
+            if (vs_main_buttonRepeat & PAD_UP) {
+                _listRowUp(vs_main_buttonsPressed.all & PAD_UP);
             }
 
-            if (vs_main_buttonRepeat & PADLdown) {
-                _listRowDown(vs_main_buttonsPressed.all & PADLdown);
+            if (vs_main_buttonRepeat & PAD_DOWN) {
+                _listRowDown(vs_main_buttonsPressed.all & PAD_DOWN);
             }
 #ifdef ROOD_PC
             if (!_shoulderList || ((_shoulderList == PC_LIST_SHOULDERS_CATEGORY) && (pc_list_page_step > 0))) {

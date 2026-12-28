@@ -101,18 +101,18 @@ const attack_hidden: c_int = 2;
 /// game's own); tapped, it opens on L2's press.
 fn shortcutMenuOpens() bool {
     if (shortcutMenuSetting.ptr().* != 0) {
-        return (buttonsPressed() & 1) != 0;
+        return (buttonsPressed() & btn.l2) != 0;
     }
-    return (v.g.vs_main_buttonsPreviousState().* & 1) != 0;
+    return (v.g.vs_main_buttonsPreviousState().* & btn.l2) != 0;
 }
 
 /// ROOD_PC: the menu stays: held, while L2 is held (the game's own); tapped, until L2 is pressed again (a chosen shortcut
 /// and ✕ with nothing on its slot close it too).
 fn shortcutMenuStays() bool {
     if (shortcutMenuSetting.ptr().* != 0) {
-        return (buttonsPressed() & 1) == 0;
+        return (buttonsPressed() & btn.l2) == 0;
     }
-    return (v.g.vs_main_buttonsPreviousState().* & 1) != 0;
+    return (v.g.vs_main_buttonsPreviousState().* & btn.l2) != 0;
 }
 
 fn prepareFrame() bool {
@@ -131,7 +131,7 @@ fn prepareFrame() bool {
     psx.put(&v.g.vs_scratch().nextPrim, v.g.vs_render_legacyPrimitiveBuffers()[psx.conv(usize, v.g.vs_main_frameBuf().*)]);
     sprite_item.mask(ot, false);
     if ((v.g.vs_main_startState().* == 3 or v.g.vs_main_startState().* == 4) and
-        (buttonsPressed() & 0x9FF) != 0)
+        (buttonsPressed() & (btn.l2 | btn.r2 | btn.l1 | btn.r1 | btn.triangle | btn.circle | btn.cross | btn.square | btn.select | btn.start)) != 0)
     {
         c.vs_main_resetGame();
     }
@@ -186,7 +186,7 @@ fn prepareFrame() bool {
                         v.g.vs_field_isMenuRequestQueued().* = 0;
                         break :mode;
                     }
-                } else if ((buttonsPressed() & 0x10) != 0 and (v.g.vs_main_buttonsPreviousState().* & 1) == 0) {
+                } else if ((buttonsPressed() & btn.triangle) != 0 and (v.g.vs_main_buttonsPreviousState().* & btn.l2) == 0) {
                     if (characterStats().actionRecoveryTimer == 0 and (status & 0x4000) == 0) {
                         if (c.vs_menu_frameworkOpenGameMenu(0, 0) != 0) {
                             c.vs_field_beginBattleActionMenu(0, 0);
@@ -196,7 +196,7 @@ fn prepareFrame() bool {
                         v.g.vs_field_isMenuRequestQueued().* = 1;
                     }
                 }
-                if ((buttonsPressed() & 0x40) != 0) {
+                if ((buttonsPressed() & btn.cross) != 0) {
                     if (c.vs_field_findInteractableGimmickAhead(0) >= 0) {
                         if (characterWeaponDrawn() == 0) {
                             _ = c.vs_field_beginGimmickInteraction(0);
@@ -230,7 +230,7 @@ fn prepareFrame() bool {
                     }
                 }
                 if ((status & 0x4000) == 0) {
-                    if ((status & 0x180000) == 0 and (buttonsPressed() & 0xC00) != 0) {
+                    if ((status & 0x180000) == 0 and (buttonsPressed() & (btn.r3 | btn.start)) != 0) {
                         c._initBattleCameraTransition();
                         break :mode;
                     }
@@ -248,7 +248,7 @@ fn prepareFrame() bool {
                         skipCameraUpdate.ptr().* = 1;
                         break :mode;
                     }
-                    if (attack == attack_game and (buttonsPressed() & 0x20) != 0) {
+                    if (attack == attack_game and (buttonsPressed() & btn.circle) != 0) {
                         if (characterWeaponDrawn() != 0) {
                             if (characterStats().actionRecoveryTimer == 0 and (characterStats().statuses & 0x2000) == 0) {
                                 c.vs_main_playSfxDefault(0x7E, 9);
@@ -262,7 +262,7 @@ fn prepareFrame() bool {
                             break :mode;
                         }
                     }
-                    if ((buttonsPressed() & 0x40) != 0 and characterWeaponDrawn() != 0) {
+                    if ((buttonsPressed() & btn.cross) != 0 and characterWeaponDrawn() != 0) {
                         c.vs_battle_beginAshleyWeaponToggle();
                         break :mode;
                     }
@@ -345,21 +345,21 @@ fn prepareFrame() bool {
                 if (shortcutMenuStays()) {
                     c.vs_battle_showShortcutHud();
                     var shortcut: c_int = undefined;
-                    if ((buttonsPressed() & 0x20) != 0) {
+                    if ((buttonsPressed() & btn.circle) != 0) {
                         shortcut = 1;
-                    } else if ((buttonsPressed() & 0x10) != 0) {
+                    } else if ((buttonsPressed() & btn.triangle) != 0) {
                         shortcut = 2;
-                    } else if ((buttonsPressed() & 0x80) != 0) {
+                    } else if ((buttonsPressed() & btn.square) != 0) {
                         shortcut = 3;
-                    } else if ((buttonsPressed() & 0x40) != 0) {
+                    } else if ((buttonsPressed() & btn.cross) != 0) {
                         shortcut = 4;
-                    } else if ((buttonsPressed() & 0x1000) != 0) {
+                    } else if ((buttonsPressed() & btn.up) != 0) {
                         shortcut = 5;
-                    } else if ((buttonsPressed() & 0x4000) != 0) {
+                    } else if ((buttonsPressed() & btn.down) != 0) {
                         shortcut = 6;
-                    } else if ((buttonsPressed() & 0x2000) != 0) {
+                    } else if ((buttonsPressed() & btn.right) != 0) {
                         shortcut = 7;
-                    } else if ((buttonsPressed() & 0x8000) != 0) {
+                    } else if ((buttonsPressed() & btn.left) != 0) {
                         shortcut = 8;
                     } else {
                         break :mode;
@@ -383,7 +383,7 @@ fn prepareFrame() bool {
                 },
                 2 => {
                     c.vs_field_updateFirstPersonViewExit();
-                    if ((buttonsPressed() & 0xC00) != 0) {
+                    if ((buttonsPressed() & (btn.r3 | btn.start)) != 0) {
                         c._initBattleCameraTransition();
                     }
                 },
@@ -777,4 +777,26 @@ pub fn battleExec() callconv(.c) void {
             },
         }
     }
+}
+
+const btn = common.buttons;
+
+// The buttons' names (common/buttons.zig) are the one table's (pc/src/pad_input.h PAD_*), bit for bit.
+comptime {
+    if (btn.l2 != c.PAD_L2) @compileError("buttons.l2 is not PAD_L2");
+    if (btn.r2 != c.PAD_R2) @compileError("buttons.r2 is not PAD_R2");
+    if (btn.l1 != c.PAD_L1) @compileError("buttons.l1 is not PAD_L1");
+    if (btn.r1 != c.PAD_R1) @compileError("buttons.r1 is not PAD_R1");
+    if (btn.triangle != c.PAD_TRIANGLE) @compileError("buttons.triangle is not PAD_TRIANGLE");
+    if (btn.circle != c.PAD_CIRCLE) @compileError("buttons.circle is not PAD_CIRCLE");
+    if (btn.cross != c.PAD_CROSS) @compileError("buttons.cross is not PAD_CROSS");
+    if (btn.square != c.PAD_SQUARE) @compileError("buttons.square is not PAD_SQUARE");
+    if (btn.select != c.PAD_SELECT) @compileError("buttons.select is not PAD_SELECT");
+    if (btn.l3 != c.PAD_L3) @compileError("buttons.l3 is not PAD_L3");
+    if (btn.r3 != c.PAD_R3) @compileError("buttons.r3 is not PAD_R3");
+    if (btn.start != c.PAD_START) @compileError("buttons.start is not PAD_START");
+    if (btn.up != c.PAD_UP) @compileError("buttons.up is not PAD_UP");
+    if (btn.right != c.PAD_RIGHT) @compileError("buttons.right is not PAD_RIGHT");
+    if (btn.down != c.PAD_DOWN) @compileError("buttons.down is not PAD_DOWN");
+    if (btn.left != c.PAD_LEFT) @compileError("buttons.left is not PAD_LEFT");
 }

@@ -33,7 +33,7 @@ enum { PC_MAP_CONTROLS_MODERN, PC_MAP_CONTROLS_ORIGINAL };
 typedef struct {
     float stick[2];   /* right stick -1..1 (SDL: +y down) */
     float trigger[2]; /* L2, R2 analog 0..1 past the press point; <= 0: digital (full speed) */
-    unsigned held;    /* PS1 pad bits held (libetc: L2 1, R2 2, Start 0x800, D-pad 0xF000) */
+    unsigned held;    /* the pad's buttons held (pad_input.h PAD_*) */
     float deadzone;   /* Modern: the stick's deadzone (0..0.9) */
     int controls;     /* PC_MAP_CONTROLS_* */
     int invert;       /* qol_map_invert: Original's stick pan follows it */

@@ -379,17 +379,17 @@ loop_1:
         _statusCommandState = 1;
 
         if (noItems) {
-            if (vs_main_buttonsPressed.all & PADRup) {
+            if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
                 vs_battle_playMenuLeaveSfx();
                 return -2;
             }
 
-            if (vs_main_buttonsPressed.all & PADRdown) {
+            if (vs_main_buttonsPressed.all & PAD_CROSS) {
                 vs_battle_playMenuLeaveSfx();
                 return -1;
             }
 
-            if (vs_main_buttonsPressed.all & (PADRright | PADRleft)) {
+            if (vs_main_buttonsPressed.all & (PAD_CIRCLE | PAD_SQUARE)) {
                 vs_battle_playInvalidSfx();
             }
         } else {
@@ -415,7 +415,7 @@ loop_1:
 #endif
 
             if (selectedRow == 0) {
-                if (vs_main_buttonsPressed.all & PADRleft) {
+                if (vs_main_buttonsPressed.all & PAD_SQUARE) {
 #ifdef _ITEMMENU
                     if ((_statusCommandState >= 2) && vs_mainmenu_ready()) {
 #else
@@ -487,11 +487,11 @@ loop_1:
         /* L2 / R2 while list paging is on (list_paging.h): L1 / R1 page the list then */
         const int switchPrev = PC_LIST_SWITCH_PREV, switchNext = PC_LIST_SWITCH_NEXT;
 #else
-        const int switchPrev = PADL1, switchNext = PADR1;
+        const int switchPrev = PAD_L1, switchNext = PAD_R1;
 #endif
 
-        i = vs_main_buttonsState & (switchPrev | PADLleft);
-        rowCount = vs_main_buttonsState & (switchNext | PADLright);
+        i = vs_main_buttonsState & (switchPrev | PAD_LEFT);
+        rowCount = vs_main_buttonsState & (switchNext | PAD_RIGHT);
         moveBack = i != 0;
 
         if (rowCount != 0) {
@@ -502,20 +502,20 @@ loop_1:
 
         if (row != 0) {
 
-            var_a1_2 = switchPrev | PADLleft;
+            var_a1_2 = switchPrev | PAD_LEFT;
 
-            if (i == (switchPrev | PADLleft)) {
-                var_a1_2 = PADLleft;
+            if (i == (switchPrev | PAD_LEFT)) {
+                var_a1_2 = PAD_LEFT;
             }
 
             if (vs_main_buttonRepeat & var_a1_2) {
                 itemCategory = (itemCategory - 1) & 7;
             }
 
-            var_a1_2 = (switchNext | PADLright);
+            var_a1_2 = (switchNext | PAD_RIGHT);
 
-            if (rowCount == (switchNext | PADLright)) {
-                var_a1_2 = PADLright;
+            if (rowCount == (switchNext | PAD_RIGHT)) {
+                var_a1_2 = PAD_RIGHT;
             }
 
             if (vs_main_buttonRepeat & var_a1_2) {
@@ -539,7 +539,7 @@ loop_1:
         }
 
         if ((state == 3) && vs_mainmenu_ready()) {
-            if ((vs_main_buttonsState & (switchPrev | switchNext | PADLleft | PADLright)) && row) {
+            if ((vs_main_buttonsState & (switchPrev | switchNext | PAD_LEFT | PAD_RIGHT)) && row) {
                 break;
             }
 
@@ -578,7 +578,7 @@ loop_1:
         break;
 
     case 6:
-        if (vs_main_buttonsPressed.all & PADRleft) {
+        if (vs_main_buttonsPressed.all & PAD_SQUARE) {
             vs_battle_playInvalidSfx();
         }
 

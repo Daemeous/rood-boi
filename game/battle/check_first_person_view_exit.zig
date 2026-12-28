@@ -7,8 +7,7 @@ const c = @import("c_146C");
 /// orig: _checkFirstPersonViewExit (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Leaves first-person view on a confirm button and snaps the camera transition's yaw to a 512 step.
 pub fn checkFirstPersonViewExit() callconv(.c) void {
-    // PADRdown | PADj | PADstart
-    if ((v.g.vs_main_buttonsPressed().all & 0xC40) == 0) return;
+    if ((v.g.vs_main_buttonsPressed().all & (btn.cross | btn.r3 | btn.start)) == 0) return;
 
     v.g._cameraMode().* = 2;
     v.g._firstPersonViewEnabled().* = 0;
@@ -47,3 +46,5 @@ pub fn checkFirstPersonViewExit() callconv(.c) void {
         psx.cptr(c.VECTOR, &v.g.vs_battle_cameraTransition().*.?.fromCameraState.position),
     );
 }
+
+const btn = @import("common").buttons;

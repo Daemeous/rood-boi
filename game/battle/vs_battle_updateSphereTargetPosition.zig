@@ -35,17 +35,17 @@ pub fn vs_battle_updateSphereTargetPosition(point_arg: ?*v.SVECTOR) callconv(.c)
     stick_y = c.vs_battle_mapStickDeadZone(v.g.vs_main_stickPosBuf().rStickY);
     point.pad = 0;
     const held = v.g.vs_main_buttonsState().*;
-    if (offset.vec.pad == 0 or (held & 0x80) != 0) {
+    if (offset.vec.pad == 0 or (held & btn.square) != 0) {
         lock_pitch = 1;
     }
     const height_unit: c_int = @as(c_int, psx.getBits(&flags, "unk1")) * 32;
     if (lock_pitch != 0) {
         stick_x = stick_y >> 3;
         if (stick_x == 0) {
-            if ((held & 0x1000) != 0) {
+            if ((held & btn.up) != 0) {
                 stick_x = -8;
             }
-            if ((held & 0x4000) != 0) {
+            if ((held & btn.down) != 0) {
                 stick_x += 8;
             }
         }
@@ -69,16 +69,16 @@ pub fn vs_battle_updateSphereTargetPosition(point_arg: ?*v.SVECTOR) callconv(.c)
         const cur = v.g.vs_battle_targetSphere().*.?;
         const angle: c_int = -@as(c_int, cur.volumes[0].angle) - cur.cameraYaw;
         if (stick_x == 0 and stick_y == 0) {
-            if ((held & 0x1000) != 0) {
+            if ((held & btn.up) != 0) {
                 stick_y = -0x40;
             }
-            if ((held & 0x4000) != 0) {
+            if ((held & btn.down) != 0) {
                 stick_y = 0x40;
             }
-            if ((held & 0x8000) != 0) {
+            if ((held & btn.left) != 0) {
                 stick_x = -0x40;
             }
-            if ((held & 0x2000) != 0) {
+            if ((held & btn.right) != 0) {
                 stick_x = 0x40;
             }
         }
@@ -111,19 +111,19 @@ pub fn vs_battle_updateSphereTargetPosition(point_arg: ?*v.SVECTOR) callconv(.c)
     }
     const pressed: c_uint = v.g.vs_main_buttonsPressed().all;
     if (offset.vec.pad == 0) {
-        if ((pressed & 0x40) != 0) {
+        if ((pressed & btn.cross) != 0) {
             c.vs_battle_playMenuLeaveSfx();
             point.pad = 1;
             return 1;
         }
-        if ((pressed & 0x20) != 0) {
+        if ((pressed & btn.circle) != 0) {
             c.vs_battle_playMenuSelectSfx();
             const cur = v.g.vs_battle_targetSphere().*.?;
             cur.cursorOffset.vec.pad = 1;
             cur.volumes[0].kind |= 0x80;
             cur.volumes[1].kind &= 0x7F;
         }
-    } else if ((pressed & 0x40) != 0) {
+    } else if ((pressed & btn.cross) != 0) {
         c.vs_battle_playMenuLeaveSfx();
         const cur = v.g.vs_battle_targetSphere().*.?;
         cur.volumes[0].kind &= 0x7F;
@@ -136,7 +136,7 @@ pub fn vs_battle_updateSphereTargetPosition(point_arg: ?*v.SVECTOR) callconv(.c)
                 _ = c.vs_actors_disableModelPalettePulse(trigger.actorId, @as(i8, @bitCast(trigger.limb)));
             }
         }
-    } else if ((pressed & 0x20) != 0) {
+    } else if ((pressed & btn.circle) != 0) {
         c.vs_battle_playMenuSelectSfx();
         result = 1;
     }
@@ -214,3 +214,5 @@ pub fn vs_battle_updateSphereTargetPosition(point_arg: ?*v.SVECTOR) callconv(.c)
     }
     return result;
 }
+
+const btn = common.buttons;

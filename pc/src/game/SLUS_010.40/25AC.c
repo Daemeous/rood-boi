@@ -10,7 +10,6 @@
 #include <kernel.h>
 #include <libspu.h>
 #include <libapi.h>
-#include <libetc.h>
 #include <libcd.h>
 #include "pc/src/psx_types.h"
 #include "pc/src/audio.h"

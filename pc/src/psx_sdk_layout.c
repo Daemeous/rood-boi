@@ -27,6 +27,7 @@
 #include <libspu.h>
 #endif
 #include "pc/src/psx_types.h"
+#include "pc/src/pad_input.h"
 
 #ifdef PSX_SDK_LAYOUT_LIBDS
 
@@ -39,6 +40,24 @@ PSX_ASSERT_OFFSET(DslFILE, name, 8);
 PSX_ASSERT_SIZE(StHEADER, 32);
 
 #else
+
+/* The pad's buttons (pad_input.h PAD_*: the one table) keep the pad library's bits. */
+_Static_assert(PAD_UP == PADLup, "PAD_UP is libetc's PADLup");
+_Static_assert(PAD_DOWN == PADLdown, "PAD_DOWN is libetc's PADLdown");
+_Static_assert(PAD_LEFT == PADLleft, "PAD_LEFT is libetc's PADLleft");
+_Static_assert(PAD_RIGHT == PADLright, "PAD_RIGHT is libetc's PADLright");
+_Static_assert(PAD_TRIANGLE == PADRup, "PAD_TRIANGLE is libetc's PADRup");
+_Static_assert(PAD_CROSS == PADRdown, "PAD_CROSS is libetc's PADRdown");
+_Static_assert(PAD_SQUARE == PADRleft, "PAD_SQUARE is libetc's PADRleft");
+_Static_assert(PAD_CIRCLE == PADRright, "PAD_CIRCLE is libetc's PADRright");
+_Static_assert(PAD_L1 == PADL1, "PAD_L1 is libetc's PADL1");
+_Static_assert(PAD_L2 == PADL2, "PAD_L2 is libetc's PADL2");
+_Static_assert(PAD_R1 == PADR1, "PAD_R1 is libetc's PADR1");
+_Static_assert(PAD_R2 == PADR2, "PAD_R2 is libetc's PADR2");
+_Static_assert(PAD_START == PADstart, "PAD_START is libetc's PADstart");
+_Static_assert(PAD_SELECT == PADselect, "PAD_SELECT is libetc's PADselect");
+_Static_assert(PAD_L3 == PADi, "PAD_L3 is libetc's PADi");
+_Static_assert(PAD_R3 == PADj, "PAD_R3 is libetc's PADj");
 
 /* SDK words. */
 PSX_ASSERT_SIZE(u_long, 4);

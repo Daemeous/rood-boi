@@ -66,7 +66,7 @@
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/573B8.h"
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "../../pc/src/game/SLUS_010.40/main.h"
-#include <libetc.h>
+#include "pad_input.h"
 extern void pc_frame_text_host_begin(void); /* draw_items.h: the overlay draws text as the host */
 extern void pc_frame_text_host_end(void);
 
@@ -508,17 +508,17 @@ int pc_weapon_slots_label(int id)
 static void slot_mode(int new_dpad)
 {
     int pressed = vs_main_buttonsPressed.all;
-    int events = (pressed & 0xF0) | new_dpad;
+    int events = (pressed & PAD_FACE) | new_dpad;
     vs_main_inventoryWeapon* w;
     int k;
 
-    vs_main_buttonsPressed.all &= ~(0xF0F0 | PADselect | PADstart);
-    vs_main_buttonRepeat &= ~(0xF0F0 | PADselect | PADstart);
-    if (pressed & PADstart) { /* one press, one write; swallowed (no first-person view) */
+    vs_main_buttonsPressed.all &= ~(PAD_DPAD | PAD_FACE | PAD_SELECT | PAD_START);
+    vs_main_buttonRepeat &= ~(PAD_DPAD | PAD_FACE | PAD_SELECT | PAD_START);
+    if (pressed & PAD_START) { /* one press, one write; swallowed (no first-person view) */
         shield_all();
         return;
     }
-    if (pressed & PADselect) {
+    if (pressed & PAD_SELECT) {
         s.assign ^= 1;
         if (s.assign)
             vs_battle_playMenuSelectSfx();
@@ -630,7 +630,7 @@ int pc_weapon_slots_process_pad(void)
     }
 
     /* The real D-pad: the game ORs the left stick into the D-pad bits. */
-    dpad = (vs_main_padInput[0].buttons & 0xF000) & vs_main_buttonsState;
+    dpad = (vs_main_padInput[0].buttons & PAD_DPAD) & vs_main_buttonsState;
     new_dpad = dpad & ~s.raw;
     s.raw = dpad;
 
@@ -655,8 +655,8 @@ int pc_weapon_slots_process_pad(void)
      * the shortcut menu tapped open (shortcut_menu tap) L2 is up: the open
      * menu stands for it, and R2 held alone shows the weapons. */
     mode = vs_battle_execMode;
-    l2 = (vs_main_buttonsState & PADL2) || (pc_shortcut_menu && mode == 6);
-    both = l2 && (vs_main_buttonsState & PADR2);
+    l2 = (vs_main_buttonsState & PAD_L2) || (pc_shortcut_menu && mode == 6);
+    both = l2 && (vs_main_buttonsState & PAD_R2);
     if (both) {
         if (FIELD_MENU_CLOSED(vs_battle_menuState.currentMenu) && (mode == 1 || mode == 6))
             s.wmode = 1;
@@ -675,11 +675,11 @@ int pc_weapon_slots_process_pad(void)
         return ret;
     }
     /* R2 + Select: the one input outside the overlay that changes slots. */
-    if (mode == 1 && (vs_main_buttonsState & PADR2) && (vs_main_buttonsPressed.all & PADselect)) {
+    if (mode == 1 && (vs_main_buttonsState & PAD_R2) && (vs_main_buttonsPressed.all & PAD_SELECT)) {
         if (equipped_weapon() >= 0)
             assign(0);
-        vs_main_buttonsPressed.all &= ~PADselect;
-        vs_main_buttonRepeat &= ~PADselect;
+        vs_main_buttonsPressed.all &= ~PAD_SELECT;
+        vs_main_buttonRepeat &= ~PAD_SELECT;
     }
     return ret;
 }

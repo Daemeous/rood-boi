@@ -43,11 +43,11 @@
 #include "data_menu7.h"
 #include "build/assets/MENU/MCMAN.BIN.h"
 #include "data_plan.h"
-#include <libetc.h>
+#include "../pad_input.h"
 
 extern unsigned pc_vsync_count(void) __attribute__((weak));
 int pc_ui_text_decode(const unsigned char* text, int max_bytes, char* out, int out_size); /* ui_text.c */
-unsigned pc_ui_map_buttons(unsigned pad); /* menu_bridge.c: libetc PAD bits to PC_UI_* */
+unsigned pc_ui_map_buttons(unsigned pad); /* menu_bridge.c: PAD_* bits to PC_UI_* */
 int pc_ui_shell_step_tab(int dir);        /* ui_shell.cpp */
 int pc_room_warp_blocks_saving(void) __attribute__((weak)); /* room_warp.c: saving is refused */
 
@@ -228,13 +228,13 @@ static unsigned pad_bits(unsigned press)
 {
     unsigned pad = 0;
     if (press & PC_UI_DATA_PRESS_UP)
-        pad |= PADLup;
+        pad |= PAD_UP;
     if (press & PC_UI_DATA_PRESS_DOWN)
-        pad |= PADLdown;
+        pad |= PAD_DOWN;
     if (press & PC_UI_DATA_PRESS_CIRCLE)
-        pad |= PADRright;
+        pad |= PAD_CIRCLE;
     if (press & PC_UI_DATA_PRESS_CROSS)
-        pad |= PADRdown;
+        pad |= PAD_CROSS;
     return pad;
 }
 
@@ -266,11 +266,11 @@ void pc_ui_data_frame_inject(unsigned* pressed, int* repeat)
     /* a Yes / No prompt: MENU7 toggles it on Up / Down only (260.c _promptConfirm);
      * the native dialog lays Yes and No side by side, so Left goes to Yes and
      * Right to No (one toggle when it moves the focus, nothing at the edge) */
-    if (s.phase == PC_UI_DATA_PH_PROMPT && !(*repeat & (PADLup | PADLdown))
-        && (*repeat & (PADLleft | PADLright))) {
-        int to = (*repeat & PADLleft) ? 0 : 1; /* MENU7's cancelled: 0 Yes, 1 No */
-        if (!(*repeat & PADLleft && *repeat & PADLright) && s.cancelled != to)
-            *repeat |= PADLup;
+    if (s.phase == PC_UI_DATA_PH_PROMPT && !(*repeat & (PAD_UP | PAD_DOWN))
+        && (*repeat & (PAD_LEFT | PAD_RIGHT))) {
+        int to = (*repeat & PAD_LEFT) ? 0 : 1; /* MENU7's cancelled: 0 Yes, 1 No */
+        if (!(*repeat & PAD_LEFT && *repeat & PAD_RIGHT) && s.cancelled != to)
+            *repeat |= PAD_UP;
     }
     if (r == PC_UI_DATA_PLAN_PRESS && !s.real) {
         *pressed = pad_bits(press);

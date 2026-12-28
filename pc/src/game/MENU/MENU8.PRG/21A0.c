@@ -16,7 +16,7 @@
 #include "gpu.h"
 #include "pc/src/game/menuItem.h"
 #include "pc/src/game/spriteItem.h"
-#include <libetc.h>
+#include "pc/src/pad_input.h"
 #ifdef ROOD_PC
 #include "pc/src/classic/classic_hook.h"
 #include "pc/src/disc_text.h"
@@ -45,7 +45,7 @@ static int _insertDeleteHandler(int bufPos)
     vs_menu_renameNavIconPulseRequest = 1;
     previousPos = bufPos;
 
-    if (vs_main_buttonRepeat & PADRup) {
+    if (vs_main_buttonRepeat & PAD_TRIANGLE) {
 
         vs_battle_playMenuChangeSfx();
 
@@ -55,7 +55,7 @@ static int _insertDeleteHandler(int bufPos)
 
         _stringBuf[bufPos] = vs_char_space;
 
-    } else if (vs_main_buttonRepeat & PADRleft) {
+    } else if (vs_main_buttonRepeat & PAD_SQUARE) {
 
         vs_battle_playMenuChangeSfx();
 
@@ -65,11 +65,11 @@ static int _insertDeleteHandler(int bufPos)
 
         _stringBuf[19] = vs_char_space;
 
-    } else if ((vs_main_buttonsState & (PADL1 | PADR1)) != (PADL1 | PADR1)) {
+    } else if ((vs_main_buttonsState & (PAD_L1 | PAD_R1)) != (PAD_L1 | PAD_R1)) {
 
-        if (vs_main_buttonRepeat & PADL1) {
+        if (vs_main_buttonRepeat & PAD_L1) {
             if (bufPos == 0) {
-                if (vs_main_buttonsPressed.all & PADL1) {
+                if (vs_main_buttonsPressed.all & PAD_L1) {
                     bufPos = 19;
                 }
             } else {
@@ -77,9 +77,9 @@ static int _insertDeleteHandler(int bufPos)
             }
         }
 
-        if (vs_main_buttonRepeat & PADR1) {
+        if (vs_main_buttonRepeat & PAD_R1) {
             if (bufPos == 19) {
-                if (vs_main_buttonsPressed.all & PADR1) {
+                if (vs_main_buttonsPressed.all & PAD_R1) {
                     bufPos = 0;
                 }
             } else {
@@ -429,13 +429,13 @@ static int _confirmationScreen(int init)
             vs_battle_getMenuItem(i + 20)->selected = (selectedRow ^ i) == 0;
         }
 
-        if (vs_main_buttonsPressed.all & (PADRright | PADRdown)) {
+        if (vs_main_buttonsPressed.all & (PAD_CIRCLE | PAD_CROSS)) {
 
             for (i = 0; i < 3; ++i) {
                 vs_mainMenu_menuItemFlyoutRight(i + 20);
             }
 
-            if (vs_main_buttonsPressed.all & PADRdown) {
+            if (vs_main_buttonsPressed.all & PAD_CROSS) {
                 selectedRow = 1;
             }
 
@@ -444,11 +444,11 @@ static int _confirmationScreen(int init)
 
         i = selectedRow;
 
-        if (vs_main_buttonRepeat & PADLup) {
+        if (vs_main_buttonRepeat & PAD_UP) {
             i += 2;
         }
 
-        if (vs_main_buttonRepeat & PADLdown) {
+        if (vs_main_buttonRepeat & PAD_DOWN) {
             ++i;
         }
 
@@ -537,7 +537,7 @@ static int _renameMenuInput(int initialize)
     case 1:
         currentPos = _insertDeleteHandler(currentPos);
 
-        if (vs_main_buttonsPressed.all & PADstart) {
+        if (vs_main_buttonsPressed.all & PAD_START) {
             vs_battle_playMenuSelectSfx();
             _updateMenuSelection(255);
 
@@ -545,7 +545,7 @@ static int _renameMenuInput(int initialize)
             break;
         }
 
-        if (vs_main_buttonRepeat & (1 << 6)) {
+        if (vs_main_buttonRepeat & PAD_CROSS) {
             vs_battle_playMenuChangeSfx();
 
             if (currentPos != 0) {
@@ -562,7 +562,7 @@ static int _renameMenuInput(int initialize)
 
         var_s1 = _charTableRow;
 
-        if (vs_main_buttonsPressed.all & (1 << 13)) {
+        if (vs_main_buttonsPressed.all & PAD_RIGHT) {
 
             vs_battle_playMenuChangeSfx();
             _updateMenuSelection(255);
@@ -579,7 +579,7 @@ static int _renameMenuInput(int initialize)
             break;
         }
 
-        if (vs_main_buttonsPressed.all & (1 << 5)) {
+        if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
 
             switch (var_s1) {
             case 0:
@@ -626,9 +626,9 @@ static int _renameMenuInput(int initialize)
             vs_battle_playMenuChangeSfx();
         }
 
-        if (vs_main_buttonRepeat & (1 << 12)) {
+        if (vs_main_buttonRepeat & PAD_UP) {
             if (var_s1 == 0) {
-                if (vs_main_buttonsPressed.all & (1 << 12)) {
+                if (vs_main_buttonsPressed.all & PAD_UP) {
                     var_s1 = 3;
                 }
             } else {
@@ -636,9 +636,9 @@ static int _renameMenuInput(int initialize)
             }
         }
 
-        if (vs_main_buttonRepeat & (1 << 14)) {
+        if (vs_main_buttonRepeat & PAD_DOWN) {
             if (var_s1 == 3) {
-                if (vs_main_buttonsPressed.all & (1 << 14)) {
+                if (vs_main_buttonsPressed.all & PAD_DOWN) {
                     var_s1 = 0;
                 }
             } else {
@@ -660,13 +660,13 @@ static int _renameMenuInput(int initialize)
     case 2:
         currentPos = _insertDeleteHandler(currentPos);
 
-        if (vs_main_buttonsPressed.all & (1 << 11)) {
+        if (vs_main_buttonsPressed.all & PAD_START) {
             vs_battle_playMenuSelectSfx();
             state = 3;
             break;
         }
 
-        if (vs_main_buttonsPressed.all & (1 << 5)) {
+        if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
 
             vs_battle_playMenuChangeSfx();
 
@@ -678,7 +678,7 @@ static int _renameMenuInput(int initialize)
             }
         }
 
-        if (vs_main_buttonRepeat & (1 << 6)) {
+        if (vs_main_buttonRepeat & PAD_CROSS) {
 
             vs_battle_playMenuChangeSfx();
 
@@ -694,17 +694,17 @@ static int _renameMenuInput(int initialize)
 
         var_a1 = _charTableColumn + (_charTableRow * 14);
 
-        if (vs_main_buttonRepeat & (1 << 12)) {
+        if (vs_main_buttonRepeat & PAD_UP) {
             if (_charTableRow != 0) {
                 --_charTableRow;
-            } else if (vs_main_buttonsPressed.all & (1 << 12)) {
+            } else if (vs_main_buttonsPressed.all & PAD_UP) {
                 _charTableRow = 8;
             }
         }
 
-        if (vs_main_buttonRepeat & (1 << 14)) {
+        if (vs_main_buttonRepeat & PAD_DOWN) {
             if (_charTableRow == 8) {
-                if (vs_main_buttonsPressed.all & (1 << 14)) {
+                if (vs_main_buttonsPressed.all & PAD_DOWN) {
                     _charTableRow = state != 2;
                 }
             } else {
@@ -712,9 +712,9 @@ static int _renameMenuInput(int initialize)
             }
         }
 
-        if (vs_main_buttonRepeat & (1 << 15)) {
+        if (vs_main_buttonRepeat & PAD_LEFT) {
             if (_charTableColumn == 0) {
-                if (vs_main_buttonsPressed.all & (1 << 15)) {
+                if (vs_main_buttonsPressed.all & PAD_LEFT) {
 
                     vs_battle_playMenuChangeSfx();
 
@@ -732,9 +732,9 @@ static int _renameMenuInput(int initialize)
             }
         }
 
-        if (vs_main_buttonRepeat & (1 << 13)) {
+        if (vs_main_buttonRepeat & PAD_RIGHT) {
             if (_charTableColumn == 13) {
-                if (vs_main_buttonsPressed.all & (1 << 13)) {
+                if (vs_main_buttonsPressed.all & PAD_RIGHT) {
                     _charTableColumn = 0;
                 }
             } else {

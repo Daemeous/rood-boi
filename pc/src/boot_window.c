@@ -301,7 +301,7 @@ unsigned pc_window_buttons(void)
         return 0;
     }
     /* Developer RPC input (dev_rpc.c) applies even while unfocused. */
-    unsigned keys = buttons | (pc_camera_stick_keys && (camera_keys & 16) ? 1u << 10 : 0);
+    unsigned keys = buttons | (pc_camera_stick_keys && (camera_keys & 16) ? PAD_R3 : 0);
     unsigned pad = capture_filter(NULL) ? 0 : pc_controller_buttons(); /* a binding capture takes the pad */
     /* A pad button held while the focus was away is not the game's until it is let go (the press it began with came
      * before the pause). */

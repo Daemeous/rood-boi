@@ -18,7 +18,7 @@ void pc_vram_rect(int x, int y, int w, int h, int r, int g, int b);
 #include "pc/src/save_picture.h"
 #include "pc/src/game_save_live.h"
 #include <libds.h>
-#include <libetc.h>
+#include "pc/src/pad_input.h"
 #include <libpress.h>
 #include <libspu.h>
 #include <strings.h>
@@ -1340,7 +1340,7 @@ static void _drawFileMenu(int framebuf)
                 (_cursorFileOpSaturation[_selectCursorColor] << 16)
                     | _titleIconsPage(semiTransparencyHalf)));
         _selectCursorColor = (_selectCursorColor + 1) & 0xF;
-        if (vs_main_buttonsPressed.all & PADRup) {
+        if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
             vs_main_playSfxDefault(0x7E, VS_SFX_INVALID);
         }
     } else {
@@ -1532,7 +1532,7 @@ static void _pcPlace(int row, short* page, char* slot)
 /* Up and Down in the list: the hand moves in the window, then the window along the list. */
 static void _pcMoveHand(short* page, char* slot)
 {
-    if (vs_main_buttonRepeat & PADLup) {
+    if (vs_main_buttonRepeat & PAD_UP) {
         if (*slot == 0) {
             if (*page != 0) {
                 --*page;
@@ -1541,7 +1541,7 @@ static void _pcMoveHand(short* page, char* slot)
             --*slot;
         }
     }
-    if (vs_main_buttonRepeat & PADLdown) {
+    if (vs_main_buttonRepeat & PAD_DOWN) {
         if (*slot == 2) {
             if (*page + 3 < _pcCount) {
                 ++*page;
@@ -1589,7 +1589,7 @@ static int _showLoadFilesMenu(int initFlag)
         _memoryCardMessage = _pcFirstLine(0, VS_MCMAN_BIN_OFFSET_selectFile);
         // fallthrough
     case handleInput:
-        if (vs_main_buttonsPressed.all & PADRdown) {
+        if (vs_main_buttonsPressed.all & PAD_CROSS) {
             vs_main_playSfxDefault(0x7E, VS_SFX_MENULEAVE);
             for (i = 5; i < 10; ++i) {
                 _clearFileMenuElement(i);
@@ -1601,7 +1601,7 @@ static int _showLoadFilesMenu(int initFlag)
 
         currentSlot = selectedSlot + page;
 
-        if (vs_main_buttonsPressed.all & PADRright) {
+        if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
             if (_saveFileInfo[currentSlot].summary.base.slotState >= slotStateInUse) {
                 vs_main_playSfxDefault(0x7E, VS_SFX_MENUSELECT);
                 _PC_ELEMENT(currentSlot)->selected = 1;
@@ -1825,13 +1825,13 @@ static int _promptConfirm(int arg0)
     case handleInput:
         _fileMenuElements[cancelled + 3].selected = 1;
         _fileMenuElements[4 - cancelled].selected = 0;
-        if (vs_main_buttonsPressed.all & (PADRdown | PADRright)) {
+        if (vs_main_buttonsPressed.all & (PAD_CROSS | PAD_CIRCLE)) {
             _selectCursorXy = 0;
             for (i = 3; i < 5; ++i) {
                 _fileMenuElements[i].state = 4;
                 _fileMenuElements[i].targetPosition = -126;
             }
-            if (vs_main_buttonsPressed.all & PADRright) {
+            if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
                 if (cancelled == 0) {
                     vs_main_playSfxDefault(0x7E, VS_SFX_MENUSELECT);
                     return 1;
@@ -1840,7 +1840,7 @@ static int _promptConfirm(int arg0)
             vs_main_playSfxDefault(0x7E, VS_SFX_MENULEAVE);
             return -1;
         }
-        if (vs_main_buttonRepeat & (PADLup | PADLdown)) {
+        if (vs_main_buttonRepeat & (PAD_UP | PAD_DOWN)) {
             vs_main_playSfxDefault(0x7E, VS_SFX_MENUCHANGE);
             cancelled = 1 - cancelled;
         }
@@ -1924,14 +1924,14 @@ static int _showSaveFilesMenu(int initFlag)
         /* fallthrough */
     case handleInput:
         _memoryCardMessage = _pcFirstLine(0, VS_MCMAN_BIN_OFFSET_selectFile);
-        if (vs_main_buttonsPressed.all & PADRdown) {
+        if (vs_main_buttonsPressed.all & PAD_CROSS) {
             vs_main_playSfxDefault(0x7E, VS_SFX_MENULEAVE);
             _selectCursorXy = 0;
             state = leave;
         } else {
             _pcBindRows(page);
             val = slot + page;
-            if (vs_main_buttonsPressed.all & PADRright) {
+            if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
                 if (_saveFileInfo[val].summary.base.slotState != slotStateUnavailable) {
                     vs_main_playSfxDefault(0x7E, VS_SFX_MENUSELECT);
                     _PC_ELEMENT(val)->selected = 1;
@@ -2425,10 +2425,10 @@ static int _saveScreenConfirmation(int init)
     case handleInput:
         _fileMenuElements[confirm].selected = 1;
         _fileMenuElements[3 - confirm].selected = 0;
-        if (vs_main_buttonsPressed.all & PADRdown) {
+        if (vs_main_buttonsPressed.all & PAD_CROSS) {
             vs_main_playSfxDefault(0x7E, VS_SFX_INVALID);
         }
-        if (vs_main_buttonsPressed.all & PADRright) {
+        if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
             state = returnSelectedOption;
         }
         if (state == returnSelectedOption) {
@@ -2444,7 +2444,7 @@ static int _saveScreenConfirmation(int init)
             }
             break;
         }
-        if (vs_main_buttonRepeat & (PADLup | PADLdown)) {
+        if (vs_main_buttonRepeat & (PAD_UP | PAD_DOWN)) {
             _playMenuChangeSfx();
             confirm = 3 - confirm;
         }
@@ -2620,7 +2620,7 @@ static int _stepTitleLogos(void)
             _drawSprtWithFade(vs_getXY(32, 88), vs_getUV0Clut(0, 0, 320, 64), vs_getWH(256, 48),
                 (fade << 16) | (320 / 64), PC_UI_ART_PUBLISHER_LOGO);
         } else {
-            if (_titleLogoFrame >= 32 && _titleLogoFrame <= 331 && (vs_main_buttonsState & 0xFFFF) != 0)
+            if (_titleLogoFrame >= 32 && _titleLogoFrame <= 331 && (vs_main_buttonsState & PAD_ALL) != 0)
                 _titleLogoFrame = 331;
             _drawSprtWithFade(vs_getXY(96, 104), vs_getUV0Clut(0, 240, 0, 253), vs_getWH(128, 13),
                 fade << 16, PC_UI_ART_DEVELOPER_LOGO);
@@ -2663,7 +2663,7 @@ static void _unmaskDisplay(void) { vs_main_setDisplayOn(1); }
 static int _stepIntroMovie(void)
 {
     switch (pc_movie_step(_pollMoviePad, _unmaskDisplay, _introMovieDisplayedAt, 0x8F5,
-        PADRright | PADstart)) {
+        PAD_CIRCLE | PAD_START)) {
     case PC_MOVIE_PRIMED:
         _introMoviePlaying = 1;
         _introMovieDisplayedAt = vs_main_frameCount();
@@ -3313,8 +3313,8 @@ static int _stepTitleSettings(void)
             ++_settingsFrame;
             break;
         case settingsInput:
-            if (haveInput && (vs_main_buttonsState & (PADstart | PADRright | PADRdown))) {
-                if (vs_main_buttonsState & (PADstart | PADRright)) {
+            if (haveInput && (vs_main_buttonsState & (PAD_START | PAD_CIRCLE | PAD_CROSS))) {
+                if (vs_main_buttonsState & (PAD_START | PAD_CIRCLE)) {
                     _playMenuSelectSfx();
                     if (item == menuItemSound) {
                         int mono = (_settingsSelection + 1) & 1;
@@ -3339,7 +3339,7 @@ static int _stepTitleSettings(void)
                 _settingsFrame = 1;
                 continue;
             }
-            if (haveInput && (vs_main_buttonsPressed.all & (PADLup | PADLdown | PADselect))) {
+            if (haveInput && (vs_main_buttonsPressed.all & (PAD_UP | PAD_DOWN | PAD_SELECT))) {
                 _settingsSelection = 11 - _settingsSelection;
                 _playMenuChangeSfx();
                 _settingsPhase = settingsToggle;
@@ -3686,7 +3686,7 @@ titleMenuPollStep:
     if (_introMoviePlaying != 0) {
         introMovieLastPlayed = vs_main_frameCount();
     }
-    if ((vs_main_buttonsState & 0xFFFF) != 0) {
+    if ((vs_main_buttonsState & PAD_ALL) != 0) {
         buttonsLastPressed = vs_main_frameCount();
     }
     if (((vs_main_frameCount() - buttonsLastPressed) > 1000)
@@ -3694,7 +3694,7 @@ titleMenuPollStep:
         selectedOption = menuItemTimeout;
         goto titleChoice;
     }
-    if (vs_main_buttonsState & (PADRright | PADstart)) {
+    if (vs_main_buttonsState & (PAD_CIRCLE | PAD_START)) {
         if (menuItem < menuItemVibration) {
             selectedOption = menuItem == menuItemNewGame ? _nop() : menuItemContinue;
             goto titleChoice;
@@ -3713,10 +3713,10 @@ titleSettingsStep:
 
 titleMenuMovement:
     i = 0;
-    if (vs_main_buttonsState & (PADLup | PADLleft)) {
+    if (vs_main_buttonsState & (PAD_UP | PAD_LEFT)) {
         --i;
     }
-    if (vs_main_buttonsState & (PADselect | PADLright | PADLdown)) {
+    if (vs_main_buttonsState & (PAD_SELECT | PAD_RIGHT | PAD_DOWN)) {
         ++i;
     }
     if (i != 0) {

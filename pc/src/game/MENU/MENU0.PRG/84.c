@@ -9,7 +9,7 @@
 #include "gpu.h"
 #include "pc/src/game/menuItem.h"
 #include "pc/src/game/spriteItem.h"
-#include <libetc.h>
+#include "pc/src/pad_input.h"
 #include "pc/src/disc_text.h"
 #include "pc/src/game/interfaceImages.h"
 
@@ -346,7 +346,7 @@ int _warlockMagicMenu(u_int initShortcutInvoked)
         i = vs_menu_frameworkMenuMemory.cursorMemories[12];
         rowCount = vs_menu_frameworkMenuMemory.cursorMemories[13];
 
-        if (vs_main_buttonsPressed.all & PADRup) {
+        if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
 
             vs_battle_playMenuLeaveSfx();
 
@@ -361,7 +361,7 @@ int _warlockMagicMenu(u_int initShortcutInvoked)
             break;
         }
 
-        if (vs_main_buttonsPressed.all & PADRdown) {
+        if (vs_main_buttonsPressed.all & PAD_CROSS) {
 
             vs_battle_playMenuLeaveSfx();
 
@@ -373,7 +373,7 @@ int _warlockMagicMenu(u_int initShortcutInvoked)
             break;
         }
 
-        if (vs_main_buttonsPressed.all & PADRright) {
+        if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
             if (vs_battle_getActionFlags(0, selectedRow + i) == 0) {
 
                 vs_battle_playMenuSelectSfx();
@@ -393,13 +393,13 @@ int _warlockMagicMenu(u_int initShortcutInvoked)
             }
         }
 
-        if (vs_main_buttonRepeat & PADLright) {
+        if (vs_main_buttonRepeat & PAD_RIGHT) {
             if (i < (rowCount - 1)) {
                 ++i;
             }
         }
 
-        if (vs_main_buttonRepeat & PADLleft) {
+        if (vs_main_buttonRepeat & PAD_LEFT) {
             if (i > 0) {
                 --i;
             }

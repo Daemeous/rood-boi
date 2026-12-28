@@ -17,7 +17,7 @@ static void _renderTextureFadeInTint(int, int, int, P_CODE[]);
 static void _renderTexturePopIn(int, int, int, P_CODE*);
 static void _renderTextureWipe(int, int, int, P_CODE*, int);
 #include <stdio.h>
-#include <libetc.h>
+#include "pc/src/pad_input.h"
 #include "pc/src/game_random.h"
 #include <string.h>
 #include <abs.h>
@@ -953,9 +953,9 @@ int _renderCongratulationsScreen(void)
                         214, 187, _elementAnimationState, _screenTimer);
                 }
             } else {
-                if ((vs_main_buttonsPressed.all & PADRright) || _screenTimer > 2072) {
+                if ((vs_main_buttonsPressed.all & PAD_CIRCLE) || _screenTimer > 2072) {
 
-                    if (vs_main_buttonsPressed.all & PADRright) {
+                    if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
                         vs_main_playSfxDefault(0x7E, 0x76);
                     }
 
@@ -970,7 +970,7 @@ int _renderCongratulationsScreen(void)
 
                 _renderPressButtonPrompt(214, 187, 48, _screenTimer);
             }
-        } else if (vs_main_buttonsPressed.all & PADRright) {
+        } else if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
 
             vs_audio_stopSfx(0x7E, 0);
 
@@ -1008,7 +1008,7 @@ int _renderCongratulationsScreen(void)
             _stateTimer = 0;
         }
     } else if (_screenState == 2) {
-        if ((vs_main_buttonsPressed.all & PADRright) || (_stateTimer > 450)) {
+        if ((vs_main_buttonsPressed.all & PAD_CIRCLE) || (_stateTimer > 450)) {
             _screenState = 3;
             _stateTimer = 0;
         }
@@ -1117,7 +1117,7 @@ int _renderTimeAttackEnd(void)
 
         ++_screenTimer;
 
-        if ((vs_main_buttonsPressed.all & PADRright) || (_screenTimer >= 192)) {
+        if ((vs_main_buttonsPressed.all & PAD_CIRCLE) || (_screenTimer >= 192)) {
 
             vs_audio_stopSfx(0x7E, 0);
 
@@ -1138,9 +1138,9 @@ int _renderTimeAttackEnd(void)
 
         ++_screenTimer;
 
-        if ((vs_main_buttonsPressed.all & PADRright) || (_screenTimer >= 450)) {
+        if ((vs_main_buttonsPressed.all & PAD_CIRCLE) || (_screenTimer >= 450)) {
 
-            if (vs_main_buttonsPressed.all & PADRright) {
+            if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
                 vs_main_playSfxDefault(0x7E, 5);
             }
 
@@ -1203,7 +1203,7 @@ int _renderTimeAttackStart(void)
 
         ++_screenTimer;
 
-        if (vs_main_buttonsPressed.all & PADRright) {
+        if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
             _screenState = 2;
             _screenTimer = 0;
         } else if (_screenTimer >= 90) {
@@ -1218,7 +1218,7 @@ int _renderTimeAttackStart(void)
         _renderBossName(160, 120, _screenTimer);
         _renderBestTimeHeader(160, 156, _screenTimer);
 
-        if ((vs_main_buttonsPressed.all & PADRright) || (_screenTimer == 0)) {
+        if ((vs_main_buttonsPressed.all & PAD_CIRCLE) || (_screenTimer == 0)) {
             _screenState = 2;
             _screenTimer = 0;
         }
@@ -2555,7 +2555,7 @@ int _renderCubePuzzleStart(void)
         ++_screenTimer;
     }
 
-    if (vs_main_buttonsPressed.all & PADRright) {
+    if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
         if (_screenTimer >= 78) {
 
             vs_audio_stopSfx(126, 0);
@@ -2642,7 +2642,7 @@ int _renderCubePuzzleEnd(void)
             ++_screenTimer;
         }
 
-        if (vs_main_buttonsPressed.all & PADRright) {
+        if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
             if (_screenTimer >= 138) {
 
                 vs_audio_stopSfx(0x7E, 0);
@@ -2694,7 +2694,7 @@ int _renderCubePuzzleQuit(void)
         ++_screenTimer;
     }
 
-    if (vs_main_buttonsPressed.all & PADRright) {
+    if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
         if (_screenTimer > 62) {
 
             vs_audio_stopSfx(0x7E, 0);

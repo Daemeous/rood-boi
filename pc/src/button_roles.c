@@ -71,7 +71,7 @@
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/146C.h"
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "../../pc/src/game/SLUS_010.40/main.h"
-#include <libetc.h>
+#include "pad_input.h"
 
 extern int sprintf(char*, const char*, ...);
 
@@ -85,8 +85,6 @@ extern int pc_ui_shell_face_buttons(void) __attribute__((weak)); /* ui/ui_shell.
 enum { CONTEXT_MENUS, CONTEXT_FIELD, CONTEXT_TARGETING, CONTEXT_GAME };
 static const char* const CONTEXT_NAMES[] = { "menus", "field", "targeting", "game" };
 
-#define CIRCLE PADRright
-#define CROSS PADRdown
 #define MENU2_COMMAND 3 /* Battle Abilities: currentMenu 3, its state in submenuStates[3] */
 enum { MENU2_CHAIN = 6, MENU2_DEFENSE = 7 }; /* vs_menu2_exec's states with the lists */
 
@@ -148,7 +146,7 @@ static int swap_now(void)
 
 unsigned pc_button_roles_buttons(unsigned buttons)
 {
-    unsigned down = buttons & (CIRCLE | CROSS), pressed = down & ~s.down, result = buttons & ~(CIRCLE | CROSS);
+    unsigned down = buttons & (PAD_CIRCLE | PAD_CROSS), pressed = down & ~s.down, result = buttons & ~(PAD_CIRCLE | PAD_CROSS);
     if (pressed) {
         if (swap_now())
             s.swapped |= pressed;
@@ -157,16 +155,16 @@ unsigned pc_button_roles_buttons(unsigned buttons)
     }
     s.swapped &= down;
     s.down = down;
-    if (down & CIRCLE)
-        result |= s.swapped & CIRCLE ? CROSS : CIRCLE;
-    if (down & CROSS)
-        result |= s.swapped & CROSS ? CIRCLE : CROSS;
+    if (down & PAD_CIRCLE)
+        result |= s.swapped & PAD_CIRCLE ? PAD_CROSS : PAD_CIRCLE;
+    if (down & PAD_CROSS)
+        result |= s.swapped & PAD_CROSS ? PAD_CIRCLE : PAD_CROSS;
     return result;
 }
 
 int pc_button_roles_shown(int button)
 {
-    /* PS1 button indices (libetc bit numbers, button_prompts.h PC_PROMPT_*) */
+    /* PS1 button indices (pad bit numbers, button_prompt_ids.h PC_PROMPT_*) */
     if ((button == 5 || button == 6) && swap_now())
         return 11 - button;
     return button;

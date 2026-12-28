@@ -32,6 +32,7 @@
 // moments belong to the host (hud_elements.cpp) and survive a reload.
 #include <time.h>
 #include "view.h"
+#include "button_prompt_ids.h" /* PC_PROMPT_NAMES */
 #include "draw_items.h"
 #include "menu_edges.h"
 #include "rl_internal.h"
@@ -552,8 +553,7 @@ int api_text(lua_State* L) { return text_command(L, "rood.draw.text", false); }
 int api_fit(lua_State* L) { return text_command(L, "rood.draw.fit", true); }
 
 // ui's prompt icons (button_prompts.h PC_PROMPT_*, in order).
-const char* const BUTTONS[] = { "l2", "r2", "l1", "r1", "triangle", "circle", "cross", "square", "select", "l3", "r3",
-    "start", "up", "right", "down", "left", "travel" };
+const char* const BUTTONS[] = { PC_PROMPT_NAMES, "travel" };
 #define BUTTON_COUNT 17
 int button_arg(lua_State* L, int idx, const char* fn)
 {

@@ -311,7 +311,7 @@ std::vector<const Row*> catalog; // every row, home by home (pc_ui_settings_cata
 pc_ui_settings_provider provider;
 bool have_provider;
 
-// PS1 buttons in the Bindings page's order (libetc bit indices, PC_PROMPT_*).
+// PS1 buttons in the Bindings page's order (pad bit indices, PC_PROMPT_*).
 const int BINDING_ORDER[PC_PAD_BUTTONS] = {PC_PROMPT_CIRCLE, PC_PROMPT_CROSS, PC_PROMPT_TRIANGLE, PC_PROMPT_SQUARE,
     PC_PROMPT_L1, PC_PROMPT_R1, PC_PROMPT_L2, PC_PROMPT_R2, PC_PROMPT_START, PC_PROMPT_SELECT, PC_PROMPT_L3,
     PC_PROMPT_R3, PC_PROMPT_UP, PC_PROMPT_DOWN, PC_PROMPT_LEFT, PC_PROMPT_RIGHT};

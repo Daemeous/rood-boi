@@ -2,6 +2,7 @@
 // pc/src/photo_input.cpp): the pad, the keyboard and the RPC's buttons to a plugin's handler instead of
 // the game; Escape or Start gives them back.
 #include "lua_photo.h"
+#include "button_prompt_ids.h" /* PC_PROMPT_NAMES */
 
 #include <algorithm>
 #include <cmath>
@@ -28,8 +29,7 @@ using photo::number_field;
 using photo::push_vector;
 using photo::vector_field;
 /* PS1 pad bits (boot_controller.h's order), for the held state. */
-const char* const BUTTONS[16] = { "l2", "r2", "l1", "r1", "triangle", "circle", "cross", "square", "select", "l3", "r3",
-    "start", "up", "right", "down", "left" };
+const char* const BUTTONS[16] = { PC_PROMPT_NAMES };
 std::vector<Callback> input_handlers;
 
 int input_capture(lua_State* L)

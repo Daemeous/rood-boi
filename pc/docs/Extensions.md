@@ -1438,7 +1438,7 @@ so the same button enters and leaves.
 the D-pad, the face buttons, L1 / R1 (the camera's 45-degree turns), L2 /
 R2, Start (the first-person view) and Select (the field camera's mode, on a
 press: `146C.c`); the port adds the right stick (the camera), R3 (its reset;
-R3 is `PADj`, which battle code reads too), L3 + R3 (fast-forward) and Back
+R3 is `PAD_R3`, which battle code reads too), L3 + R3 (fast-forward) and Back
 for Travel at save points, and many pads' Share / Capture button is the
 system's (the old default, `misc1`). So the photo mode takes a **chord** the
 game never sees (`pc_bind_pad_mod`, `boot_gamepad.c`): while Back is held,

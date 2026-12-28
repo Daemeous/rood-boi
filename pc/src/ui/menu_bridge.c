@@ -30,7 +30,7 @@ extern const char* pc_asset_path(int id); /* asset_catalog.c */
 #include "../fast_travel.h"
 #include "../oracle.h"
 #include "../host_format.h"
-#include <libetc.h>
+#include "../pad_input.h"
 #include "../present_guard.h" /* PC_PRESENT_GUARD (T1 R4a) */
 
 static int shell_open; /* the shell owns the top level (ticks in vs_menu_frameworkUpdateMainMenuSelection(0)) */
@@ -352,18 +352,18 @@ unsigned pc_ui_menu_held(void) { return map_buttons((unsigned)vs_main_buttonsSta
 static unsigned map_buttons(unsigned pad)
 {
     unsigned b = 0;
-    if (pad & PADLup) b |= PC_UI_UP;
-    if (pad & PADLdown) b |= PC_UI_DOWN;
-    if (pad & PADLleft) b |= PC_UI_LEFT;
-    if (pad & PADLright) b |= PC_UI_RIGHT;
-    if (pad & PADRright) b |= PC_UI_CONFIRM; /* Circle */
-    if (pad & PADRdown) b |= PC_UI_BACK;     /* Cross */
-    if (pad & PADRup) b |= PC_UI_EXIT;       /* Triangle */
-    if (pad & PADRleft) b |= PC_UI_ALT;      /* Square */
-    if (pad & PADL1) b |= PC_UI_TAB_PREV;
-    if (pad & PADR1) b |= PC_UI_TAB_NEXT;
-    if (pad & PADL2) b |= PC_UI_SUB_PREV;
-    if (pad & PADR2) b |= PC_UI_SUB_NEXT;
+    if (pad & PAD_UP) b |= PC_UI_UP;
+    if (pad & PAD_DOWN) b |= PC_UI_DOWN;
+    if (pad & PAD_LEFT) b |= PC_UI_LEFT;
+    if (pad & PAD_RIGHT) b |= PC_UI_RIGHT;
+    if (pad & PAD_CIRCLE) b |= PC_UI_CONFIRM; /* Circle */
+    if (pad & PAD_CROSS) b |= PC_UI_BACK;     /* Cross */
+    if (pad & PAD_TRIANGLE) b |= PC_UI_EXIT;       /* Triangle */
+    if (pad & PAD_SQUARE) b |= PC_UI_ALT;      /* Square */
+    if (pad & PAD_L1) b |= PC_UI_TAB_PREV;
+    if (pad & PAD_R1) b |= PC_UI_TAB_NEXT;
+    if (pad & PAD_L2) b |= PC_UI_SUB_PREV;
+    if (pad & PAD_R2) b |= PC_UI_SUB_NEXT;
     return b;
 }
 

@@ -28,7 +28,7 @@
 #include "pc/src/game/interfaceImages.h"
 #include "pc/src/game/menuItem.h"
 #include "pc/src/game/spriteItem.h"
-#include <libetc.h>
+#include "pc/src/pad_input.h"
 #include <abs.h>
 #ifdef ROOD_PC
 #include "pc/src/classic/classic_hook.h"
@@ -605,7 +605,7 @@ static int _menuManager(void)
     _mapLabelY = 188;
     roomIndex = _currentRoomIndex;
 
-    if (vs_main_buttonsPressed.all & PADselect) {
+    if (vs_main_buttonsPressed.all & PAD_SELECT) {
         _triggerHideUi ^= 1;
     }
 
@@ -651,7 +651,7 @@ static int _menuManager(void)
         }
 #endif
 
-        if (vs_main_buttonsPressed.all & PADRright) {
+        if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
             var_s2 = 5;
 
             vs_main_playSfxDefault(0x7E, 5);
@@ -671,11 +671,11 @@ static int _menuManager(void)
 #endif
                 _mapSelectionMenu(1);
 
-        } else if (vs_main_buttonsPressed.all & (PADRup | PADRdown)) {
+        } else if (vs_main_buttonsPressed.all & (PAD_TRIANGLE | PAD_CROSS)) {
 
             vs_main_playSfxDefault(0x7E, 6);
 
-            if (vs_main_buttonsPressed.all & PADRup) {
+            if (vs_main_buttonsPressed.all & PAD_TRIANGLE) {
                 _quitState = 2;
             }
 
@@ -688,28 +688,28 @@ static int _menuManager(void)
         } else {
             /* The D-pad (the game's sticks read here were the PS1 analog pad's; the host's map stick and triggers are
              * pc_ui_map_pad's, below). */
-            if (vs_main_buttonsPreviousState & PADL2) {
+            if (vs_main_buttonsPreviousState & PAD_L2) {
                 var_s2 = 3;
 
-                if (vs_main_buttonsPreviousState & PADLleft) {
+                if (vs_main_buttonsPreviousState & PAD_LEFT) {
                     _cameraAngles.vy -= 64;
-                } else if (vs_main_buttonsPreviousState & PADLright) {
+                } else if (vs_main_buttonsPreviousState & PAD_RIGHT) {
                     _cameraAngles.vy += 64;
                 }
-                if ((vs_main_buttonsPreviousState & PADLdown) && (_cameraAngles.vx > 0)) {
+                if ((vs_main_buttonsPreviousState & PAD_DOWN) && (_cameraAngles.vx > 0)) {
                     _cameraAngles.vx -= 64;
-                } else if ((vs_main_buttonsPreviousState & PADLup) && (_cameraAngles.vx < 1024)) {
+                } else if ((vs_main_buttonsPreviousState & PAD_UP) && (_cameraAngles.vx < 1024)) {
                     _cameraAngles.vx += 64;
                 }
-            } else if (vs_main_buttonsPreviousState & PADR2) {
+            } else if (vs_main_buttonsPreviousState & PAD_R2) {
                 var_s2 = 2;
 
-                if (vs_main_buttonsPreviousState & PADLup && (_cameraDistance > ONE / 8)) {
+                if (vs_main_buttonsPreviousState & PAD_UP && (_cameraDistance > ONE / 8)) {
                     _cameraDistance -= ONE / 256;
-                } else if ((vs_main_buttonsPreviousState & PADLdown) && (_cameraDistance < ONE / 4)) {
+                } else if ((vs_main_buttonsPreviousState & PAD_DOWN) && (_cameraDistance < ONE / 4)) {
                     _cameraDistance += ONE / 256;
                 }
-            } else if (vs_main_buttonsPreviousState & PADstart) {
+            } else if (vs_main_buttonsPreviousState & PAD_START) {
 
                 _geomOffsetX = 0;
                 _geomOffsetY = 0;
@@ -721,25 +721,25 @@ static int _menuManager(void)
                 _snapMapToRoom(vs_battle_sceneBuffer, _currentRoomIndex);
 
             } else {
-                if ((vs_main_buttonsPreviousState & (MAP_PAN_INVERT ? PADLdown : PADLup)) && (_geomOffsetY > -80)) {
+                if ((vs_main_buttonsPreviousState & (MAP_PAN_INVERT ? PAD_DOWN : PAD_UP)) && (_geomOffsetY > -80)) {
                     _geomOffsetY -= 4;
-                } else if ((vs_main_buttonsPreviousState & (MAP_PAN_INVERT ? PADLup : PADLdown)) && (_geomOffsetY < 80)) {
+                } else if ((vs_main_buttonsPreviousState & (MAP_PAN_INVERT ? PAD_UP : PAD_DOWN)) && (_geomOffsetY < 80)) {
                     _geomOffsetY += 4;
                 }
 
-                if ((vs_main_buttonsPreviousState & (MAP_PAN_INVERT ? PADLright : PADLleft)) && (_geomOffsetX > -96)) {
+                if ((vs_main_buttonsPreviousState & (MAP_PAN_INVERT ? PAD_RIGHT : PAD_LEFT)) && (_geomOffsetX > -96)) {
                     _geomOffsetX -= 4;
-                } else if ((vs_main_buttonsPreviousState & (MAP_PAN_INVERT ? PADLleft : PADLright)) && (_geomOffsetX < 96)) {
+                } else if ((vs_main_buttonsPreviousState & (MAP_PAN_INVERT ? PAD_LEFT : PAD_RIGHT)) && (_geomOffsetX < 96)) {
                     _geomOffsetX += 4;
                 }
 
-                if ((vs_main_buttonsPreviousState & (PADL1 | PADR1))
-                    != (PADL1 | PADR1)) {
+                if ((vs_main_buttonsPreviousState & (PAD_L1 | PAD_R1))
+                    != (PAD_L1 | PAD_R1)) {
 
-                    if (vs_main_buttonRepeat & 8) {
+                    if (vs_main_buttonRepeat & PAD_R1) {
                         _updateRoomIndex(1);
                         _setCenterpoint(vs_battle_sceneBuffer, _currentRoomIndex);
-                    } else if (vs_main_buttonRepeat & 4) {
+                    } else if (vs_main_buttonRepeat & PAD_L1) {
                         _updateRoomIndex(-1);
                         _setCenterpoint(vs_battle_sceneBuffer, _currentRoomIndex);
                     }
@@ -2731,8 +2731,8 @@ static int _pcApply(int phase, int padActive)
 
     if (padActive
         || (vs_main_buttonsPreviousState
-            & (PADL1 | PADR1 | PADL2 | PADR2 | PADstart | PADLup | PADLdown | PADLleft
-                | PADLright))) {
+            & (PAD_L1 | PAD_R1 | PAD_L2 | PAD_R2 | PAD_START | PAD_UP | PAD_DOWN | PAD_LEFT
+                | PAD_RIGHT))) {
         while (pc_ui_map_frame_take(&req, 0)) { }
         return 0;
     }
