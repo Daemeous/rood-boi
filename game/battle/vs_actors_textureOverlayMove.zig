@@ -2,6 +2,7 @@
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_40564");
+const model_images = @import("model_images.zig");
 const c = @import("c_40564");
 
 /// Reads the packet cursor from the cursor (vs_battlePacketBegin).
@@ -45,8 +46,8 @@ pub fn vs_actors_textureOverlayMove(index: c_int, arg: [*c]u8) callconv(.c) void
         if (c.pc_table_index_ok("actor texture slots", @intCast(slot), 24, "actor texture slot", slot, 0) == 0) return;
         const packet = packetBegin();
 
-        var place: c.pc_nm_texture_slot = undefined;
-        if (c.pc_nm_actor_texture_slot(@intCast(slot), &place) == 0) return;
+        // ROOD_PC: into the texture's image where it lies (model_images.zig)
+        const place = model_images.moves(.model, @intCast(slot)) orelse return;
         const py: c_int = part.y;
         const page: c_int = v.g.vs_actors_sharedSequenceBankTexturePages()[v.g.vs_actors_sharedSequenceBankIndex().*];
 

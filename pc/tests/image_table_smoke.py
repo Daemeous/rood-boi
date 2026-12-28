@@ -16,9 +16,12 @@ takes a handle with its slot's generation and is listed (a name with quotes as i
 second image of its name, a place another placed image or a pinned home holds, a place past the space's edge, a size past an int and a pinned
 image's name are refused; a handle from before its image's free is refused and the next image in the slot has another; a rewind brings back the table as it was
 marked (the table is game state). In the save room (the game's page retirements running) a GIM picture's image given up and asked for again the next
-frame is kept, and another whose place it still holds goes to the free place offered; at every stage no image the host placed is left (the title's card sheet goes with its data; the screens that place images give
-them up as they close)."""
+frame is kept, and another whose place it still holds goes to the free place offered; at every stage the only images the host placed are the
+models' and weapons' textures ("model.<id>.texture", "weapon.<id>.texture": the save room and the fight have the models', by name; they are the
+texture slots whose count of users is above 0, both ways (model_slots.py), so none leaks and none is missing; the title's card
+sheet goes with its data; the screens that place images give them up as they close)."""
 import argparse
+import fnmatch
 import os
 import pathlib
 import sys
@@ -30,6 +33,7 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 os.environ.pop("ROOD_TEST_SNAPSHOT_DIR", None)  # (the table sees the writes of this launch only: boot, never resume)
 import checkpoints  # noqa: E402
 from audio_golden_smoke import fight  # noqa: E402
+import model_slots  # noqa: E402
 from test_saves import default_save  # noqa: E402
 from rood_rpc import Game, RpcError, save_copy  # noqa: E402
 
@@ -41,9 +45,9 @@ ROWS = ("local function draw(d) for c = 0, 9 do d.menu_item{x = 40, y = 20 + c *
 # Names each stage must show (more may appear: what a stage uploads depends on the room and the enemies).
 STAGES = {
     "title": {"title.background", "title.outlines_menu_bg", "title.menu_text_palette", "title.publisher_logo"},
-    "save room": {"main.palette_bank", "room.texture", "model.texture", "interface.font0", "interface.icons"},
+    "save room": {"main.palette_bank", "room.texture", "model.*.texture", "interface.font0", "interface.icons"},
     "field menu": {"menu.background"},
-    "fight": {"room.texture", "model.texture", "main.palette_bank"},
+    "fight": {"room.texture", "model.*.texture", "main.palette_bank"},
 }
 
 
@@ -71,10 +75,17 @@ def main():
         check(table["writes"] > 0, f"{name}: the stage wrote into the texture space")
         check(table["unnamed"] == 0, f"{name}: every write named (unnamed: {table['unnamed_last']})")
         check(table["dropped"] == 0, f"{name}: the table held every image")
-        missing = STAGES[name] - names
+        missing = {want for want in STAGES[name] if not any(fnmatch.fnmatchcase(owner, want) for owner in names)}
         check(not missing, f"{name}: the loaders' names are owners (missing: {sorted(missing)})")
         placed = game.call("images", allocations=True)
-        check(placed["pinned"] > 0 and placed["live"] == [], f"{name}: the homes are pinned and no image is placed ({placed})")
+        models = [image["name"] for image in placed["live"] if image["name"].startswith(("model.", "weapon."))]
+        others = [image["name"] for image in placed["live"] if not image["name"].startswith(("model.", "weapon."))]
+        check(placed["pinned"] > 0 and not others, f"{name}: the homes are pinned and the images placed are models' and weapons' textures (others: {others})")
+        if any(want.startswith("model.") for want in STAGES[name]):
+            check(bool(models), f"{name}: the models drawn have their textures placed, by name ({models})")
+        _, leaked, bare = model_slots.mismatches(game)
+        check(not leaked and not bare, f"{name}: the model and weapon images are the texture slots in use, both ways "
+              f"(images at no used slot: {leaked}; used slots in no image: {bare})")
 
     def refused(game, why, **params):
         try:

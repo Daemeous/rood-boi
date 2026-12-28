@@ -30,6 +30,13 @@ pub extern fn pc_image_alloc_near(name: [*c]const u8, w: c_int, h: c_int, kind: 
 pub extern fn pc_image_release_named(name: [*c]const u8) void;
 pub extern fn pc_image_advance_retirements() void;
 pub extern fn pc_image_free_placed() void;
+pub extern fn pc_image_free(image: Image) void;
+/// The model's or weapon's texture image whose place starts at (x, y) (given_up: the mark of one that gave its place up to a shared image),
+/// and the placed image of a name: 0 for none (no fault).
+pub extern fn pc_image_model_at(x: c_int, y: c_int, given_up: c_int) Image;
+/// The models' and weapons' textures in the rectangle moved off it (a GIM picture's pages, before it is placed there).
+pub extern fn pc_image_claim_from_models(name: [*c]const u8, x: c_int, y: c_int, w: c_int, h: c_int) void;
+pub extern fn pc_image_held(name: [*c]const u8) Image;
 
 /// The whole of a new `w` x `h` image named `name`, written from `words`.
 pub fn create(name: [*c]const u8, w: c_int, h: c_int, words: ?*const anyopaque) void {

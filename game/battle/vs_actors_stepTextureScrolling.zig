@@ -4,6 +4,7 @@
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_40564");
+const model_images = @import("model_images.zig");
 const c = @import("c_40564");
 extern fn pc_actor_texture_scroll(actor: *const anyopaque, move: *const v.RECT, dx: c_int, dy: c_int, previous_x: c_int, previous_y: c_int) void;
 
@@ -25,8 +26,8 @@ pub fn vs_actors_stepTextureScrolling(actor: ?*v.D_800F4538_t) callconv(.c) void
     const a = actor.?;
     const page: usize = a.textureSlot;
     if (c.pc_table_index_ok("actor texture slots", @intCast(page), 24, "actor texture slot", page, 0) == 0) return;
-    var place: c.pc_nm_texture_slot = undefined;
-    if (c.pc_nm_actor_texture_slot(@intCast(page), &place) == 0) return;
+    // ROOD_PC: within the texture's image where it lies (model_images.zig)
+    const place = model_images.moves(.model, @intCast(page)) orelse return;
     // The part bounds (textureCellOrigins from byte 8), the scroll states (textureScroll) and the part records (texMapOverlays).
     const bounds_base: [*]u8 = @as([*]u8, @ptrCast(&a.textureCellOrigins)) + 8;
     const state_base: [*]u8 = @ptrCast(&a.textureScroll);

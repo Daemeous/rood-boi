@@ -892,6 +892,15 @@ def suites(args, mode="egl"):
         *([Suite("image_table_smoke", [PY, str(TESTS / "image_table_smoke.py"), "--card", str(args.save)], 600,
                  note="T5 slice 2: every write into the texture space is named where the game made it (title, save room, field menu, a fight: 0 unnamed)")]
           if args.save.exists() else []),
+        *([Suite("model_images_smoke", [PY, str(TESTS / "model_images_smoke.py"), "--card", str(args.save)], 900,
+                 note="T5 A7-3: the models' and weapons' images are the texture slots in use, both ways, through re-equips, a fight, Game Over and Continue, the soft reset, Continue and New Game")]
+          if args.save.exists() else []),
+        *([Suite("image_digest_smoke", [PY, str(TESTS / "image_digest_smoke.py"), "--card", str(args.save)], 600,
+                 note="the texture memory's digest by name takes the placed images at each hash: equal states agree whenever the first hash ran; a freed image's word is in a digest")]
+          if args.save.exists() else []),
+        *([Suite("texture_slots_smoke", [PY, str(TESTS / "texture_slots_smoke.py"), "--card", str(args.save)], 600,
+                 note="T5 A7-3: a 2-slot texture never goes over a held 1-slot one, and the slot-20 fallback stays while an actor shares it; every enemy parsed with its own texels")]
+          if args.save.exists() else []),
         *([Suite("image_tenant_smoke", [PY, str(TESTS / "image_tenant_smoke.py"), "--card", str(args.save)], 300,
                  note="a shared image claims its home over a picture drawn by handle (Game Over's under the LOAD menu's card sheet): the picture moves to free pages, no fault")]
           if args.save.exists() else []),

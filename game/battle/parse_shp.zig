@@ -5,6 +5,7 @@ const v = @import("views_30DB0");
 const c = @import("c_30DB0");
 const object_payload = @import("object_payload.zig");
 const shp_file = @import("shp_file.zig");
+const model_images = @import("model_images.zig");
 const actor_extent = @import("actor_extent.zig");
 const TileTarget = @import("tile_target.zig").TileTarget;
 
@@ -39,20 +40,21 @@ inline fn flagWord(actor: *v.D_800F4538_t) c_uint {
     return psx.bitsAt(c_uint, &actor._bits_routePhase, 0).*;
 }
 
-/// The file's texels into the texture slot and its palettes into `cluts`, through the file decoded by native_model (`file` the file's start: the model block is 0xF8 bytes in).
-fn loadTexture(slot: u8, file: [*]const u8, cluts: ?*anyopaque) bool {
-    if (c.pc_table_index_ok("actor texture slots", slot, 24, "actor texture slot", slot, 0) == 0) return false;
-    return c.pc_nm_shp_load_texture(file, slot, cluts) == 0;
+/// The file's texels into the texture slot and its palettes into `cluts`, through the file decoded by native_model (`file` the file's start: the model block is 0xF8 bytes in):
+/// the texture an image the host places, "model.<model>.texture", `depth` its texel size (0 4-bit, 1 8-bit), at the slot's place.
+fn loadTexture(slot: u8, model: c_int, depth: c_int, file: [*]const u8, cluts: ?*anyopaque) bool {
+    var texture: c.pc_nm_texture = undefined;
+    return model_images.place(.model, model, depth, &texture, c.pc_nm_shp_load_texture(file, slot, cluts, &texture));
 }
 
-/// The model's texels (the width and height the loader holds in vs_content_legacyShpTextureWidth and vs_content_legacyShpTextureHeight) into the texture slot, through native_model's texture object (its place and its upload).
+/// The model's texels (the width and height the loader holds in vs_content_legacyShpTextureWidth and vs_content_legacyShpTextureHeight) into the texture slot's image, through
+/// native_model's texture object (Ashley's palette reload: new texels for the image the slot holds).
 fn uploadTexture(slot: u8, texels: ?*const anyopaque) bool {
     // The table holds 24 slots (the disc's shapes need at most 8 from slot 20 in the fallback: pc/tools/event_table_scan.py); a slot the data puts outside is refused.
     if (c.pc_table_index_ok("actor texture slots", slot, 24, "actor texture slot", slot, 0) == 0) return false;
     var texture: c.pc_nm_texture = undefined;
     if (c.pc_nm_texture_at(&texture, c.PC_NM_TEXTURE_ACTOR, slot, v.g.vs_content_legacyShpTextureWidth().*, v.g.vs_content_legacyShpTextureHeight().*) == 0) return false;
-    c.pc_nm_texture_upload(&texture, texels);
-    return true;
+    return model_images.rewrite(.model, slot, &texture, texels);
 }
 
 /// orig: _parseShp (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c)
@@ -209,6 +211,7 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
 
             // the slots the texture takes: native_model's search of the slot records' counts (-1: none fits)
             const found = c.pc_nm_actor_slots_find(&psx.at(textures, 0).refCount, @sizeOf(@TypeOf(psx.at(textures, 0).*)), n, lo, hi);
+            var reserved = false;
             if (found < 0) {
                 if (c.vs_render_reserveTexturePages(31, 1, 4) == 0) {
                     actor.textureSlot = 0;
@@ -217,27 +220,28 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
                     stage = .setup_palettes;
                 } else {
                     i = 20;
+                    reserved = true;
                 }
             } else {
                 i = found;
             }
 
             if (stage == .parse) {
-                var j: c_int = 0;
-                while (j < n) : (j += 1) {
-                    // (the fallback at slot 20 with an 8-slot texture would run past the 24)
-                    if (c.pc_table_index_ok("vs_render_legacyActorTextureSlots", i +% j, 24, "actor texture slot", @intCast(i), @intCast(j)) == 0) return -2;
-                    psx.at(textures, i +% j).refCount = 1;
-                }
-                actor.textureSlot = psx.conv(u8, i);
-                const slot = psx.at(textures, actor.textureSlot);
-                if (flagWord(actor) & 0x08000000 != 0) {
-                    slot.tpage = psx.conv(i16, @as(c_int, slot.tpage) | 0x80);
-                } else {
-                    slot.tpage = psx.conv(i16, @as(c_int, slot.tpage) & ~@as(c_int, 0x180));
-                }
+                // ROOD_PC: a load that fails leaves no slot counted, no image and no page reserved (the original counted the slots
+                // first and left them taken): the slots checked, then the texture placed, then the slots counted.
+                // (the fallback at slot 20 with an 8-slot texture would run past the 24)
+                const fits = c.pc_table_index_ok("vs_render_legacyActorTextureSlots", i +% n -% 1, 24, "actor texture slot", @intCast(i), @intCast(n -% 1)) != 0;
                 // the palettes into the actor and the texels into the texture slot, from the file decoded by native_model
-                if (!loadTexture(actor.textureSlot, f.model - 0xF8, &actor.palettes)) return -2;
+                if (!fits or !loadTexture(psx.conv(u8, i), actor.modelId, psx.getBits(actor, "is8bitTexture"), f.model - 0xF8, &actor.palettes)) {
+                    if (reserved) _ = c.vs_render_retireTexturePages(31, 1, 4);
+                    psx.setBits(actor, "holdsTextureSlots", 0);
+                    actor.textureSlot = 0xFF;
+                    return -2;
+                }
+                var j: c_int = 0;
+                while (j < n) : (j += 1) psx.at(textures, i +% j).refCount = 1;
+                actor.textureSlot = psx.conv(u8, i);
+                model_images.texelDepth(.model, actor.textureSlot, flagWord(actor) & 0x08000000 != 0);
                 pass.* = 1;
                 return -1;
             }

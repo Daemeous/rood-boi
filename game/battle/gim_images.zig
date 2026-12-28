@@ -48,6 +48,9 @@ fn sparePlaces(flags: [*c]const u8, pages: c_int, y: c_int, out: *[2 * (last_spa
 pub fn place(id: c_int, slot: c_int, pages: c_int, depth: c_int, colours: c_int, flags: [*c]const u8) struct { texels: image.Image, palette: image.Image } {
     var buf: [32]u8 = undefined;
     var spare: [2 * (last_spare - first_spare + 1)]c_short = undefined;
+    // ROOD_PC: a model's texture in the picture's pages moves off them first, its slot following (as under a shared image's claim):
+    // Game Over's picture lies in page 31, where a slot-20 model's texture may still be
+    if (pages > 0) image.pc_image_claim_from_models(name(&buf, id, false), pageX(slot), 256, pages * page_words, rows);
     const texels = if (pages > 0) image.pc_image_alloc_near(name(&buf, id, false), pages * page_words, rows, image.texture, depth, pageX(slot), 256, &spare, sparePlaces(flags, pages, 256, &spare)) else 0;
     const palette_pages = @divTrunc(colours + page_words - 1, page_words);
     return .{

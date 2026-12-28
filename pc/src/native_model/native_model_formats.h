@@ -116,11 +116,6 @@ int pc_nm_weapon_slots_take(unsigned char* refs, int stride, int wide);
 /* The loaders hold their file's buffer and not its length: a file's length from its own header (where its last part ends, as the decoders check it), for the decoder. */
 unsigned pc_nm_wep_size(const unsigned char* file);
 unsigned pc_nm_shp_size(const unsigned char* file);
-/* The loaders' texture step through the decoded model: decode the file, put its texels into slot `slot` of the texture's kind (a texture object and its upload) and copy its
- * palettes out where the loader keeps them: a weapon's first palette to `first` and the seven others to `others`, a palette every `stride` bytes; a shape's palettes (its colour count of 4-byte entries) to
- * `cluts`. 0, or -1 when the file does not decode (nothing is written then). */
-int pc_nm_wep_load_texture(const unsigned char* file, int slot, void* first, void* others, int stride);
-int pc_nm_shp_load_texture(const unsigned char* file, int slot, void* cluts);
 
 /* The pose state of a game actor as the bone chain reads it (vs_actors_drawActorModel): what the game keeps for each bone, read once by the game's own code
  * from its actor record (the adaptor names the fields: pc_actor_pose_state in actor_prepare.c) and held as plain values. `turns` are the pose block's
@@ -158,8 +153,16 @@ typedef struct {
 } pc_nm_texture;
 /* 0 when `slot` is outside the kind's table. */
 int pc_nm_texture_at(pc_nm_texture* t, int kind, int slot, int width, int rows);
-/* The texels (words * rows 16-bit words, any alignment) into the texture's place. */
+/* The texels (words * rows 16-bit words, any alignment) into the texture's place (rood-studio's, the game held). */
 void pc_nm_texture_upload(const pc_nm_texture* t, const void* texels);
+/* The loaders' texture step through the decoded model: decode the file, describe its texture at slot `slot` of the texture's kind (`texture`: the
+ * slot's place and the texels' size) and copy its palettes out where the loader keeps them: a weapon's first palette to `first` and the seven
+ * others to `others`, a palette every `stride` bytes; a shape's palettes (its colour count of 4-byte entries) to `cluts`. Returns the texels
+ * (texture->words * texture->rows 16-bit words, for the loader to put into its image: game/battle/model_images.zig; pc_nm_texels_free), or
+ * NULL when the file does not decode (nothing is written then). */
+void* pc_nm_wep_load_texture(const unsigned char* file, int slot, void* first, void* others, int stride, pc_nm_texture* texture);
+void* pc_nm_shp_load_texture(const unsigned char* file, int slot, void* cluts, pc_nm_texture* texture);
+void pc_nm_texels_free(void* texels);
 /* A palette (`words` colours of 16 bits) into the row at (x, y). */
 void pc_nm_palette_upload(int x, int y, int words, const void* colours);
 void pc_nm_weapon_palette_at(int slot, int* x, int* y);

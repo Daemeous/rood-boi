@@ -4,6 +4,7 @@ const common = @import("common");
 const psx = common.psx;
 const v = @import("views_40564");
 const c = @import("c_40564");
+const model_images = @import("model_images.zig");
 
 const TextureAnimationFrames = extern struct {
     paletteFadeState: [2]u8,
@@ -65,8 +66,8 @@ pub fn vs_actors_textureFrameMove(actor: ?*v.D_800F4538_t, index: c_int, frame: 
 
     const slot: c_int = a.textureSlot;
     if (c.pc_table_index_ok("actor texture slots", slot, 24, "actor texture slot", @intCast(slot), 0) == 0) return;
-    var place: c.pc_nm_texture_slot = undefined;
-    if (c.pc_nm_actor_texture_slot(slot, &place) == 0) return;
+    // ROOD_PC: into the texture's image where it lies (model_images.zig)
+    const place = model_images.moves(.model, slot) orelse return;
     const py: c_int = overlay.y;
     const f: c_int = @as(c_int, psx.at(v.g.vs_actors_sharedSequenceBankTexturePages(), sel).*) & 15;
 

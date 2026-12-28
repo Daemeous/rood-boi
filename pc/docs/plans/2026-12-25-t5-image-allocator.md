@@ -47,6 +47,12 @@ A7 follow-ups, after A7-3a (the save list's pictures as the renderer's own textu
   shared image's claim moves into a lent page is the same. A later load that takes that page faults on it or would
   overwrite it. The root: the image's life is not tied to the use that draws it. Release it when Game Over stops drawing
   it, or have the image hold its page in the table while it lives.
+- A7-S20: a model's texture moved off page 31 by a shared image's claim goes to page 0x19 only (0x1A-0x1C the main menu
+  reserves, 0x1D-0x1F lie under the help's homes); with 0x19 held it gives its place up ("<name>.lost", the original's
+  result: the enemy shows the sheet's texels). Once every upload is a placed image the claim can move it to any free place,
+  and the fallback and its mark go. Test: texture_slots_smoke menus-reserved and menus-full then expect the enemy's own
+  texels and no mark. With it, the emissive content key (emissive_editor.cpp content_key: the page word with the box) by
+  image rather than page, so a moved texture's authored emissive still matches.
 
 ## Decisions
 - A shared image's claim of its fixed home (`pc_image_create`) moves an image drawn by handle that still lies there into a

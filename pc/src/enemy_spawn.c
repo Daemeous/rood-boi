@@ -181,6 +181,11 @@ static struct {
     } spawn;
     int last_slot;
     char message[120];
+    /* RPC {action: "remove"}: the slot and the actor it held when asked (game state with the rest of the job: a rewind or a
+     * load takes it back with the actors) */
+    int remove_slot;
+    vs_battle_actor* remove_actor;
+    D_800F4538_t* remove_record;
 } job = { .last_slot = -1 };
 
 static D_800F4538_t* record_at(int slot) { return slot >= 0 && slot < 17 ? vs_actors_actorRecords[slot] : NULL; }
@@ -206,9 +211,32 @@ static void hold_passive(void)
     }
 }
 
+/* RPC spawn_enemy {action: "remove", slot}: the actor in the slot removed the game's way (vs_actors_removeActorAtSlot: its models
+ * released, as a script's removal or a defeat does) at the next free-field frame, if the slot still holds that actor then.
+ * Tests: the texture slots' sharing. */
+extern void vs_actors_removeActorAtSlot(int slot);
+int pc_enemy_spawn_remove(int slot, char* why, int size)
+{
+    if (slot < 1 || slot >= 16 || !vs_battle_actors[slot])
+        return snprintf(why, size, "no actor in slot %d", slot), 0;
+    if (job.remove_slot)
+        return snprintf(why, size, "a removal is under way"), 0;
+    job.remove_slot = slot, job.remove_actor = vs_battle_actors[slot], job.remove_record = record_at(slot);
+    return slot;
+}
+
 /* battle_exec.zig, field mode 1 (the free field), each frame. */
 int pc_enemy_spawn_poll(void)
 {
+    if (job.remove_slot) {
+        int slot = job.remove_slot;
+        if (vs_battle_actors[slot] == job.remove_actor && record_at(slot) == job.remove_record) {
+            vs_actors_removeActorAtSlot(slot);
+            snprintf(job.message, sizeof job.message, "removed slot %d", slot);
+        } else
+            snprintf(job.message, sizeof job.message, "slot %d no longer holds the actor asked for: nothing removed", slot);
+        job.remove_slot = 0, job.remove_actor = NULL, job.remove_record = NULL;
+    }
     hold_passive();
     if (job.phase == QUEUE) {
         if (!slot_free(job.slot) || (table[job.entry].two_part && !slot_free(job.slot + 4))) {

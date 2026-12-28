@@ -313,41 +313,43 @@ unsigned pc_nm_shp_size(const unsigned char* file)
     return end;
 }
 
-int pc_nm_wep_load_texture(const unsigned char* file, int slot, void* first, void* others, int stride)
+void* pc_nm_wep_load_texture(const unsigned char* file, int slot, void* first, void* others, int stride, pc_nm_texture* texture)
 {
     pc_nm_model m;
     char err[160];
     if (pc_nm_wep_decode(file, pc_nm_wep_size(file), &m, err, sizeof err))
-        return -1;
-    pc_nm_texture texture;
-    if (!pc_nm_texture_at(&texture, PC_NM_TEXTURE_WEAPON, slot, m.texture_width, m.texture_height)) {
+        return NULL;
+    if (!pc_nm_texture_at(texture, PC_NM_TEXTURE_WEAPON, slot, m.texture_width, m.texture_height)) {
         pc_nm_free(&m);
-        return -1;
+        return NULL;
     }
     memcpy(first, m.palette, m.wep_first_palette_bytes);
     for (int i = 0; i < 7; i++)
         memcpy((unsigned char*)others + (size_t)i * (size_t)stride, m.wep_palettes + (size_t)i * m.wep_palette_bytes, m.wep_palette_bytes);
-    pc_nm_texture_upload(&texture, m.texels);
+    void* texels = m.texels;
+    m.texels = NULL;
     pc_nm_free(&m);
-    return 0;
+    return texels;
 }
 
-int pc_nm_shp_load_texture(const unsigned char* file, int slot, void* cluts)
+void* pc_nm_shp_load_texture(const unsigned char* file, int slot, void* cluts, pc_nm_texture* texture)
 {
     pc_nm_model m;
     char err[160];
     if (pc_nm_shp_decode(file, pc_nm_shp_size(file), &m, err, sizeof err) || !m.has_texture)
-        return -1;
-    pc_nm_texture texture;
-    if (!pc_nm_texture_at(&texture, PC_NM_TEXTURE_ACTOR, slot, m.texture_width, m.texture_height)) {
+        return NULL;
+    if (!pc_nm_texture_at(texture, PC_NM_TEXTURE_ACTOR, slot, m.texture_width, m.texture_height)) {
         pc_nm_free(&m);
-        return -1;
+        return NULL;
     }
     memcpy(cluts, m.palette, (size_t)m.colours * 4);
-    pc_nm_texture_upload(&texture, m.texels);
+    void* texels = m.texels;
+    m.texels = NULL;
     pc_nm_free(&m);
-    return 0;
+    return texels;
 }
+
+void pc_nm_texels_free(void* texels) { free(texels); }
 
 void pc_nm_free(pc_nm_model* m)
 {
@@ -447,13 +449,14 @@ int pc_nm_actor_slots_find(const unsigned char* refs, int stride, int n, int lo,
     switch (n) {
     case 1:
     case 2:
-        for (i = lo; i < hi; i += n)
-            if (!REF(i))
-                break;
-        return i == hi ? -1 : i;
+        /* (every slot the texture takes: the original tested the first only, so a 2-slot texture went over the 1-slot one held in the next) */
+        for (i = lo; i + n <= hi; i += n)
+            if (!REF(i) && (n == 1 || !REF(i + 1)))
+                return i;
+        return -1;
     case 3:
     case 4:
-        for (i = lo; i < hi; i++) {
+        for (i = lo; i + n <= hi; i++) {
             int j = 0;
             while (j < n && !REF(i + j))
                 j++;
@@ -488,14 +491,10 @@ int pc_nm_weapon_slots_take(unsigned char* refs, int stride, int wide)
 
 /* The host's own VRAM transfer (boot_sdk.c: what LoadImage does, and the studio's executable has it too). */
 extern void pc_vram_transfer(int x, int y, int w, int h, const void* data);
-/* The classic layer's recorder (classic_parity.c): inside an open range a LoadImage is recorded and may be held back (1: not done now); the game's loaders ran through it, so these
- * uploads do too. Weak: the studio's executable has no classic layer. */
-extern int pc_classic_immediate_load(int x, int y, int w, int h, const void* pixels) __attribute__((weak));
-static void load_image(int x, int y, int w, int h, void* data)
+static void upload(int x, int y, int w, int h, const void* data, pc_image_kind kind, const char* name)
 {
-    if (pc_classic_immediate_load && pc_classic_immediate_load(x, y, w, h, data))
-        return;
-    pc_vram_transfer(x, y, w, h, data);
+    pc_image_name((short)x, (short)y, (short)w, (short)h, data, kind, name);
+    pc_vram_transfer((short)x, (short)y, (short)w, (short)h, data);
 }
 
 int pc_nm_texture_at(pc_nm_texture* t, int kind, int slot, int width, int rows)
@@ -507,15 +506,12 @@ int pc_nm_texture_at(pc_nm_texture* t, int kind, int slot, int width, int rows)
 
 void pc_nm_texture_upload(const pc_nm_texture* t, const void* texels)
 {
-    pc_image_name((short)t->place.x, (short)t->place.y, (short)t->words, (short)t->rows, texels, PC_IMAGE_TEXTURE,
-        t->kind == PC_NM_TEXTURE_WEAPON ? "weapon.texture" : "model.texture");
-    load_image((short)t->place.x, (short)t->place.y, (short)t->words, (short)t->rows, (void*)texels);
+    upload(t->place.x, t->place.y, t->words, t->rows, texels, PC_IMAGE_TEXTURE, t->kind == PC_NM_TEXTURE_WEAPON ? "weapon.texture" : "model.texture");
 }
 
 void pc_nm_palette_upload(int x, int y, int words, const void* colours)
 {
-    pc_image_name((short)x, (short)y, (short)words, 1, colours, PC_IMAGE_PALETTE, "model.palette");
-    load_image((short)x, (short)y, (short)words, 1, (void*)colours);
+    upload(x, y, words, 1, colours, PC_IMAGE_PALETTE, "model.palette");
 }
 
 void pc_nm_actor_palette_clut(int index, int which, int* slot, int* offset)

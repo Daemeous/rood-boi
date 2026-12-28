@@ -2369,7 +2369,8 @@ static void handle_method(int peer, const char* request)
     } else if (!strcmp(method, "spawn_enemy")) {
         /* Training spawns (enemy_spawn.c): {entry, cell: [x, z] | position: [x, z], facing, passive, slot} spawns bestiary
          * entry `entry` (0-77) into the current room from the free field; {action: "status"} the job, {action: "table"}
-         * the bestiary table (entry -> ZONExxx.ZND record yy, MAP/ZxxxUyy.ZUD, the record's stats). */
+         * the bestiary table (entry -> ZONExxx.ZND record yy, MAP/ZxxxUyy.ZUD, the record's stats); {action: "remove",
+         * slot} removes the actor in the slot the game's way at the next free-field frame. */
         extern int pc_enemy_spawn_json(int, char*, int) __attribute__((weak));
         extern int pc_enemy_spawn_request(int, const int[2], const int[2], int, int, int, int, char*, int) __attribute__((weak));
         static char table[96 * 1024];
@@ -2380,6 +2381,17 @@ static void handle_method(int peer, const char* request)
         }
         if (params)
             string_value(member(params, "action"), action, sizeof action);
+        if (!strcmp(action, "remove")) {
+            extern int pc_enemy_spawn_remove(int, char*, int) __attribute__((weak));
+            long long which = 0;
+            if (!pc_enemy_spawn_remove || !number_value(member(params, "slot"), &which) || !pc_enemy_spawn_remove((int)which, why, sizeof why)) {
+                fail(peer, id, -32602, why[0] ? why : "remove needs slot");
+                return;
+            }
+            snprintf(result, sizeof result, "{\"removing\":%lld}", which);
+            reply(peer, id, result);
+            return;
+        }
         if (!strcmp(action, "table") || !strcmp(action, "status")) {
             if (pc_enemy_spawn_json(!strcmp(action, "table"), table, sizeof table) < 0) {
                 fail(peer, id, -32000, "spawn_enemy: the reply is too long");

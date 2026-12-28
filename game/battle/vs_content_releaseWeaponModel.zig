@@ -2,6 +2,7 @@
 const psx = @import("common").psx;
 const v = @import("views_30DB0");
 const c = @import("c_30DB0");
+const model_images = @import("model_images.zig");
 
 /// orig: vs_content_releaseWeaponModel (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c)
 /// Releases weapon model slot `index`; returns -1 if the slot is empty.
@@ -40,11 +41,18 @@ pub fn vs_content_releaseWeaponModel(index: c_int) callconv(.c) c_int {
         }
     }
 
-    // The texture slot is unchecked in the original: index without a bound.
-    psx.at(v.g.vs_battle_wepTextures(), @as(c_int, model.texSlot)).refCount -%= 1;
-
-    if (psx.getBits(model, "isWideTexture") != 0) {
-        psx.at(v.g.vs_battle_wepTextures(), @as(c_int, model.texSlot) +% 1).refCount -%= 1;
+    // The texture slot is unchecked in the original: index without a bound. ROOD_PC: a model that holds no slot (0xFF: its load
+    // failed and gave its slots back) counts none down.
+    if (model.texSlot < 20) {
+        const textures = v.g.vs_battle_wepTextures();
+        psx.at(textures, @as(c_int, model.texSlot)).refCount -%= 1;
+        var emptied = psx.at(textures, @as(c_int, model.texSlot)).refCount == 0;
+        if (psx.getBits(model, "isWideTexture") != 0) {
+            psx.at(textures, @as(c_int, model.texSlot) +% 1).refCount -%= 1;
+            emptied = emptied or psx.at(textures, @as(c_int, model.texSlot) +% 1).refCount == 0;
+        }
+        // ROOD_PC: the texture's image goes when a slot it spans has no user left (another load may take that slot)
+        if (emptied) model_images.release(.weapon, model.texSlot, if (psx.getBits(model, "isWideTexture") != 0) 2 else 1);
     }
 
     psx.at(v.g.vs_battle_wepModels(), index).* = null;

@@ -4,6 +4,7 @@ const v = @import("views_30DB0");
 const c = @import("c_30DB0");
 const object_payload = @import("object_payload.zig");
 const wep_file = @import("wep_file.zig");
+const model_images = @import("model_images.zig");
 
 /// The C calls memcpy and memset without a prototype: an int size goes as its 32 bits, zero-extended.
 const Memcpy = *const fn (?*anyopaque, ?*const anyopaque, usize) callconv(.c) ?*anyopaque;
@@ -163,7 +164,15 @@ pub fn parseWep(object: *v.vs_battle_objectData) callconv(.c) c_int {
         m.nClutColors = 48;
     }
     // the palettes into the model slot and the texels into the texture slot, from the file decoded by native_model
-    if (c.pc_nm_wep_load_texture(payload.file, i, &m.workingPalette, &m.palettes, @sizeOf(@TypeOf(m.palettes[0]))) != 0) return -2;
+    var texture: c.pc_nm_texture = undefined;
+    const texels = c.pc_nm_wep_load_texture(payload.file, i, &m.workingPalette, &m.palettes, @sizeOf(@TypeOf(m.palettes[0])), &texture);
+    if (!model_images.place(.weapon, object.modelId, 1, &texture, texels)) {
+        // ROOD_PC: a load that fails leaves no slot counted (the original left the slots it took counted)
+        psx.at(textures, i).refCount = 0;
+        if (wide) psx.at(textures, i + 1).refCount = 0;
+        m.texSlot = 0xFF;
+        return -2;
+    }
     pass.* = 1;
     return -1;
 }

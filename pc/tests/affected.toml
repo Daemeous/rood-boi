@@ -608,7 +608,7 @@ paths = ["pc/src/enemy_spawn.c", "game/battle/vs_actors_spawnRoomEnemy.zig", "ga
          "game/battle/vs_actors_rememberEnemy.zig", "game/battle/vs_field_spawnRoomActors.zig", "game/battle/battle_exec.zig",
          "pc/src/game/MENU/MENU9.PRG/592C.c", "pc/src/room_warp.c", "game/battle/vs_audio_playActorModelSound.zig",
          "pc/tests/enemy_spawn_smoke.py"]
-suites = ["enemy_spawn_smoke", "targeting_smoke", "room_browser_smoke"]
+suites = ["enemy_spawn_smoke", "targeting_smoke", "room_browser_smoke", "texture_slots_smoke"]
 
 # ---- room crates (gimmicks): their fall and break steps, model sharing and release, the free-time heap check ----
 [[rule]]
@@ -1089,12 +1089,28 @@ suites = ["relief_shade_steps_smoke", "material_relief_smoke"]
 # ---- the image table: the owners of the texture space, named at the game's uploads (T5 slice 2) ----
 [[rule]]
 paths = ["pc/src/image_table.*", "pc/tests/image_table_smoke.py", "pc/tests/image_table_test.c", "game/common/image.zig"]
-suites = ["image_table_smoke", "ctest"]
+suites = ["image_table_smoke", "ctest", "image_digest_smoke"]
+
+# ---- the models' and weapons' textures as images the host places (T5 A7-3): their loads, their slots, their release ----
+[[rule]]
+paths = ["game/battle/model_images.zig", "game/battle/parse_shp.zig", "game/battle/parse_wep.zig", "game/battle/vs_content_releaseActorModel.zig",
+         "game/battle/vs_content_releaseWeaponModel.zig", "pc/src/native_model/native_model.c",
+         "pc/tests/model_slots.py", "pc/tests/model_images_smoke.py", "pc/tests/texture_slots_smoke.py"]
+suites = ["image_table_smoke", "model_images_smoke", "texture_slots_smoke"]
+# (native_model's header: the decoders' API, what no rule covered before and so the default set ran for; it keeps that set)
+[[rule]]
+paths = ["pc/src/native_model/native_model_formats.h"]
+suites = ["image_table_smoke", "model_images_smoke", "texture_slots_smoke", "@default"]
+
+# ---- the texture memory's digest by name follows the placed images ----
+[[rule]]
+paths = ["pc/tests/image_digest_smoke.py"]
+suites = ["image_digest_smoke"]
 
 # ---- the images the host places: a shared image's claim of its home moves an image drawn by handle off it ----
 [[rule]]
 paths = ["pc/src/boot_sdk.c", "pc/src/image_homes.h", "pc/tests/image_tenant_smoke.py"]
-suites = ["image_tenant_smoke", "image_table_smoke"]
+suites = ["image_tenant_smoke", "image_table_smoke", "image_digest_smoke"]
 
 # ---- the internal resolution's choice: auto, the fixed choice it keeps, RPC scale_setting / scale_fixed, the save ----
 [[rule]]

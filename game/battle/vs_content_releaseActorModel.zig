@@ -4,6 +4,7 @@ const common = @import("common");
 const psx = common.psx;
 const v = @import("views_30DB0");
 const c = @import("c_30DB0");
+const model_images = @import("model_images.zig");
 
 /// orig: vs_content_releaseActorModel (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c)
 /// Releases object slot `slot`: frees its model data unless another slot shares it, then clears the slot. Returns -1 for an empty slot.
@@ -71,15 +72,22 @@ pub fn vs_content_releaseActorModel(slot: c_int) callconv(.c) c_int {
         }
 
         if (psx.getBits(temp, "holdsTextureSlots") != 0) {
+            var emptied = false;
             var i: c_int = 0;
             while (i < @as(c_int, psx.getBits(&temp.instance, "textureSlotCountMinusOne")) +% 1) : (i +%= 1) {
                 const at: c_int = @as(c_int, temp.textureSlot) +% i;
                 if (c.pc_table_index_ok("vs_render_legacyActorTextureSlots", at, 24, "actor texture slot", @intCast(at), @intCast(i)) == 0) break;
                 psx.at(v.g.vs_render_legacyActorTextureSlots(), at).refCount -%= 1;
+                emptied = emptied or psx.at(v.g.vs_render_legacyActorTextureSlots(), at).refCount == 0;
             }
-
-            if (temp.textureSlot == 20) {
-                _ = c.vs_render_retireTexturePages(31, 1, 4);
+            // ROOD_PC: the texture's image goes when a slot it spans has no user left (another load may take that slot; an actor
+            // that fell back to sharing slot 0 counts only that one), and page 31 of the slot-20 fallback with it: the original
+            // retired the page at the first release of any actor on slot 20, while others still drew from it.
+            if (emptied) {
+                model_images.release(.model, temp.textureSlot, @as(c_int, psx.getBits(&temp.instance, "textureSlotCountMinusOne")) +% 1);
+                if (temp.textureSlot == 20) {
+                    _ = c.vs_render_retireTexturePages(31, 1, 4);
+                }
             }
         }
     }

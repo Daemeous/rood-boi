@@ -1,6 +1,7 @@
 /* The image table (image_table.h): the owners of the texture space's rectangles, by name. */
 #include "image_table.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -190,4 +191,64 @@ int pc_image_table_json(char* out, int size, int reset)
         ++table.epoch;
     }
     return n;
+}
+
+/* The oracle's digest of the texture memory (snapshot.c), by name: each image's place (images.h, pc_image_home_at) hashed under its name, then
+ * the rest of the space that no image's place covers ("unnamed"); the cells a primitive drew in or a frame read brought are left out of both
+ * (FNV-1a). Every word the space holds outside those cells is in the digest once at least: an image's own place, or the rest. */
+extern int pc_image_home_at(int i, const char** name, int* x, int* y, int* w, int* h) __attribute__((weak)); /* (boot_sdk.c: not in the studio) */
+static int image_home_at(int i, const char** name, int* x, int* y, int* w, int* h)
+{
+    return pc_image_home_at ? pc_image_home_at(i, name, x, y, w, h) : 0;
+}
+/* (boot_runtime.c: the words read, less the cells a primitive drew in or a frame read brought; weak: the image table's unit test has no
+ * texture memory) */
+extern uint64_t pc_vram_rect_digest(int x0, int y0, int w, int h, const unsigned char* skip) __attribute__((weak));
+static uint64_t fnv_text(uint64_t h, const char* s)
+{
+    for (; *s; s++)
+        h = (h ^ (unsigned char)*s) * 1099511628211ull;
+    return (h ^ 0) * 1099511628211ull;
+}
+static uint64_t fnv_u64(uint64_t h, uint64_t v)
+{
+    for (int i = 0; i < 8; i++)
+        h = (h ^ (v >> (8 * i) & 0xFF)) * 1099511628211ull;
+    return h;
+}
+/* The unnamed rest. The words the images cover are taken from the image table at each hash: the images the host places come and go with
+ * the rooms and the models (a mask made once would leave a released image's words in no digest, and hash equal states apart by when the
+ * first hash ran). */
+static unsigned char vram_named_mask[1024 * 512 / 8]; /* (host memory, as the table: a hash leaves the saved state as it was) */
+static uint64_t vram_unnamed_digest(void)
+{
+    const char* name;
+    int ix, iy, iw, ih;
+    memset(vram_named_mask, 0, sizeof vram_named_mask);
+    for (int i = 0; image_home_at(i, &name, &ix, &iy, &iw, &ih); i++)
+        for (int y = iy; y < iy + ih && y < 512; y++)
+            for (int x = ix; x < ix + iw && x < 1024; x++)
+                vram_named_mask[(y * 1024 + x) >> 3] |= (unsigned char)(1u << (x & 7));
+    return pc_vram_rect_digest(0, 0, 1024, 512, vram_named_mask);
+}
+uint64_t pc_vram_images_digest(uint64_t h)
+{
+    const char* name;
+    int x, y, w, hh;
+    for (int i = 0; image_home_at(i, &name, &x, &y, &w, &hh); i++)
+        h = fnv_u64(fnv_text(h, name), pc_vram_rect_digest(x, y, w, hh, NULL));
+    return fnv_u64(fnv_text(h, "unnamed"), vram_unnamed_digest());
+}
+/* RPC snapshot {action: hash, images: true}: each image's digest by name and the unnamed rest's, as a JSON object. */
+int pc_vram_images_json(char* out, int size)
+{
+    const char* name;
+    int x, y, w, h, used = snprintf(out, (size_t)size, "{");
+    for (int i = 0; used < size && image_home_at(i, &name, &x, &y, &w, &h); i++)
+        used += snprintf(out + used, (size_t)(size - used), "\"%s\":\"%016llx\",", name,
+            (unsigned long long)pc_vram_rect_digest(x, y, w, h, NULL));
+    if (used < size)
+        used += snprintf(out + used, (size_t)(size - used), "\"unnamed\":\"%016llx\"}",
+            (unsigned long long)vram_unnamed_digest());
+    return used < size ? used : -1;
 }
