@@ -44,7 +44,16 @@ control) and the defaults (the fixes), each:
 - a door transition (RPC room_goto zone 9 room 16, the game's door fade):
   frames every 3 vsyncs; side columns vs the centre;
 - the map screen (Triangle, Map): the sides are not the room any more; the
-  controls help at the left edge;
+  controls help at the left edge. Measured by the correlation of the view's
+  side strips (the outer eighth each side, luminance) between the room just
+  before the map and the map screen: the control (cover off) keeps the room
+  behind its compressed picture (0.54 on its introduction), the fix covers the
+  sides with the picture (0.06): control >= 0.4, fix <= 0.15. (It was a
+  fade seam at the 4:3 borders, which counts only sides brighter than the
+  centre: the control passed it at exactly its floor of 2.0 because the
+  game's own map rooms spilled past the left border into the side; since the
+  map's rooms are drawn as shape records they stay inside it, the side is
+  darker than the blue map and the seam read 0.0 whatever the cover did);
 - back to the main menu: its command rows reach the right edge;
 - battle mode with a chain ability's timing verdict and chain count queued
   in RAM ("GOOD!", "3 CHAINS"): beside the status display at the left.
@@ -115,6 +124,26 @@ def fade_seam(image):
     if outside_left > inside_left + 4 or outside_right > inside_right + 4:
         return seam(image)
     return 0.0
+
+
+MAP_ROOM_KEPT = 0.4   # the control's sides: the room behind the compressed map (0.54 measured)
+MAP_ROOM_GONE = 0.15  # the fix's sides: the map's picture (0.06 measured)
+MAP_PICTURE = 5.0     # and a picture, not a flat level (black sides keep nothing of the room either): each side's spread
+
+
+def side_correlation(before, after):
+    """How much of the room the view's sides still show: the correlation of the
+    outer eighth on each side (luminance) between the frame before the map
+    screen and the map screen. Sides of one flat level (black, or a flat
+    picture) keep nothing of the room: 0."""
+    b = before.astype(np.float32).mean(axis=2)
+    a = after.astype(np.float32).mean(axis=2)
+    w = a.shape[1]
+    sides = np.r_[0: w // 8, w - w // 8: w]
+    sb, sa = b[:, sides].ravel(), a[:, sides].ravel()
+    if sb.std() < 0.5 or sa.std() < 0.5:
+        return 0.0
+    return float(np.corrcoef(sb, sa)[0, 1])
 
 
 def regions(image):
@@ -391,14 +420,17 @@ def main():
         lit = sb > 12
         unchanged = float((np.abs(sa - sb) < 1.0)[lit].mean()) if lit.any() else 0.0
         results[k]["map_unchanged"] = unchanged
-        results[k]["map_seam"] = fade_seam(after)
+        results[k]["map_room"] = side_correlation(before, after)
+        results[k]["map_picture"] = min(float(half.std()) for half in (sa[:, :sa.shape[1] // 2], sa[:, sa.shape[1] // 2:]))
         print(f"{name}: map screen: side pixels unchanged from the room {unchanged:.2f}, "
-              f"bright sides at the 4:3 borders {results[k]['map_seam']:.1f}")
+              f"sides' correlation with the room {results[k]['map_room']:.2f}")
     # (The control's sides show the old room, or the frames before rippling.)
-    check(results[0]["map_seam"] >= 2.0, "control: the map screen's sides are not its picture")
-    check(results[1]["map_unchanged"] < 0.2 and results[1]["map_seam"] < 2.0,
+    check(results[0]["map_room"] >= MAP_ROOM_KEPT,
+          f"control: the map screen's sides are not its picture (they keep the room: {results[0]['map_room']:.2f})")
+    check(results[1]["map_unchanged"] < 0.2 and results[1]["map_room"] <= MAP_ROOM_GONE
+          and results[1]["map_picture"] >= MAP_PICTURE,
           f"fix: the map screen's picture covers the sides ({results[1]['map_unchanged']:.2f} unchanged, "
-          f"{results[1]['map_seam']:.1f})")
+          f"{results[1]['map_room']:.2f} correlation with the room, each side's levels spread by {results[1]['map_picture']:.1f})")
 
     # ---- the layout fixes (the control has none of them) ----
     w, h = WINDOW

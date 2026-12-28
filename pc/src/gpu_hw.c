@@ -9731,9 +9731,10 @@ static void draw_menu_row(const pc_ui_menu_row* row, const recording* prior, flo
             edge_fade_y[0] = shown_rect[1] + fade[0], edge_fade_y[1] = shown_rect[1] + fade[2], edge_fade_a[0] = fade[1], edge_fade_a[1] = fade[3];
         else if (cell.has_fade)
             edge_fade_y[0] = shown_rect[1] + cell.fade_y[0] + lift_y, edge_fade_y[1] = shown_rect[1] + cell.fade_y[1] + lift_y, edge_fade_a[0] = cell.fade_a[0], edge_fade_a[1] = cell.fade_a[1];
-        /* (a bar that reaches an edge of the 4:3 screen from a tenth of it away is stretched to the view's edge, as the game's own is: its far end stays at the edge, the near one compresses) */
+        /* (a bar that reaches an edge of the 4:3 screen from a tenth of it away is stretched to the view's edge, as the game's own is: its far end stays at the edge, the near one compresses;
+         * with the widescreen layout off, as the game's own bar is not, none is) */
         const float edge = shown_rect[2], reach = shown_rect[2] / 10, near = cell.x, far = cell.x + cell.w;
-        const int extend = cell.untextured || cell.w >= reach ? (far >= edge - 1 && near > 1 && edge - near >= reach ? 1 : near <= 1 && far < edge - 1 && far >= reach ? -1 : 0) : 0;
+        const int extend = !layout_enabled() ? 0 : cell.untextured || cell.w >= reach ? (far >= edge - 1 && near > 1 && edge - near >= reach ? 1 : near <= 1 && far < edge - 1 && far >= reach ? -1 : 0) : 0;
         cell.x = origin + (cell.x - origin) * scale;
         cell.w *= scale;
         if (extend > 0)
