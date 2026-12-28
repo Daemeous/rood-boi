@@ -142,7 +142,6 @@ extern imgHeader_t _nowLoading_header;
 char vs_input_vibrationPresets[] = { 1, 0, 0, 0, 8, 0, 0, 0, 7, 6, 0, 4, 1, 0, 0, 1, 17, 8, 2, 6, 255, 0,
     0, 0 };
 int vs_main_titleScreenCount = 0;
-int vs_render_isFrameStepPaused = 0;
 int _soundAssets[] = { VS_WAVE0000_DAT_ASSET, VS_WAVE0001_DAT_ASSET, VS_WAVE0002_DAT_ASSET,
     VS_WAVE0003_DAT_ASSET, VS_WAVE0004_DAT_ASSET, VS_WAVE0005_DAT_ASSET, VS_WAVE0006_DAT_ASSET,
     VS_WAVE0007_DAT_ASSET, VS_WAVE0008_DAT_ASSET, VS_WAVE0009_DAT_ASSET, VS_WAVE0010_DAT_ASSET,
@@ -8325,8 +8324,7 @@ static void _tearDownForReset(void)
     pc_xa_stream_stop();
     _padSetActData(0, 0, 0);
     _padSetActData(0, 1, 0);
-    vs_main_padConnect(0);
-    vs_main_padConnect(1);
+    vs_main_padConnect();
     TeardownSound();
     SpuQuit();
 }
@@ -8395,8 +8393,7 @@ void vs_main_jumpToBattle(void)
     vs_main_setDisplayOn(0);
     _padSetActData(0, 0, 0);
     _padSetActData(0, 1, 0);
-    vs_main_padConnect(0);
-    vs_main_padConnect(1);
+    vs_main_padConnect();
     vs_audio_controlStopAllMusic();
     vs_audio_controlStopSceneSoundEffects();
     vs_audio_playbackInvalidateSavedMusicId();
@@ -8413,8 +8410,7 @@ void vs_main_showEndingAndReturnToTitle(void)
     vs_main_setDisplayOn(0);
     _padSetActData(0, 0, 0);
     _padSetActData(0, 1, 0);
-    vs_main_padConnect(0);
-    vs_main_padConnect(1);
+    vs_main_padConnect();
     vs_audio_controlStopAllMusic();
     vs_audio_controlStopSceneSoundEffects();
     vs_save_captureAshleySnapshot();
@@ -8431,8 +8427,7 @@ static void _runEnding(void)
     vs_main_setDisplayOn(0);
     _padSetActData(0, 0, 0);
     _padSetActData(0, 1, 0);
-    vs_main_padConnect(0);
-    vs_main_padConnect(1);
+    vs_main_padConnect();
     TeardownSound();
     SpuQuit();
     vs_main_saveGameClearData = 1;
@@ -8858,28 +8853,15 @@ void vs_save_captureAshleySnapshot(void)
  * cleared the next time the pad is polled, as a pad that connects again starts with its motors off. */
 vs_main_PadInput vs_main_padInput[2];
 
-void vs_main_padDisconnectAll(void)
-{
-    vs_main_padInput[0].resetPending = 1;
-    vs_main_padInput[1].resetPending = 1;
-}
+void vs_main_padDisconnectAll(void) { vs_main_padInput[0].resetPending = 1; }
 
-/* The buttons held on a port (a bit per button), 0 without a pad; without a pad the sticks are centred. */
-int vs_main_readPad(int port)
-{
-    vs_main_PadInput* pad = &vs_main_padInput[port];
+/* The buttons held (a bit per button), 0 without a pad. The host's pad is the first port; nothing connects the second. */
+int vs_main_readPad(void) { return vs_main_padInput[0].connected ? vs_main_padInput[0].buttons : 0; }
 
-    if (!pad->connected) {
-        pad->lStickX = pad->lStickY = pad->rStickX = pad->rStickY = 128;
-        return 0;
-    }
-    return pad->buttons;
-}
-
-/* The port's rumble clears once after a disconnect. */
-void vs_main_padConnect(int port)
+/* The pad's rumble clears once after a disconnect. */
+void vs_main_padConnect(void)
 {
-    vs_main_PadInput* pad = &vs_main_padInput[port];
+    vs_main_PadInput* pad = &vs_main_padInput[0];
 
     if (pad->resetPending && pad->connected) {
         pad->smallMotor = 0;
@@ -9125,53 +9107,11 @@ int vs_main_processPadState(void)
     int i;
     u_int btnState;
 
-    vs_main_buttonsState = vs_main_readPad(0) & 0xFFFF;
-    vs_main_buttonsState |= vs_main_readPad(1) << 16;
-    vs_main_padConnect(0);
-    vs_main_padConnect(1);
-
-    switch (vs_main_padInput[0].analog) {
-    case 1:
-        vs_main_stickPosBuf.rStickX = vs_main_padInput[0].rStickX;
-        vs_main_stickPosBuf.rStickY = vs_main_padInput[0].rStickY;
-        vs_main_stickPosBuf.lStickX = vs_main_padInput[0].lStickX;
-        vs_main_stickPosBuf.lStickY = vs_main_padInput[0].lStickY;
-
-        if (vs_main_padInput[0].rStickX < 16) {
-            vs_main_buttonsState |= PADLleft;
-        }
-        if (vs_main_padInput[0].rStickX >= 241) {
-            vs_main_buttonsState |= PADLright;
-        }
-
-        if (vs_main_padInput[0].rStickY < 16) {
-            vs_main_buttonsState |= PADLup;
-        }
-        if (vs_main_padInput[0].rStickY >= 241) {
-            vs_main_buttonsState |= PADLdown;
-        }
-
-        if (vs_main_padInput[0].lStickX < 32) {
-            vs_main_buttonsState |= PADj;
-        }
-        if (vs_main_padInput[0].lStickX >= 225) {
-            vs_main_buttonsState |= PADj;
-        }
-
-        if (vs_main_padInput[0].lStickY < 32) {
-            vs_main_buttonsState |= PADj;
-        }
-        if (vs_main_padInput[0].lStickY >= 225) {
-            vs_main_buttonsState |= PADj;
-        }
-        break;
-    default:
-        vs_main_stickPosBuf.lStickY = 128;
-        vs_main_stickPosBuf.lStickX = 128;
-        vs_main_stickPosBuf.rStickY = 128;
-        vs_main_stickPosBuf.rStickX = 128;
-        break;
-    }
+    vs_main_buttonsState = vs_main_readPad();
+    vs_main_padConnect();
+    /* The PS1 analog pad's sticks (the host's analog walking and camera stick replace them: pad_input.h); the sphere's and MENU4's
+     * readers see them centred until D23. */
+    vs_main_stickPosBuf = (vs_main_stickPos) { 128, 128, 128, 128 };
 
     vs_main_buttonsPressed.all = ~vs_main_buttonsPreviousState & vs_main_buttonsState;
     vs_main_buttonsReleased = vs_main_buttonsPreviousState & ~vs_main_buttonsState;

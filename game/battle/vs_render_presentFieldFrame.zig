@@ -1,4 +1,4 @@
-//! Frame end for the battle overlay: flips the frame buffer, reads the pads, presents the frame and flushes text (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+//! Frame end for the battle overlay: flips the frame buffer, presents the frame and flushes text (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_146C");
@@ -8,24 +8,6 @@ pub fn prepare() void {
     v.g.vs_main_frameBuf().* = @intFromBool(v.g.vs_main_frameBuf().* == 0);
     _ = c.vs_main_getRand(0);
     common.gte.setProjectionOrigin(160, 112);
-}
-
-pub fn stepPausePad() bool {
-    const state = v.g.vs_main_buttonsState();
-    const prev = v.g.vs_main_buttonsPreviousState();
-    state.* = psx.conv(i32, psx.conv(u16, c.vs_main_readPad(0)));
-    const pad1: c_int = c.vs_main_readPad(1);
-    state.* |= pad1 << 16;
-    c.vs_main_padConnect(0);
-    c.vs_main_padConnect(1);
-    v.g.vs_main_buttonsPressed().all = @bitCast(~prev.* & state.*);
-    const temp_a0: c_uint = v.g.vs_main_buttonsPressed().all >> 16;
-    v.g.vs_main_buttonsReleased().* = prev.* & ~state.*;
-    prev.* = state.*;
-    if ((temp_a0 & 0x800) != 0) {
-        v.g.vs_render_isFrameStepPaused().* ^= 1;
-    }
-    return (temp_a0 & 0x100) != 0 or v.g.vs_render_isFrameStepPaused().* == 0;
 }
 
 // Resolve host drawing hooks after the field wait.

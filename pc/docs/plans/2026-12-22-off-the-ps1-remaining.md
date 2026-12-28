@@ -383,6 +383,13 @@ After B9, `commands()` decodes only rood.classic's emitted packets and the class
   (T20-5 changes the struct with the format). Fail-before: a new rule in ps1_address_lint, `pad_dead` (reads of `analog`, of port 2
   and of `vs_main_stickPosBuf` outside the two kept readers), counts the sites on main and goes to 0; build_compare --states equal over
   the menu routes and a fight (the deleted code never ran).
+  **Done 2026-12-27.** `pad_dead` counted 71 sites on main (main.c 29, MENU5 22, MENU9 12, the battle's frame step 7, main.h 1)
+  and counts 0. Gone: the analog case (the stick buffer is set centred in one assignment), port 2's reads and connects, the stick
+  reset in `vs_main_readPad` (it and `vs_main_padConnect` lose their port), the frame step (`stepPausePad`,
+  `vs_render_isFrameStepPaused`, the `pause_wait` and `room_pause_wait` phases; the later phases keep their numbers, so a save
+  state's phase still means the same), and the map's and the enemy viewer's stick branches (their D-pad branches stay; the map's
+  stick is the host's, pc_ui_map_pad). build_compare --states against the T20-2 build: every state equal (the fight's actors at 120
+  steps, the 15 menu routes' drawing streams and end statics).
 - **T20-4. Button names (2 days).** One table of the 16 buttons (pad_input.h: names and libetc's bit values, frozen by static asserts),
   used by the game's C and Zig (the `PAD*` macros and the battle's raw masks), the host's bridges that write the game's pressed and
   repeat words, and the host tables (RPC, controller bindings, Lua, ui_shell, input_record: their spelled names unchanged). `libetc.h`

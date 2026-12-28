@@ -105,6 +105,12 @@ RULES = {
     "ordering_table": re.compile(r"\b(?:ClearOTagR?|DrawOTag\w*|AddPrims?|catPrim|termPrim|setaddr|getaddr|pc_frame_splice)\b"),
     # The retired GP0-to-item decoder. Game and classic claim drawing submit typed items.
     "lift_bridge": re.compile(r"\bpc_frame_add_packets\s*\("),
+    # The PS1 pad's dead paths (C5 T20-3): the analog pad's sticks and mode as the game read them (the host's analog walking, camera
+    # stick and map stick replace them; the snapshot's `analog` stays 0), the second port (nothing connects it), and the frame step
+    # the second controller drove. Game code only; the two readers kept until D23 (the sphere's and MENU4's) are left out.
+    "pad_dead": re.compile(r"\bvs_main_padInput\s*\[\s*[01]\s*\]\s*\.\s*(?:analog|[lr]Stick[XY])\b|\bvs_main_padInput\s*\[\s*1\s*\]"
+                           r"|\b(?:vs_main_)?(?:readPad|padConnect)\s*\(\s*1\s*\)|\b(?:vs_render_)?isFrameStepPaused\b|\bstepPausePad\b"
+                           r"|\bvs_main_stickPosBuf(?:\(\))?\.[lr]Stick[XY]\b"),
     # The VRAM lane (pc/docs/plans/2026-11-17-vram.md, T5): the game's 1024 x 512 array and the calls that move pixels in and out of it.
     # vram_direct: a reader that indexes a VRAM image by hand (`vram[...]`, `vram + y * 1024`): the readers go through pc/src/vram_texels.h (T5-1);
     # vram_pointer: code that fetches the game's array (pc_native_vram) or names the renderer's copy outside the VRAM module; both leave out the
@@ -162,10 +168,12 @@ SDK_CARD_CALLS = re.compile(r"\b(?:open|read|write|close|rename|erase)\s*\(")
 # Rules that count only under a path (the others count in every tree).
 ONLY_UNDER = {"sdk_random": ("game/", "pc/src/game/", "pc/src/boot_sdk.c"),
               "renderer_symbol": ("game/", "pc/src/game/"), "vram_frame_readers": ("pc/src/game/TITLE/", "pc/src/game/MENU/MENU5.PRG/", "pc/src/game/MENU/MENU7.PRG/"),
-              "cpu_raster": ("pc/src/boot_polygons.inc", "pc/src/boot_lines.inc")} # (the files are gone: 0)
+              "cpu_raster": ("pc/src/boot_polygons.inc", "pc/src/boot_lines.inc"), # (the files are gone: 0)
+              "pad_dead": ("game/", "pc/src/game/")}
 # Rules that leave out paths: the SDK's own libgpu and the walker that draws the packets (they are what the game's
 # packets are for, T16), and the typed items' lowering to packets (it goes when a renderer takes items directly).
-SKIP_FOR = {# the PS1 build's own register map and SDK sources (the decompilation matches them; the PC build compiles none of them: the sound
+SKIP_FOR = {"pad_dead": ("game/battle/vs_battle_updateSphereTargetPosition.zig", "pc/src/game/MENU/MENU4.PRG/120.c"),
+            # the PS1 build's own register map and SDK sources (the decompilation matches them; the PC build compiles none of them: the sound
             # driver reaches the chip through hw.h's SPU_REG and pc_spu_regs, and the root counters, pad and MDEC-DMA calls are replaced)
             "io_register": ("pc/src/game/include/hw.h", "pc/src/game/TITLE/TITLE.PRG/libpress/LIBPRESS.c"),
             "ordering_table": ("pc/src/game/SLUS_010.40/libgpu/",),

@@ -43,7 +43,6 @@
 void pc_menu_row_band(int key, const void* item, int first, int end); /* hud_bridge.c */
 #endif
 #include <libgpu.h>
-#include <abs.h>
 #include "pc/src/disc_text.h"
 #include "pc/src/game/interfaceImages.h"
 
@@ -603,8 +602,6 @@ int _menuInput(void)
     int _[8] __attribute__((unused));
     vs_battle_textBox* textBox;
     _gazetteRow* var_s0;
-    int lStickX;
-    int lStickY;
     int selectedRow;
 
     switch (_menuState) {
@@ -1176,21 +1173,20 @@ int _menuInput(void)
         _rotationColor = vs_getRGB888(128, 128, 128);
         _zoomColor = vs_getRGB888(128, 128, 128);
 
-        if ((lStickX = vs_main_stickPosBuf.lStickX - 0x80, ABS(lStickX) > 0x40)
-            || (lStickY = vs_main_stickPosBuf.lStickY - 0x80, ABS(lStickY) > 0x40)) {
-
+        /* The D-pad with L2 or R2 (the game's sticks read here were the PS1 analog pad's: centred on PC). */
+        if (vs_main_buttonsPreviousState & PADL2) {
             _zoomColor = vs_getRGB888(32, 32, 32);
 
-            if (lStickX < -0x40) {
-                _cameraAngles.vy -= 0x40;
-            } else if (lStickX > 0x40) {
-                _cameraAngles.vy += 0x40;
+            if (vs_main_buttonsPreviousState & PADLup) {
+                _cameraAngles.vx += 0x40;
+            } else if (vs_main_buttonsPreviousState & PADLdown) {
+                _cameraAngles.vx -= 0x40;
             }
 
-            if ((vs_main_stickPosBuf.lStickY - 0x80) < -0x40) {
-                _cameraAngles.vx += 0x40;
-            } else if ((vs_main_stickPosBuf.lStickY - 0x80) > 0x40) {
-                _cameraAngles.vx -= 0x40;
+            if (vs_main_buttonsPreviousState & PADLright) {
+                _cameraAngles.vy = _cameraAngles.vy + 0x40;
+            } else if (vs_main_buttonsPreviousState & PADLleft) {
+                _cameraAngles.vy = _cameraAngles.vy - 0x40;
             }
 
             if (_cameraAngles.vx < 0) {
@@ -1201,88 +1197,21 @@ int _menuInput(void)
                 _cameraAngles.vx = 0x400;
             }
 
-        } else {
-            if (vs_main_buttonsPreviousState & PADL2) {
-                int rStickX;
-                int rStickY;
-                _zoomColor = vs_getRGB888(32, 32, 32);
+        } else if (vs_main_buttonsPreviousState & PADR2) {
+            _rotationColor = vs_getRGB888(32, 32, 32);
 
-                if ((rStickX = vs_main_stickPosBuf.rStickX - 0x80, ABS(rStickX) > 0x40)
-                    || (rStickY = vs_main_stickPosBuf.rStickY - 0x80,
-                        ABS(rStickY) > 0x40)) {
+            if (vs_main_buttonsPreviousState & PADLup) {
+                _cameraDistance -= 0x40;
+            } else if (vs_main_buttonsPreviousState & PADLdown) {
+                _cameraDistance += 0x40;
+            }
 
-                    if (rStickX < -0x40) {
-                        _cameraAngles.vy -= 0x40;
-                    } else if (rStickX > 0x40) {
-                        _cameraAngles.vy += 0x40;
-                    }
-
-                    if ((vs_main_stickPosBuf.rStickY - 0x80) < -0x40) {
-                        _cameraAngles.vx += 0x40;
-                    } else if ((vs_main_stickPosBuf.rStickY - 0x80) > 0x40) {
-                        _cameraAngles.vx -= 0x40;
-                    }
-
-                    if (_cameraAngles.vx < 0) {
-                        _cameraAngles.vx = 0;
-                    }
-
-                    if (_cameraAngles.vx > 0x400) {
-                        _cameraAngles.vx = 0x400;
-                    }
-
-                } else {
-                    if (vs_main_buttonsPreviousState & PADLup) {
-                        _cameraAngles.vx += 0x40;
-                    } else if (vs_main_buttonsPreviousState & PADLdown) {
-                        _cameraAngles.vx -= 0x40;
-                    }
-
-                    if (vs_main_buttonsPreviousState & PADLright) {
-                        _cameraAngles.vy = _cameraAngles.vy + 0x40;
-                    } else if (vs_main_buttonsPreviousState & PADLleft) {
-                        _cameraAngles.vy = _cameraAngles.vy - 0x40;
-                    }
-
-                    if (_cameraAngles.vx < 0) {
-                        _cameraAngles.vx = 0;
-                    }
-
-                    if (_cameraAngles.vx > 0x400) {
-                        _cameraAngles.vx = 0x400;
-                    }
+            if (_cameraDistance >= 0x280) {
+                if (_cameraDistance > 0x1800) {
+                    _cameraDistance = 0x1800;
                 }
-
-            } else if (vs_main_buttonsPreviousState & PADR2) {
-                int rStickX;
-                int rStickY;
-                _rotationColor = vs_getRGB888(32, 32, 32);
-
-                if ((rStickX = vs_main_stickPosBuf.rStickX - 0x80, ABS(rStickX) > 0x40)
-                    || (rStickY = vs_main_stickPosBuf.rStickY - 0x80,
-                        ABS(rStickY) > 0x40)) {
-
-                    if ((vs_main_stickPosBuf.rStickY - 0x80) < -0x40) {
-                        _cameraDistance -= 4;
-                    } else if ((vs_main_stickPosBuf.rStickY - 0x80) > 0x40) {
-                        _cameraDistance += 4;
-                    }
-
-                } else {
-                    if (vs_main_buttonsPreviousState & PADLup) {
-                        _cameraDistance -= 0x40;
-                    } else if (vs_main_buttonsPreviousState & PADLdown) {
-                        _cameraDistance += 0x40;
-                    }
-                }
-
-                if (_cameraDistance >= 0x280) {
-                    if (_cameraDistance > 0x1800) {
-                        _cameraDistance = 0x1800;
-                    }
-                } else {
-                    _cameraDistance = 0x280;
-                }
+            } else {
+                _cameraDistance = 0x280;
             }
         }
 

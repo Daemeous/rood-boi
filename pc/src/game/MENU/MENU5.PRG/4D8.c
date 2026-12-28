@@ -42,7 +42,6 @@ extern int pc_qol_map_invert;
 #else
 #define MAP_PAN_INVERT 0
 #endif
-#define MAP_PAN_STEP (MAP_PAN_INVERT ? -4 : 4)
 
 static int _loadArmFile(void);
 static int _menuManager(void);
@@ -687,186 +686,67 @@ static int _menuManager(void)
         } else if (vs_main_stateFlags.mapPaling[_currentScene] != 0) {
             var_s2 = 5;
         } else {
-            int lStickX;
-            int lStickY;
-
-            if ((lStickX = vs_main_stickPosBuf.lStickX - 128, ABS(lStickX)) > 64
-                || (lStickY = vs_main_stickPosBuf.lStickY - 128, ABS(lStickY) > 64)) {
-
+            /* The D-pad (the game's sticks read here were the PS1 analog pad's; the host's map stick and triggers are
+             * pc_ui_map_pad's, below). */
+            if (vs_main_buttonsPreviousState & PADL2) {
                 var_s2 = 3;
 
-                if ((vs_main_stickPosBuf.lStickX - 128) < -64) {
+                if (vs_main_buttonsPreviousState & PADLleft) {
                     _cameraAngles.vy -= 64;
-                } else if ((vs_main_stickPosBuf.lStickX - 128) > 64) {
+                } else if (vs_main_buttonsPreviousState & PADLright) {
                     _cameraAngles.vy += 64;
                 }
-
-                if ((vs_main_stickPosBuf.lStickY - 128) < -64) {
-                    _cameraAngles.vx += 64;
-                } else if ((vs_main_stickPosBuf.lStickY - 128) > 64) {
+                if ((vs_main_buttonsPreviousState & PADLdown) && (_cameraAngles.vx > 0)) {
                     _cameraAngles.vx -= 64;
+                } else if ((vs_main_buttonsPreviousState & PADLup) && (_cameraAngles.vx < 1024)) {
+                    _cameraAngles.vx += 64;
                 }
+            } else if (vs_main_buttonsPreviousState & PADR2) {
+                var_s2 = 2;
 
-                if (_cameraAngles.vx >= 0) {
-                    if (_cameraAngles.vx > 1024) {
-                        _cameraAngles.vx = 1024;
-                    }
-                } else {
-                    _cameraAngles.vx = 0;
+                if (vs_main_buttonsPreviousState & PADLup && (_cameraDistance > ONE / 8)) {
+                    _cameraDistance -= ONE / 256;
+                } else if ((vs_main_buttonsPreviousState & PADLdown) && (_cameraDistance < ONE / 4)) {
+                    _cameraDistance += ONE / 256;
                 }
+            } else if (vs_main_buttonsPreviousState & PADstart) {
+
+                _geomOffsetX = 0;
+                _geomOffsetY = 0;
+                _cameraDistance = ONE * 3 / 16;
+                _cameraAngles.vx = 0x238;
+                _cameraAngles.vy = 0x800 - (u_short)vs_view.camera.angles.vy;
+                _currentRoomIndex = _getCurrentRoomIndex(vs_battle_sceneBuffer);
+
+                _snapMapToRoom(vs_battle_sceneBuffer, _currentRoomIndex);
 
             } else {
-                if (vs_main_buttonsPreviousState & PADL2) {
-                    int rstickX;
-                    int rstickY;
+                if ((vs_main_buttonsPreviousState & (MAP_PAN_INVERT ? PADLdown : PADLup)) && (_geomOffsetY > -80)) {
+                    _geomOffsetY -= 4;
+                } else if ((vs_main_buttonsPreviousState & (MAP_PAN_INVERT ? PADLup : PADLdown)) && (_geomOffsetY < 80)) {
+                    _geomOffsetY += 4;
+                }
 
-                    var_s2 = 3;
+                if ((vs_main_buttonsPreviousState & (MAP_PAN_INVERT ? PADLright : PADLleft)) && (_geomOffsetX > -96)) {
+                    _geomOffsetX -= 4;
+                } else if ((vs_main_buttonsPreviousState & (MAP_PAN_INVERT ? PADLleft : PADLright)) && (_geomOffsetX < 96)) {
+                    _geomOffsetX += 4;
+                }
 
-                    if ((rstickX = vs_main_stickPosBuf.rStickX - 128, ABS(rstickX) > 64)
-                        || (rstickY = vs_main_stickPosBuf.rStickY - 128,
-                            ABS(rstickY) > 64)) {
-                        if ((vs_main_stickPosBuf.rStickX - 128) < -64) {
-                            _cameraAngles.vy -= 64;
-                        } else if ((vs_main_stickPosBuf.rStickX - 128) > 64) {
-                            _cameraAngles.vy += 64;
-                        }
-                        if ((vs_main_stickPosBuf.rStickY - 128) < -64) {
-                            _cameraAngles.vx += 64;
-                        } else if ((vs_main_stickPosBuf.rStickY - 128) > 64) {
-                            _cameraAngles.vx -= 64;
-                        }
-                        if (_cameraAngles.vx < 0) {
-                            _cameraAngles.vx = 0;
-                            // dummy assignment to break deduplication optimization around
-                            // line 184
-                        } else if ((lStickX = _cameraAngles.vx) > 1024) {
-                            _cameraAngles.vx = 1024;
-                        }
-                    } else {
-                        if (vs_main_buttonsPreviousState & PADLleft) {
-                            _cameraAngles.vy -= 64;
-                        } else if (vs_main_buttonsPreviousState & PADLright) {
-                            _cameraAngles.vy += 64;
-                        }
-                        if ((vs_main_buttonsPreviousState & PADLdown)
-                            && (_cameraAngles.vx > 0)) {
-                            _cameraAngles.vx -= 64;
-                        } else if ((vs_main_buttonsPreviousState & PADLup)
-                                   && (_cameraAngles.vx < 1024)) {
-                            _cameraAngles.vx += 64;
-                        }
+                if ((vs_main_buttonsPreviousState & (PADL1 | PADR1))
+                    != (PADL1 | PADR1)) {
+
+                    if (vs_main_buttonRepeat & 8) {
+                        _updateRoomIndex(1);
+                        _setCenterpoint(vs_battle_sceneBuffer, _currentRoomIndex);
+                    } else if (vs_main_buttonRepeat & 4) {
+                        _updateRoomIndex(-1);
+                        _setCenterpoint(vs_battle_sceneBuffer, _currentRoomIndex);
                     }
-                } else if (vs_main_buttonsPreviousState & PADR2) {
-                    int rstickX;
-                    int rstickY;
+                }
 
-                    var_s2 = 2;
-
-                    if ((rstickX = vs_main_stickPosBuf.rStickX - 128, ABS(rstickX) > 64)
-                        || (rstickY = vs_main_stickPosBuf.rStickY - 128,
-                            ABS(rstickY) > 64)) {
-
-                        if ((vs_main_stickPosBuf.rStickY - 128) < -0x40) {
-                            _cameraDistance -= ONE / 256;
-                        } else if ((vs_main_stickPosBuf.rStickY - 128) > 64) {
-                            _cameraDistance += ONE / 256;
-                        }
-
-                        if (_cameraDistance < ONE / 8) {
-                            _cameraDistance = ONE / 8;
-                        } else if (_cameraDistance > ONE / 4) {
-                            _cameraDistance = ONE / 4;
-                        }
-
-                    } else {
-                        if (vs_main_buttonsPreviousState & PADLup
-                            && (_cameraDistance > ONE / 8)) {
-                            _cameraDistance -= ONE / 256;
-                        } else if ((vs_main_buttonsPreviousState & PADLdown)
-                                   && (_cameraDistance < ONE / 4)) {
-                            _cameraDistance += ONE / 256;
-                        }
-                    }
-                } else if (vs_main_buttonsPreviousState & PADstart) {
-
-                    _geomOffsetX = 0;
-                    _geomOffsetY = 0;
-                    _cameraDistance = ONE * 3 / 16;
-                    _cameraAngles.vx = 0x238;
-                    _cameraAngles.vy = 0x800 - (u_short)vs_view.camera.angles.vy;
-                    _currentRoomIndex = _getCurrentRoomIndex(vs_battle_sceneBuffer);
-
-                    _snapMapToRoom(vs_battle_sceneBuffer, _currentRoomIndex);
-
-                } else {
-                    int rstickX;
-                    int rstickY;
-
-                    if ((rstickX = vs_main_stickPosBuf.rStickX - 128, ABS(rstickX) > 64)
-                        || (rstickY = vs_main_stickPosBuf.rStickY - 128,
-                            ABS(rstickY) > 64)) {
-
-                        if (rstickX < -64) {
-                            _geomOffsetX -= MAP_PAN_STEP;
-                        } else if (rstickX > 64) {
-                            _geomOffsetX += MAP_PAN_STEP;
-                        }
-
-                        if ((vs_main_stickPosBuf.rStickY - 128) < -64) {
-                            _geomOffsetY -= MAP_PAN_STEP;
-                        } else if ((vs_main_stickPosBuf.rStickY - 128) > 64) {
-                            _geomOffsetY += MAP_PAN_STEP;
-                        }
-
-                        if (_geomOffsetY < -80) {
-                            _geomOffsetY = -80;
-                        } else if (_geomOffsetY > 80) {
-                            _geomOffsetY = 80;
-                        }
-
-                        if (_geomOffsetX < -96) {
-                            _geomOffsetX = -96;
-                        } else if (_geomOffsetX > 96) {
-                            _geomOffsetX = 96;
-                        }
-
-                    } else {
-                        if ((vs_main_buttonsPreviousState
-                                & (MAP_PAN_INVERT ? PADLdown : PADLup))
-                            && (_geomOffsetY > -80)) {
-                            _geomOffsetY -= 4;
-                        } else if ((vs_main_buttonsPreviousState
-                                       & (MAP_PAN_INVERT ? PADLup : PADLdown))
-                                   && (_geomOffsetY < 80)) {
-                            _geomOffsetY += 4;
-                        }
-
-                        if ((vs_main_buttonsPreviousState
-                                & (MAP_PAN_INVERT ? PADLright : PADLleft))
-                            && (_geomOffsetX > -96)) {
-                            _geomOffsetX -= 4;
-                        } else if ((vs_main_buttonsPreviousState
-                                       & (MAP_PAN_INVERT ? PADLleft : PADLright))
-                                   && (_geomOffsetX < 96)) {
-                            _geomOffsetX += 4;
-                        }
-                    }
-
-                    if ((vs_main_buttonsPreviousState & (PADL1 | PADR1))
-                        != (PADL1 | PADR1)) {
-
-                        if (vs_main_buttonRepeat & 8) {
-                            _updateRoomIndex(1);
-                            _setCenterpoint(vs_battle_sceneBuffer, _currentRoomIndex);
-                        } else if (vs_main_buttonRepeat & 4) {
-                            _updateRoomIndex(-1);
-                            _setCenterpoint(vs_battle_sceneBuffer, _currentRoomIndex);
-                        }
-                    }
-
-                    if (roomIndex != _currentRoomIndex) {
-                        vs_battle_setTextBox(0, _roomNamesTable[_currentRoomIndex].name);
-                    }
+                if (roomIndex != _currentRoomIndex) {
+                    vs_battle_setTextBox(0, _roomNamesTable[_currentRoomIndex].name);
                 }
             }
         }
@@ -2852,9 +2732,7 @@ static int _pcApply(int phase, int padActive)
     if (padActive
         || (vs_main_buttonsPreviousState
             & (PADL1 | PADR1 | PADL2 | PADR2 | PADstart | PADLup | PADLdown | PADLleft
-                | PADLright))
-        || ABS(vs_main_stickPosBuf.rStickX - 128) > 64
-        || ABS(vs_main_stickPosBuf.rStickY - 128) > 64) {
+                | PADLright))) {
         while (pc_ui_map_frame_take(&req, 0)) { }
         return 0;
     }

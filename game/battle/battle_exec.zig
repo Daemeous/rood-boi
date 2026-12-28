@@ -69,12 +69,11 @@ const Phase = enum(c_int) {
     frame,
     story_wait,
     field_wait,
-    pause_wait,
-    room_unload,
+    // (18 and 22 were the second controller's frame step: a phase in a save state keeps its number)
+    room_unload = 19,
     room_fade,
     room_fade_wait,
-    room_pause_wait,
-    room_release_wait,
+    room_release_wait = 23,
 };
 
 const battlePhase = psx.Global(c_int, "vs_battle_execPhase");
@@ -612,7 +611,7 @@ fn finishFrame() void {
 }
 
 /// orig: vs_battle_exec (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// Run the battle program until it requests a field for its frame or frame-step pause.
+/// Run the battle program until it requests a field for its frame.
 pub fn battleExec() callconv(.c) void {
     while (true) {
         const phase: Phase = @enumFromInt(battlePhase.ptr().*);
@@ -728,7 +727,7 @@ pub fn battleExec() callconv(.c) void {
                 fieldsRemaining.ptr().* = vs_main_beginGametimeFieldWait(v.g.vs_gametime_tickspeed().*);
                 setPhase(.field_wait);
             },
-            .story_wait, .field_wait, .pause_wait, .room_fade_wait, .room_pause_wait => {
+            .story_wait, .field_wait, .room_fade_wait => {
                 if (fieldsRemaining.ptr().* > 0) {
                     fieldsRemaining.ptr().* -= 1;
                     return;
@@ -738,13 +737,7 @@ pub fn battleExec() callconv(.c) void {
                     setPhase(.frame);
                     continue;
                 }
-                const room_fade = phase == .room_fade_wait or phase == .room_pause_wait;
-                const first_wait = phase == .field_wait or phase == .room_fade_wait;
-                const paused = if (first_wait) v.g.vs_render_isFrameStepPaused().* != 0 else !field_frame.stepPausePad();
-                if (paused) {
-                    fieldsRemaining.ptr().* = vs_main_beginGametimeFieldWait(2);
-                    setPhase(if (room_fade) .room_pause_wait else .pause_wait);
-                } else if (room_fade) {
+                if (phase == .room_fade_wait) {
                     field_frame.draw(room_unload.fadeOrderingTable());
                     roomFadeBuffers.ptr().* -= 1;
                     if (roomFadeBuffers.ptr().* != 0) {

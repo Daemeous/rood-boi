@@ -419,7 +419,6 @@ typedef struct {
 extern vs_main_PadInput vs_main_padInput[2]; /* the host's pad snapshot, written at each vertical blank */
 extern soundData_t vs_main_soundData;
 extern vs_action_t vs_main_actions[256];
-extern int vs_render_isFrameStepPaused;
 extern int vs_main_frameBuf;
 /* The two frame buffers: the frame each draws into and the one it shows (frames.h, by id), their logical size, and the background: game
  * data, set by vs_main_setFrames, shown by vs_main_showFrame. */
@@ -511,8 +510,8 @@ void vs_save_captureAshleySnapshot(void);
 int vs_input_startVibrationPattern(char* arg0, u_int arg1, int arg2);
 int vs_input_stopVibrationPatterns(u_int arg0, int arg1);
 void vs_main_padDisconnectAll(void);
-int vs_main_readPad(int port); /* the buttons held on a port: a bit per button */
-void vs_main_padConnect(int port);
+int vs_main_readPad(void); /* the buttons held: a bit per button */
+void vs_main_padConnect(void);
 void vs_main_setVibrateParams(void);
 void vs_input_playVibrationPreset(int);
 int vs_main_processPadState(void);
