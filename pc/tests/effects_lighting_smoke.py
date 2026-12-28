@@ -12,9 +12,14 @@ room_settings baked_lighting) from the same marked state, frame for frame:
   much blue at baked 0.3 as at 1.0 (within 5%): its pixels' blue less that of a ring around them, over 6 presented frames.
   Lit with the surface under it (before), it lost 70%.
 - exposure: with auto exposure on at baked 0.3 (the eye adapted: AUTO_SETTLE frames, then the same frames from the marked
-  state), the column adds the blue it adds with manual exposure (within 5%): effects keep their own brightness while the
-  room is exposed up (post.h pc_post_frame effects_light). Boosted with the room (before) it added 2^EV times as much. The
-  boost must be at least AUTO_EV.
+  state), the column's light grows by the boost (its pixels' linear blue against manual exposure's, over 2^EV, within
+  AUTO_KEEP):
+  the eye's boost takes effects and room alike. Held back by the boost (before), a save circle washed out against the floor
+  under it wherever the view was dark. The boost must be at least AUTO_EV.
+- burn: under a tonemapper that bends a curve (filmic) the column's light burns toward white as it gets brighter: its brightest
+  tenth's red over blue (linear) rises at least BURN_RISE times from exposure 0 to +BURN_EV (scaled.frag glow_burn). With the
+  colour's ratios kept for the light as for a surface (before) it stayed the same blue at any strength, and a save circle lost
+  its white core; tonemap_ratio_smoke holds the surfaces to their ratios.
 - shadow: a character's drop shadow (a darkening blend, RPC graphics drop_shadows 1 against 3: off) is lit with the floor, as
   on main: the pixels it darkens by more than 4% at 1.0 (the knight's, away from the column: no adding blend over them, so
   they are main's to the bit), their mean with the shadows over without; the share it takes at 0.3 against 1.0 is main's
@@ -67,7 +72,9 @@ BAKED = (1.0, 0.3)
 FRAMES = 6
 PILLAR_KEEP = 0.05  # the column's added blue at 0.3 against 1.0 (measured 1.012; lit with the surface 0.30)
 AUTO_SETTLE = 240  # frames for the auto exposure to settle
+AUTO_KEEP = 0.1  # the column's gain under the auto exposure against the boost (held back by it, before: 0.5)
 AUTO_EV = 0.5  # the auto exposure's boost at 0.3, at least (else the exposure check proves nothing)
+BURN_EV, BURN_RISE = 2.0, 1.25
 SHADOW_MAIN = 0.940  # the knight's drop shadow: the share it takes at 0.3 against 1.0 on main (eabd59fa9, 0c89607c4) in this setup
 SHADOW_BAND = 0.02
 OVERLAP_SLACK = 0.03  # the shadow at the column's foot: taken off at 0.3 against 1.0, between the knight's and the pixels' own
@@ -165,11 +172,23 @@ def main():
         auto = frames(g, out / f"pillar_auto_b{low}", FRAMES)
         g.call("post", layer="gameplay", set={"exposure_mode": "manual"}, snap=True)
         check(ev >= AUTO_EV, f"exposure: auto exposure raises the room at baked {low} by {ev:.2f} EV (at least {AUTO_EV})")
-        added_auto = float(auto[:, column, 2].mean() - auto[:, ring, 2].mean())
-        ratio = added_auto / added[low]
-        check(abs(ratio - 1.0) <= PILLAR_KEEP,
-              f"exposure: the column adds {added_auto:.1f} blue at baked {low} with auto exposure ({ev:.2f} EV), {added[low]:.1f} "
-              f"without ({ratio:.3f}; within {PILLAR_KEEP:.0%} of 1; boosted with the room it would be {2 ** ev:.2f})")
+        dim, bright = stacks[low].mean(0)[column][:, 2], auto.mean(0)[column][:, 2]
+        free = (dim >= 24) & (bright <= 235)  # (enough levels to tell, and not at the top)
+        gain = float(np.median((bright[free] / dim[free]) ** 2.2)) / 2.0 ** ev if free.sum() > 500 else 0.0
+        check(abs(gain - 1.0) <= AUTO_KEEP, f"exposure: at baked {low} auto exposure's {ev:.2f} EV brightens the column's light by "
+              f"{gain:.3f} of what it brightens the room ({int(free.sum())} pixels; within {AUTO_KEEP:.0%} of 1)")
+        burnt = {}
+        for ev in (0.0, BURN_EV):
+            g.rewind()
+            g.call("post", layer="gameplay", set={"exposure_mode": "manual", "tonemapper": "filmic", "exposure": ev}, snap=True)
+            g.call("room_settings", baked_lighting=low)
+            g.run(20)
+            burnt[ev] = frames(g, out / f"burn_{ev}", FRAMES).mean(0)
+        top = column & (burnt[0.0][..., 2] >= np.percentile(burnt[0.0][column][:, 2], 90))
+        share = {ev: float(((a[top][:, 0] / 255) ** 2.2).mean() / ((a[top][:, 2] / 255) ** 2.2).mean()) for ev, a in burnt.items()}
+        check(share[BURN_EV] >= share[0.0] * BURN_RISE, f"burn: the brightest light's red over blue is {share[0.0]:.3f} at 0 EV, "
+              f"{share[BURN_EV]:.3f} at +{BURN_EV:g} under filmic ({share[BURN_EV] / share[0.0]:.2f} times; at least {BURN_RISE})")
+        g.call("post", layer="gameplay", set={"tonemapper": "none", "exposure": 0.0}, snap=True)
         shadow = {}
         for b in BAKED:
             pair = {}

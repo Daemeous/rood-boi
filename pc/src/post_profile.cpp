@@ -1670,17 +1670,15 @@ extern "C" void pc_post_frame_get(pc_post_frame* out)
             ev_auto = fabsf(want - ev_auto) <= step ? want : ev_auto + (want > ev_auto ? step : -step);
         }
         ev += ev_auto;
-        f.effects_light = exp2f(-ev_auto);
     } else if (!menu_model) /* (the menu's model view keeps the world's adaptation for after it) */
         ev_auto = 0;
-    if (get(v, "exposure_mode") != 1)
-        f.effects_light = 1.0f;
     f.exposure_scale = exp2f(ev);
     pc_post_active_ev = ev;
     /* The grade pass. */
     f.grade = grade_needed(v) || (blending && grade_needed(from));
     f.grade_own = f.grade;
     int tonemap = (int)get(v, "tonemapper");
+    f.tone[0] = frame_tone_from, f.tone[1] = (float)tonemap, f.tone[2] = frame_tone_mix, f.tone[3] = get(v, "tonemap_white");
     f.hdr = f.grade && (tonemap != PC_TONEMAP_NONE || (frame_tone_mix < 1 && frame_tone_from != PC_TONEMAP_NONE));
     if (f.grade && get(v, "bloom_intensity") > 0) {
         int method = (int)get(v, "bloom_method");

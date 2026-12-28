@@ -46,7 +46,9 @@ goes through:
       brightest channel, the colour
       scaled by it so its ratios (the texture's colour, a relief's shading)
       pass one factor; past `tonemap_white` toward the channel-by-channel
-      result, white at 4 x `tonemap_white`,
+      result, white at 4 x `tonemap_white`; light added over the picture (a
+      glow, a spell, the save circle) comes in already bent channel by
+      channel, so it burns to white (scaled.frag `glow_burn`),
    10. back to display encoding, the 3D LUT (`.cube`), film grain;
 4. supersampling's downsample, the settings brightness curve, the window.
 

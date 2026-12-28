@@ -90,10 +90,11 @@ layout(std140, binding = 0) uniform Present {
     // A character's rim light (actor_rim.h pc_actor_rim_slots): per slot (tag 1..8) [2 tag - 2] the colour (texel x it),
     // w 1 in use, [2 tag - 1] the copy's offset in view space; [16] strength, softness, width (times the copy's).
     vec4 rim_[17];
-    vec4 fx_; // x: the effects record's light is added times this (post.h pc_post_frame effects_light: 1 / the auto exposure's boost)
+    vec4 glow_[2]; // the grade pass's exposure, tonemappers (from, to: 0 none) and their mix; [1].x its white point (glow_burn)
 } u;
 #include "material_pack.glsl"
 #include "blend_style.glsl"
+#include "post_tone.glsl"
 layout(binding = 23) uniform sampler2D material_tex; // the material target (material_pack.glsl)
 layout(binding = 24) uniform sampler2D reflect_tex; // traced reflections (rgb), GI resolution
 // The target's effects record (vk_hw.h vk_target fx; i1.w & 2 when bound): the light adding blends left in the colour, so
@@ -766,6 +767,27 @@ vec4 actor_rim(Surface s, ivec2 q) {
     float share = coverage * lit / float(samples);
     return share > 0.0 ? vec4(s.albedo.rgb * slot.rgb * u.rim_[16].x, share) : vec4(0.0);
 }
+// Light added over a surface (a glow, a spell, the save circle) burns to white: the grade pass bends the brightest channel
+// and keeps the colour's ratios, so that a sunlit wall stays its colour (post_grade.glsl pg_tonemap), and a bright blue
+// glow would stay blue at any strength. So the glow's share of the pixel's light (`scene`: what lies under it) comes in
+// with the ratios the curve gives bent channel by channel, at the same brightest channel, which the grade pass then keeps.
+vec3 glow_bent(vec3 lin, float mode)
+{
+    if (mode < 0.5 || (mode > 3.5 && mode < 4.5)) return lin; // None, and Reinhard (on luminance): no channel bent alone
+    float m = max(lin.r, max(lin.g, lin.b));
+    vec3 bent = pg_curve(lin * u.glow_[0].x, mode, u.glow_[1].x);
+    float top = max(bent.r, max(bent.g, bent.b));
+    return top > 1e-5 ? bent * (m / top) : lin;
+}
+vec3 glow_burn(vec3 c, vec3 scene)
+{
+    vec3 lin = pg_linear(c), under = pg_linear(scene);
+    float m = max(lin.r, max(lin.g, lin.b));
+    if ((u.glow_[0].y < 0.5 && u.glow_[0].z < 0.5) || m <= 1e-6) return c;
+    float share = clamp(1.0 - max(under.r, max(under.g, under.b)) / m, 0.0, 1.0);
+    vec3 bent = mix(glow_bent(lin, u.glow_[0].y), glow_bent(lin, u.glow_[0].z), u.glow_[0].w);
+    return pg_display(mix(lin, bent, share));
+}
 vec3 rim_over(vec3 c, vec4 rim) { return rim.a > 0.0 ? mix(c, max(c, rim.rgb), rim.a) : c; }
 vec4 surface_colour(Surface s, ivec2 q, out bool early, out bool over) {
     early = false;
@@ -1022,10 +1044,10 @@ vec4 surface_colour(Surface s, ivec2 q, out bool early, out bool over) {
             }
             if (em_px) c = max(c, em);
             c = rim_over(c, rim);
-            if (any(greaterThan(fx_light, vec3(0.0)))) { // over the light, taken off the auto exposure's boost (fx_.x) in light
-                float k = u.fx_.x;
-                if (fx_in_light) c = blend_encode(blend_decode(c) + fx_light * k);
-                else c = k == 1.0 ? c + fx_light : c + blend_encode(blend_decode(fx_light) * k);
+            if (any(greaterThan(fx_light, vec3(0.0)))) { // over the light; the exposure then takes both alike
+                vec3 lit = c;
+                c = fx_in_light ? blend_encode(blend_decode(c) + fx_light) : c + fx_light;
+                c = glow_burn(c, lit);
             }
             lit_done = true;
             c += range_disk_add(q, d, n, void_px); // the battle range disk (above), under the fog and the haze like the surface

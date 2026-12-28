@@ -206,8 +206,8 @@ typedef struct {
     /* A character's rim light (actor_rim.h pc_actor_rim_slots; scaled.frag rim_): per slot its colour and in use, its
      * view-space offset; [16] the look (strength, softness, width). */
     float rim[PC_ACTOR_RIM_SLOTS * 2 + 1][4];
-    /* x: the effects record's light is added times this (post.h pc_post_frame effects_light; scaled.frag fx_). */
-    float fx[4];
+    /* The grade pass's exposure, tonemappers (from, to; 0 none) and their mix; [1][0] its white point (scaled.frag glow_burn). */
+    float glow[2][4];
 } present_ubo;
 
 /* ---- swapchain ---- */
@@ -911,7 +911,11 @@ static void fill_present_ubo(present_ubo* u, int x, int y, int w, int h, int vie
     u->tilt[0] = pf->tilt[0], u->tilt[1] = pf->tilt[1], u->tilt[2] = pf->tilt[2] * view_h / 720.0f;
     u->tilt[3] = pf->near_blur; /* scaled.frag: the share of the blur in front of the focal plane */
     u->look[0] = pf->shoulder[0], u->look[1] = pf->shoulder[1], u->look[2] = pf->tilt_feather, u->look[3] = pf->focus_far;
-    u->fx[0] = pf->effects_light > 0.0f ? pf->effects_light : 1.0f;
+    memset(u->glow, 0, sizeof u->glow);
+    if (pf->grade && pf->hdr) {
+        u->glow[0][0] = pf->exposure_scale, u->glow[0][1] = pf->tone[0], u->glow[0][2] = pf->tone[1], u->glow[0][3] = pf->tone[2];
+        u->glow[1][0] = pf->tone[3];
+    }
     memcpy(u->fog, pf->fog, sizeof u->fog);
     u->fog_range[0] = pf->fog_range[0], u->fog_range[1] = pf->fog_range[1];
     /* Lighting: world-space lights (every one: a storage buffer, binding
