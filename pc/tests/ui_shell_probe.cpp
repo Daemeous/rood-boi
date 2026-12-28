@@ -1,5 +1,6 @@
 // The modern menu shell's navigation (pc/src/ui/ui_shell.cpp) without the game.
 #include "ui/ui_shell.h"
+#include "ui/ui_shell_state.h"
 #include "ui/map_frame.h"
 #include "ui/data_frame.h"
 #include "ui/container_frame.h"
@@ -19,6 +20,7 @@
 #include <sstream>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -707,9 +709,26 @@ static void ashley_tests()
     CHECK(json_has("\"row\":\"weapon\""));
     tick(PC_UI_UP);
     CHECK(json_has("\"row\":\"effect1\""));
-    // the drawing fits one chip ("+1" for the other): one effect row, focus clamped
-    pc_ui_shell_ashley_effects_shown(1);
-    CHECK(pc_ui_shell_ashley_rows() == 4 && json_has("\"row\":\"effect0\"") && json_has("\"effects_shown\":1,"));
+    // the drawing fits one chip ("+1" for the other): one effect row; the drawing, the
+    // pointer and the model drag write no saved state (#87), the next tick clamps the focus
+    {
+        static unsigned char before[sizeof pc_ui::pc_ui_shell_state];
+        std::memcpy(before, &pc_ui::pc_ui_shell_state, sizeof before);
+        pc_ui_shell_ashley_effects_shown(1);
+        pc_ui_shell_mouse(PC_UI_MOUSE_NONE, 0, 0, 0.5f);
+        pc_ui_shell_mouse(PC_UI_MOUSE_NONE, 0, 0, -0.5f); // (no wheel left for later checks)
+        pc_ui_shell_model_drag(3, 1);
+        CHECK(std::memcmp(before, &pc_ui::pc_ui_shell_state, sizeof before) == 0);
+        float yaw = 0, pitch = 0;
+        pc_ui_shell_model_turn(&yaw, &pitch);
+        CHECK(yaw == 3 && pitch == 1);
+        pc_ui_shell_model_turn(&yaw, &pitch); // taken once
+        CHECK(yaw == 0 && pitch == 0);
+    }
+    CHECK(pc_ui_shell_ashley_rows() == 4 && pc_ui_shell_ashley_row() == PC_UI_ASH_EFFECT + 1
+        && json_has("\"effects_shown\":1,"));
+    tick(0); // the focus is clamped at the tick
+    CHECK(json_has("\"row\":\"effect0\""));
     tick(PC_UI_DOWN);
     CHECK(json_has("\"row\":\"weapon\""));
     tick(PC_UI_UP);

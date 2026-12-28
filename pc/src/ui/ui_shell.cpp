@@ -14,7 +14,9 @@
 #include "quit_options.h"
 #include <cstdio>
 #include <cstring>
+#include <atomic>
 #include <map>
+#include <mutex>
 #include <string>
 
 extern "C" const char* pc_settings_status(void);
@@ -78,6 +80,35 @@ const char* const SLOT_IDS[PC_UI_EQUIP_SLOTS] = {
 const char* const QUICK_IDS[PC_UI_QUICK] = {"circle", "triangle", "square", "cross", "up", "down", "right", "left"};
 using namespace pc_ui;
 State& s = pc_ui_shell_state;
+
+// What the drawing hands to the tick: host memory, not saved state. The imgui
+// frame writes it at the display's rate; the tick takes it, so a rewind or a
+// state file never holds it, and the State changes only at tick time.
+// The pointer between two ticks (pc_ui_shell_mouse).
+struct Mouse {
+    int hover_kind = PC_UI_MOUSE_NONE, hover_index = 0;
+    int click_kind = PC_UI_MOUSE_NONE, click_index = 0;
+    float wheel = 0;
+    // System: a value the pointer changed (pc_ui_shell_system_value)
+    bool value = false, value_set = false, value_preview = false;
+    int value_row = 0, value_delta = 0;
+    double value_number = 0;
+};
+std::mutex handed_lock; // the drawing and the tick may run on different threads
+Mouse handed_mouse;
+float handed_drag_x = 0, handed_drag_y = 0; // model drag since the bridge last took it
+std::atomic<int> ash_fit{-1};               // effect chips the drawing fits, -1 all
+void drop_drag()
+{
+    std::lock_guard<std::mutex> hold(handed_lock);
+    handed_drag_x = handed_drag_y = 0;
+}
+void drop_pointer()
+{
+    std::lock_guard<std::mutex> hold(handed_lock);
+    handed_mouse = Mouse();
+}
+float clamp_wheel(float w) { return w > 8 ? 8 : w < -8 ? -8 : w; }
 
 // The settings registry and its page history belong to the host session.
 struct {
@@ -434,7 +465,11 @@ int ash_effects()
     return n < 0 ? 0 : n > PC_UI_EFFECTS ? PC_UI_EFFECTS : n;
 }
 // effect rows: the chips on screen
-int ash_rows() { return PC_UI_ASH_EFFECT + (s.ash_shown >= 0 && s.ash_shown < ash_effects() ? s.ash_shown : ash_effects()); }
+int ash_rows()
+{
+    int fit = ash_fit.load(std::memory_order_relaxed);
+    return PC_UI_ASH_EFFECT + (fit >= 0 && fit < ash_effects() ? fit : ash_effects());
+}
 int ash_limbs() { return s.ash.limb_count < 0 ? 0 : s.ash.limb_count > PC_UI_LIMBS ? PC_UI_LIMBS : s.ash.limb_count; }
 void ash_clamp()
 {
@@ -467,14 +502,14 @@ void ash_confirm()
     s.eq.sub = 0;
     equip_base();
     s.eq.slot = slot;
-    s.drag_x = s.drag_y = 0;
+    drop_drag();
 }
 // One tick of the Ashley screen; the game's result (0 stay, 5 original Status).
 int ashley_tick(const pc_ui_input* in)
 {
     if (in->pressed & PC_UI_ALT) {
         s.visible = false; // the game shows Status; it reopens the shell after
-        s.drag_x = s.drag_y = 0;
+        drop_drag();
         return STATUS_COMMAND + 1;
     }
     ash_clamp();
@@ -1101,7 +1136,7 @@ void ab_map(int button)
 int ab_original() // Square: the original screen of the sub-tab (results: command + 1)
 {
     s.visible = false; // the game shows its screen; it reopens the shell after
-    s.drag_x = s.drag_y = 0;
+    drop_drag();
     return (ab_chain_kind() ? BATTLE_ABILITIES_COMMAND : BREAK_ARTS_COMMAND) + 1;
 }
 int abilities_tick(const pc_ui_input* in)
@@ -1384,7 +1419,7 @@ int magick_tick(const pc_ui_input* in)
 {
     if (in->pressed & PC_UI_ALT) { // the original Magick screen (command 0 -> result 1)
         s.visible = false; // the game shows its screen; it reopens the shell after
-        s.drag_x = s.drag_y = 0;
+        drop_drag();
         return MAGICK_COMMAND + 1;
     }
     int subs[PC_UI_SCHOOLS + 1], n = mg_subs(subs);
@@ -1649,7 +1684,7 @@ int it_do(const ItAction& a)
     switch (a.kind) {
     case PC_UI_ITA_ORIGINAL:
         s.visible = false; // the game shows its screen; it reopens the shell after
-        s.drag_x = s.drag_y = 0;
+        drop_drag();
         it_base();
         return ITEMS_COMMAND + 1;
     case PC_UI_ITA_USE:
@@ -2138,11 +2173,25 @@ bool mg_click_level(int kind, int index)
 // click switched a tab or sub-tab (that is the tick's whole action).
 bool apply_mouse(pc_ui_input& in)
 {
-    Mouse m = s.mouse;
-    s.mouse.hover_kind = s.mouse.click_kind = PC_UI_MOUSE_NONE;
-    s.mouse.value = false;
+    Mouse m;
+    {
+        std::lock_guard<std::mutex> hold(handed_lock);
+        m = handed_mouse;
+        handed_mouse = Mouse();
+    }
+    // what is left of the wheel (fast wheels, trackpad fractions) waits for the next tick
+    struct WheelBack {
+        Mouse& m;
+        ~WheelBack()
+        {
+            if (m.wheel == 0)
+                return;
+            std::lock_guard<std::mutex> hold(handed_lock);
+            handed_mouse.wheel = clamp_wheel(handed_mouse.wheel + m.wheel);
+        }
+    } wheel_back{m};
     if (confirm_up()) { // only the modal's buttons take the pointer
-        s.mouse.wheel = 0;
+        m.wheel = 0;
         if (m.hover_kind == PC_UI_MOUSE_CONFIRM && m.hover_index < 2)
             s.sys.confirm_focus = m.hover_index;
         if (m.click_kind == PC_UI_MOUSE_CONFIRM && m.click_index < 2) {
@@ -2152,7 +2201,7 @@ bool apply_mouse(pc_ui_input& in)
         return false;
     }
     if (quit_up()) { // the same: only Yes and No take the pointer
-        s.mouse.wheel = 0;
+        m.wheel = 0;
         if (m.hover_kind == PC_UI_MOUSE_CONFIRM && m.hover_index < 2)
             s.sys.quit_focus = m.hover_index;
         if (m.click_kind == PC_UI_MOUSE_CONFIRM && m.click_index < 2) {
@@ -2162,7 +2211,7 @@ bool apply_mouse(pc_ui_input& in)
         return false;
     }
     if (capturing()) { // a capture listens: only a right click (Back) or a click on the prompt cancels it
-        s.mouse.wheel = 0;
+        m.wheel = 0;
         if (m.click_kind == PC_UI_MOUSE_BUTTON && ((unsigned)m.click_index & PC_UI_BACK))
             pc_ui_settings_capture_done(-1, 0);
         return true;
@@ -2181,14 +2230,14 @@ bool apply_mouse(pc_ui_input& in)
         else if (m.value_delta)
             pc_ui_settings_change(page, m.value_row, m.value_delta);
         sys_clamp();
-        s.mouse.wheel = 0;
+        m.wheel = 0;
         return true;
     }
     // one list step per tick; what is left (fast wheels, trackpad fractions) waits
-    if (s.mouse.wheel >= 1)
-        in.repeat |= PC_UI_UP, s.mouse.wheel -= 1;
-    else if (s.mouse.wheel <= -1)
-        in.repeat |= PC_UI_DOWN, s.mouse.wheel += 1;
+    if (m.wheel >= 1)
+        in.repeat |= PC_UI_UP, m.wheel -= 1;
+    else if (m.wheel <= -1)
+        in.repeat |= PC_UI_DOWN, m.wheel += 1;
     if (m.hover_kind != PC_UI_MOUSE_NONE)
         mouse_focus(m.hover_kind, m.hover_index);
     switch (m.click_kind) {
@@ -2202,7 +2251,7 @@ bool apply_mouse(pc_ui_input& in)
         equip_base();
         ab_unpick();
         it_base();
-        s.drag_x = s.drag_y = 0;
+        drop_drag();
         return true;
     case PC_UI_MOUSE_SUB:
         if (on_items()) { // a category, or the Workshop (index PC_UI_ITEM_CATEGORIES)
@@ -2300,19 +2349,15 @@ extern "C" void pc_ui_shell_mouse(int kind, int index, int clicked, float wheel)
 {
     if (!s.visible)
         return;
+    std::lock_guard<std::mutex> hold(handed_lock);
     if (kind != PC_UI_MOUSE_NONE) {
         if (clicked)
-            s.mouse.click_kind = kind, s.mouse.click_index = index;
+            handed_mouse.click_kind = kind, handed_mouse.click_index = index;
         else
-            s.mouse.hover_kind = kind, s.mouse.hover_index = index;
+            handed_mouse.hover_kind = kind, handed_mouse.hover_index = index;
     }
-    if (wheel == wheel && !capturing()) { // not NaN
-        s.mouse.wheel += wheel;
-        if (s.mouse.wheel > 8)
-            s.mouse.wheel = 8;
-        if (s.mouse.wheel < -8)
-            s.mouse.wheel = -8;
-    }
+    if (wheel == wheel && !capturing()) // not NaN
+        handed_mouse.wheel = clamp_wheel(handed_mouse.wheel + wheel);
 }
 
 extern "C" void pc_ui_shell_set_holding(int holding) { s.holding = holding != 0; }
@@ -2345,9 +2390,9 @@ extern "C" void pc_ui_shell_open(const pc_ui_commands* commands, int remember)
     s.commands = *commands;
     s.visible = true;
     s.holding = false;
-    s.mouse = Mouse();
-    s.drag_x = s.drag_y = 0;
-    s.ash_shown = -1; // until the Ashley screen is drawn again
+    drop_pointer();
+    drop_drag();
+    ash_fit.store(-1, std::memory_order_relaxed); // until the Ashley screen is drawn again
     pc_ui_manual_leave(); // a manual left open by a session that ended without its close (nothing when off)
     pc_ui_score_leave();  // likewise the Score screen
     s.sys.page = -1; // the System screen opens on its list
@@ -2385,7 +2430,7 @@ extern "C" void pc_ui_shell_close(void)
         pc_quit_cancel();
     s.sys.quit_seen = false;
     s.visible = false;
-    s.drag_x = s.drag_y = 0;
+    drop_drag();
     s.holding = false;
 }
 
@@ -2457,7 +2502,7 @@ extern "C" int pc_ui_shell_tick(const pc_ui_input* input)
         if (on_items() && s.it.ws)
             pc_ui_ws_leave(); // Triangle out of a Workshop flow (the bridge drains after this tick)
         s.visible = false;
-        s.drag_x = s.drag_y = 0;
+        drop_drag();
         return -1;
     }
     // tabs without rows (no command unlocked yet, e.g. Magick early on) are skipped
@@ -2471,7 +2516,7 @@ extern "C" int pc_ui_shell_tick(const pc_ui_input* input)
         equip_base(); // leaving (or entering) the Equipment tab drops its pick list
         ab_unpick();
         it_base();
-        s.drag_x = s.drag_y = 0;
+        drop_drag();
         return 0;
     }
     if (TABS[s.tab].screen == SCREEN_ASHLEY)
@@ -2724,10 +2769,11 @@ extern "C" void pc_ui_ashley_condition_text(const pc_ui_ashley* a, int limb, cha
             pc_ui_limb_state_name(a->limbs[worst].state));
 }
 extern "C" int pc_ui_shell_ashley_rows(void) { return ash_rows(); }
+// The drawing: how many effect chips it fits. Host memory only; the next tick's
+// navigation reads it and clamps the focus (ashley_tick), so the focus moves at tick time.
 extern "C" void pc_ui_shell_ashley_effects_shown(int n)
 {
-    s.ash_shown = n < 0 ? -1 : n;
-    ash_clamp();
+    ash_fit.store(n < 0 ? -1 : n, std::memory_order_relaxed);
 }
 extern "C" int pc_ui_shell_wants_model(void) { return on_ashley(); }
 // The Score screen's Bestiary viewer (ui_score.cpp): its foe while the shell shows it.
@@ -2741,14 +2787,17 @@ extern "C" void pc_ui_shell_model_drag(float dx, float dy)
 {
     if (!on_model() || dx != dx || dy != dy) // not shown, or NaN
         return;
-    s.drag_x += dx;
-    s.drag_y += dy;
+    std::lock_guard<std::mutex> hold(handed_lock);
+    handed_drag_x += dx;
+    handed_drag_y += dy;
 }
 extern "C" void pc_ui_shell_model_turn(float* yaw_delta, float* pitch_delta)
 {
-    *yaw_delta = on_model() ? s.drag_x : 0;
-    *pitch_delta = on_model() ? s.drag_y : 0;
-    s.drag_x = s.drag_y = 0;
+    bool shown = on_model();
+    std::lock_guard<std::mutex> hold(handed_lock);
+    *yaw_delta = shown ? handed_drag_x : 0;
+    *pitch_delta = shown ? handed_drag_y : 0;
+    handed_drag_x = handed_drag_y = 0;
 }
 
 extern "C" int pc_ui_shell_confirm_focus(void) { return s.sys.confirm_focus; }
@@ -2800,12 +2849,13 @@ extern "C" void pc_ui_shell_system_value(int row, int delta, double value, int s
 {
     if (!s.visible || capturing() || value != value)
         return;
-    s.mouse.value = true;
-    s.mouse.value_row = row;
-    s.mouse.value_delta = delta;
-    s.mouse.value_number = value;
-    s.mouse.value_set = set != 0;
-    s.mouse.value_preview = set == 2;
+    std::lock_guard<std::mutex> hold(handed_lock);
+    handed_mouse.value = true;
+    handed_mouse.value_row = row;
+    handed_mouse.value_delta = delta;
+    handed_mouse.value_number = value;
+    handed_mouse.value_set = set != 0;
+    handed_mouse.value_preview = set == 2;
 }
 
 extern "C" void pc_ui_shell_set_abilities(const pc_ui_abilities* a)

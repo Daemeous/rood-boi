@@ -146,6 +146,7 @@ Three workers. Each landing follows the testing budget (build, Windows check, qu
 | A8 | T8-S9 records from state with named sprites (sprite_item ~114, spriteItem.h ~190) | T8 meter 0, texture_space_words falls, paired frames 4:3/16:9, captures | 10 | A6, B9, B11 |
 | A9 | T5-8 host readers by id; T5-9 state by id (incl. engine_reload.c:114, state_rewind.c:436, recorder images gpu_hw.c:6261); T5-10 delete the space (GL path per D17) | full affected set, golden, Windows, lint at 0 | 5 | A7, A8, C6 |
 | A10 | N2 ordering table out: layer and order keys, painter-order rule as data, photo 2D by kind, snapshot links | golden, effect sorting smoke, snapshot_equivalence | 4 | A8 |
+| A11 | Texture packs as plugins (D16, decided 2026-12-27): a plugin replaces a named image (a model's, a room's, a menu sheet's, a glyph's) with its own picture at any size, and gives the material maps beside it. By image name and palette, never by upload rectangle or VRAM page. A converter for existing Beetle and DuckStation packs maps their hashes to the names once, offline. Off with the plugin; the original pictures stay the default. | a sample pack replaces one image of each kind and unloads cleanly, golden equal with no pack, save states equal with and without a pack, a 4,000 image pack's load and memory measured | 2-4 | A9 |
 
 ### Lane B: presentation and UI (T2 bridges → T8 → T6)
 | # | Slice | Proof | Size | Needs |
@@ -500,7 +501,7 @@ After B9, `commands()` decodes only rood.classic's emitted packets and the class
 
 **D15. Movies.** Fit (pillarboxed) by default.
 
-**D16. HD texture and palette packs.** Are these a goal? Recommendation: yes eventually. Order the T5 work so the parts T8 needs land first (A1-A6). The rest still has to happen to be fully off the PS1.
+**D16. HD texture and palette packs.** Decided 2026-12-27: yes, as plugins, after T5 (A11). Order the T5 work so the parts T8 needs land first (A1-A6). The rest still has to happen to be fully off the PS1.
 
 **D17. OpenGL.** When the texture space is deleted, the GL texture path breaks. Recommendation: do not port it. Leave GL to contributors, as decided on 11-06.
 
