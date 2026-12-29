@@ -921,8 +921,6 @@ class _Builder:
             # table (what nm-based lookups always answered), each is also name@address
         for i, (name, address, size, kind, binding, section) in enumerate(symbols):
             holder = holders.get((name, address))
-            if holder is None and kind == "d":
-                holder = by_address.get(address)
             tid = self.type_of(holder) if holder is not None and "type" in holder else None
             if tid is None and name in declared and kind == "d":
                 # no definition with a type here (a pinned import, defined by the linker script): the header's
@@ -954,6 +952,11 @@ class _Builder:
                     if ct_size and (not size or ct_size == size):
                         tid, size = candidate, ct_size
                         break
+            if tid is None and kind == "d" and address in by_address:
+                # last: nothing of its own name says what it is, so the variable at its address does (first, a pinned
+                # import at the start of its generated region would be the region's array of pointers)
+                tid = self.type_of(by_address[address])
+                size = t.types[tid]["size"] or size
             entry = {"address": address, "size": size, "type": tid, "kind": kind}
             if last[name] == i:
                 t.syms[name] = entry

@@ -31,6 +31,14 @@ try:
             checked += 1
     assert checked > 2000, checked
 
+    # a pinned import has its own header's type, not that of the generated region it starts (an array of pointers) or of
+    # another variable at its address
+    for path, kind, size in (("vs_battle_manualDisplayState", "struct", 0x24),
+                             ("vs_battle_manualDisplayState.scrollPositions[13]", None, 2),
+                             ("g_Sound_LfoPhase", None, 4)):
+        ref = game.field(path, length=0)
+        assert ref.size == size and kind in (None, ref.kind), (path, ref)
+
     # a symbol's address is the one the linker gave it
     assert game.field("randIndex").address == rood_rpc.symbols()["randIndex"]
 
