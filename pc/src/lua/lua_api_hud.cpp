@@ -2381,8 +2381,22 @@ void reused_table(lua_State* L, const char* name, int size)
     }
 }
 
+// fill_audit: while it fills each kind into a new table, a key this fill set that a later branch clears (one kind's field nilled by
+// another kind's else) is written to the faults, "kind.key". (The game's own state, which a live element's edges and glyphs are read
+// from, is not read for its records of zeros: its menus need not be loaded.)
+bool fill_auditing;
+std::string fill_faults;
+
 void set_nil(lua_State* L, const char* k)
 {
+    if (fill_auditing) {
+        if (lua_getfield(L, -1, k) != LUA_TNIL) {
+            const char* kind = lua_getfield(L, -2, "kind") == LUA_TSTRING ? lua_tostring(L, -1) : "?";
+            fill_faults += std::string(fill_faults.empty() ? "" : ",") + "\"" + kind + "." + k + "\"";
+            lua_pop(L, 1);
+        }
+        lua_pop(L, 1);
+    }
     lua_pushnil(L);
     lua_setfield(L, -2, k);
 }
@@ -2422,7 +2436,7 @@ void fill_menu(lua_State* L, const pc_hud_fields& f, bool clear)
         set_int(L, "color", f.menu_color);
         { // the edge the hand holds in 16:9 (menu_edges: the row it points at's)
             static const char* const edges[] = { "game", "left", "right" };
-            int edge = pc_menu_cursor_edge ? pc_classic_edge_code(pc_menu_cursor_edge(f.call_x, f.call_y)) : 0;
+            int edge = pc_menu_cursor_edge && !fill_auditing ? pc_classic_edge_code(pc_menu_cursor_edge(f.call_x, f.call_y)) : 0;
             lua_pushstring(L, edges[edge >= 0 && edge < 3 ? edge : 0]);
             lua_setfield(L, -2, "edge");
         }
@@ -2460,7 +2474,7 @@ void fill_menu(lua_State* L, const pc_hud_fields& f, bool clear)
         set_int(L, "target", s16(24));
         { // the edge the row holds in 16:9 (menu_edges, pc/src/menu_edges.h: the game's own drawing places it by the same call)
             static const char* const edges[] = { "game", "left", "right" };
-            int edge = pc_menu_row_edge ? pc_classic_edge_code(pc_menu_row_edge(f.menu_id, f.menu_item)) : 0;
+            int edge = pc_menu_row_edge && !fill_auditing ? pc_classic_edge_code(pc_menu_row_edge(f.menu_id, f.menu_item)) : 0;
             lua_pushstring(L, edges[edge >= 0 && edge < 3 ? edge : 0]);
             lua_setfield(L, -2, "edge");
         }
@@ -2934,11 +2948,11 @@ void fill_element(lua_State* L, const hud::Element& e, bool fresh = false)
     }
     if (k == PC_HUD_BOX_TEXT) { // the glyphs _printVariableWidthFont set: 7 integers each, one table reused
         const int* g = nullptr;
-        int n = pc_hud_box_text_glyphs ? pc_hud_box_text_glyphs(&g) : 0;
+        int n = pc_hud_box_text_glyphs && !fill_auditing ? pc_hud_box_text_glyphs(&g) : 0;
         set_int(L, "box", f.box_id);
         { // the edge the box's text holds in 16:9 (menu_edges: a menu's information box, pc_menu_info_edge)
             static const char* const edges[] = { "game", "left", "right" };
-            int edge = pc_menu_info_edge ? pc_menu_info_edge(f.box_id) : 0;
+            int edge = pc_menu_info_edge && !fill_auditing ? pc_menu_info_edge(f.box_id) : 0;
             lua_pushstring(L, edges[edge >= 0 && edge < 3 ? edge : 0]);
             lua_setfield(L, -2, "edge");
         }
@@ -3014,7 +3028,6 @@ void fill_element(lua_State* L, const hud::Element& e, bool fresh = false)
         set_nil(L, "step");
         set_nil(L, "pulse");
     }
-    set_int(L, "stance", f.stance);
     static const char* const limb_fields[] = { "limb_0_status", "limb_1_status", "limb_2_status", "limb_3_status", "limb_4_status" };
     for (int i = 0; i < 5; ++i) {
         if (k == PC_HUD_FIGURE)
@@ -3022,7 +3035,9 @@ void fill_element(lua_State* L, const hud::Element& e, bool fresh = false)
         else
             set_nil(L, limb_fields[i]);
     }
-    if (k != PC_HUD_FIGURE)
+    if (k == PC_HUD_FIGURE)
+        set_int(L, "stance", f.stance);
+    else
         set_nil(L, "stance");
     if (k == PC_HUD_STATUS_ICONS || k == PC_HUD_BATTLE_MODE)
         set_int(L, "slide", f.slide);
@@ -3040,7 +3055,7 @@ void fill_element(lua_State* L, const hud::Element& e, bool fresh = false)
     } else {
         static const char* const gauge_fields[] = { "hp", "max_hp", "mp", "max_mp", "risk", "slide" };
         for (const char* g : gauge_fields)
-            if ((k != PC_HUD_STATUS_ICONS && k != PC_HUD_BATTLE_MODE) || strcmp(g, "slide"))
+            if ((k != PC_HUD_STATUS_ICONS && k != PC_HUD_BATTLE_MODE && k != PC_HUD_MINIMAP) || strcmp(g, "slide"))
                 set_nil(L, g);
     }
     if (((k >= PC_HUD_STATUS && k <= PC_HUD_DAMAGE) || k == PC_HUD_ACTOR_WORD || k == PC_HUD_TIMER || k == PC_HUD_EMOTE
@@ -3166,6 +3181,26 @@ void fill_element(lua_State* L, const hud::Element& e, bool fresh = false)
     if (!fresh)
         lua_remove(L, -2);
     lua_setfield(L, -2, "parts");
+}
+
+// Every kind's fields into a new table of its own (a record of zeros): the keys a later branch cleared after this kind's set them.
+std::string fill_audit()
+{
+    lua_State* L = luaL_newstate();
+    fill_faults.clear();
+    fill_auditing = true;
+    hud::Element* e = new hud::Element(); // (a record of zeros: kept off the stack, the RPC's is small)
+    for (int k = 1; k < PC_HUD_KINDS; ++k) {
+        *e = hud::Element();
+        e->f.kind = k;
+        lua_createtable(L, 0, 24);
+        fill_element(L, *e, true);
+        lua_pop(L, 1);
+    }
+    delete e;
+    fill_auditing = false;
+    lua_close(L);
+    return "{\"kinds\":" + std::to_string(PC_HUD_KINDS - 1) + ",\"faults\":[" + fill_faults + "]}";
 }
 
 int api_list(lua_State* L)
@@ -4002,6 +4037,7 @@ bool claimed_classic(int kind)
 //   list                          the elements (live and recent) and the claims
 //   show {kind, timing, variant, age, hold}   as rood.dev.show
 //   clear {kind}                  as rood.dev.clear (every kind without kind)
+//   fill_audit                    every kind's fields filled into a new table: the keys one branch set and a later one cleared
 //   stats {reset}                 per kind: seen, suppressed, fallback, drawn, faults, the owner;
 //                                 the claims' Lua per frame (mean / p99 / max ms), the renderer's
 //                                 mean ms, the last frame's commands (16)
@@ -4084,6 +4120,8 @@ extern "C" int pc_hud_rpc(const char* params, char* out, int size)
     } else if (action == "clear") {
         hud::clear(kind);
         reply = "{\"ok\":true}";
+    } else if (action == "fill_audit") {
+        reply = rl::fill_audit();
     } else if (action == "stats") {
         const Json* r = p.get("reset");
         if (r && r->type == Json::Bool && r->boolean) {

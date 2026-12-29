@@ -115,6 +115,12 @@ def run(out, card):
             g.until(ready, guard=guard)
             return box.get("w")
 
+        # every kind's fields as Lua is handed them: no key one kind set is cleared by a later branch of another's (the minimap's slide was, and
+        # rood.classic drew the map slid in all the way while the game slid it out or in)
+        audit = g.call("hud", action="fill_audit")
+        check(audit["kinds"] >= 40 and audit["faults"] == [],
+              f"every kind's fields reach Lua as set: {audit['kinds']} kinds, cleared after being set: {audit['faults']}")
+
         # rood.classic draws it, its typeset handed to ui_text
         show({"timing": "slow"})
         s0 = stats()

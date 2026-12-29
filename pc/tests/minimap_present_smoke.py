@@ -24,6 +24,9 @@ the blinking marker by the map's centre (where the rooms turn about) stays withi
 by one or two; the rooms of an image between two game frames left at the 4:3 position put it 16 or more away). The marker's blink is started as the burst starts, so it is
 lit through the turn's first images whatever the frame the test reaches the room at.
 
+The map sliding out and back in (the menu hides it, two steps a game frame, and shows it again, one a frame) drawn by rood.classic is the game's own draw
+in every image at the display's rate, in 4:3 and 16:9, from one mark.
+
 --pics DIR keeps the corner's images of each run: game imagery, keep it out of git. SKIP (77) without the pinned test card."""
 import argparse
 import numpy as np
@@ -244,6 +247,49 @@ def steady_box(out, card, hz, thread, window, settings, name):
                 os.environ[k] = v
 
 
+# (window, the settings, a name): the slide in 4:3 and in 16:9
+SLIDE_SETUPS = [(None, "", "4:3"), ("1280x720", "widescreen 1;aspect 2", "16:9")]
+SLIDE_COUNT = 110  # images on the display: the map sliding out (4 game frames), gone, sliding back in (8) and resting
+
+
+def slide(out, card, hz, window, settings, name, pics=None):
+    """The map sliding out (the menu hides it: vs_field_isMinimapVisible 0, two of its 8 steps a game frame) and back in (one a frame), drawn by
+    rood.classic (hud_classic_minimap 1) and by the game's own draw (0), from one mark at the display's rate: every image's corner the same; and the
+    map moves (the corner changes across the images, out and in)."""
+    r = PS.Run(out, card, hz, True, settings=settings.replace(";", "\n") + "\n", tag=f"minimap_slide_{name.replace(':', 'x')}", window=window)
+    try:
+        g = r.g
+        setup()(g)
+        g.mark()
+        pics_by = {}
+        for on in (1, 0):
+            g.rewind()
+            g.call("settings", apply=f"hud_classic_minimap {on}")
+            PS.lead(g)
+
+            def act():
+                g.store("vs_field_isMinimapVisible", 0)
+                g.run(16)
+                g.store("vs_field_isMinimapVisible", 1)
+                g.run(30)
+            pics_by[on] = PS.burst(g, f"slide{on}", SLIDE_COUNT, act, r.dir)
+    finally:
+        r.close()
+    n = min(len(pics_by[1]), len(pics_by[0]))
+    differ = [i for i in range(n) if not np.array_equal(corner(pics_by[1][i]), corner(pics_by[0][i]))]
+    moved = len({corner(f).tobytes() for f in pics_by[0][:n]})
+    check(n >= SLIDE_COUNT - 4 and moved >= 12,
+          f"{name}: the map slides out and in ({n} images, {moved} different corners)")
+    if pics:
+        from PIL import Image
+        d = pathlib.Path(pics) / f"slide-{name.replace(':', 'x')}"
+        shutil.rmtree(d, ignore_errors=True)
+        d.mkdir(parents=True)
+        for i in range(n):
+            Image.fromarray(np.concatenate([corner(f) for f in (pics_by[1][i], pics_by[0][i])], axis=1)).save(d / f"{i:03d}.png")
+    check(not differ, f"{name}: the map sliding out and in drawn by rood.classic is the game's own draw in every image ({len(differ)} of {n} differ: {differ[:6]})")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", default=str(default_save()))
@@ -276,6 +322,8 @@ def main():
     PS.check_ticks(check, "the turn", out, args.card, "minimap", setup(), turn, TICK_COUNT)
     on_rate, off_rate = layer_rate(moving[:n], bare[:n], hz), layer_rate(game[:m], bare_game[:m], hz)
     owner_box(out, args.card, hz)
+    for window, settings, name in SLIDE_SETUPS:
+        slide(out, args.card, hz, window, settings, name, args.pics)
     for window, settings, name in SHIFT_SETUPS:
         for thread in (0, 2):
             steady_box(out, args.card, hz, thread, window, settings, name)
