@@ -27,7 +27,7 @@ pub fn vs_actors_stepTextureScrolling(actor: ?*v.D_800F4538_t) callconv(.c) void
     const page: usize = a.textureSlot;
     if (c.pc_table_index_ok("actor texture slots", @intCast(page), 24, "actor texture slot", page, 0) == 0) return;
     // ROOD_PC: within the texture's image where it lies (model_images.zig)
-    const place = model_images.moves(.model, @intCast(page)) orelse return;
+    const place = model_images.origin(.model, @intCast(page)) orelse return;
     // The part bounds (textureCellOrigins from byte 8), the scroll states (textureScroll) and the part records (texMapOverlays).
     const bounds_base: [*]u8 = @as([*]u8, @ptrCast(&a.textureCellOrigins)) + 8;
     const state_base: [*]u8 = @ptrCast(&a.textureScroll);
@@ -83,7 +83,8 @@ pub fn vs_actors_stepTextureScrolling(actor: ?*v.D_800F4538_t) callconv(.c) void
                     rect.y = psx.conv(i16, originY +% y);
                     rect.w = psx.conv(i16, width);
                     rect.h = psx.conv(i16, height);
-                    c.pc_frame_move(@ptrCast(packet), @ptrCast(&rect), originX +% destX, originY +% part[1]);
+                    // ROOD_PC: within its kept texels when it is parked (model_images.zig move; nothing drawn from it then)
+                    if (!model_images.move(.model, @intCast(page), @ptrCast(packet), @ptrCast(&rect), originX +% destX, originY +% part[1])) continue;
                     packetEnd(packet);
                     pc_actor_texture_scroll(a, &rect, originX +% destX, originY +% part[1],
                         originX +% @divTrunc(px, pack), originY +% py);

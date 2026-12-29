@@ -53,7 +53,8 @@ A7 follow-ups, after A7-3a (the save list's pictures as the renderer's own textu
   page that frees first (boot_sdk.c pc_image_unpark), so after the claimer the enemy holds its own texels; while the claimer
   holds the place the enemy draws the claimer's texels, as the original. The claim itself holds the place until its claimer is
   asked for or it is given up (pc_image_claims), whatever the page, so an image freed between the two does not put him back
-  under the claimer; a room left ends every claim. Sixteen can be parked at once: the actors' slots in rows 256-511. Once every upload is a placed image the claim can move
+  under the claimer; a room left ends every claim. The actors' texture moves (frames, overlays, scrolls) and the script's patch go
+  into the kept texels while parked (2026-12-29: model_images.zig move), so it comes back on the frame it would show. Sixteen can be parked at once: the actors' slots in rows 256-511. Once every upload is a placed image the claim can move
   it to any free place, and it is whole during the claim too. With it, the emissive content key (emissive_editor.cpp
   content_key: the page word with the box) by image rather than page, so a moved texture's authored emissive still matches.
 

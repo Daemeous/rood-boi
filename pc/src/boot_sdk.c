@@ -671,6 +671,40 @@ static void pc_image_unpark(void)
             pc_image_fail("a model's image moved that no texture slot holds", pc_image_live[slot].name);
     }
 }
+/* A texture move into a parked image (the actors' texture maps' frames, overlays and scrolls, a script's patch: model_images.zig): the copy
+ * of the rectangle (x, y, w, h: rect[0..3]) in the space to (x, y), the image's place, made now into its kept texels, as the game's move
+ * packet would have made it in the frame. A source inside the image's own place (a scroll) is read from its kept texels (the claimer's lie
+ * there now); any other from the space. The part outside the image is not written. 1 when `image` is a parked image. */
+int pc_image_parked_move(pc_image image, const short* rect, int x, int y)
+{
+    int slot = (image & 0xFFFF) - 1 - PC_IMAGE_HOMES;
+    if ((image & 0xFFFF) <= PC_IMAGE_HOMES || slot >= PC_IMAGE_LIVE || !pc_image_live[slot].live || !pc_image_live[slot].parked
+        || pc_image_live[slot].generation != (unsigned short)((unsigned)image >> 16))
+        return 0;
+    int r = pc_image_live[slot].parked - 1, ix = pc_image_live[slot].x, iy = pc_image_live[slot].y, iw = pc_image_parked[r].w,
+        ih = pc_image_parked[r].h, sx = rect[0], sy = rect[1], w = rect[2], h = rect[3];
+    int own = sx >= ix && sy >= iy && sx + w <= ix + iw && sy + h <= iy + ih;
+    static unsigned short words[PC_IMAGE_STRIP_WORDS * (256 / PC_IMAGE_STRIP_ROWS)] __attribute__((section(".data.rood_host")));
+    if (w <= 0 || h <= 0 || w > 64 || h > 256)
+        return 1;
+    if (own)
+        for (int row = 0; row < h; ++row)
+            for (int col = 0; col < w; ++col) {
+                int u = sx - ix + col, v = sy - iy + row;
+                words[row * w + col] = pc_image_strips[pc_image_parked[r].strips[v / PC_IMAGE_STRIP_ROWS]][(v % PC_IMAGE_STRIP_ROWS) * iw + u];
+            }
+    else {
+        RECT from = { (short)sx, (short)sy, (short)w, (short)h };
+        pc_vram_read(&from, (u_long*)words);
+    }
+    for (int row = 0; row < h; ++row)
+        for (int col = 0; col < w; ++col) {
+            int u = x - ix + col, v = y - iy + row;
+            if (u >= 0 && v >= 0 && u < iw && v < ih)
+                pc_image_strips[pc_image_parked[r].strips[v / PC_IMAGE_STRIP_ROWS]][(v % PC_IMAGE_STRIP_ROWS) * iw + u] = words[row * w + col];
+        }
+    return 1;
+}
 /* A GIM picture's claim of the pages the game reserves for it (game/battle/gim_images.zig): the models' textures that lie there move
  * as under a shared image's claim (their slots follow), or are parked until the place is clear. On the PS1 the picture went over them
  * (Game Over's, gim.9 in page 31, over a slot-20 model's texture). */

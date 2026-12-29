@@ -39,6 +39,7 @@ pub extern fn pc_image_free(image: Image) void;
 /// The model's or weapon's texture image whose place starts at (x, y) (given_up: one that is parked, its texels kept by the host),
 /// and the placed image of a name: 0 for none (no fault).
 pub extern fn pc_image_model_at(x: c_int, y: c_int, given_up: c_int) Image;
+pub extern fn pc_image_parked_move(image: Image, rect: *const anyopaque, x: c_int, y: c_int) c_int;
 /// The models' and weapons' textures in the rectangle moved off it (a GIM picture's pages, before it is placed there).
 pub extern fn pc_image_claim_from_models(name: [*c]const u8, x: c_int, y: c_int, w: c_int, h: c_int) void;
 pub extern fn pc_image_held(name: [*c]const u8) Image;

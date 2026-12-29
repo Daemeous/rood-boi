@@ -55,6 +55,9 @@ extern pc_image pc_image_model_at(int x, int y, int given_up);
  * it up; pc_image_free_placed ends every claim. */
 extern void pc_image_claim_from_models(const char* name, int x, int y, int w, int h);
 extern void pc_image_unclaim(const char* name);
+/* pc_image_parked_move: a texture move (the copy of rect, x y w h in the space, to (x, y)) made now into a parked image's kept texels, its
+ * source its own kept texels when it lies in the image's place; 1 when `image` is parked (pc_image_model_at given_up). */
+extern int pc_image_parked_move(pc_image image, const short* rect, int x, int y);
 extern pc_image pc_image_held(const char* name);
 /* An image given up where the game retires the pages it reserved for it (vs_render_retireTexturePages): still drawn from until the game's
  * own retirement frames have run (pc_image_advance_retirements, with vs_render_advanceTexturePageRetirements: two of them), then freed.

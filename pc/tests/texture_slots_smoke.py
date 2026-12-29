@@ -38,6 +38,10 @@ their own).
   image's place claimed and an unrelated image's retirement run out before the claimer is placed: still parked, and the claimer placed
   at its claimed place; a state saved and a mark set in that window: the rewind to it and the state resumed in a new process place the
   claimer too; a claim whose claimer never comes, given up: back with its own texels.
+- Texture moves while parked (moves; a process of its own, the opening): an actor's texture frame starts to move (a blink: its frames
+  from ETM page 0x1C); its image's place claimed (the test's claim: parked) until the blink is over: given up, it comes back with the frame
+  it shows when it is never parked (the run again from the mark, no claim), not the one it showed at the claim (the frame, overlay and
+  scroll moves, and a script's patch, are made into the kept texels while parked: model_images.zig move).
 - An effect's package textures over the enemies' pages (effects-free, effects-full; game/battle/effect_images.zig). An effect's texture
   files load at page 24 + the file's slot: 25-27 for most, 25-30 for Bloody Sin (action 181, effect 128), 25-31 for effect 272. Enemies
   lie in slots 4-11 (pages 10-11) and the slot-20 fallback (page 31); slots 12-19 (pages 29-30) the game gives only to actor objects 1
@@ -107,7 +111,7 @@ def main():
     parser.add_argument("--out")
     parser.add_argument("--cases", default="pair,twenty,menus-reserved,game_over,menus-full,menus-free",
                         help="the cases to run: pair (the 2-slot search), twenty (the slot-20 fallback), menus-full, menus-reserved, menus-free "
-                             "(the shared sheets over slot 20), game_over; parks, effects-free, effects-full (parked textures in chains, an effect's "
+                             "(the shared sheets over slot 20), game_over; parks, moves, effects-free, effects-full (parked textures in chains, an effect's "
                              "pages over an enemy's: run.py's texture_slots_effects_smoke)")
     args = parser.parse_args()
     cases = set(args.cases.split(","))
@@ -570,6 +574,86 @@ def main():
             finally:
                 resumed.close()
 
+        def moves():
+            """An actor's texture frames moved while it is parked (see the module's notes): the opening's blinks."""
+            case = "moves"
+            from checkpoints import launch_at
+            from rood_rpc import Game  # noqa: F401
+            g = launch_at("title", fast=True, log=out / "game-moves.log", socket_path=f"/tmp/rood-texture-slots-moves-{os.getpid()}.sock",
+                          extra_env={"ROOD_WINDOW": "640x480", "ROOD_GI": "0", "ROOD_CARD1": str(out / "absent-card1.mcd"),
+                                     "ROOD_CARD2": str(out / "absent-card2.mcd")})
+            try:
+                def frames():
+                    """{actor: (texture slot, its two texture animation slots' frames)} of the actors with a texture map row."""
+                    got = {}
+                    for i in range(16):
+                        r = f"vs_actors_actorRecords[{i}]"
+                        if g.value(r) and g.value(f"{r}->textureRowOffsets[0]") != 0xFF:
+                            got[i] = (g.value(f"{r}->textureSlot"),
+                                      tuple(g.value(f"{r}->textureAnimationSlots[{k}].currentFrame") for k in range(2)))
+                    return got
+
+                g.call("cutscene", action="start", scene="opening")
+                blink = None
+                for _ in range(6000):  # (the opening's first blink: an actor's frame leaves 1)
+                    before = frames()
+                    g.run(1)
+                    now = frames()
+                    blink = next((a for a, (slot, f) in now.items() if a in before and f != before[a][1] and max(f) > 1 and slot < 24), None)
+                    if blink is not None:
+                        break
+                check(blink is not None and g.value("vs_actors_sharedSequenceBankTexturePages[0]") != 0,
+                      f"{case}: an actor's texture frame moves in the opening (actor {blink}: {frames().get(blink)})")
+                if blink is None:
+                    return
+                slot = frames()[blink][0]
+                word = g.value(f"vs_render_legacyActorTextureSlots[{slot}].tpage")
+                at = model_slots.slot_origin("model", slot, word)
+                e = next(e for e in g.call("images", allocations=True)["live"] if e["name"].startswith("model.") and (e["x"], e["y"]) == at)
+
+                def texels():
+                    reply = g.call("texmem", x=e["x"], y=e["y"], w=e["w"], h=e["h"])
+                    return reply.get("words") or reply.get("hex")
+
+                def to_rest():
+                    """Run on until the blink is over and its last frame drawn (then 30 vsyncs): the frames seen on the way."""
+                    seen = []
+                    for _ in range(600):
+                        g.run(1)
+                        f = frames()[blink][1]
+                        seen.append(f)
+                        if max(f) <= 1:
+                            break
+                    g.run(30)
+                    return seen
+
+                opened = texels()
+                for _ in range(8):  # (the moved frame in the texture memory: drawn with the frame after the move)
+                    if texels() != opened or max(frames()[blink][1]) <= 1:
+                        break
+                    g.run(1)
+                g.mark()
+                closed = texels()
+                g.call("images", claim={"name": "test.moves", "x": e["x"], "y": e["y"], "w": e["w"], "h": e["h"]})
+                parked_now = {x["name"]: x for x in g.call("images", allocations=True)["live"]}.get(e["name"], {}).get("parked")
+                seen = to_rest()
+                g.call("images", unclaim="test.moves")
+                back = texels()
+                g.rewind()
+                to_rest()
+                stayed = texels()
+                if args.out:  # (the texture's words, for a look: at the claim, back, never parked)
+                    import json
+                    (out / "moves-texels.json").write_text(json.dumps({"image": e, "claim": closed, "back": back, "stayed": stayed}))
+                check(parked_now and len(set(seen)) > 1, f"{case}: {e['name']} (actor {blink}, slot {slot}) parked while its frame changes "
+                                                         f"({sorted(set(seen))})")
+                check(back == stayed and back != closed, f"{case}: after the blink, back with the frame it shows had it stayed (the moves "
+                                                         f"made into its kept texels; the frame at the claim {'differs' if closed != stayed else 'the same'})")
+                faults = [line for line in (out / "game-moves.log").read_text(errors="replace").splitlines() if line.startswith("image:")]
+                check(not faults, f"{case}: no image fault ({faults[:3]})")
+            finally:
+                g.close()
+
         def effect_phase():
             return val("vs_effects_primaryPhase")
 
@@ -848,6 +932,8 @@ def main():
                 relaunch()
             parks()
             ran = True
+        if "moves" in cases:
+            moves()
         for variant in ("free", "full"):
             if f"effects-{variant}" in cases:
                 if ran:

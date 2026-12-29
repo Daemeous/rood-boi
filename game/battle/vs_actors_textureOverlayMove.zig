@@ -47,7 +47,7 @@ pub fn vs_actors_textureOverlayMove(index: c_int, arg: [*c]u8) callconv(.c) void
         const packet = packetBegin();
 
         // ROOD_PC: into the texture's image where it lies (model_images.zig)
-        const place = model_images.moves(.model, @intCast(slot)) orelse return;
+        const place = model_images.origin(.model, @intCast(slot)) orelse return;
         const py: c_int = part.y;
         const page: c_int = v.g.vs_actors_sharedSequenceBankTexturePages()[v.g.vs_actors_sharedSequenceBankIndex().*];
 
@@ -57,12 +57,7 @@ pub fn vs_actors_textureOverlayMove(index: c_int, arg: [*c]u8) callconv(.c) void
         rect.h = psx.conv(i16, height);
         rect.x = psx.conv(i16, ((page & 15) << 6) +% srcX);
 
-        c.pc_frame_move(
-            @ptrCast(packet),
-            @ptrCast(&rect),
-            dstX +% place.x,
-            place.y +% py,
-        );
-        packetEnd(packet);
+        // ROOD_PC: into its kept texels when it is parked (model_images.zig move)
+        if (model_images.move(.model, @intCast(slot), @ptrCast(packet), @ptrCast(&rect), dstX +% place.x, place.y +% py)) packetEnd(packet);
     }
 }

@@ -67,7 +67,7 @@ pub fn vs_actors_textureFrameMove(actor: ?*v.D_800F4538_t, index: c_int, frame: 
     const slot: c_int = a.textureSlot;
     if (c.pc_table_index_ok("actor texture slots", slot, 24, "actor texture slot", @intCast(slot), 0) == 0) return;
     // ROOD_PC: into the texture's image where it lies (model_images.zig)
-    const place = model_images.moves(.model, slot) orelse return;
+    const place = model_images.origin(.model, slot) orelse return;
     const py: c_int = overlay.y;
     const f: c_int = @as(c_int, psx.at(v.g.vs_actors_sharedSequenceBankTexturePages(), sel).*) & 15;
 
@@ -78,7 +78,8 @@ pub fn vs_actors_textureFrameMove(actor: ?*v.D_800F4538_t, index: c_int, frame: 
     rect.h = psx.conv(i16, height);
 
     srcY = place.y +% py;
-    c.pc_frame_move(@ptrCast(packet), @ptrCast(&rect), dstX +% place.x, srcY);
+    // ROOD_PC: into its kept texels when it is parked (model_images.zig move)
+    if (!model_images.move(.model, slot, @ptrCast(packet), @ptrCast(&rect), dstX +% place.x, srcY)) return;
 
     // vs_battlePacketEnd: the cursor advances by one DR_MOVE.
     common.scratch.get().nextPrim = psx.at(packet, 1);

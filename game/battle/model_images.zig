@@ -6,7 +6,8 @@
 //! 31), the image moves to a lent page and the page words of the slots it spans follow it (pc_model_image_moved), the lent page reserved
 //! while it is there; with no lent page free the host parks its texels until the place is clear (pc_model_image_parked,
 //! pc_model_image_may_return), the slot's page word unchanged; the slot's last user puts its own page back. The texture moves of the actors' texture maps
-//! (vs_actors_textureFrameMove, vs_actors_textureOverlayMove, vs_actors_stepTextureScrolling) copy into the image where it lies (origin).
+//! (vs_actors_textureFrameMove, vs_actors_textureOverlayMove, vs_actors_stepTextureScrolling) and a script's patch copy into the image where
+//! it lies (origin), or into its kept texels while it is parked (move).
 const common = @import("common");
 const image = common.image;
 const std = @import("std");
@@ -94,11 +95,28 @@ pub fn origin(what: What, slot: c_int) ?Origin {
     return .{ .x = pageX(own_word) + place_.x - place_.page_x, .y = pageY(own_word) + place_.y - place_.page_y };
 }
 
-/// Where the slot's texture moves write (the texture maps' frames, overlays and scrolls): its image where it lies; null when the slot's image
-/// is parked (a claimer's texels are there now, and are not the slot's to change) or the slot is outside the kind's table.
-pub fn moves(what: What, slot: c_int) ?Origin {
-    if (heldOr(what, slot, 1) != 0) return null;
-    return origin(what, slot);
+/// The point (x, y) of the slot's own place (its home, the slot tables') where the slot's image lies now (origin). null for a slot outside
+/// the kind's table.
+pub fn follow(what: What, slot: c_int, x: c_int, y: c_int) ?Origin {
+    const home = slotPlace(what, slot) orelse return null;
+    const at = origin(what, slot).?;
+    return .{ .x = at.x + x - home.x, .y = at.y + y - home.y };
+}
+
+extern fn pc_frame_move(packet: *anyopaque, rect: *const anyopaque, x: c_int, y: c_int) void;
+/// A texture move into the slot's image (the texture maps' frames, overlays and scrolls, a script's patch): the copy of `rect` (in the
+/// space) to (x, y), the image's place (origin). Queued as the game's move packet at `packet`, made in the frame; when the image is parked
+/// (a claimer's texels lie there now, and are not the slot's to change), made now into its kept texels instead (boot_sdk.c
+/// pc_image_parked_move), so that it comes back showing the frame and the overlays it would show had it stayed. true when the packet was
+/// queued (the caller moves the packet cursor past it).
+pub fn move(what: What, slot: c_int, packet: *anyopaque, rect: *const anyopaque, x: c_int, y: c_int) bool {
+    const kept = heldOr(what, slot, 1);
+    if (kept != 0) {
+        _ = image.pc_image_parked_move(kept, rect, x, y);
+        return false;
+    }
+    pc_frame_move(packet, rect, x, y);
+    return true;
 }
 
 /// The image the slot holds where it lies, 0 for none (a slot whose image is parked holds none there: given_up, the parked entry instead).
