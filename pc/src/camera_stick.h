@@ -34,6 +34,12 @@ typedef struct {
 
 /* Settings (project_settings.cpp keys camera_stick_*). */
 extern int pc_camera_stick; /* master switch: the right stick turns and zooms */
+/* The most each may be: the sliders' ends (dev_overlay.cpp), and where the stick uses them, whatever a settings file or an RPC says (the
+ * view they lead to is saved with a state, which holds values in range only: camera_stick.c view_fields). */
+#define PC_CAMERA_STICK_SPEED_MOST 360.0f
+#define PC_CAMERA_STICK_ZOOM_SPEED_MOST 3.0f
+#define PC_CAMERA_STICK_ZOOM_MOST 3.0f
+#define PC_ACTION_CAMERA_ROOM_MOST 100.0f
 extern float pc_camera_stick_speed; /* degrees per second at full deflection */
 extern float pc_camera_stick_deadzone; /* 0..0.9 of the stick's travel */
 extern float pc_camera_stick_curve; /* response exponent (1 linear) */

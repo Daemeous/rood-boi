@@ -1628,7 +1628,7 @@ static void camera_stick_panel()
     if (!pc_camera_stick)
         return;
     ImGui::Indent();
-    ImGui::SliderFloat("Turn speed", &pc_camera_stick_speed, 30, 360, "%.0f deg/s");
+    ImGui::SliderFloat("Turn speed", &pc_camera_stick_speed, 30, PC_CAMERA_STICK_SPEED_MOST, "%.0f deg/s");
     ImGui::SliderFloat("Dead zone", &pc_camera_stick_deadzone, 0, 0.5f, "%.2f");
     ImGui::SliderFloat("Response curve", &pc_camera_stick_curve, 1, 3, "%.1f");
     if (ImGui::IsItemHovered())
@@ -1643,8 +1643,8 @@ static void camera_stick_panel()
     if (ImGui::Checkbox("Stick up/down zooms", &zoom))
         pc_camera_stick_zoom = zoom;
     if (pc_camera_stick_zoom) {
-        ImGui::SliderFloat("Zoom speed", &pc_camera_stick_zoom_speed, 0.25f, 3, "%.2f");
-        ImGui::DragFloatRange2("Zoom range", &pc_camera_stick_zoom_min, &pc_camera_stick_zoom_max, 0.01f, 0.3f, 3,
+        ImGui::SliderFloat("Zoom speed", &pc_camera_stick_zoom_speed, 0.25f, PC_CAMERA_STICK_ZOOM_SPEED_MOST, "%.2f");
+        ImGui::DragFloatRange2("Zoom range", &pc_camera_stick_zoom_min, &pc_camera_stick_zoom_max, 0.01f, 0.3f, PC_CAMERA_STICK_ZOOM_MOST,
             "in %.2fx", "out %.2fx");
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Times the game's own distance; zooming out also stops at the room's size");
@@ -1675,7 +1675,7 @@ static void camera_stick_panel()
             ImGui::SliderFloat("Margin", &pc_action_camera_margin, 0, 0.3f, "%.2f of the picture");
             ImGui::SliderFloat("Smallest body", &pc_action_camera_size, 0, 0.4f, "%.2f of the height");
             ImGui::SliderFloat("Move time", &pc_action_camera_ease, 0, 2, "%.2f s");
-            ImGui::SliderFloat("Room about a body", &pc_action_camera_room, 0, 100, "%.0f units");
+            ImGui::SliderFloat("Room about a body", &pc_action_camera_room, 0, PC_ACTION_CAMERA_ROOM_MOST, "%.0f units");
             bool effects = pc_action_camera_effects != 0;
             if (ImGui::Checkbox("Effects' own shots", &effects))
                 pc_action_camera_effects = effects;

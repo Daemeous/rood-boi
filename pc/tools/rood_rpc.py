@@ -581,6 +581,8 @@ class Game:
         # Game.launch can run several independent games in that suite.
         if env.get("ROOD_SAVE_DIR") in (None, str(OUT / "direct-saves")):
             env["ROOD_SAVE_DIR"] = str(OUT / "native-saves" / f"{os.getpid()}-{next(_launches)}")
+        # The save state slots (F5, F9): a folder of the launch's own, never the checkout's, where the player's states are.
+        env.setdefault("ROOD_STATES_DIR", str(OUT / "states" / f"{os.getpid()}-{next(_launches)}"))
         if window:  # a test's desktop window never takes the focus from the game someone is playing (boot_window.c)
             env.setdefault("ROOD_WINDOW_NOFOCUS", "1")
         # Content generated from the disc (content_root.h) goes to a test tree, never the per-user folder.

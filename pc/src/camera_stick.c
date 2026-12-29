@@ -429,9 +429,15 @@ static void room_limits(void)
     s.room_extent = count ? fmaxf(hi[0] - lo[0], hi[1] - lo[1]) : 0;
 }
 
+/* A setting within its limits (not a number: the least). */
+static float bounded(float value, float least, float most) { return value > least ? value < most ? value : most : least; }
+static float turn_speed(void) { return bounded(pc_camera_stick_speed, 0, PC_CAMERA_STICK_SPEED_MOST) * (4096.0f / 360.0f); } /* angle units a second */
+static float zoom_speed(void) { return bounded(pc_camera_stick_zoom_speed, 0, PC_CAMERA_STICK_ZOOM_SPEED_MOST); }
+static float body_room(void) { return bounded(pc_action_camera_room, 0, PC_ACTION_CAMERA_ROOM_MOST); }
+
 static float zoom_max(void)
 {
-    float configured = pc_camera_stick_zoom_max < 1 ? 1 : pc_camera_stick_zoom_max;
+    float configured = bounded(pc_camera_stick_zoom_max, 1, PC_CAMERA_STICK_ZOOM_MOST);
     /* Out to the game's far distance plus the room's size; rooms the
      * capture does not know: the setting. */
     float room = s.room_extent > 0 ? 1 + s.room_extent / GAME_FAR : configured;
@@ -784,7 +790,7 @@ static void tick(pc_spherical_camera* camera, int locked, int menu)
 
     /* Yaw: continuous, between L1/R1 turns. Right turns as R1 does. */
     if (camera->delta.yaw == 0) {
-        float target = -x * pc_camera_stick_speed * (4096.0f / 360.0f);
+        float target = -x * turn_speed();
         float k = dt / 0.06f;
         s.rate += (target - s.rate) * (k > 1 ? 1 : k);
         if (!x && fabsf(s.rate) < 4)
@@ -809,7 +815,7 @@ static void tick(pc_spherical_camera* camera, int locked, int menu)
     room_limits();
     float z = s.zoom;
     if (pc_camera_stick_zoom && y) {
-        z *= exp2f(y * pc_camera_stick_zoom_speed * dt);
+        z *= exp2f(y * zoom_speed() * dt);
         s.offset = 1;
     }
     float lo = zoom_min(), hi = zoom_max();
@@ -936,7 +942,7 @@ void pc_camera_stick_first_person(int* yaw, int* pitch)
     read_stick(v);
     /* The follow camera's dead zone, curve and speed; not its inversions
      * (turning and zooming): right looks right, down looks down. */
-    float rate = pc_camera_stick_speed * (4096.0f / 360.0f) * dt;
+    float rate = turn_speed() * dt;
     s.fp_fraction[0] += pc_camera_stick_shape(v[0], pc_camera_stick_deadzone, pc_camera_stick_curve) * rate;
     s.fp_fraction[1] += pc_camera_stick_shape(v[1], pc_camera_stick_deadzone, pc_camera_stick_curve) * rate;
     *yaw = (int)s.fp_fraction[0];
@@ -1177,7 +1183,7 @@ static void action_step(int action, unsigned t)
             s.act_releasing = 0; /* the stick takes the view again */
         if (!s.act_releasing) {
             /* The follow camera's turn and zoom (tick): its speed, its easing, its range. */
-            float target = -x * pc_camera_stick_speed * (4096.0f / 360.0f), k = dt / 0.06f;
+            float target = -x * turn_speed(), k = dt / 0.06f;
             s.act_rate += (target - s.act_rate) * (k > 1 ? 1 : k);
             if (!x && fabsf(s.act_rate) < 4)
                 s.act_rate = 0;
@@ -1186,7 +1192,7 @@ static void action_step(int action, unsigned t)
                 room_limits();
                 player_takes_distance();
                 /* (from a framing beyond the zoom's range: not further out, and back into it as far as the stick goes) */
-                float was = s.act_zoom * placed_zoom(), z = was * exp2f(y * pc_camera_stick_zoom_speed * dt);
+                float was = s.act_zoom * placed_zoom(), z = was * exp2f(y * zoom_speed() * dt);
                 float lo = fminf(zoom_min(), was), hi = fmaxf(zoom_max(), was);
                 s.act_zoom = (z < lo ? lo : z > hi ? hi : z) / placed_zoom();
             }
@@ -1705,9 +1711,9 @@ static void frame_solve(const drawn_body* bodies, int count, int begin)
     action_frame_box boxes[ACTION_FRAME_BODIES];
     float stand = 0;
     for (int i = 0; i < count; i++) {
-        boxes[i] = body_box(&bodies[i], pc_action_camera_room);
+        boxes[i] = body_box(&bodies[i], body_room());
         if (i == 0)
-            stand = boxes[i].hi[1] - boxes[i].lo[1] - pc_action_camera_room;
+            stand = boxes[i].hi[1] - boxes[i].lo[1] - body_room();
     }
     float yaw = s.fr_yaw + s.act_yaw - s.fr_turn, h = (float)s.fr_field_h;
     float margin = fmaxf(0, fminf(0.4f, pc_action_camera_margin));
@@ -1978,7 +1984,7 @@ static void floor_step(int action, unsigned t, const int* position, const int* l
                 (float)(h > s.fr_field_h ? (h > 0x300 ? h : 0x300) : h), half_width(), HALF_HEIGHT, 0);
             action_frame_reach r = action_frame_none();
             for (int i = 0; i < count; i++) {
-                action_frame_box box = body_box(&bodies[i], pc_action_camera_room);
+                action_frame_box box = body_box(&bodies[i], body_room());
                 action_frame_add_box(&r, &lens, look, &box);
             }
             if (length > 1)

@@ -233,5 +233,14 @@ class QuickLaneTest(unittest.TestCase):
         self.assertLess(statistics.median(counts), 80, counts)
 
 
+class Names(unittest.TestCase):
+    def test_an_unknown_name_stops_the_run(self):
+        """One among real names too: nothing is run without it, and the closest real name is told."""
+        asked = [sys.executable, str(run.ROOT / "pc/tests/run.py"), "affected_test", "snapshot_equivalence_smoke"]
+        done = subprocess.run(asked + ["--list"], capture_output=True, text=True)
+        self.assertEqual((done.returncode, done.stdout), (2, ""), done.stderr)
+        self.assertIn("the closest: snapshot_equivalence,", done.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

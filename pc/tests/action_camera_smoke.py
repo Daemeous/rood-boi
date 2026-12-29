@@ -73,6 +73,7 @@ def settings(out, wide, original=False):
         text = text.replace("aspect 4:3", "aspect 16:9") + "view_aspect 16:9\n"
         env["ROOD_WINDOW"] = "854x480"
     path.write_text(text)
+    env["ROOD_STATES_DIR"] = str(out / "states")
     return env
 
 
@@ -605,13 +606,12 @@ def yaw_of(row):
 
 def load_here(g, snap):
     """The state loaded in the running, paused game as a player loads one (F9, slot 1): what the notice said, and the vsyncs run since the load."""
-    slot = ROOT / "pc/save/states/slot1.snap"
-    kept_slot = slot.read_bytes() if slot.exists() else None
+    slot = snap.parent / "states/slot1.snap"  # (settings: the game's own folder of states)
     log = pathlib.Path(g.log)
     from_line = len(log.read_text(errors="replace").splitlines())
     slot.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(snap, slot)
     try:
-        shutil.copyfile(snap, slot)
         g.call("settings", apply="save_states 1")
         g.call("system", key="f9", down=True)
         g.call("system", key="f9", down=False)
@@ -626,10 +626,7 @@ def load_here(g, snap):
                 return said[-1], 0
         return "nothing", 0
     finally:
-        if kept_slot is None:
-            slot.unlink(missing_ok=True)
-        else:
-            slot.write_bytes(kept_slot)
+        slot.unlink(missing_ok=True)
 
 
 def goes_on(g, name, rows, at, passed):
@@ -667,6 +664,14 @@ def turning(out, pics):
                 save(f"{what}, vsync {v}")
     try:
         hold(3600, 1.0, 0.0, "turning in the field", 600)
+        before = g.call("camera_stick")
+        wild = dict(speed=1e9, zoom_max=1e9, zoom_speed=1e9, action_camera_room=1e9)  # what a settings file may say
+        g.call("camera_stick", **wild)
+        for y in (1.0, -1.0):
+            hold(60, 1.0, y, f"settings beyond every limit, zoom {y:+.0f}", 20)
+        swing(g)()
+        hold(120, 1.0, 1.0, "settings beyond every limit, an action", 20)
+        g.call("camera_stick", speed=before["speed"], zoom_max=before["zoom_max"], zoom_speed=before["zoom_speed"], action_camera_room=25)
         for framing in (0, 1):
             g.call("camera_stick", action_camera=framing)
             for y in (-1.0, 1.0):

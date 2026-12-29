@@ -90,7 +90,8 @@ saves the current slot, **F9** loads it, **F6** / **F7** choose the slot
 state, Previous slot, Next slot; settings `bind_key_state_save`,
 `bind_key_state_load`, `bind_key_state_slot_prev`, `bind_key_state_slot_next`
 and their `bind_pad_`, no gamepad button by default). The files are
-`pc/save/states/slot<N>.snap` (the format below); a load replaces the
+`pc/save/states/slot<N>.snap` (the format below; `ROOD_STATES_DIR` names
+another folder: every test's games have their own); a load replaces the
 running game in place (`pc_snapshot_load_now`, `pc/src/snapshot.c`). A line
 at the top of the picture, below HP and MP, says what happened ("Saved to slot 3"): the HUD
 element `notice`, which `rood.hud` draws ([docs/Extensions.md](docs/Extensions.md),

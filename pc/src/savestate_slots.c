@@ -2,7 +2,7 @@
  * save_states is on (off by default): the bound keys or gamepad buttons
  * (boot_controller.h PC_BIND_STATE_*: by default F5 saves the current slot,
  * F9 loads it, F6 / F7 choose the slot, 1-10) act on
- * pc/save/states/slot<N>.snap (snapshot.c's format). A state loads in the
+ * pc/save/states/slot<N>.snap (ROOD_STATES_DIR: another folder, a test's own; snapshot.c's format). A state loads in the
  * build that made it only (snapshot.c: the code key), so an update of the
  * game makes older states unloadable; the memory cards are not part of a
  * state.
@@ -19,6 +19,7 @@
 #include "game_clock.h" /* game time: pc_clock_seconds */
 #include "snapshot.h"    /* PC_SNAPSHOT_NOT_NOW */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
@@ -54,12 +55,16 @@ static void say(const char* fmt, int n)
     fprintf(stderr, "[savestate] %s\n", notice);
 }
 
-static void slot_path(char* out, size_t size) { snprintf(out, size, "pc/save/states/slot%d.snap", slot); }
+static void slot_path(char* out, size_t size)
+{
+    const char* folder = getenv("ROOD_STATES_DIR");
+    snprintf(out, size, "%.480s/slot%d.snap", folder && *folder ? folder : "pc/save/states", slot);
+}
 
 /* "Slot 3: 10-19 14:32", "Slot 3: empty", or that it cannot load. */
 static void describe_slot(void)
 {
-    char path[64], why[160];
+    char path[512], why[160];
     slot_path(path, sizeof path);
     struct stat st;
     if (stat(path, &st)) {
@@ -113,7 +118,7 @@ void pc_savestate_poll(void)
         return;
     int what = request;
     request = NONE;
-    char path[64], error[256];
+    char path[512], error[256];
     slot_path(path, sizeof path);
     if (what == SAVE) {
         const int status = pc_snapshot_point(path, error, (int)sizeof error);

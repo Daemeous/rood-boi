@@ -46,9 +46,8 @@ def main():
     autosnap, refused = out / "auto.snap", out / "refused.snap"
     for path in (autosnap, refused):
         path.unlink(missing_ok=True)
-    slot = ROOT / "pc/save/states/slot1.snap"
-    before = slot.stat().st_mtime_ns if slot.exists() else None
-    kept = slot.read_bytes() if slot.exists() else None  # (the player's own: put back if a failing build writes over it)
+    slot = out / "states/slot1.snap"  # (the test's own folder of states)
+    slot.unlink(missing_ok=True)
     failures = []
 
     def check(ok, message):
@@ -61,7 +60,7 @@ def main():
                 if line.startswith("[savestate] ")]
 
     game = checkpoints.launch_at("save_room", card=args.card, fast=True, log=log,
-                                 extra_env={"ROOD_SETTINGS": str(settings), "ROOD_AUTOSNAP": str(autosnap)})
+                                 extra_env={"ROOD_SETTINGS": str(settings), "ROOD_AUTOSNAP": str(autosnap), "ROOD_STATES_DIR": str(slot.parent)})
     try:
         game.call("settings", apply="save_states 1")
         check(game.call("snapshot", action="kind")["kind"] != "stack", "at the save room the field waits")
@@ -83,8 +82,7 @@ def main():
                 break
             time.sleep(0.05)
         check(game.status()["vsync"] == vsync0, "no vsync passed while the press was taken")
-        after = slot.stat().st_mtime_ns if slot.exists() else None
-        check(lines[-1:] == [NOTICE] and after == before, f"F5 there: the notice, no slot written ({lines})")
+        check(lines[-1:] == [NOTICE] and not slot.exists(), f"F5 there: the notice, no slot written ({lines})")
 
         game.call("snapshot", action="mark")
         game.store("vs_main_phaseFieldWait", 0)  # (marked at the same moment: the rewind lands there)
@@ -117,10 +115,6 @@ def main():
         check(refusals == 1, f"the RPC save's refusal is the log's only one: none for the waiting autosave ({refusals})")
     finally:
         game.close()
-        if kept is not None and (not slot.exists() or slot.stat().st_mtime_ns != before):
-            slot.write_bytes(kept)
-        elif kept is None:
-            slot.unlink(missing_ok=True)
     if failures:
         print(f"{len(failures)} check(s) failed")
         return 1

@@ -8,8 +8,7 @@ say so. One game at the save room with save_states 0, then:
 - F5 (save the slot) pressed and released twice: the notice that tells the
   player to enable save states in Options is said once per press (the game log's
   "[savestate]" lines), and nothing else is said;
-- the slot's file (pc/save/states/slot1.snap under the game's working
-  directory) is not written: it is absent or unchanged;
+- the slot's file (slot1.snap in the test's own ROOD_STATES_DIR) is not written: it is absent or unchanged;
 - F9 (load the slot): the same notice, and no load (the game's vsync goes on
   from where it was).
 """
@@ -40,7 +39,7 @@ def main():
     log = out / "game.log"
     settings = out / "settings.cfg"
     settings.write_text("save_states 0\n")
-    slot = ROOT / "pc/save/states/slot1.snap"
+    slot = out / "states/slot1.snap"
     before = slot.stat().st_mtime_ns if slot.exists() else None
     failures = []
 
@@ -54,7 +53,7 @@ def main():
                 if line.startswith("[savestate] ")]
 
     game = checkpoints.launch_at("save_room", card=args.card, fast=True, log=log,
-                                 extra_env={"ROOD_SETTINGS": str(settings)})
+                                 extra_env={"ROOD_SETTINGS": str(settings), "ROOD_STATES_DIR": str(slot.parent)})
     try:
         game.call("settings", apply="save_states 0")
         for _ in range(2):

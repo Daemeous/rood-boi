@@ -47,6 +47,7 @@ The game binaries are not rebuilt here (pc/tools/build_boot.py --arch 64, and
 when every selected suite passed.
 """
 import argparse
+import difflib
 import fcntl
 import hashlib
 import json
@@ -2426,6 +2427,17 @@ def default_args():
     return make_parser().parse_args([])
 
 
+def unknown_names(patterns, suites):
+    """What to say of each pattern no suite's name contains, with the closest real names: a run without it would pass unseen."""
+    names = [s.name for s in suites]
+    said = []
+    for p in patterns:
+        if not any(p in n for n in names):
+            near = difflib.get_close_matches(p, names, 3, 0.6)
+            said.append(f"no suite this run can take is named {p!r}" + (f"; the closest: {', '.join(near)}" if near else "") + " (--list names them all)")
+    return said
+
+
 def main():
     args = make_parser().parse_args()
     for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
@@ -2471,6 +2483,10 @@ def main():
     every = renderer_suites(args, mode)
     if args.renderer == "null":
         args.no_snapshots = True
+    unknown = unknown_names(args.patterns, every)
+    if unknown:
+        print("\n".join(unknown) + "\nnothing was run", file=sys.stderr)
+        return 2
     selected = [s for s in every
                 if (not args.patterns or any(p in s.name for p in args.patterns))
                 and not any(x in s.name for x in args.exclude)]
