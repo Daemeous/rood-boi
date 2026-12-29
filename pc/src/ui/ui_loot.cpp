@@ -2,6 +2,7 @@
 // Pure state like ui_shell.cpp: the bridge (loot_bridge.c) sets the snapshot
 // and carries out the requests; drawing is ui_loot_draw.cpp.
 #include "ui/ui_shell.h"
+#include "ui/ui_loot_state.h"
 #include "list_paging.h"
 #include <cstdio>
 #include <cstring>
@@ -9,7 +10,7 @@
 
 namespace {
 
-const int QUEUE = 16;
+const int QUEUE = pc_ui::PC_UI_LOOT_QUEUE;
 const char* const CATEGORY_IDS[PC_UI_ITEM_CATEGORIES] = {"weapons", "blades", "grips", "shields", "armor", "gems",
     "misc"};
 const char* const MODE_IDS[] = {"list", "organize", "confirm", "message", "bag", "bag_confirm", "bag_actions",
@@ -23,31 +24,12 @@ const int STEPS[3] = {1, 10, 100}; // _discardMenu discardSteps
 const char* const ASK_IDS[] = {"disassemble", "consolidate", "leave", "keys", "empty", "overflow"};
 const char* const ORG_IDS[] = {"organize", "disassemble", "consolidate", "ext"};
 
-struct Mouse {
-    int hover_kind = PC_UI_MOUSE_NONE, hover_index = 0;
-    int click_kind = PC_UI_MOUSE_NONE, click_index = 0;
-    float wheel = 0;
-};
-
-struct State {
-    bool visible = false;
-    int mode = PC_UI_LOOT_LIST;
-    int cursor = 0;
-    int menu = 0;          // ORGANIZE entry / CONFIRM 0 Yes 1 No
-    int ask = PC_UI_LOOT_ASK_LEAVE;
-    int bag_category = PC_UI_IC_WEAPON;
-    int bag_cursor[PC_UI_ITEM_CATEGORIES] = {};
-    int bag_record = -1;   // BAG_CONFIRM: the record asked about
-    int bag_menu = 0;      // BAG_ACTIONS: the focused action
-    int confirm_kind = PC_UI_ITA_DISCARD; // BAG_CONFIRM: what it confirms
-    int count = 0, count_max = 0, step = 0; // BAG_QUANTITY: the quantity picker
-    int sort = 0;          // BAG_SORT: the stat's row
-    int move_from = -1;    // BAG_MOVE: the row being moved
-    bool emptied = false;  // the empty message was shown (the list came empty)
-    pc_ui_request queue[QUEUE] = {};
-    int q_head = 0, q_count = 0;
-    Mouse mouse;
-} s;
+// The view (its mode, cursors, queued requests) is game state, kept with the shell's (ui_shell_state.cpp, host-owned:
+// the engine library holds no saved state): a save state taken on the screen resumes on it as it was. model and bag
+// are the bridge's copies of what the game holds, made again on a resume (loot_bridge.c).
+using State = pc_ui::LootView;
+using Mouse = pc_ui::LootMouse;
+State& s = pc_ui::pc_ui_loot_view;
 pc_ui_loot model;
 pc_ui_items bag;
 

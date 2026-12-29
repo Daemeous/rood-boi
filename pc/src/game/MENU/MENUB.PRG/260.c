@@ -1,4 +1,5 @@
 #include "pc/src/item_catalog.h"
+#include "pc/src/snapshot.h"
 #ifdef ROOD_PC
 #include "pc/src/widescreen.h"
 #endif
@@ -46,6 +47,11 @@ static _lootListItem* _lootList;
 static _lootListItem* _lootListWorkingCopy;
 static vs_main_inventory_t* _inventory;
 static vs_main_inventory_t* _inventoryBackup;
+/* (one heap block while the loot screen is up: the inventory, its backup and the two loot lists) */
+PC_SNAPSHOT_POINTERS(_lootList, 1);
+PC_SNAPSHOT_POINTERS(_lootListWorkingCopy, 1);
+PC_SNAPSHOT_POINTERS(_inventory, 1);
+PC_SNAPSHOT_POINTERS(_inventoryBackup, 1);
 static char _showInventory;
 static u_char _inventoryCapacityFlyinTimer;
 static char _showLoot;

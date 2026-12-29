@@ -2,6 +2,7 @@
 // Pure state; the bridge (workshop_bridge.c) carries out the requests and
 // fills the snapshot, ui_workshop_draw.cpp draws it.
 #include "ui/ui_workshop.h"
+#include "ui/ui_workshop_state.h"
 #include "ui/workshop_screen.h"
 #include "button_prompts.h"
 #include <cstdio>
@@ -34,28 +35,16 @@ enum {
     T_SELECT_SHIELD = 77, T_SELECT_ARMOR = 78, T_CANCEL_COMBINE_CONFIRM = 86
 };
 
-struct Ws {
-    int mode = PC_UI_WS_ROWS;
-    int flow = -1;
-    int row = 0;                // the command list
-    int cursor = 0;             // the open list's or slot menu's row; CONFIRM: 0 Yes, 1 No
-    int target_cursor = 0;      // TARGET's row, kept while deeper
-    int target_list = -1, target = -1; // the record a flow works on (SLOTS, NAME, CONFIRM)
-    int blade = -1, grip = -1, gems[3] = {-1, -1, -1}; // ASSEMBLE: records
-    int combine = 0, first = -1, second = -1;          // COMBINE: category, records
-    int pending[3] = {-1, -1, -1};                     // SLOTS: gem records per slot
-    int pick = PC_UI_WSP_BLADE, pick_slot = 0, owner_cursor = 0; // PICK: what it fills, where it came from
-    int confirm_kind = -1;
-    unsigned char field[NAME] = {};
-    int name_cursor = 0, grid_row = 0, grid_col = 0;
-    bool keyboard = false, assembling = false;
-    bool gems_edited = false;   // SLOTS: a slot was changed on this visit (the original attaches and re-equips live)
-    int message = 0;            // ticks left of the refused line
-} w;
+// The view (its flow, cursors, choices, the name being typed) is game state, kept with the shell's
+// (ui_shell_state.cpp, host-owned: the engine library holds no saved state): a save state taken on the screen resumes
+// on it as it was, in a new process or loaded in this one. model is the bridge's copy of what the game holds, made
+// again every tick the screen shows (workshop_bridge.c).
+using Ws = pc_ui::WorkshopView;
+Ws& w = pc_ui::pc_ui_workshop_view;
 // the state before the last change request was sent: a refused request comes back to it (the flow, its
 // choices and the name as they were), as the original's screen stays where it was on a refusal
-Ws before;
-bool before_valid = false;
+Ws& before = pc_ui::pc_ui_workshop_before;
+bool& before_valid = pc_ui::pc_ui_workshop_before_valid;
 
 pc_ui_workshop model;
 bool model_valid = false;

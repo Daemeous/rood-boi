@@ -52,7 +52,7 @@ ap.add_argument("--out")
 ap.add_argument("--lanes", default="words,identity,repeat,corrupt,door,oversize,layer,chain")
 ap.add_argument("--words-against", help="words lane: also read its words with another build's symbols (one whose statics "
                 "moved): the same words read there are equal")
-args = ap.parse_args()
+args = ap.parse_args() if __name__ == "__main__" else ap.parse_args([])  # (imported for its tables: the defaults)
 if args.binary:
     os.environ["ROOD_BINARY"] = str(pathlib.Path(args.binary).resolve())
 # Every game boots to the title: a resumed checkpoint has the game's memory but not all of the host units' statics a

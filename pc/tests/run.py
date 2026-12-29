@@ -163,6 +163,9 @@ def suites(args, mode="egl"):
                   ROOT / "pc/src/state_diff.c", ROOT / "pc/src/snapshot.c", ROOT / "pc/src/input_record.c"]),
         Suite("ps1_address_lint", [PY, str(ROOT / "pc/tools/ps1_address_lint.py")], 60, binary=None,
               note="the PS1 addresses and guest-pointer helpers in the game's code may only go down"),
+        Suite("snapshot_pointer_lint", [PY, str(ROOT / "pc/tools/snapshot_pointer_lint.py")], 60, gpu=False,
+              note="every pointer word in the saved statics is registered, a codec's or has a named reason (the build "
+                   "checks it too)", sources=[ROOT / "pc/names/snapshot_pointer_reasons.tsv", ROOT / "pc/src/snapshot.c"]),
         Suite("lua_stub_static", [PY, str(TESTS / "lua_stub_test.py"), "--static"], 60, binary=None, gpu=False,
               note="the editor's type stub (pc/docs/lua) against the host's list of its functions (lua_api_table.cpp), no "
                    "game: every quick lane, so a module added without its stub fails at once"),
@@ -347,6 +350,10 @@ def suites(args, mode="egl"):
               note="64-bit: a state saved in a cast's early windows (instance before particles, pool before the instance, a "
                    "sound stream) resumes with the effects relocated, the heap elsewhere, equal to the uninterrupted cast; a "
                    "renderer whose payload has no layout still resumes on the stack"),
+        Suite("snapshot_held_words_smoke", [PY, str(TESTS / "snapshot_held_words_smoke.py")], 600,
+              note="64-bit: a state saved while a static holds a heap block for a few vsyncs (the move into and out of first "
+                   "person, a chest's loot, the loot menu after a fight in classic and modern UI, a training spawn, an "
+                   "orbiting boss) resumes with the heap elsewhere, equal to the uninterrupted game"),
         Suite("capture_pure_smoke", [PY, str(TESTS / "capture_pure_smoke.py")], 300,
               note="a screenshot does not change the game: the state hash before equals the hash after, and the game run on from a mark "
                    "equals with or without one"),

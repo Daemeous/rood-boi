@@ -92,17 +92,21 @@ static inline int snapshot_actor_model(char* arena, const char* free_root, size_
         object.bytes - offset, layout, !(allegiance & 0x10), encode);
 }
 
-/* The roster, the player root and a room's pending spawn may alias the same actor allocation. The model,
+/* The roster, the player root and a room's pending spawns (an enemy's, vs_actors_spawnRoomEnemy, and an object's waiting
+ * for its data slot, vs_field_spawnRoomActors) may alias the same actor allocation. The model,
  * stats and equipment pointers in the actor header are interior links to
  * that allocation. The model's own links have separate owners. */
 static inline int snapshot_actor_links(char* arena, const char* free_root, char* roster,
-    char* player, char* pending, uintptr_t base, snapshot_actor_layout layout, int active, int encode)
+    char* player, char* pending, char* pending_object, uintptr_t base, snapshot_actor_layout layout, int active, int encode)
 {
     size_t units = snapshot_heap_capacity() / VS_HEAP_UNIT - 1;
-    snapshot_actor_allocation actors[SNAPSHOT_ACTOR_SLOTS + 2];
+    snapshot_actor_allocation actors[SNAPSHOT_ACTOR_SLOTS + 3];
     size_t count = 0;
-    for (size_t i = 0; i <= SNAPSHOT_ACTOR_SLOTS + 1; i++) {
-        char* field = i == SNAPSHOT_ACTOR_SLOTS ? player : i > SNAPSHOT_ACTOR_SLOTS ? pending : roster + i * sizeof(uintptr_t);
+    for (size_t i = 0; i <= SNAPSHOT_ACTOR_SLOTS + 2; i++) {
+        char* field = i < SNAPSHOT_ACTOR_SLOTS ? roster + i * sizeof(uintptr_t)
+            : i == SNAPSHOT_ACTOR_SLOTS        ? player
+            : i == SNAPSHOT_ACTOR_SLOTS + 1    ? pending
+                                               : pending_object;
         uintptr_t id;
         if (!snapshot_heap_payload_id(field, base, units, encode, &id))
             return 0;

@@ -25,6 +25,7 @@
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h"
 #include "../../pc/src/game/SLUS_010.40/main.h"
 #include "asset_catalog.h"
+#include "snapshot.h"
 
 extern int snprintf(char*, unsigned long, const char*, ...);
 extern int sscanf(const char*, const char*, ...);
@@ -187,13 +188,20 @@ static struct {
     vs_battle_actor* remove_actor;
     D_800F4538_t* remove_record;
 } job = { .last_slot = -1 };
+/* (the ZUD in the game's heap, which the object-data queue reads from while the job drains, and the actors: places in a
+   save state) */
+PC_SNAPSHOT_POINTERS(job.zud, 1);
+PC_SNAPSHOT_POINTERS(job.actor, 1);
+PC_SNAPSHOT_POINTERS(job.remove_actor, 1);
+PC_SNAPSHOT_POINTERS(job.remove_record, 1);
 
 static D_800F4538_t* record_at(int slot) { return slot >= 0 && slot < 17 ? vs_actors_actorRecords[slot] : NULL; }
 static int slot_free(int slot) { return slot > 0 && slot < 16 && !vs_battle_actors[slot] && !record_at(slot); }
 
 static void finish(const char* message)
 {
-    free(job.zud);
+    if (job.zud)
+        vs_main_freeHeapR(job.zud);
     job.zud = NULL;
     job.phase = IDLE;
     snprintf(job.message, sizeof job.message, "%s", message);
@@ -361,9 +369,16 @@ int pc_enemy_spawn_request(int entry, const int cell[2], const int place[2], int
         return snprintf(why, size, "(%d, %d) is outside the room's %d x %d tiles", x, z, _zoneContext.tileColumns,
                    _zoneContext.tileRows), 0;
     unsigned bytes = 0;
-    unsigned char* zud = pc_asset_load(table[entry].zud, &bytes);
-    if (!zud)
+    unsigned char* read = pc_asset_load(table[entry].zud, &bytes);
+    if (!read)
         return snprintf(why, size, "%s could not be read", table[entry].zud), 0;
+    /* (in the game's heap, as a room's ZUD is: the queue's places in it are state a save holds) */
+    unsigned char* zud = vs_main_allocHeapR(bytes);
+    if (zud)
+        memcpy(zud, read, bytes);
+    free(read);
+    if (!zud)
+        return snprintf(why, size, "no room in the heap for %s (%u bytes)", table[entry].zud, bytes), 0;
     const entry_t* t = &table[entry];
     memcpy(&job.data, t->data, RECORD);
     memset(job.spawn.bytes, 0, SPAWN);

@@ -377,20 +377,26 @@ HOST_UNITS = STATE_HOST_UNITS | {"snapshot", "state_diff", "state_rewind", "save
                                  "memory_card", "save_store", "game_save", "input_record", "charge_skip", "audio_output", "engine_host", "render_state", "draw_items",
                                  "action_driver", "imgui_status_catalog", "imgui_ui_shell_state", "host_thread", "rpc_transport", "game_clock", "input_latency", "image_table"}
 engine_units = {}  # --engine-library: object -> its compile command (position-independent)
+engine_side = set()  # every build: the objects that are the engine library's in --engine-library (no saved state may be in them)
 host_units = {}  # --engine-library: the host's other compiled units -> command (engine_lib.py reads their headers)
 
 
 def library_args(args):
-    """--engine-library: an engine unit's command compiles it position-
-    independent (-fPIC), C++ without unique symbols (a library with one is
-    never unloaded by glibc); the command is kept for engine_lib.py."""
-    if not engine_library or "-c" not in args:
+    """Notes an engine unit (engine_side, every build). --engine-library: its
+    command compiles it position-independent (-fPIC), C++ without unique
+    symbols (a library with one is never unloaded by glibc); the command is
+    kept for engine_lib.py."""
+    if "-c" not in args:
         return args
     obj = pathlib.Path(args[args.index("-o") + 1])
     if any(str(a).endswith(".i") for a in args):
         return args  # the game's (preprocessed) units: their headers come from the preprocessing
     if obj.stem in HOST_UNITS or obj.stem.startswith("spu_"):
-        host_units[obj] = args
+        if engine_library:
+            host_units[obj] = args
+        return args
+    engine_side.add(obj)
+    if not engine_library:
         return args
     args = ["-fPIC" if a == "-fpie" else a for a in args]
     if args[0] == "g++":
@@ -2862,6 +2868,17 @@ if arch64:
     pin_script, key_source = generate_snapshot_layout(linked, pinned, 0x18000000, 8, out)
     run(["gcc", *flags, "-c", str(key_source), "-o", str(out / "snapshot_key.o")])
     pin_args = [str(out / "snapshot_key.o"), "-Wl,-T," + str(pin_script)]
+if not engine_library and not coff:
+    # The engine library's units hold no saved state (engine_boundary.py, which --engine-library checks too): a saved
+    # static in one fails every build, not only the split one.
+    import engine_boundary
+
+    try:
+        for o in objects:
+            if o in engine_side:
+                engine_boundary.check_saved_sections(o)
+    except RuntimeError as e:
+        raise SystemExit(f"engine library boundary: {e}")
 if engine_library:
     # The development split (pc/docs/plans/2026-10-19-engine-reload.md): the
     # host executable (the game, its state, SDL, NRD, the loader) and the
@@ -3020,6 +3037,11 @@ if arch64:
     # this very link, beside the executable.
     sys.path.insert(0, str(root / "pc/tools"))
     write_layout(out / "rood_battle_probe")
+    # Every pointer word in the saved statics is registered, a codec's or has a named reason (snapshot_pointer_lint.py).
+    import snapshot_pointer_lint
+    problems = snapshot_pointer_lint.check(out / "rood_battle_probe")
+    if problems:
+        raise SystemExit("snapshot_pointer_lint:\n  " + "\n  ".join(problems))
     finish(out / "rood_battle_probe", out / "objects.txt", report, out / "report.json", out / "lp64_imports.json",
            str(out / "rood_battle_probe") + ".layout")
     raise SystemExit(0)  # the probes below are 32-bit host programs

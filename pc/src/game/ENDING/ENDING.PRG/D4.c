@@ -292,6 +292,8 @@ extern int _incrementingMapCompletion;
 extern u_char _riskbreakerRanks[16][4];
 extern u_char* vs_ending_creditsDecodeBackreferenceCursor;
 extern u_char* vs_ending_creditsDecodeInputCursor;
+/* (the decode yields at its budget, its input a place in the queued compressed image across vsyncs) */
+PC_SNAPSHOT_POINTERS(vs_ending_creditsDecodeInputCursor, 1);
 extern u_char* vs_ending_creditsDecodeOutputCursor;
 extern u_char vs_ending_creditsDecodeFillByteZero;
 extern u_char vs_ending_creditsDecodeFillByteOne;

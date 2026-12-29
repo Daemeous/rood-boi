@@ -156,6 +156,7 @@ int pc_ui_bestiary_model_busy(void);
 int pc_ui_loot_begin(void);
 int pc_ui_loot_frame(const pc_ui_input* in);
 void pc_ui_loot_abandon(int reset);
+void pc_ui_loot_state_replaced(void);
 
 /* map_bridge.c: the Map frame around the game's map screen (MENU5) */
 void pc_ui_map_arm(void);
@@ -316,6 +317,11 @@ void pc_ui_menu_heartbeat(void)
         return;
     abandon();
 }
+
+/* A save state replaced the game (snapshot.c: a resume, or a load in this process). The modern screens' views are game
+ * state (ui_shell_state.cpp, ui_loot.cpp, ui_workshop.cpp); what the bridges copy from the game only once a session
+ * is made again from the state's (the other bridges' copies are made every tick their screen shows). */
+void pc_ui_state_replaced(void) { pc_ui_loot_state_replaced(); }
 
 /* main.c: the game enters the title or a new battle (vs_main_resetGame,
  * the soft reset; _enterPhase). The battle loop is gone:

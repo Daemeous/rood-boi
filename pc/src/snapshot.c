@@ -370,6 +370,15 @@ PC_SNAPSHOT_POINTERS(_etmData, 1);
  * read to its last upload, about a dozen vsyncs of the hold). */
 extern void* vs_effects_textureLoadBuffer __attribute__((weak));
 PC_SNAPSHOT_POINTERS(vs_effects_textureLoadBuffer, 1);
+/* Heap blocks held across vsyncs by a plain pointer (their contents hold no pointer): the camera's move into or out of the
+ * first-person view (init_battle_camera_transition.zig, freed when it ends), an orbiting boss's state
+ * (alloc_detour_record.zig, held for the fight), and the chest's loot being taken (a place in the room's trigger records). */
+extern void* vs_battle_cameraTransition __attribute__((weak));
+extern void* vs_battle_aiArenaOrbit __attribute__((weak));
+extern void* vs_menu_frameworkLootEntry __attribute__((weak));
+PC_SNAPSHOT_POINTERS(vs_battle_cameraTransition, 1);
+PC_SNAPSHOT_POINTERS(vs_battle_aiArenaOrbit, 1);
+PC_SNAPSHOT_POINTERS(vs_menu_frameworkLootEntry, 1);
 /* snapshot_key.c (build_boot.py, 64 bits): the game's code and state layout. */
 extern const unsigned long long pc_snapshot_code_key __attribute__((weak));
 extern const unsigned long long pc_snapshot_layout_key __attribute__((weak));
@@ -547,6 +556,7 @@ extern void pc_scene_camera_state_save(void* out) __attribute__((weak));
 extern void pc_scene_camera_state_load(const void* in) __attribute__((weak));
 extern void pc_gte_clear_projection_log(void) __attribute__((weak));
 extern void pc_photo_state_replaced(void) __attribute__((weak));
+extern void pc_ui_state_replaced(void) __attribute__((weak)); /* ui/menu_bridge.c */
 extern int pc_camera_stick_file_size(void) __attribute__((weak)); /* camera_stick.c: the view drawn, what it goes on from (CHUNK_VIEW) */
 extern void pc_camera_stick_file_save(void* out, unsigned vsync) __attribute__((weak));
 extern int pc_camera_stick_file_check(const void* in, char* why, int size) __attribute__((weak));
@@ -670,6 +680,7 @@ struct vs_battle_actor;
 extern struct vs_battle_actor* vs_battle_actors[SNAPSHOT_ACTOR_SLOTS] __attribute__((weak));
 extern struct vs_battle_actor* vs_battle_characterState __attribute__((weak));
 extern struct vs_battle_actor* vs_actors_pendingSpawn __attribute__((weak)); /* (an actor read in for a room's spawn, before it joins the roster) */
+extern struct vs_battle_actor* vs_field_pendingRoomObject __attribute__((weak)); /* (a room's object actor, waiting for a data slot) */
 extern const snapshot_actor_layout pc_snapshot_actor_layout __attribute__((weak));
 
 struct vs_battle_wepModels;
@@ -796,7 +807,7 @@ static int ranges(range* out)
 
 enum {
     LINK_HEAP, LINK_HEAP_HEAD, LINK_EMPTY_HEAD, LINK_IN_GAME, LINK_LOOT_HEAD, LINK_LOOT_MENU,
-    LINK_EVENT_OPCODES, LINK_CD_QUEUE, LINK_ACTOR_ROSTER, LINK_PLAYER, LINK_PENDING_SPAWN,
+    LINK_EVENT_OPCODES, LINK_CD_QUEUE, LINK_ACTOR_ROSTER, LINK_PLAYER, LINK_PENDING_SPAWN, LINK_PENDING_OBJECT,
     LINK_EVENT_SCRIPT, LINK_EVENT_VIBRATION, LINK_EVENT_SKIP, LINK_EVENT_SKIP_OPCODES,
     LINK_EVENT_THREADS, LINK_EVENT_RETURN, LINK_EVENT_CHAINED, LINK_EVENT_DOORS, LINK_EVENT_CLEARED,
     LINK_EVENT_BASE, LINK_EVENT_JUMP, LINK_EVENT_DIALOG, LINK_EVENT_STYLES, LINK_EVENT_PATTERNS,
@@ -996,6 +1007,7 @@ static void link_field_table(link_field* out)
         [LINK_ACTOR_ROSTER] = { (uintptr_t)vs_battle_actors, sizeof(vs_battle_actors) },
         [LINK_PLAYER] = { (uintptr_t)&vs_battle_characterState, sizeof(vs_battle_characterState) },
         [LINK_PENDING_SPAWN] = { (uintptr_t)&vs_actors_pendingSpawn, sizeof(vs_actors_pendingSpawn) },
+        [LINK_PENDING_OBJECT] = { (uintptr_t)&vs_field_pendingRoomObject, sizeof(vs_field_pendingRoomObject) },
     };
     memcpy(out, fields, sizeof fields);
 }
@@ -1143,10 +1155,11 @@ static const char* heap_objects(char** fields, int encode)
             REFUSE("invalid battle loot links");
     }
     if (vs_battle_actors && &vs_battle_characterState && &pc_snapshot_actor_layout) {
-        if (!fields[LINK_ACTOR_ROSTER] || !fields[LINK_PLAYER] || !fields[LINK_PENDING_SPAWN] || !fields[LINK_IN_GAME])
+        if (!fields[LINK_ACTOR_ROSTER] || !fields[LINK_PLAYER] || !fields[LINK_PENDING_SPAWN] || !fields[LINK_PENDING_OBJECT] ||
+            !fields[LINK_IN_GAME])
             return "missing battle actor roots";
         if (!snapshot_actor_links(fields[LINK_HEAP], fields[LINK_HEAP_HEAD],
-                fields[LINK_ACTOR_ROSTER], fields[LINK_PLAYER], fields[LINK_PENDING_SPAWN], ROOD_HEAP_BASE,
+                fields[LINK_ACTOR_ROSTER], fields[LINK_PLAYER], fields[LINK_PENDING_SPAWN], fields[LINK_PENDING_OBJECT], ROOD_HEAP_BASE,
                 pc_snapshot_actor_layout, active, encode))
             REFUSE("invalid battle actor links");
     }
@@ -1954,7 +1967,7 @@ static uint64_t layout_key(void) { return &pc_snapshot_layout_key ? pc_snapshot_
  * statics' layout moved with it, which the layout key also says), and a state is valid for one build of the game's code anyway. */
 #define OLD_FORMAT "save state format changed: make a new state"
 #define MAGIC "ROODSNAP"
-#define VERSION 51 /* The view drawn during an action is in the file (CHUNK_VIEW): a state from before has none, and an action resumed from it would be framed anew. (50: The target sphere's block and its target rows, the ending's credits blocks and results picture, the battle's object data slots and a room's pending spawn are places: a state from before holds them raw and is refused. 49: No state resumes on its saved game stack (C9, D4): the header keeps the floating-point control only, and a file holds no stack image. 48: The spawn job keeps the actor an RPC removal asked for (enemy_spawn.c), and the models' and weapons' textures are placed images whose slot follows them under a shared image: a state from before is refused. 47: The sound stream's chunk and loop are named places (sound_stream.c), not addresses: a state from before holds them raw and is refused. 46: The disc reads' polls are gone: the story scene's sound-wait counters (story_boot.c) went with them, so a state from before has another layout and is refused. 45: The zone's room and enemy tables are spans of files (main.h vs_main_FileSpan, 8 bytes each), not 12-byte copies: a state from before holds the old tables and is refused. 44: No overlay file is read: the program loads, the menus and the effect files open their modules, and the main menu's background has its own buffer; a state from before holds the loaders' reads and is refused. 43: The game holds its disc reads as handles (game_cd_queue.h vs_main_DiscRead: slot and generation), and the read pool keeps no destination: a state from before holds slot pointers and is refused. 42: The images the game loads into pages it shares over time (the help, the end screens, the card sheet, the GIM pictures) are placed images with a retirement count, not homes: a save state from before is refused (its screens' images would be missing). 41: The game camera of the moment is kept (CHUNK_CAMERA): a state from before it is refused, as it would load the Map without its afterimage's frames. 40: The images the host places (boot_sdk.c pc_image_live, T5 S4) are game state: a save state from before them is refused, not loaded without them. 39: The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. 38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.) */
+#define VERSION 52 /* More words held for a few vsyncs are places: the loot menus' blocks (MENUB's lists, the modern Loot screen's copy) and a chest's loot, the first-person move, an orbiting boss's state, a room object waiting for its slot, the interaction's trigger record, the queued gimmick animations, the credits' decode input and a training spawn's ZUD and actors: a state from before holds them raw and is refused. (51: The view drawn during an action is in the file (CHUNK_VIEW): a state from before has none, and an action resumed from it would be framed anew. 50: The target sphere's block and its target rows, the ending's credits blocks and results picture, the battle's object data slots and a room's pending spawn are places: a state from before holds them raw and is refused. 49: No state resumes on its saved game stack (C9, D4): the header keeps the floating-point control only, and a file holds no stack image. 48: The spawn job keeps the actor an RPC removal asked for (enemy_spawn.c), and the models' and weapons' textures are placed images whose slot follows them under a shared image: a state from before is refused. 47: The sound stream's chunk and loop are named places (sound_stream.c), not addresses: a state from before holds them raw and is refused. 46: The disc reads' polls are gone: the story scene's sound-wait counters (story_boot.c) went with them, so a state from before has another layout and is refused. 45: The zone's room and enemy tables are spans of files (main.h vs_main_FileSpan, 8 bytes each), not 12-byte copies: a state from before holds the old tables and is refused. 44: No overlay file is read: the program loads, the menus and the effect files open their modules, and the main menu's background has its own buffer; a state from before holds the loaders' reads and is refused. 43: The game holds its disc reads as handles (game_cd_queue.h vs_main_DiscRead: slot and generation), and the read pool keeps no destination: a state from before holds slot pointers and is refused. 42: The images the game loads into pages it shares over time (the help, the end screens, the card sheet, the GIM pictures) are placed images with a retirement count, not homes: a save state from before is refused (its screens' images would be missing). 41: The game camera of the moment is kept (CHUNK_CAMERA): a state from before it is refused, as it would load the Map without its afterimage's frames. 40: The images the host places (boot_sdk.c pc_image_live, T5 S4) are game state: a save state from before them is refused, not loaded without them. 39: The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. 38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.) */
 
 /* The name and section belong to the game's region, independent of its
  * address and position in the linker or overlay table. Ids start at 2
@@ -2768,6 +2781,8 @@ static void apply(prepared* p, const char* path, int replay_log)
     pc_movie_restore();
     if (pc_photo_state_replaced)
         pc_photo_state_replaced();
+    if (pc_ui_state_replaced)
+        pc_ui_state_replaced();
     if (pc_save_picture_restored)
         pc_save_picture_restored(); /* (a save's picture asked for in the abandoned timeline) */
     if (pc_hw_forget_timeline)

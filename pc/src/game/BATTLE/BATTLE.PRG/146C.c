@@ -736,6 +736,10 @@ extern u_short vs_field_roomAnimationTicks;
 vs_field_DoorMatchList vs_field_matchingDoorRecords;
 PC_SNAPSHOT_POINTERS(vs_field_matchingDoorRecords.values[0], 32); /* (the room's door sections) */
 vs_field_GimmickAnimationJob vs_field_gimmickAnimationQueue[8];
+/* (a queued gimmick animation's section, and the chest's or trap's record being interacted with: places in the room's
+   heap data, held across vsyncs) */
+PC_SNAPSHOT_FIELD_POINTERS(vs_field_gimmickAnimationQueue[0].target, 8, sizeof(vs_field_GimmickAnimationJob));
+PC_SNAPSHOT_POINTERS(vs_field_interactionFocus.triggerRecord, 1);
 extern short vs_field_pendingGimmickAnimationCount;
 extern u_short vs_field_triggerMarkerFrameTicks;
 extern int vs_field_backgroundGradientColors[5];

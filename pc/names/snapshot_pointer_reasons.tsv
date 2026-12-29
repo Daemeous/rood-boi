@@ -1,0 +1,92 @@
+# Why a pointer word in the saved statics needs no link (pc/tools/snapshot_pointer_lint.py): name, reason, what it points at.
+# Reasons: image (into the game image: code, read-only data, statics), call (set and cleared in one call), load (held only
+# in a load, no field wait), unwritten (no code stores to it).
+CONTEXT_NAMES	image	a const table of names
+NAMES	image	a const table of names
+QUIT_HELP	image	a const table of texts
+QUIT_ID	image	a const table of texts
+QUIT_TITLE	image	a const table of texts
+SCREENS	image	a const table of screens
+STATES	image	a const table of state names
+STATE_NAMES	image	a const table of state names
+category_reason	image	a const table of texts (abilities_bridge.c)
+school_names	image	a const table of names
+slot_words	image	a const table of words
+sortStats	image	a const table of the sort screens' stats
+sort_lists	image	a const table of the inventory's index lists
+stat_words	image	a const table of words
+success_words	image	a const table of words
+timing_words	image	a const table of words
+vcen_names	image	a const table of names
+lists	image	items_bridge.c: a const table of vs_main_inventoryIndices' lists
+_itemCategoryHeaders	image	a const table of texts
+_limbStatuses	image	a const table of texts
+_statCalculators	image	a table of functions
+_timeAttackReferenceTimes	image	a const table of texts
+pc_import_regions	image	the native imports' table: regions in the image's statics
+pc_text_sources	image	the disc texts' table: their homes in the statics
+pc_plg_entry_payloads	image	the effect plug-ins' payload layouts (read-only data)
+pc_ui_score_menu9_table	image	a const table (MENU9's data for the interface)
+_pcStatics	image	a const table of MENU7's statics for the interface
+F	image	container_bridge.c: F.m7, MENU7's const table (_pcStatics)
+m7	image	data_bridge.c: MENU7's const table (_pcStatics)
+host	image	the interface's provider table (menu_ext.c, workshop_screen.c: a const static)
+vs_audio_mixerCommandHandlers	image	a table of functions
+vs_audio_seqExtendedOpcodeHandlers	image	a table of functions
+vs_audio_seqOpcodeHandlers	image	a table of functions
+vs_battle_aiDetourStepHandlers	image	a table of functions
+vs_effects_scriptBehaviors	image	a table of functions
+vs_effects_scriptOpcodeHandlers	image	a table of functions
+vs_field_roomEffectOpcodeHandlers	image	a table of functions
+vs_field_textureEffectHandlers	image	a table of functions
+vs_render_gimLayerDrawRoutines	image	a table of functions
+vs_battle_limbNames	image	a const table of names
+vs_mainMenu_inventoryIndices	image	the inventory's index lists (vs_main_inventoryIndices, a static)
+vs_menu_containerCategoryLabels	image	a const table of texts
+vs_menu_containerStorageNames	image	a const table of texts
+_gazetteRows	image	each row's title and description: MENU9's text tables
+_charTable	image	the rename screen's character table (MENU8's text)
+_creditsBytestreamHead	image	a place in the credits script (vs_ending_creditsScriptBytes, a static)
+vs_ending_creditsDecodeOutputCursor	image	a place in the illustration's TIM workspace (a static region)
+vs_ending_creditsDecodeBackreferenceCursor	image	a place in the illustration's TIM workspace (a static region)
+_nativePendingStorage	image	the resident storage or pc_native_loaded_storage (statics)
+_pcArrowState	image	the screen's own arrowState (a static)
+_pcPalingText	image	_paling (MENU5's text, a static)
+_saveFileInfo	image	_pcFiles (a static)
+currentMatrix	image	libgte's matrix stack (a static)
+driver_tick	image	the sound driver's tick function
+g_Sound_LfoTable	image	vs_audio_lfoWaves (statics; 25AC.c checks it)
+g_Sound_SfxMetadataTable	image	a place in _sfxData (a static)
+g_Sound_SfxProgramData	image	a place in _sfxData (a static)
+g_Sound_SfxProgramOffsets	image	a place in _sfxData (a static)
+g_Sound_VoiceChannelConfigs	image	the music and sound channels' configs (statics)
+g_pActiveMusicConfig	image	vs_audio_seqPrimaryMusicConfig or the saved config (statics)
+g_pSavedMousicConfig	image	a music config (a static)
+g_pSecondaryMusicChannels	image	vs_audio_seqSavedMusicChannels (a static)
+vs_g_Sound_pMusicSoudChannels	image	g_ActiveMusicChannels (a static)
+vs_audio_noSavedMusicConfig	image	a read-only config whose links name statics
+vs_audio_samplesBankStream	image	its instrument cursor: a place in g_InstrumentInfo (a static)
+vs_battle_actionSelection	image	vs_menu_frameworkActionSelection (a static)
+vs_battle_stringContext	image	the menus' strings: the actions' names, the menus' text tables and the item texts (statics)
+vs_effects_screenEffectOverlay	image	vs_effects_screenOverlayState (a static)
+vs_menu_activeTextBoxOrderingTable	image	a page of vs_menu_textBoxOrderingTables (a static)
+vs_mainMenu_weapons	image	vs_main_inventory's or the resident storage's list (statics)
+vs_mainMenu_blades	image	vs_main_inventory's or the resident storage's list (statics)
+vs_mainMenu_grips	image	vs_main_inventory's or the resident storage's list (statics)
+vs_mainMenu_shields	image	vs_main_inventory's or the resident storage's list (statics)
+vs_mainMenu_armor	image	vs_main_inventory's or the resident storage's list (statics)
+vs_mainMenu_gems	image	vs_main_inventory's or the resident storage's list (statics)
+vs_menuD_containerData	image	a part of the resident storage (pc_resident_working_storage, a static)
+vs_menu_containerOtherStorage	image	a part of the resident storage (pc_resident_working_storage, a static)
+vs_menu_inventoryStorage	image	the resident storage (pc_resident_working_storage, a static)
+_spellIds	unwritten	its initial value: the spell id tables (statics)
+vs_field_gimmickModelTemplates	unwritten	its initial value: the three object models' templates (statics)
+vs_battle_puzzleTimerTextPointer	unwritten	its initial value: the timer's text (a static)
+vs_ending_creditsIllustrationTimWorkspace	unwritten	its initial value: the TIM workspace (a static region)
+vs_field_auxiliaryActor	unwritten	only read (vs_field_unloadCurrentRoom): no code stores an actor in it
+battle_5BF94___pcFadeOt	call	a text box's fade: set and cleared in one draw (render_text_immediate.zig)
+battle_5BF94___pcFadeStart	call	a text box's fade: set and cleared in one draw (render_text_immediate.zig)
+drawing_tag	call	set and cleared around one item's drawing (boot_runtime.c)
+drawing_key	call	set and cleared around one item's drawing (boot_runtime.c item_enter .. item_end)
+loot_inventory	call	set and cleared around one plug-in query (lua_api_menu_ext.cpp)
+_ashleyPendingActor	load	INITBTL's load: allocated and registered before the battle's field wait

@@ -83,6 +83,7 @@
  *
  * Each request is refused (the invalid sound) when it does not name the row
  * the screen saw (its record), as the other screens' requests. */
+#include "../snapshot.h"
 #include "common.h"
 #include "../../../pc/src/game/BATTLE/BATTLE.PRG/146C.h"
 #include "../../../pc/src/game/BATTLE/BATTLE.PRG/30DB0.h"
@@ -157,8 +158,16 @@ static struct {
     int dirty;                      /* the list, the loot's inventory or the bag changed: rows refilled */
     int focus;                      /* the focus the focused row's texts and card were filled for */
 } L;
+/* (the screen's heap block while it is up: places in a save state) */
+PC_SNAPSHOT_POINTERS(L.inventory, 1);
+PC_SNAPSHOT_POINTERS(L.backup, 1);
+PC_SNAPSHOT_POINTERS(L.list, 1);
+PC_SNAPSHOT_POINTERS(L.working, 1);
 
 static pc_ui_loot snap __attribute__((section(".data.rood_host"))); /* (a host copy of what the game holds, made each frame: not the game's memory) */
+static int snap_made __attribute__((section(".data.rood_host"))); /* snap (and the shell's copies of it) made from the
+                                                                    * game as it is: cleared when a state replaces it */
+static void remake(void);
 static vs_main_inventory_t swap_buf; /* _populateLootItem's swap, host side */
 
 /* ---- MENUB, ported (260.c) ---- */
@@ -1392,12 +1401,31 @@ int pc_ui_loot_begin(void)
     L.empty = L.count == 0;
 
     pc_ui_loot_open();
+    remake();
+    return 1;
+}
+
+/* The snapshot and the shell's copies of it, made whole from what the game holds (the session's start, or its first
+ * tick in a process that resumed it). */
+static void remake(void)
+{
     fill_texts();
     L.dirty = 1;
     L.focus = -2;
     fill();
     fill(); /* the focus the first snapshot gave the shell */
-    return 1;
+    if (L.bag)
+        pc_ui_loot_set_bag(pc_ui_items_bag(1));
+    snap_made = 1;
+}
+
+/* A save state replaced the game (snapshot.c, a resume or a load in this process): the snapshot is of the game before.
+ * On the screen, it is made from the state's at once (before the first frame draws). */
+void pc_ui_loot_state_replaced(void)
+{
+    snap_made = 0;
+    if (L.active)
+        remake();
 }
 
 /* One tick: the shell's tick (on the snapshot the last tick left), its
@@ -1408,6 +1436,8 @@ int pc_ui_loot_frame(const pc_ui_input* in)
     pc_ui_request r;
     if (!L.active)
         return 1;
+    if (!snap_made) /* a save state resumed or loaded on the screen: the shell's view is the state's, its copies are made */
+        remake();
     if (L.closing)
         return close_step();
     pc_ui_loot_tick(in);
