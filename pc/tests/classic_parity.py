@@ -900,12 +900,16 @@ def main():
     parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="logs and reports (default pc/build/tests/classic_parity)")
     parser.add_argument("--renderer", choices=["null", "vulkan"], default="null")
-    parser.add_argument("--kind", default="status,chain,gauges,figure,status_icons,battle_mode,ability_icons,buff,damage,actor_word,timer,emote,text_frame,text_band,box_text,image,target_row,target_line,target_marker,menu_row,menu_cursor,menu_command,menu_tabs,menu_background,option_value,items_category,items_status_button,equip_stats,dp_pp_bars,gem_slots,stat_page,ok_mark,storage_buttons,storage_counts,loot_capacities,discard_count,rename_grid,rename_box,file_menu,file_element,menuf,menuf_load", help="the kinds to check (comma-separated)")
+    parser.add_argument("--kind", default=",".join(KINDS), help="the kinds to check (comma-separated)")
+    parser.add_argument("--group", choices=sorted(GROUPS),
+                        help="the kinds of one of the run's games (GROUPS; their own processes, so the groups can run at once)")
     parser.add_argument("--candidate", action="store_true", help="explicitly opt in ability_icons before its default is gated")
     parser.add_argument("--file-lists", action="store_true",
                         help="only the file lists that read and swap a palette (the title's LOAD, the game over's LOAD, Data's "
                              "SAVE): the file kinds' state parity, nothing else")
     args = parser.parse_args()
+    if args.group:
+        args.kind = ",".join(GROUPS[args.group])
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)
         return 77
@@ -918,6 +922,19 @@ def main():
 
 
 OPENING = ("emote", "text_frame", "box_text")  # the kinds the opening shows (first_bubble): actors, the duke's talk bubble
+KINDS = tuple("status,chain,gauges,figure,status_icons,battle_mode,ability_icons,buff,damage,actor_word,timer,emote,text_frame,text_band,box_text,image,target_row,target_line,target_marker,menu_row,menu_cursor,menu_command,menu_tabs,menu_background,option_value,items_category,items_status_button,equip_stats,dp_pp_bars,gem_slots,stat_page,ok_mark,storage_buttons,storage_counts,loot_capacities,discard_count,rename_grid,rename_box,file_menu,file_element,menuf,menuf_load".split(","))
+
+
+def _groups():
+    """The run's kinds by the games that check them (run: each phase is a game of its own, its checks its kinds'):
+    the menus' (the file screens, the ending's MENUF and the menu tour), the scenes' (a new game's image, the targeting
+    marker's fight, the opening) and the save room's battle HUD (with its default, fallback and state proofs). Every
+    kind in exactly one; run.py runs them as suites of their own, at the same time."""
+    menus = tuple(k for k in KINDS if k in MENUS)
+    scenes = tuple(k for k in KINDS if k in ("image", "target_marker") or k in OPENING)
+    battle = tuple(k for k in KINDS if k not in menus and k not in scenes)
+    assert sorted(menus + scenes + battle) == sorted(KINDS) and set(MENUS) <= set(KINDS)
+    return {"battle": battle, "menus": menus, "scenes": scenes}
 
 
 def tour_text_frame(g, check, counters):
@@ -4738,6 +4755,9 @@ def state_parity(g, check, ticks=120, ability_hold=True):
           f"state parity: {result.get('ticks')} of {result.get('recorded')} vsyncs the same (rood.classic drew "
           f"{lua_drawn} frames, the game {fallback}; first difference {result.get('first_tick')} "
           f"{result.get('first_pages')})")
+
+
+GROUPS = _groups()
 
 
 if __name__ == "__main__":

@@ -475,7 +475,7 @@ void vs_battle_drawModeItem(unsigned* ot, int e1, int window_x, int window_y, in
     pc_item* it = pc_frame_add(PC_ITEM_MODE_SET, 0);
     if (it) {
         it->mode = e1 == -1 ? PC_ITEM_INHERIT : (unsigned short)(e1 & 0x3fff); /* (-1: the texture window alone, no draw mode word) */
-        it->flags |= PC_ITEM_WINDOW, it->tw = pc_tex_window_box(window_x, window_y, window_w, window_h);
+        pc_item_set_window(it, pc_tex_window_box(window_x, window_y, window_w, window_h));
     }
     place(ot, cursor, first);
 }

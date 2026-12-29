@@ -441,7 +441,7 @@ suites = ["lua_stub_test"]
 paths = ["pc/src/lua/*", "pc/plugins/*", "pc/tests/lua/*", "pc/third_party/lua*"]
 suites = ["lua_smoke", "ctest", "hud_bench_smoke", "repl_smoke", "options_classic_smoke", "options_confirm_smoke",
           "options_preview_all_smoke",
-          "classic_parity", "classic_parity_vulkan", "classic_hud_smoke", "photo_foundation_smoke", "menu_model_smoke", "plugin_thread_smoke"]
+          "classic_parity:*", "classic_parity_vulkan", "classic_hud_smoke", "photo_foundation_smoke", "menu_model_smoke", "plugin_thread_smoke"]
 
 # ---- developer tool windows in Lua (rood.imgui, rood.dev.window, rood.dev.rpc) ----
 [[rule]]
@@ -512,12 +512,12 @@ suites = ["repl_smoke"]
 # ---- the Lua visible layer's HUD elements (pc/src/hud) ----
 [[rule]]
 paths = ["pc/src/hud/*"]
-suites = ["hud_bench_smoke", "lua_smoke", "ctest", "ui_text_smoke", "classic_parity", "classic_parity_vulkan", "classic_hud_smoke"]
+suites = ["hud_bench_smoke", "lua_smoke", "ctest", "ui_text_smoke", "classic_parity:*", "classic_parity_vulkan", "classic_hud_smoke"]
 
 # ---- the classic look drawn in Lua (pc/src/classic: hooks, the parity gate; its waivers) ----
 [[rule]]
 paths = ["pc/src/classic/*", "pc/tests/classic/*"]
-suites = ["classic_parity", "classic_parity_vulkan", "classic_hud_smoke", "hud_bench_smoke", "ui_text_smoke", "ctest", "menu_model_smoke"]
+suites = ["classic_parity:*", "classic_parity_vulkan", "classic_hud_smoke", "hud_bench_smoke", "ui_text_smoke", "ctest", "menu_model_smoke"]
 
 # ---- modern menus (pc/src/ui) and the original menus they mirror ----
 [[rule]]
@@ -579,7 +579,7 @@ suites = ["tunables_smoke", "skip_charging_smoke", "charge_skip_soak", "soak", "
           "route_continuation_smoke", "damage_numbers_smoke", "narrowed_2d_smoke", "menu0_levelled_smoke", "input:*",
           "animation_smoke",
           "snapshot_equivalence", "facing_cutaway_smoke", "camera_stick_smoke", "ending_smoke", "weapon_slots_smoke",
-          "hud_bench_smoke", "classic_parity", "classic_hud_smoke"]
+          "hud_bench_smoke", "classic_parity:*", "classic_hud_smoke"]
 
 # ---- battle targeting: the hooks (rood.battle), the rood.targeting plugin, the L2 shortcut menu's tap option ----
 [[rule]]
@@ -698,7 +698,7 @@ suites = ["title_fade_smoke", "skip_intro_smoke", "opening_smoke", "input:*", "s
 
 [[rule]]
 paths = ["pc/src/game/ENDING/*", "pc/src/draw_items.*"]
-suites = ["ending_smoke", "classic_parity", "snapshot_equivalence", "golden_frames", "ctest"]
+suites = ["ending_smoke", "classic_parity:*", "snapshot_equivalence", "golden_frames", "ctest"]
 
 # ---- the editor ----
 [[rule]]

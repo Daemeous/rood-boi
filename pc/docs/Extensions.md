@@ -1974,7 +1974,12 @@ rood_repl.py --json -s hud -e 'repl.reload()'                     # or save main
 - `ctest classic_parity_probe`: the parity gate's walker and comparison on
   synthetic packets (the round trip, each field named, the scan, the
   emit-only suppression, the dump).
-- `pc/tests/run.py classic_parity` (null renderer): the gate (above).
+- `pc/tests/run.py classic_parity` (null renderer): the gate (above), as
+  three suites, one per game the run makes, that can run at the same time:
+  `classic_parity:battle` (the save room's battle HUD, its default,
+  fallback and state proofs), `classic_parity:menus` (the menus, the file
+  screens, the ending's MENUF) and `classic_parity:scenes` (a new game's
+  image, the targeting marker, the opening); `classic_parity.py --group`.
 - `pc/tests/run.py classic_hud_smoke`: rood.classic on a renderer: the
   word and the gauges drawn by default, its typeset handed to ui_text, its
   Lua tests in the field, the two-word phrases one space apart and on

@@ -613,7 +613,7 @@ static int publish_menu_row(const pc_hud_fields* f, const pc_hud_classic_cmd* cm
             continue; /* (the walk's: below) */
         if (row->count >= PC_UI_ROW_CELLS) return 0;
         if (it->has_sub) return 0;
-        if (it->flags & PC_ITEM_WINDOW) return 0;
+        if (pc_item_window(it)) return 0;
         if (it->flags & PC_ITEM_WIRE) return 0;
         const unsigned page = (it->mode == PC_ITEM_INHERIT ? mode : it->mode) & 0x9ff;
         const unsigned rgb = it->rgb[0][0] | it->rgb[0][1] << 8 | it->rgb[0][2] << 16;
@@ -778,7 +778,7 @@ static int hud_cells(int first, int* end, unsigned stop, pc_ui_hud* h)
             *end = i;
             break;
         }
-        if (h->count >= PC_UI_HUD_CELLS || it->has_sub || (it->flags & (PC_ITEM_WINDOW | PC_ITEM_WIRE)))
+        if (h->count >= PC_UI_HUD_CELLS || it->has_sub || pc_item_window(it) || (it->flags & PC_ITEM_WIRE))
             return 0;
         const unsigned page = (it->mode == PC_ITEM_INHERIT ? mode : it->mode) & 0x9ff;
         const unsigned rgb = it->rgb[0][0] | it->rgb[0][1] << 8 | it->rgb[0][2] << 16;

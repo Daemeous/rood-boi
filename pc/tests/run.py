@@ -134,7 +134,8 @@ def input_cases(scale):
 
 # Game suites safe on the null renderer (CPU only, no pictures). verify.sh's
 # null lane runs them, so the quick lane does not repeat them on Vulkan.
-NULL_SAFE = {"null_backend_smoke", "ownership_smoke", "zig_hotswap_smoke", "engine_rewind_smoke", "classic_parity",
+NULL_SAFE = {"null_backend_smoke", "ownership_smoke", "zig_hotswap_smoke", "engine_rewind_smoke", "classic_parity:battle",
+             "classic_parity:menus", "classic_parity:scenes",
              "menu_model_smoke"}
 
 
@@ -961,10 +962,14 @@ def suites(args, mode="egl"):
                       "drawn), hot-reloaded while held; the game's own drawing with no claim, a draw error, the "
                       "plugin off, the classic look")]
           if args.save.exists() else []),
-        *([Suite("classic_parity", [PY, str(TESTS / "classic_parity.py"), "--card", str(args.save)], 1800, gpu=False,
-                 note="the classic look in Lua: rood.classic's timing words and chain counts packet for packet "
-                      "against the game's own in the same frames (the null renderer), waivers = its declared "
-                      "overrides, on by default, the game's drawing as the fallback, state parity")]
+        *([Suite(f"classic_parity:{group}", [PY, str(TESTS / "classic_parity.py"), "--card", str(args.save), "--group", group,
+                                              "--out", str(OUT / f"classic_parity-{group}")], seconds, gpu=False,
+                 note=f"the classic look in Lua, {what}: rood.classic's draws against the game's own in the same "
+                      "frames (the null renderer), waivers = its declared overrides, on by default, the game's "
+                      "drawing as the fallback, state parity")
+           for group, seconds, what in (("battle", 900, "the save room's battle HUD"),
+                                        ("menus", 1500, "the menus, the file screens and the ending's"),
+                                        ("scenes", 600, "a new game's image, the targeting marker and the opening"))]
           if args.save.exists() else []),
         *([Suite("classic_parity_vulkan", [PY, str(TESTS / "classic_parity.py"), "--card", str(args.save), "--renderer", "vulkan",
                                            "--file-lists", "--out", str(OUT / "classic_parity_vulkan")], 600,

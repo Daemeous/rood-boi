@@ -140,7 +140,7 @@ typedef struct {
     short w, h;       /* a rectangle's size */
     unsigned char u[4], v[4]; /* textured: texel at each corner (a sprite's top left is u[0], v[0]) */
     unsigned char rgb[4][3];  /* colour per corner; a flat item's is rgb[0] */
-    pc_tex_window tw;         /* PC_ITEM_WINDOW: the window's box (tex_window.h; none: the whole page) */
+    pc_tex_window tw;         /* the window's box when it sets one (pc_item_window; tex_window.h; none: the whole page) */
     unsigned native_list;     /* PC_ITEM_NATIVE: the list's id */
     int native_first, native_count; /* PC_ITEM_NATIVE, translucent: its entries */
     unsigned short after;     /* PC_ITEM_AFTER: the draw mode word's bits */
@@ -161,6 +161,10 @@ typedef struct {
     float span[5];            /* PC_ITEM_SPAN: the row's length (x1 - x0) and how its ends join the rows above and below: top left, top right, bottom left, bottom right */
     pc_item_text text;        /* a printer's glyph (above) */
 } pc_item;
+/* An item's texture window: its box when it sets one, NULL when it leaves the window as it is; and setting it. The one place the flag is
+ * read or set (ps1_address_lint counts its uses: a reader that wants the window asks here). */
+static inline const pc_tex_window* pc_item_window(const pc_item* it) { return it->flags & PC_ITEM_WINDOW ? &it->tw : NULL; }
+static inline void pc_item_set_window(pc_item* it, pc_tex_window tw) { it->flags |= PC_ITEM_WINDOW, it->tw = tw; }
 pc_view_placement pc_frame_item_placement(const pc_item* item);
 
 /* The line item `it` takes the ends set by pc_frame_wire_next (if any). */

@@ -131,8 +131,8 @@ int classic_items_as_words(int index, unsigned words[3][16], int lengths[3])
     if (!it || it->kind == PC_ITEM_NONE || it->kind == PC_ITEM_BUBBLE || it->kind == PC_ITEM_PRIM)
         return 0;
     n = item_words(it, tmp);
-    if (it->flags & PC_ITEM_WINDOW) {
-        words[packets][0] = 0xe2000000u | pc_tex_window_e2(it->tw); /* (the box as the PS1's E2 word: tex_window.h) */
+    if (pc_item_window(it)) {
+        words[packets][0] = 0xe2000000u | pc_tex_window_e2(*pc_item_window(it)); /* (the box as the PS1's E2 word: tex_window.h) */
         lengths[packets++] = 1;
     }
     if (it->kind == PC_ITEM_POLY && (it->flags & PC_ITEM_TEXTURED) && (it->flags & PC_ITEM_BEFORE)) {

@@ -32,7 +32,7 @@
  "vram_readback": 0,
  "texture_space_calls": 101,
  "texture_space_words": 2483,
- "texture_window": 11,
+ "texture_window": 4,
  "item_encoder": 3,
  "item_lowering": 0,
  "tool_address_read": 0

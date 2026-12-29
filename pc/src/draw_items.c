@@ -1633,7 +1633,7 @@ static pc_item* run_item(pc_frame_run* run, int kind, int flags)
 static pc_item* run_done(pc_frame_run* run, pc_item* it)
 {
     if (run->window >= 0)
-        it->flags |= PC_ITEM_WINDOW, it->tw = pc_tex_window_of_word((unsigned)run->window);
+        pc_item_set_window(it, pc_tex_window_of_word((unsigned)run->window));
     run->last_mode = run->mode, run->last_window = run->window, run->last = it;
     ++run->prims;
     return it;
@@ -1722,7 +1722,7 @@ int pc_frame_run_end(pc_frame_run* run, int* first)
             goto fail;
         set->mode = run->mode < 0 ? PC_ITEM_INHERIT : (uint16_t)run->mode;
         if (run->window >= 0)
-            set->flags |= PC_ITEM_WINDOW, set->tw = pc_tex_window_of_word((unsigned)run->window);
+            pc_item_set_window(set, pc_tex_window_of_word((unsigned)run->window));
         set->group = (unsigned short)(start + 1);
         return 1;
     }
@@ -1732,7 +1732,7 @@ int pc_frame_run_end(pc_frame_run* run, int* first)
             goto fail;
         set->mode = run->mode != run->last_mode ? (uint16_t)run->mode : PC_ITEM_INHERIT;
         if (run->window >= 0)
-            set->flags |= PC_ITEM_WINDOW, set->tw = pc_tex_window_of_word((unsigned)run->window);
+            pc_item_set_window(set, pc_tex_window_of_word((unsigned)run->window));
     } else if (run->state_after && run->mode != run->last_mode)
         run->last->flags |= PC_ITEM_AFTER, run->last->after = (uint16_t)run->mode;
     for (int a = start; a < pc_item_frame.count; a++)
@@ -2458,9 +2458,10 @@ static void draw_one(const pc_item* it, int* mode_in, unsigned* window_in, int i
     pc_frame_drawing_sub = it->has_sub ? it->sub : NULL;
     /* The state it sets is applied as it is (boot_runtime.c pc_draw_state_*), in the order its words had: the texture window, the mode set
      * before it, the state item itself or the mode it draws with, then its primitive, then the mode left after it. */
-    if ((it->flags & PC_ITEM_WINDOW) && pc_tex_window_word(it->tw) != window) {
-        pc_draw_state_window(it->tw);
-        window = pc_tex_window_word(it->tw);
+    const pc_tex_window* tw = pc_item_window(it);
+    if (tw && pc_tex_window_word(*tw) != window) {
+        pc_draw_state_window(*tw);
+        window = pc_tex_window_word(*tw);
     }
     if (textured_poly && (it->flags & PC_ITEM_BEFORE) && it->before != mode) {
         pc_draw_state_mode(it->before); /* (set before the polygon: its dither bits stay) */
@@ -2681,7 +2682,7 @@ static int text_held(int index)
 static int text_glyph(const pc_item* it, unsigned mode)
 {
     const int quad = it->kind == PC_ITEM_POLY && it->verts == 4 && (it->flags & PC_ITEM_TEXTURED); /* (a word picture may be a textured quad: the Map's SAVE) */
-    if ((it->kind != PC_ITEM_SPRITE && !quad) || it->has_sub || (it->flags & (PC_ITEM_HW_HIDDEN | PC_ITEM_WINDOW | PC_ITEM_WIRE)))
+    if ((it->kind != PC_ITEM_SPRITE && !quad) || it->has_sub || pc_item_window(it) || (it->flags & (PC_ITEM_HW_HIDDEN | PC_ITEM_WIRE)))
         return 0;
     /* (what its printer tagged it (pc_item_text): a font cell; the raw printer's small capitals (a run of it is a word: its group); the small
      * digits, _renderDigit's: the typography paints them into their cells, a record's as the game's own) */
