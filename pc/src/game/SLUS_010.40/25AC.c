@@ -130,6 +130,8 @@ extern int vs_audio_driverRecentTickCostTotal;
 extern u_short vs_audio_seqTickCounter;
 extern int vs_audio_driverRecentTickCosts[];
 D_80037788_t vs_audio_seqPendingMusicData;
+PC_SNAPSHOT_POINTERS(vs_audio_seqPendingMusicData.PendingSequence, 1); /* (the queued sequence, a music file in the heap, until the
+                                                                     * active music stops: a state may be taken while it waits) */
 extern int vs_audio_mixerKeyedVoices;
 extern int vs_audio_mixerPendingKeyOffVoices;
 extern int vs_audio_driverPendingUpdates;
