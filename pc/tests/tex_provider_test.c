@@ -118,9 +118,54 @@ static void palette_objects(void)
     assert(!pc_tex_current(&versions_objects, d.palette) && pc_tex_current(&versions_objects, a.palette));
 }
 
+/* A host image (no place in the space) is decoded equal to the same words in a page, at each texel size, past its edge 0; its handle moves with a
+ * write to it and with no write to the space; it is read back as written, and dropped it is gone. */
+static uint16_t image_h[1024 * 512];
+static pc_tex_versions versions_h;
+static void host_image_equals_page(void)
+{
+    enum { W = 48, H = 200 };
+    static uint16_t words[W * H], back[W * H];
+    for (int i = 0; i < W * H; i++)
+        words[i] = (uint16_t)(i * 2654435761u >> 9);
+    pc_tex_init_store(&versions_h);
+    for (int depth = 0; depth < 3; depth++) {
+        unsigned tpage = 6 | 1 << 4 | (unsigned)depth << 7; /* (x 384, y 256) */
+        memset(image_h, 0, sizeof image_h);
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
+                image_h[(size_t)(256 + y) * 1024 + 384 + x] = words[y * W + x];
+        pc_tex_feed_cells(&versions_h, image_h);
+        unsigned id = (unsigned)(7 + depth);
+        assert(pc_tex_image_set(&versions_h, id, W, H, depth) && pc_tex_image_write(&versions_h, id, 0, 0, W, H, words));
+        pc_tex_view view = { NULL, &versions_h };
+        static uint16_t page[256 * 256];
+        memcpy(page, pc_tex_layer(view, tpage), sizeof page);
+        const uint16_t* host = pc_tex_image_layer(view, id);
+        int width = W * (4 >> depth); /* (texels the image's words hold in a row) */
+        for (int v = 0; v < 256; v++)
+            for (int u = 0; u < 256; u++)
+                assert(host[v * 256 + u] == (u < width && v < H ? page[v * 256 + u] : 0));
+        pc_tex_handle h = pc_tex_image_handle(&versions_h, id);
+        assert(h.id && pc_tex_current(&versions_h, h));
+        pc_tex_written(&versions_h, 384, 256, 64, 256); /* (the space where the same words lie: not the image) */
+        assert(pc_tex_current(&versions_h, h));
+        uint16_t one = 0x1234;
+        assert(pc_tex_image_write(&versions_h, id, 5, 9, 1, 1, &one) && !pc_tex_current(&versions_h, h));
+        assert(pc_tex_image_layer(view, id)[9 * 256 + (5 * (4 >> depth))] == (depth == 0 ? 4 : depth == 1 ? 0x34 : 0x1234));
+        assert(pc_tex_image_read(view, id, 0, 0, W, H, back) && back[9 * W + 5] == 0x1234 && back[0] == words[0]);
+        assert(!pc_tex_image_write(&versions_h, id, W - 1, 0, 2, 1, words) && !pc_tex_image_read(view, id, 0, H, 1, 1, back));
+        pc_tex_image_drop(&versions_h, id);
+        assert(!pc_tex_image_handle(&versions_h, id).id && !pc_tex_image_layer(view, id) && !pc_tex_current(&versions_h, h));
+    }
+    assert(!pc_tex_image_set(&versions_h, 0, 4, 4, 0) && !pc_tex_image_set(&versions_h, PC_TEX_IMAGES + 1, 4, 4, 0)
+           && !pc_tex_image_set(&versions_h, 1, PC_TEX_IMAGE_W + 1, 4, 0) && !pc_tex_image_set(&versions_h, 1, 4, 4, 3));
+}
+
 int main(void)
 {
     feed_over_equals_rebuild();
+    host_image_equals_page();
     palette_objects();
     /* a 4-bit page at (64, 0) (tpage 1) through a CLUT at (768, 224) (clut = 224 << 6 | 48) */
     unsigned tpage = 1, clut = 224u << 6 | 48;

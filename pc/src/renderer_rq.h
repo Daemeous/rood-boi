@@ -21,6 +21,7 @@ typedef enum {
     PC_RQ_TEXMEM_READ,  /* arg x, y, w, h; out: w * h halfwords, the rectangle of the renderer's texture memory read from the provider's 16-bit layers (wrapping, mask bit included); result 1, or 0 with no renderer */
     PC_RQ_TEXMEM_VIEW,  /* out: 1024 x 512 halfwords, the renderer's texture memory read from the texture provider's layers (mask bit included); result 1, or 0 with no renderer */
     PC_RQ_STATS,        /* out: pc_renderer_stats (RPC render_stats: what the renderer counts, every record before it applied) */
+    PC_RQ_IMAGE_READ,   /* arg id, x, y, w, h; out: w * h halfwords, the rectangle of a host image (tex_provider.h pc_tex_image_read); result 1, or 0 with no renderer or no such image or rectangle */
 } pc_rq_kind;
 typedef struct pc_rq {
     pc_rq_kind kind;

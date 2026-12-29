@@ -148,6 +148,12 @@ int pc_hwc_frame_read(int x, int y, int w, int h, uint16_t* out); /* the game's 
 void pc_hwc_resync_texmem(const uint16_t* image); /* pc_hwc_resync from a given texture memory (a state's) instead of the renderer's own */
 int pc_hwc_texmem_read(int x, int y, int w, int h, uint16_t* out); /* a rectangle of the renderer's texture memory (1: read; 0: no renderer) */
 int pc_hwc_texmem_view(uint16_t* out); /* the renderer's texture memory, from the provider's layers (1: read; 0: no renderer) */
+/* Host images (tex_provider.h pc_tex_image_*: words with no place in the space, by id): made (words zero), written and given up in the renderer's store in
+ * the order of the other records; read back as a request (1: read; 0: no renderer, or no such image or rectangle). */
+void pc_hwc_image_set(unsigned id, int w, int h, int depth);
+void pc_hwc_image_write(unsigned id, int x, int y, int w, int h, const uint16_t* words);
+void pc_hwc_image_drop(unsigned id);
+int pc_hwc_image_read(unsigned id, int x, int y, int w, int h, uint16_t* out);
 void pc_hwc_renderer_stats(pc_renderer_stats* out); /* what the renderer counts, every record before applied (RPC render_stats) */
 void pc_hwc_capture_view(pc_rq_readback* reply, int x, int y, int w, int h); /* the display rectangle's pixels, in the reply alone */
 /* The fences of the snapshot, rewind, photo and reload paths (renderer_rq.h): pc_hwc_drain returns when every record is applied and the

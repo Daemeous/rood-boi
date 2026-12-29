@@ -4529,6 +4529,82 @@ static void handle_method(int peer, const char* request)
         int table = 0, allocations = 0;
         if (params && member(params, "allocations"))
             bool_value(member(params, "allocations"), &allocations);
+        if (params && (member(params, "host") || member(params, "read"))) {
+            /* Host images and any image's words (images.h pc_image_host, pc_image_read; pc/docs/plans/2026-12-29-actors-by-image-handle.md S1):
+             * {host: {name, w, h, kind, depth, words}} makes a host image (no place in the space; at most 64 words by 256 rows) and writes
+             * `words` (w * h, row by row) into it if given ({handle}); it is given up by {unplace: handle}. {read: {name, x, y, w, h}}: the
+             * words of a rectangle of any image, pinned, placed or host (at most 16,384), as {x, y, w, h, words}. A refusal is an RPC
+             * error with the reason, never a fault. */
+            extern int pc_image_host_place(const char*, int, int, pc_image_kind, int, const char**) __attribute__((weak));
+            extern int pc_image_size_named(const char*, int*, int*) __attribute__((weak));
+            extern void pc_image_write(int, int, int, int, int, const void*) __attribute__((weak));
+            extern void pc_image_read(int, int, int, int, int, void*) __attribute__((weak));
+            static uint16_t words[64 * 256];
+            const char* host = member(params, "host");
+            const char* read = member(params, "read");
+            const char* why = NULL;
+            char name[64] = "";
+            long long x = 0, y = 0, w = 0, h = 0, kind = PC_IMAGE_TEXTURE, depth = 0;
+            const char* from = host ? host : read;
+            string_value(member(from, "name"), name, sizeof name);
+            number_value(member(from, "x"), &x), number_value(member(from, "y"), &y);
+            number_value(member(from, "w"), &w), number_value(member(from, "h"), &h);
+            number_value(member(from, "kind"), &kind), number_value(member(from, "depth"), &depth);
+            if (!pc_image_host_place || !pc_image_size_named) {
+                fail(peer, id, -32000, "no images in this build");
+                return;
+            }
+            if (host) {
+                int n = 0, given = 0;
+                const char* list = member(host, "words");
+                if (list && *list == '[') {
+                    given = 1;
+                    for (const char* at = list + 1;;) {
+                        while (*at == ' ' || *at == ',')
+                            at++;
+                        if (*at < '0' || *at > '9')
+                            break;
+                        long value = strtol(at, (char**)&at, 0);
+                        if (n < (int)(sizeof words / sizeof *words))
+                            words[n] = (uint16_t)value;
+                        n++;
+                    }
+                }
+                long long handle = 0;
+                if (w <= 0 || w > 64 || h <= 0 || h > 256 || kind < 0 || kind > 255 || depth < 0 || depth > 255)
+                    why = "a host image is at most 64 words by 256 rows, of a kind and texel size in range";
+                else if (given && n != w * h)
+                    why = "words: w * h of them, row by row";
+                else if ((handle = pc_image_host_place(name, (int)w, (int)h, (pc_image_kind)kind, (int)depth, &why)) && given)
+                    pc_image_write((int)handle, 0, 0, (int)w, (int)h, words);
+                if (why) {
+                    fail(peer, id, -32000, why);
+                    return;
+                }
+                snprintf(result, sizeof result, "{\"handle\":%lld}", handle);
+                reply(peer, id, result);
+                return;
+            }
+            int iw = 0, ih = 0;
+            int image = pc_image_size_named(name, &iw, &ih);
+            if (!image)
+                why = "no image of this name";
+            else if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > iw || y + h > ih)
+                why = "a rectangle inside the image";
+            else if (w * h > (long long)(sizeof words / sizeof *words))
+                why = "at most 16,384 words a read";
+            if (why) {
+                fail(peer, id, -32000, why);
+                return;
+            }
+            pc_image_read(image, (int)x, (int)y, (int)w, (int)h, words);
+            int k = snprintf(result, sizeof result, "{\"x\":%lld,\"y\":%lld,\"w\":%lld,\"h\":%lld,\"words\":[", x, y, w, h);
+            for (long long i = 0; i < w * h && k < (int)sizeof result - 16; i++)
+                k += snprintf(result + k, sizeof result - (size_t)k, "%s%u", i ? "," : "", (unsigned)words[i]);
+            snprintf(result + k, sizeof result - (size_t)k, "]}");
+            reply(peer, id, result);
+            return;
+        }
         if (params && (member(params, "place") || member(params, "unplace") || member(params, "release") || member(params, "claim")
                            || member(params, "unclaim") || allocations)) {
             /* The images the host places (images.h, T5 S4): {allocations: true} lists them; {place: {name, w, h, kind, depth, x, y, near?}} places

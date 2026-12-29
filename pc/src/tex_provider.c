@@ -2,6 +2,7 @@
 #include "tex_provider.h"
 #include "tex_window.h"
 #include "vram_texels.h"
+#include "images.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -21,7 +22,7 @@ void pc_tex_window_alarm(const char* what, unsigned value)
         abort();
 }
 
-enum { PAGE_ID = 0x100000, PALETTE_ID = 0x200000 };
+enum { PAGE_ID = 0x100000, PALETTE_ID = 0x200000, IMAGE_ID = 0x300000 };
 static unsigned tpage_of(const pc_tex_sampling* s);
 static const uint16_t* palette_ptr(pc_tex_view view, unsigned clut, int wide, uint16_t* scratch);
 
@@ -218,6 +219,8 @@ static int handle_area(pc_tex_handle h, int* x, int* y, int* w, int* hh)
 int pc_tex_current(const pc_tex_versions* t, pc_tex_handle handle)
 {
     int x, y, w, h;
+    if ((handle.id & 0xf00000) == IMAGE_ID) /* (a host image: its own version, not a place's) */
+        return pc_tex_image_handle(t, handle.id & 0xffff).version == handle.version && handle.version;
     if (!handle_area(handle, &x, &y, &w, &h))
         return 0;
     return (h == 1 ? palette_version(t, x, y, w) : area_version(t, x, y, w, h)) == handle.version;
@@ -281,12 +284,21 @@ typedef struct palette_store {
     uint8_t wide;
     uint16_t colour[256];
 } palette_store;
+/* A host image (tex_provider.h): its words, and its layer decoded at the version it was last decoded at (+ 1; 0 not decoded). */
+typedef struct {
+    uint16_t* words;  /* w x h, allocated at the largest size (PC_TEX_IMAGE_W x PC_TEX_IMAGE_H) when first made */
+    uint16_t* texels; /* 256 x 256, allocated when first read */
+    uint32_t version, decoded;
+    uint16_t w, h;
+    uint8_t depth, live;
+} image_store;
 typedef struct {
     int eager;            /* a store the renderer owns (pc_tex_init_store): every write reaches it with its pixels, so a band no write has touched since `zero_epoch` is as it was at the start */
     uint32_t zero_epoch;  /* eager: the versions' epoch the image was known to be all zero at (cells at or below it have not been written) */
     layer_store layer[LAYERS];
     palette_store** palette; /* by (wide << 15 | clut), 65,536 entries, allocated on the first palette read */
     palette_store* row[512]; /* every palette read, chained by the VRAM row it lies in */
+    image_store image[PC_TEX_IMAGES]; /* the host images, by id - 1 */
 } store;
 #define STORES 4
 static const pc_tex_versions* store_key[STORES];
@@ -704,4 +716,74 @@ void pc_tex_resident_size(pc_tex_view view, int* layers, int* palettes)
     for (int row = 0; st && row < 512; row++)
         for (const palette_store* p = st->row[row]; p; p = p->next)
             ++*palettes;
+}
+/* Host images (tex_provider.h). The image table's ids are these (images.h). */
+_Static_assert(PC_TEX_IMAGES == PC_IMAGE_HOSTS && PC_TEX_IMAGE_W == PC_IMAGE_HOST_W && PC_TEX_IMAGE_H == PC_IMAGE_HOST_H, "the image table's host images are the store's");
+static image_store* image_of(const pc_tex_versions* t, unsigned id)
+{
+    store* st = t && id >= 1 && id <= PC_TEX_IMAGES ? store_of(t) : NULL;
+    return st && st->image[id - 1].live ? &st->image[id - 1] : NULL;
+}
+int pc_tex_image_set(pc_tex_versions* t, unsigned id, int w, int h, int depth)
+{
+    store* st = t && id >= 1 && id <= PC_TEX_IMAGES ? store_of(t) : NULL;
+    if (!st || w <= 0 || h <= 0 || w > PC_TEX_IMAGE_W || h > PC_TEX_IMAGE_H || depth < 0 || depth > 2)
+        return 0;
+    image_store* m = &st->image[id - 1];
+    if (!m->words && !(m->words = malloc((size_t)PC_TEX_IMAGE_W * PC_TEX_IMAGE_H * sizeof *m->words)))
+        abort();
+    memset(m->words, 0, (size_t)w * (size_t)h * sizeof *m->words);
+    m->w = (uint16_t)w, m->h = (uint16_t)h, m->depth = (uint8_t)depth, m->live = 1;
+    m->version = ++t->epoch, m->decoded = 0;
+    return 1;
+}
+int pc_tex_image_write(pc_tex_versions* t, unsigned id, int x, int y, int w, int h, const uint16_t* words)
+{
+    image_store* m = image_of(t, id);
+    if (!m || !words || x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > m->w || y + h > m->h)
+        return 0;
+    for (int row = 0; row < h; row++)
+        memcpy(m->words + (size_t)(y + row) * m->w + x, words + (size_t)row * w, (size_t)w * sizeof *m->words);
+    m->version = ++t->epoch;
+    return 1;
+}
+void pc_tex_image_drop(pc_tex_versions* t, unsigned id)
+{
+    image_store* m = image_of(t, id);
+    if (m)
+        m->live = 0, m->decoded = 0; /* (its buffers stay for the next image of the id) */
+}
+int pc_tex_image_read(pc_tex_view view, unsigned id, int x, int y, int w, int h, uint16_t* out)
+{
+    const image_store* m = image_of(view.versions, id);
+    if (!m || x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > m->w || y + h > m->h)
+        return 0;
+    for (int row = 0; row < h; row++)
+        memcpy(out + (size_t)row * w, m->words + (size_t)(y + row) * m->w + x, (size_t)w * sizeof *out);
+    return 1;
+}
+pc_tex_handle pc_tex_image_handle(const pc_tex_versions* t, unsigned id)
+{
+    const image_store* m = image_of(t, id);
+    pc_tex_handle h = { m ? IMAGE_ID | id : 0, m ? m->version : 0 };
+    return h;
+}
+const uint16_t* pc_tex_image_layer(pc_tex_view view, unsigned id)
+{
+    image_store* m = image_of(view.versions, id);
+    if (!m)
+        return NULL;
+    if (!m->texels && !(m->texels = malloc(256 * 256 * sizeof *m->texels)))
+        abort();
+    if (m->decoded == m->version + 1)
+        return m->texels;
+    int per_word = 4 >> m->depth, bits = 16 / per_word; /* (4, 2 or 1 texels a word, as a page of that mode holds them) */
+    unsigned mask = bits == 16 ? 0xffffu : (1u << bits) - 1;
+    for (int v = 0; v < 256; v++)
+        for (int u = 0; u < 256; u++) {
+            int word = u / per_word;
+            m->texels[v * 256 + u] = v < m->h && word < m->w ? (uint16_t)(m->words[(size_t)v * m->w + word] >> (u % per_word * bits) & mask) : 0;
+        }
+    m->decoded = m->version + 1;
+    return m->texels;
 }

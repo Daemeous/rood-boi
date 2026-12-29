@@ -15,7 +15,8 @@ At the title the images the host places (images.h pc_image_alloc, T5 S4) are tri
 takes a handle with its slot's generation and is listed (a name with quotes as it is) and its name is in the state digest by image name; a
 second image of its name, a place another placed image or a pinned home holds, a place past the space's edge, a size past an int and a pinned
 image's name are refused; a handle from before its image's free is refused and the next image in the slot has another; a rewind brings back the table as it was
-marked (the table is game state). In the save room (the game's page retirements running) a GIM picture's image given up and asked for again the next
+marked (the table is game state). A host image (pc_image_host) is made, read back as written while a page of the space is
+written, refused where its name or size is wrong, and given up. In the save room (the game's page retirements running) a GIM picture's image given up and asked for again the next
 frame is kept, and another whose place it still holds goes to the free place offered; at every stage the only images the host placed are the
 models' and weapons' textures ("model.<id>.texture", "weapon.<id>.texture": the save room and the fight have the models', by name; they are the
 texture slots whose count of users is above 0, both ways (model_slots.py), so none leaks and none is missing; the title's card
@@ -132,6 +133,45 @@ def main():
         check([(e["name"], e["handle"]) for e in live] == [("test.placed", a)], f"placing: a rewind brings the table back as marked ({live})")
         game.call("images", unplace=a)
 
+    def hosting(game):
+        """A host image (images.h pc_image_host: words, no place in the space): made with its words, it is listed with no place and read back
+        as written; a write into a page of the space leaves it; a page word of it, a second of its name and a size past a
+        page are refused; given up, its name is free again. A placed image's words read the same way."""
+        words = [(i * 2654435761 >> 9) & 0xFFFF for i in range(48 * 200)]
+        a = game.call("images", host={"name": "test.host", "w": 48, "h": 200, "kind": 1, "depth": 0, "words": words})["handle"]
+        listed = game.call("images", allocations=True)
+        host = [(e["name"], e["handle"], e["w"], e["h"]) for e in listed["host"]]
+        check(a > 0 and host == [("test.host", a, 48, 200)] and not any(e["name"] == "test.host" for e in listed["live"]),
+              f"hosting: a host image takes a handle and is listed as a host image, not a placed one ({host})")
+        back = game.call("images", read={"name": "test.host", "w": 48, "h": 200})["words"]
+        check(back == words, f"hosting: its words read back as written ({sum(x != y for x, y in zip(back, words))} differ)")
+        game.call("ui_upscale", poke=[640, 256, 64, 256, 0x1234])
+        game.run(2)
+        space = bytes.fromhex(game.call("texmem", x=640, y=256, w=64, h=256)["hex"])
+        check(set(space[i] | space[i + 1] << 8 for i in range(0, len(space), 2)) == {0x1234}, "hosting: the page of the space is written")
+        back = game.call("images", read={"name": "test.host", "x": 3, "y": 7, "w": 5, "h": 9})["words"]
+        check(back == [words[(7 + r) * 48 + 3 + c] for r in range(9) for c in range(5)],
+              "hosting: a write into the space leaves it, and a rectangle of it reads as written")
+        check(refused(game, "host image has this name", host={"name": "test.host", "w": 4, "h": 4, "kind": 1})
+              and refused(game, "host image has this name", place={"name": "test.host", "w": 4, "h": 4, "kind": 1, "x": 512, "y": 0}),
+              "hosting: a second image of a host image's name is refused, host or placed")
+        check(refused(game, "at most 64 words", host={"name": "test.big", "w": 65, "h": 4, "kind": 1}),
+              "hosting: a host image past a page of the 4-bit mode is refused")
+        check(refused(game, "a rectangle inside", read={"name": "test.host", "x": 40, "w": 9, "h": 1})
+              and refused(game, "no image of this name", read={"name": "test.none", "w": 1, "h": 1}),
+              "hosting: a read outside the image, or of no image, is refused")
+        icons = game.call("images", read={"name": "interface.icons", "x": 0, "y": 0, "w": 64, "h": 224})["words"]
+        space = bytes.fromhex(game.call("texmem", x=768, y=0, w=64, h=224)["hex"])
+        check(any(icons) and icons == [space[i] | space[i + 1] << 8 for i in range(0, len(space), 2)],
+              "hosting: a pinned image's words read the same way: the words at its home")
+        game.call("images", unplace=a)
+        check(not game.call("images", allocations=True)["host"] and refused(game, "before its image was freed", unplace=a),
+              "hosting: given up, it is gone and its handle names no image")
+        b = game.call("images", host={"name": "test.host", "w": 4, "h": 4, "kind": 1})["handle"]
+        check(b != a and b & 0xFFFF == a & 0xFFFF and game.call("images", read={"name": "test.host", "w": 4, "h": 4})["words"] == [0] * 16,
+              f"hosting: the next host image in the slot has another generation and starts with zero words ({a:#x}, then {b:#x})")
+        game.call("images", unplace=b)
+
     def retiring(game):
         """A GIM picture given up and another loaded in the next frame (vs_render_releaseGimImageSet then vs_render_updateGimImageSet:
         gim_images.zig place, through pc_image_alloc_near): the same picture keeps its image; another whose place the given-up one still
@@ -163,6 +203,7 @@ def main():
         checkpoints.title(game)
         stage(game, "title")
         placing(game)
+        hosting(game)
         end = checkpoints.CHECKPOINTS["save_room"][1]
         game.press("start", vsyncs=4, settle=90)
         for _ in range(2):  # Continue, the newest save

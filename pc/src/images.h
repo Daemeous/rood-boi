@@ -75,7 +75,17 @@ extern void pc_image_release_at(const char* prefix, int x, int y);
 extern void pc_image_free_named(const char* name);
 extern void pc_image_advance_retirements(void);
 extern void pc_image_free_placed(void);
-/* The same for the RPC: 0 with `why` instead of a fault. pc_image_allocations_json: {pinned: the homes' count, live: the placed images}. */
+/* Host images (pc/docs/plans/2026-12-29-actors-by-image-handle.md S1): an image with words and no place in the space, at most a page of the
+ * 4-bit mode (64 words by 256 rows), its texels read at `depth` as a placed image's are. Its words are kept by the renderer (tex_provider.h
+ * pc_tex_image_*) and written and read by handle (pc_image_write, pc_image_read); it is found by name (pc_image_named) and given up by
+ * pc_image_free. It has no page or palette word (a draw names it by handle: S2) and lies in no page, so no claim, reservation or write into
+ * the space reaches it. pc_image_free_placed leaves it: its loader gives it up. pc_image_host_place: the same for the RPC (0 with `why`). */
+enum { PC_IMAGE_HOSTS = 64, PC_IMAGE_HOST_W = 64, PC_IMAGE_HOST_H = 256 }; /* (the renderer's: tex_provider.h PC_TEX_IMAGES, PC_TEX_IMAGE_W, PC_TEX_IMAGE_H) */
+extern pc_image pc_image_host(const char* name, int w, int h, pc_image_kind kind, int depth);
+extern pc_image pc_image_host_place(const char* name, int w, int h, pc_image_kind kind, int depth, const char** why);
+/* Any image of this name (pinned, placed or host) and its size, or 0 (no fault: the RPC's lookup). */
+extern pc_image pc_image_size_named(const char* name, int* w, int* h);
+/* The same for the RPC: 0 with `why` instead of a fault. pc_image_allocations_json: {pinned: the homes' count, live: the placed images, host: the host images}. */
 extern pc_image pc_image_place(const char* name, int w, int h, pc_image_kind kind, int depth, int x, int y, const char** why);
 extern pc_image pc_image_place_near(const char* name, int w, int h, pc_image_kind kind, int depth, int hint_x, int hint_y, const short* places, int n,
     const char** why);

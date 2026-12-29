@@ -5256,6 +5256,30 @@ int pc_hw_texmem_read(int x, int y, int w, int h, uint16_t* out)
     pc_tex_read(renderer_view(), x, y, w, h, out);
     return 1;
 }
+/* Host images (hw_cmd.h pc_hwc_image_*): kept by the renderer's store beside its pages (the null renderer's too). `make` 1 makes image `id`,
+ * -1 gives it up, 0 writes the rectangle's words. A refusal (an id, size or rectangle out of range) is the game side's fault, named there
+ * (boot_sdk.c checks before it sends): here it is counted and logged once. */
+void pc_hw_image(unsigned id, int make, int iw, int ih, int depth, int x, int y, int w, int h, const uint16_t* words)
+{
+    static int said;
+    int ok = 1;
+    if (!pc_hw_active && !pc_hw_store)
+        return;
+    if (make > 0)
+        ok = pc_tex_image_set(&texture_versions, id, iw, ih, depth);
+    else if (make < 0)
+        pc_tex_image_drop(&texture_versions, id);
+    else
+        ok = pc_tex_image_write(&texture_versions, id, x, y, w, h, words);
+    if (!ok && !said++)
+        fprintf(stderr, "[gpu] a host image's record refused: image %u, make %d, %dx%d at %d,%d\n", id, make, w, h, x, y);
+}
+int pc_hw_image_read(unsigned id, int x, int y, int w, int h, uint16_t* out)
+{
+    if (!pc_hw_active && !pc_hw_store)
+        return 0;
+    return pc_tex_image_read(renderer_view(), id, x, y, w, h, out);
+}
 /* The renderer's texture memory for a save state or a rewind mark, read from the provider's 16-bit layers (1024 x 512 halfwords into `out`); 0 with no renderer. */
 int pc_hw_texmem_view(uint16_t* out)
 {
