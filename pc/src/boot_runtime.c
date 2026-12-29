@@ -3003,13 +3003,14 @@ static int native_code(uintptr_t address)
     return address >= (uintptr_t)__executable_start && address < (uintptr_t)etext;
 #endif
 }
-void pc_require_native_callback(unsigned address, const char* context, unsigned opcode)
+void pc_require_native_callback(const void* callback, const char* context, unsigned opcode)
 {
+    /* (the whole address: the image is position-independent and loads anywhere, so its low 32 bits name no place) */
+    const uintptr_t address = (uintptr_t)callback;
     int pinned = __start_rood_game_text && address >= (uintptr_t)__start_rood_game_text
               && address < (uintptr_t)__stop_rood_game_text;
     if (!pinned && !native_code(address)) {
-        fprintf(stderr, "[callback] %s: opcode 0x%02x, target 0x%08x\n", context, opcode,
-            address);
+        fprintf(stderr, "[callback] %s: opcode 0x%02x, target %p\n", context, opcode, callback);
         pc_unimplemented(context);
     }
 }

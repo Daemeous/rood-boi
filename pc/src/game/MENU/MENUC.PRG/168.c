@@ -1599,6 +1599,7 @@ static int _attachGemsMenu(int arg0)
     static char vs_menu_setupStagedGems[4];
     static char targetGems[4];
     static u_char* attachedGems;
+    PC_SNAPSHOT_POINTERS(attachedGems, 1);
 
     char textBuf[0x300];
     char* menuText[16];

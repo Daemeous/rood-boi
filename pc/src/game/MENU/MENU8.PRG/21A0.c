@@ -1,3 +1,4 @@
+#include "pc/src/snapshot.h"
 #include "pc/src/item_catalog.h"
 #ifdef ROOD_PC
 #include "pc/src/draw_items.h"
@@ -28,6 +29,7 @@ static char _showRenameInterface;
 static u_char _animStep;
 static char _2[2] __attribute__((unused));
 static char* _charTable;
+PC_SNAPSHOT_POINTERS(_charTable, 1); /* (a place in the rename screen's strings) */
 static char _3[8] __attribute__((unused));
 static char _stringBuf[20];
 

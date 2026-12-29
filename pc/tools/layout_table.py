@@ -156,6 +156,12 @@ def parse_abbrevs(buf, offset):
         table[code] = (tag, children, attrs)
 
 
+def _static_location(attrs):
+    """A variable DIE's location is a fixed address (DW_OP_addr): a static, not a function's local."""
+    loc = attrs.get("location")
+    return isinstance(loc, (bytes, bytearray)) and len(loc) == 9 and loc[0] == 0x03
+
+
 class Dwarf:
     """The type and variable DIEs of every unit: self.dies[offset] = (tag name, {attribute: value}, [child offsets])."""
 
@@ -298,9 +304,6 @@ class Dwarf:
                 key = AT.get(at)
                 if key is not None:
                     attrs[key] = value
-            if tag == SUBPROGRAM and has_children and "sibling" in attrs:
-                pos = attrs["sibling"]  # a function: its locals and blocks are not state
-                continue
             name = TAGS.get(tag)
             if name is None:
                 if has_children:
@@ -311,8 +314,8 @@ class Dwarf:
             parent = stack[-1] if stack else None
             if parent is not None:
                 parent.append(die_off)
-            if name == "variable" and len(stack) == 1:
-                self.variables.append(die_off)
+            if name == "variable" and (len(stack) == 1 or _static_location(attrs)):
+                self.variables.append(die_off)  # (a file's variable, or a function's static: its own address)
             if has_children:
                 stack.append(children)
 
@@ -885,6 +888,8 @@ class _Builder:
     def add_symbols(self, symbols):
         t = self.t
         holders = {}  # (name, address) -> the attributes that carry the variable's type
+        by_address = {}  # address -> the first such attributes there: a symbol the build renamed (an overlay's copy,
+        # ending__x for x) or a function's static (x.12 for x) has another name than its variable's
         declared = {}  # name -> the attributes of every declaration (extern ...; in a header) of it
         for off in self.d.variables:
             _, attrs, _ = self.d.dies[off]
@@ -903,6 +908,8 @@ class _Builder:
                 holder = spec[1]
             if name is not None:
                 holders[(name, address)] = holder
+            if "type" in holder:
+                by_address.setdefault(address, holder)
         by_base = {}
         for key, found in self.shared.items():
             if key[0] in ("s", "u") and key[1]:
@@ -914,6 +921,8 @@ class _Builder:
             # table (what nm-based lookups always answered), each is also name@address
         for i, (name, address, size, kind, binding, section) in enumerate(symbols):
             holder = holders.get((name, address))
+            if holder is None and kind == "d":
+                holder = by_address.get(address)
             tid = self.type_of(holder) if holder is not None and "type" in holder else None
             if tid is None and name in declared and kind == "d":
                 # no definition with a type here (a pinned import, defined by the linker script): the header's

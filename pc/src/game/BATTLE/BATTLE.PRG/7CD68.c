@@ -50,7 +50,7 @@ extern unsigned char vs_battle_aiFacingDelayScales[], vs_battle_aiTerrainRejectM
 extern actorSettingsEntry vs_battle_aiWanderTimingPresets[8]; /* indexed by three bits of an actor settings word */
 extern int vs_battle_roomExitLinks;
 extern unsigned short* vs_battle_roomNavigationWaypoints;
-extern int (*vs_battle_aiDecisionCallbacks[])(vs_battle_aiState*);
+extern int (*const vs_battle_aiDecisionCallbacks[])(vs_battle_aiState*);
 const unsigned char vs_battle_aiPatrolRates[4] = { 9, 7, 0, 0 };
 int vs_battle_aiUpdateOrbitingBossBehavior(vs_battle_aiState*);
 void vs_battle_aiAllocateOrbitingBossState(vs_battle_aiState*);

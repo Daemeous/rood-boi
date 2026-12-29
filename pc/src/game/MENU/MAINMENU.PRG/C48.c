@@ -1,3 +1,4 @@
+#include "pc/src/snapshot.h"
 #include "pc/src/item_catalog.h"
 #include "C48.h"
 #ifdef ROOD_PC
@@ -63,6 +64,14 @@ vs_main_inventoryBlade* vs_mainMenu_blades;
 vs_main_inventoryArmor* vs_mainMenu_armor;
 vs_main_inventoryShield* vs_mainMenu_shields;
 vs_main_inventoryWeapon* vs_mainMenu_weapons;
+/* (vs_main_inventory's lists or the resident storage's: statics) */
+PC_SNAPSHOT_POINTERS(vs_mainMenu_gems, 1);
+PC_SNAPSHOT_POINTERS(vs_menu_inventoryStorage, 1);
+PC_SNAPSHOT_POINTERS(vs_mainMenu_grips, 1);
+PC_SNAPSHOT_POINTERS(vs_mainMenu_blades, 1);
+PC_SNAPSHOT_POINTERS(vs_mainMenu_armor, 1);
+PC_SNAPSHOT_POINTERS(vs_mainMenu_shields, 1);
+PC_SNAPSHOT_POINTERS(vs_mainMenu_weapons, 1);
 
 void vs_mainMenu_initInventory(void)
 {

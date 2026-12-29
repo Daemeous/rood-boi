@@ -3354,7 +3354,7 @@ static void char_packets(const pc_hud_classic_cmd* c, int shadowed)
 
 /* An image by the game's own drawer, as vs_render_drawGimLayer calls it (vs_render_gimBlendSelect cleared first: the drawers set it);
  * into the shadow, the drawers report their placement for parity capture. */
-extern void (*vs_render_gimLayerDrawRoutines[])(void*, int, u_long*); /* 5BF94.c (gim_t* its first) */
+extern void (*const vs_render_gimLayerDrawRoutines[])(void*, int, u_long*); /* 5BF94.c (gim_t* its first) */
 extern char vs_render_gimBlendSelect;
 static void image_packets(u_long* ot, const pc_hud_classic_cmd* c, int shadowed)
 {

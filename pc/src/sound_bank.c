@@ -1,4 +1,5 @@
 /* AKAO sample banks. The sequencer still owns its bank ids and instrument table. */
+#include "snapshot.h"
 #include "asset_catalog.h"
 #include "audio.h"
 #include "sound_bank.h"
@@ -63,6 +64,7 @@ struct bank_stream {
     enum pc_sound_bank_kind kind;
     int slot;
 } vs_audio_samplesBankStream;
+PC_SNAPSHOT_POINTERS(vs_audio_samplesBankStream.instrument_dst, 1); /* (a place in g_InstrumentInfo: a static) */
 extern struct bank_header vs_audio_samplesBankChunkHeader;
 
 /* Typed views of the sequencer's saved bank bindings and stream header. */

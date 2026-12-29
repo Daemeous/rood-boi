@@ -788,7 +788,7 @@ static int paused_redraw_ms(void)
 extern int pc_snapshot_available(void);
 extern int pc_snapshot_point(const char* path, char* error, int size);
 extern int pc_snapshot_hash(char* out, int size, int encoded);
-extern int pc_snapshot_census(char* out, int size, int limit);
+extern int pc_snapshot_census(char* out, int size, int skip, int limit, int pinned);
 extern int pc_snapshot_resume_kind(char* out, int size);
 extern size_t pc_snapshot_stale_links(int* complete), pc_snapshot_heap_links(int* complete);
 extern int pc_snapshot_ranges(char* out, int size, int dump, const char* path);
@@ -2029,10 +2029,14 @@ static void handle_method(int peer, const char* request)
             pc_snapshot_resume_kind(result, (int)sizeof result);
             reply(peer, id, result);
         } else if (!strcmp(action, "census")) {
-            long long limit = 200;
-            if (params)
+            long long limit = 200, skip = 0;
+            int pinned = 0;
+            if (params) {
                 number_value(member(params, "limit"), &limit);
-            pc_snapshot_census(result, (int)sizeof result, (int)limit);
+                number_value(member(params, "skip"), &skip); /* (a page: the words listed after the first `skip`) */
+                bool_value(member(params, "pinned"), &pinned);
+            }
+            pc_snapshot_census(result, (int)sizeof result, (int)skip, (int)limit, pinned);
             reply(peer, id, result);
         } else if (!strcmp(action, "ranges")) {
             long long dump = -1;

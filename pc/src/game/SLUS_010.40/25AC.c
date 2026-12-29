@@ -136,7 +136,7 @@ extern int vs_audio_driverPendingUpdates;
 extern u_int vs_audio_seqSemitonePitches[];
 FSoundCommandParams vs_g_Sound_CommandContext;
 PC_SNAPSHOT_ID_OR_POINTER(vs_g_Sound_CommandContext.Param1);
-extern FSoundCommandHandler vs_audio_mixerCommandHandlers[];
+extern const FSoundCommandHandler vs_audio_mixerCommandHandlers[];
 
 extern FSoundChannelConfig* g_pActiveMusicConfig;
 extern FSoundVoiceSchedulerState g_Sound_VoiceSchedulerState;
@@ -147,7 +147,11 @@ extern FSoundChannelConfig* g_pSavedMousicConfig;
 #ifdef ROOD_PC
 /* With no saved music config the original reads fields through NULL, i.e. PS1 physical RAM at 0: zeroes
  * (the fields it reads sit under offset 0x80, where that RAM is zero). */
-static FSoundChannelConfig vs_audio_noSavedMusicConfig; /* (read only) */
+static FSoundChannelConfig vs_audio_noSavedMusicConfig; /* (written through SAVED_MUSIC_CONFIG: state) */
+PC_SNAPSHOT_POINTERS(vs_audio_noSavedMusicConfig.sequenceBase, 1); /* (as a music config's: places) */
+PC_SNAPSHOT_POINTERS(vs_audio_noSavedMusicConfig.SequencePatchTable, 1);
+PC_SNAPSHOT_POINTERS(vs_audio_noSavedMusicConfig.KeymapTable, 1);
+PC_SNAPSHOT_POINTERS(vs_audio_noSavedMusicConfig.noteRemapTable, 1);
 #define SAVED_MUSIC_CONFIG                                                       \
     (g_pSavedMousicConfig ? g_pSavedMousicConfig : &vs_audio_noSavedMusicConfig)
 #else
@@ -4737,8 +4741,8 @@ int vs_audio_seqStartDrumNote(FSoundChannel* arg0, int arg1, int arg2)
 
 extern u_short vs_audio_seqNoteLengths[];
 extern char vs_audio_seqRandomPitchOffsets[];
-extern void (*vs_audio_seqOpcodeHandlers[])(FSoundChannel*, int);
-extern void (*vs_audio_seqExtendedOpcodeHandlers[])(FSoundChannel*, int);
+extern void (*const vs_audio_seqOpcodeHandlers[])(FSoundChannel*, int);
+extern void (*const vs_audio_seqExtendedOpcodeHandlers[])(FSoundChannel*, int);
 
 void vs_audio_seqExecuteChannelStep(FSoundChannel* arg0, int arg1)
 {

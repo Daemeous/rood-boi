@@ -19,7 +19,7 @@ int pc_cb_800935F8(func_80092F74_t* a, vs_field_RoomEffectCommandHeader* b);
 int pc_cb_8009361C(func_80092F74_t* a, vs_field_RoomEffectCommandHeader* b);
 int pc_cb_800936F0(func_80092F74_t* a, vs_field_RoomEffectCommandHeader* b);
 int pc_cb_80093640(func_80092F74_t* a, vs_field_RoomEffectCommandHeader* b);
-int (*vs_field_textureEffectHandlers[])(vs_field_SwingEffectRecord*) = {
+int (*const vs_field_textureEffectHandlers[])(vs_field_SwingEffectRecord*) = {
     pc_cb_80091C6C,
     pc_cb_80091FE8,
     pc_cb_80091E10,
@@ -28,7 +28,7 @@ int (*vs_field_textureEffectHandlers[])(vs_field_SwingEffectRecord*) = {
     pc_cb_80092540,
     pc_cb_800923F8,
 };
-int (*vs_field_roomEffectOpcodeHandlers[])(func_80092F74_t*, vs_field_RoomEffectCommandHeader*) = {
+int (*const vs_field_roomEffectOpcodeHandlers[])(func_80092F74_t*, vs_field_RoomEffectCommandHeader*) = {
     pc_cb_80092C68,
     pc_cb_80092E14,
     pc_cb_80092F6C,

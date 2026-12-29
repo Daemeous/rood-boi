@@ -34,6 +34,7 @@
  * MENU7's state 6's protocol, and the planner's presses are pad words MENU7
  * reads as the player's. Nothing here keeps a pointer into MENU7's heap
  * (MCMAN, the scanned files): the publish is decoded at once. */
+#include "../snapshot.h"
 #include "common.h"
 #include "../../../pc/src/game/BATTLE/BATTLE.PRG/146C.h"
 #include "../../../pc/src/game/BATTLE/BATTLE.PRG/573B8.h"
@@ -440,6 +441,7 @@ void pc_ui_data_frame_publish(const pc_ui_data_game* g)
 /* ---- MENU7's statics (260.c _pcStatics, data_menu7.h) ---- */
 
 static const pc_ui_data_menu7* m7; /* this call's table (set by every begin and every shared publish) */
+PC_SNAPSHOT_POINTERS(m7, 1); /* (MENU7's table: a place in the image) */
 static unsigned real_pressed;      /* the real pad over this call */
 static int real_repeat;
 
@@ -489,7 +491,8 @@ static void menu7_publish(int state)
     const pc_ui_data_menu7_element* elements = (const pc_ui_data_menu7_element*)m7->elements;
     const unsigned short* table = *m7->text_table;
     const char* message = *m7->message;
-    static pc_ui_data_game g; /* (200 rows: not on the stack) */
+    /* (200 rows: not on the stack; host scratch, not state: zeroed, filled and copied into the model in this call) */
+    static pc_ui_data_game g __attribute__((section(".bss.rood_host")));
     int loaded = state >= 5 && state <= 14;
     int flow = state >= 7 && state <= 10;
     int i;

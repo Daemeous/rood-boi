@@ -46,7 +46,7 @@ extern u_short vs_event_eventSource;
  * skippable, 1 a skippable part, 2 skipping); per script thread (0 the main one, 1-3 forked) its
  * offset in the script buffer (-1: not running) and the opcode there, and that opcode's handler. */
 extern u_char* vs_event_threadCursors[];
-extern int (*_opcodeFunctionTable[256])(u_char*, short);
+extern int (*const _opcodeFunctionTable[256])(u_char*, short);
 /* Operand sizes come from the interpreter's own table (573B8.c: vs_event_opcodeSize).
  * These are raw operand bytes; actor resolution is limited to source-verified handlers. */
 extern u_char vs_event_opcodeSizes[256]; /* the size of each event opcode, by opcode byte */

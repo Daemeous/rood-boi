@@ -306,6 +306,8 @@ __asm__(".text\n.globl pc_snap_call_on_stack\n.type pc_snap_call_on_stack,@funct
 #endif
 
 /* ---- what is saved ---- */
+/* A link's region id for the game image (no saved region's: those are 2 and up, region_id). */
+#define IMAGE_REGION 1u
 #ifdef _WIN32
 /* PE has no __start_/__stop_ section symbols: ld sorts the grouped .data$
  * sections by name, so these zero-length markers bracket the state units'
@@ -340,6 +342,19 @@ static const char* text_range(size_t* size)
     return __executable_start;
 }
 #endif
+/* The game image: its code, read-only data and statics (a link's target, by its offset: IMAGE_REGION). */
+static char* image_range(size_t* size)
+{
+#ifdef _WIN32
+    const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)__ImageBase;
+    *size = ((const IMAGE_NT_HEADERS*)(__ImageBase + dos->e_lfanew))->OptionalHeader.SizeOfImage;
+    return __ImageBase;
+#else
+    extern char _end[];
+    *size = (size_t)(_end - __executable_start);
+    return __executable_start;
+#endif
+}
 /* The owners' pointer fields (snapshot.h PC_SNAPSHOT_POINTERS). */
 #ifdef _WIN32
 __attribute__((section(".roodptr$a"))) static const pc_snapshot_pointer_field pointer_fields_start[0];
@@ -379,6 +394,9 @@ extern void* vs_menu_frameworkLootEntry __attribute__((weak));
 PC_SNAPSHOT_POINTERS(vs_battle_cameraTransition, 1);
 PC_SNAPSHOT_POINTERS(vs_battle_aiArenaOrbit, 1);
 PC_SNAPSHOT_POINTERS(vs_menu_frameworkLootEntry, 1);
+/* libgte's matrix stack top (PushMatrix, PopMatrix: a place in its own stack, a saved static). */
+extern void* currentMatrix __attribute__((weak));
+PC_SNAPSHOT_POINTERS(currentMatrix, 1);
 /* snapshot_key.c (build_boot.py, 64 bits): the game's code and state layout. */
 extern const unsigned long long pc_snapshot_code_key __attribute__((weak));
 extern const unsigned long long pc_snapshot_layout_key __attribute__((weak));
@@ -606,11 +624,6 @@ extern int pc_snapshot_effect_callback_link(void*, int) __attribute__((weak));
 extern int pc_snapshot_effect_payload(const void*, int, snapshot_effect_payload_layout*) __attribute__((weak));
 extern void* pc_snapshot_vibration_pattern(unsigned) __attribute__((weak));
 
-/* Native dispatch generated from BATTLE's verified function tables. */
-extern void* _hitFunctions[8] __attribute__((weak));
-extern void* _attackPrerequisiteFunctions[40] __attribute__((weak));
-extern void* _actionEffectMediators[70] __attribute__((weak));
-
 struct snapshot_gimmick;
 extern struct snapshot_gimmick* vs_field_gimmickInstances[SNAPSHOT_ACTOR_SLOTS] __attribute__((weak));
 
@@ -657,7 +670,6 @@ extern int _inGame __attribute__((weak));
 struct vs_battle_lootListNode;
 extern struct vs_battle_lootListNode* _lootListHead __attribute__((weak));
 extern struct vs_battle_lootListNode* vs_menu_frameworkLootLists __attribute__((weak));
-extern snapshot_event_handler _opcodeFunctionTable[SNAPSHOT_EVENT_OPCODES] __attribute__((weak));
 extern unsigned char* vs_event_threadCursors[] __attribute__((weak));
 extern unsigned char* vs_event_subroutineReturnCursor __attribute__((weak));
 extern unsigned char vs_event_specialSubroutineScript[PC_EVENT_SUBROUTINE_BYTES] __attribute__((weak));
@@ -665,6 +677,8 @@ extern unsigned char* pc_event_scriptBase __attribute__((weak));
 extern unsigned char* vs_event_jumpTarget __attribute__((weak));
 extern unsigned short* vs_event_dialogStrings __attribute__((weak));
 extern unsigned char* vs_event_textBoxFrameStyles[SNAPSHOT_EVENT_SCRIPT_STYLE_FIRST + SNAPSHOT_EVENT_SCRIPT_STYLES] __attribute__((weak));
+/* (shapes 0..8: places in the battle overlay's shape table; 9..15 are an event script block's, LINK_EVENT_STYLES) */
+PC_SNAPSHOT_POINTERS(vs_event_textBoxFrameStyles[0], SNAPSHOT_EVENT_SCRIPT_STYLE_FIRST);
 extern char* vs_event_vibrationPatterns[SNAPSHOT_EVENT_VIBRATION_PATTERNS] __attribute__((weak));
 extern void* vs_event_chainedEventBuffer __attribute__((weak));
 extern void* _mpdRoomDoorSection __attribute__((weak));
@@ -740,7 +754,7 @@ extern void* vs_battle_aiPlanningStatsSnapshot __attribute__((weak));
 extern const snapshot_ai_layout pc_snapshot_ai_layout __attribute__((weak));
 #define SNAPSHOT_STANDARD_AI_CALLBACKS 10
 typedef int (*snapshot_ai_callback)(void*);
-extern snapshot_ai_callback vs_battle_aiDecisionCallbacks[SNAPSHOT_STANDARD_AI_CALLBACKS] __attribute__((weak));
+extern const snapshot_ai_callback vs_battle_aiDecisionCallbacks[SNAPSHOT_STANDARD_AI_CALLBACKS] __attribute__((weak));
 extern void* pc_snapshot_ai_boss_callback(void) __attribute__((weak));
 
 typedef struct {
@@ -807,8 +821,8 @@ static int ranges(range* out)
 
 enum {
     LINK_HEAP, LINK_HEAP_HEAD, LINK_EMPTY_HEAD, LINK_IN_GAME, LINK_LOOT_HEAD, LINK_LOOT_MENU,
-    LINK_EVENT_OPCODES, LINK_CD_QUEUE, LINK_ACTOR_ROSTER, LINK_PLAYER, LINK_PENDING_SPAWN, LINK_PENDING_OBJECT,
-    LINK_EVENT_SCRIPT, LINK_EVENT_VIBRATION, LINK_EVENT_SKIP, LINK_EVENT_SKIP_OPCODES,
+    LINK_CD_QUEUE, LINK_ACTOR_ROSTER, LINK_PLAYER, LINK_PENDING_SPAWN, LINK_PENDING_OBJECT,
+    LINK_EVENT_SCRIPT, LINK_EVENT_VIBRATION, LINK_EVENT_SKIP,
     LINK_EVENT_THREADS, LINK_EVENT_RETURN, LINK_EVENT_CHAINED, LINK_EVENT_DOORS, LINK_EVENT_CLEARED,
     LINK_EVENT_BASE, LINK_EVENT_JUMP, LINK_EVENT_DIALOG, LINK_EVENT_STYLES, LINK_EVENT_PATTERNS,
     LINK_WEAPONS, LINK_WEAPON_BUFFERS,
@@ -818,7 +832,7 @@ enum {
     LINK_MODEL_ROOTS, LINK_SEQUENCE_BANKS, LINK_SEQUENCE_STREAMS, LINK_SEQUENCE_FILE,
     LINK_NAV, LINK_AI_STATES, LINK_AI_GRID, LINK_AI_CELLS, LINK_AI_HEIGHTS, LINK_AI_EXITS,
     LINK_AI_PATROL, LINK_AI_WAYPOINTS, LINK_AI_ROUTE_GATES, LINK_AI_OPTIONS, LINK_AI_OCCUPANCY,
-    LINK_AI_PLAN, LINK_AI_PLAN_STATS, LINK_AI_CALLBACK_TABLE,
+    LINK_AI_PLAN, LINK_AI_PLAN_STATS,
     LINK_ROOM_EFFECTS,
     LINK_MUSIC_CHANNELS, LINK_SAVED_MUSIC_CHANNELS, LINK_SOUND_EFFECT_CHANNELS,
     LINK_FIELD_COLLISION_TILE,
@@ -833,7 +847,6 @@ enum {
     LINK_MUSIC_CONFIG, LINK_SAVED_MUSIC_CONFIG, LINK_SOUND_FILES,
     LINK_FIELD_CONTINUATION, LINK_FIELD_PHASE_JUMP,
     LINK_MODEL_SHP_FILE, LINK_MODEL_WEP_FILE, LINK_SEQUENCE_WORK, LINK_SEQUENCE_PRIMARY,
-    LINK_HIT_CALLBACKS, LINK_ATTACK_PREREQUISITES, LINK_HIT_MEDIATORS,
     LINK_GIMMICK_MODELS,
     LINK_FX_PRIMARY,
     LINK_FX_SECONDARY,
@@ -879,14 +892,9 @@ static void link_field_table(link_field* out)
         [LINK_IN_GAME] = { (uintptr_t)&_inGame, sizeof(_inGame) },
         [LINK_LOOT_HEAD] = { (uintptr_t)&_lootListHead, sizeof(_lootListHead) },
         [LINK_LOOT_MENU] = { (uintptr_t)&vs_menu_frameworkLootLists, sizeof(vs_menu_frameworkLootLists) },
-        [LINK_EVENT_OPCODES] = { (uintptr_t)_opcodeFunctionTable, sizeof(_opcodeFunctionTable) },
         [LINK_EVENT_SCRIPT] = { (uintptr_t)&vs_event_scriptBuffer, sizeof(vs_event_scriptBuffer) },
         [LINK_EVENT_VIBRATION] = { (uintptr_t)&vs_event_vibrationPatternBuffer, sizeof(vs_event_vibrationPatternBuffer) },
         [LINK_EVENT_SKIP] = { (uintptr_t)&vs_event_legacySkipHandlerCopy, sizeof(vs_event_legacySkipHandlerCopy) },
-        [LINK_EVENT_SKIP_OPCODES] = {
-            pc_snapshot_skip_opcode_handlers ? (uintptr_t)pc_snapshot_skip_opcode_handlers() : 0,
-            SNAPSHOT_EVENT_OPCODES * sizeof(snapshot_event_handler)
-        },
         [LINK_EVENT_THREADS] = { (uintptr_t)vs_event_threadCursors,
             SNAPSHOT_EVENT_THREADS * sizeof(*vs_event_threadCursors) },
         [LINK_EVENT_RETURN] = { (uintptr_t)&vs_event_subroutineReturnCursor,
@@ -933,7 +941,6 @@ static void link_field_table(link_field* out)
         [LINK_AI_OPTIONS] = { (uintptr_t)&vs_battle_roomNavigationSettings, sizeof(vs_battle_roomNavigationSettings) },
         [LINK_AI_OCCUPANCY] = { (uintptr_t)&vs_battle_roomNavigationOccupancy, sizeof(vs_battle_roomNavigationOccupancy) },
         [LINK_AI_PLAN] = { (uintptr_t)&vs_battle_aiPlanningWorkspace, sizeof(vs_battle_aiPlanningWorkspace) },
-        [LINK_AI_CALLBACK_TABLE] = { (uintptr_t)vs_battle_aiDecisionCallbacks, sizeof(vs_battle_aiDecisionCallbacks) },
         [LINK_AI_PLAN_STATS] = { (uintptr_t)&vs_battle_aiPlanningStatsSnapshot, sizeof(vs_battle_aiPlanningStatsSnapshot) },
         [LINK_ROOM_EFFECTS] = { (uintptr_t)&vs_field_roomEffectInstances,
             &pc_snapshot_room_effect_layout ?
@@ -963,9 +970,6 @@ static void link_field_table(link_field* out)
         [LINK_MODEL_WEP_FILE] = { (uintptr_t)&_wepFileData, sizeof(_wepFileData) },
         [LINK_SEQUENCE_WORK] = { (uintptr_t)&vs_actors_sequenceWorkBuffer, sizeof(vs_actors_sequenceWorkBuffer) },
         [LINK_SEQUENCE_PRIMARY] = { (uintptr_t)&vs_actors_primarySequenceBuffer, sizeof(vs_actors_primarySequenceBuffer) },
-        [LINK_HIT_CALLBACKS] = { (uintptr_t)_hitFunctions, sizeof(_hitFunctions) },
-        [LINK_ATTACK_PREREQUISITES] = { (uintptr_t)_attackPrerequisiteFunctions, sizeof(_attackPrerequisiteFunctions) },
-        [LINK_HIT_MEDIATORS] = { (uintptr_t)_actionEffectMediators, sizeof(_actionEffectMediators) },
         [LINK_GIMMICK_MODELS] = { (uintptr_t)vs_field_gimmickInstances, sizeof(vs_field_gimmickInstances) },
         [LINK_FX_PRIMARY] = { (uintptr_t)&vs_effects_primaryInstances, sizeof(vs_effects_primaryInstances) },
         [LINK_FX_SECONDARY] = { (uintptr_t)&vs_effects_secondaryInstances, sizeof(vs_effects_secondaryInstances) },
@@ -1176,7 +1180,7 @@ static const char* heap_objects(char** fields, int encode)
 }
 
 typedef struct {
-    snapshot_region_ref refs[MAX_RANGES];
+    snapshot_region_ref refs[MAX_RANGES + 1]; /* the saved regions, then the image (IMAGE_REGION) */
     size_t count;
     int encode;
     size_t refused_offset;   /* named_object_links' last refusal: the field's offset in its object */
@@ -1291,16 +1295,6 @@ static int ai_callback_link(void* opaque, char* field)
     return 1;
 }
 
-static int ai_callback_table(char* image, named_link_context* links)
-{
-    if (!image)
-        return 0;
-    for (unsigned i = 0; i < SNAPSHOT_STANDARD_AI_CALLBACKS; i++)
-        if (!ai_callback_link(links, image + i * sizeof(uintptr_t)))
-            return 0;
-    return 1;
-}
-
 static int navigation_pointer(char* field, uintptr_t absent, named_link_context* links)
 {
     uintptr_t value;
@@ -1380,27 +1374,6 @@ static int sound_config_links(char* image, named_link_context* links)
 {
     const snapshot_sound_file_layout* layout = &pc_snapshot_sound_file_layout;
     return named_object_links(image, layout->config_links, sizeof layout->config_links / sizeof *layout->config_links, links);
-}
-
-/* These tables are set by the linked image and never changed by combat.
- * The slot identifies the linked function even when two slots share one. */
-static int combat_dispatch_links(char* image, void* const* dispatch, size_t bytes, int encode)
-{
-    if (!dispatch)
-        return 1;
-    if (!image)
-        return 0;
-    for (size_t i = 0; i < bytes / sizeof(*dispatch); i++) {
-        char* field = image + i * sizeof(*dispatch);
-        uintptr_t saved, callback = (uintptr_t)dispatch[i];
-        uintptr_t id = i + 1;
-        memcpy(&saved, field, sizeof saved);
-        if (saved != (encode ? callback : id))
-            return 0;
-        saved = encode ? id : callback;
-        memcpy(field, &saved, sizeof saved);
-    }
-    return 1;
 }
 
 /* Particles are addressed by slot inside their owning allocation. The free
@@ -1688,15 +1661,15 @@ static const char* memory_links(char** images, const link_location* locations,
         if (locations[i].region >= 0)
             fields[i] = images[locations[i].region] + locations[i].offset;
 
-    named_link_context links = { .count = (size_t)count, .encode = encode };
-    if (!combat_dispatch_links(fields[LINK_HIT_CALLBACKS], _hitFunctions, sizeof(_hitFunctions), encode) ||
-        !combat_dispatch_links(fields[LINK_ATTACK_PREREQUISITES], _attackPrerequisiteFunctions,
-            sizeof(_attackPrerequisiteFunctions), encode) ||
-        !combat_dispatch_links(fields[LINK_HIT_MEDIATORS], _actionEffectMediators, sizeof(_actionEffectMediators), encode))
-        REFUSE("invalid combat dispatch callback");
+    named_link_context links = { .count = (size_t)count + 1, .encode = encode };
     if (sizeof(uintptr_t) == sizeof(uint64_t)) {
         for (int i = 0; i < count; i++)
             links.refs[i] = (snapshot_region_ref) { (uintptr_t)regions[i].start, regions[i].size, ids[i] };
+        size_t image_size;
+        char* image = image_range(&image_size);
+        /* (last: the saved statics inside it are their own regions; a place in the image's code, read-only data or the host's
+         * statics is its offset, the same in any process of this build wherever the image is) */
+        links.refs[count] = (snapshot_region_ref) { (uintptr_t)image, image_size, IMAGE_REGION };
         if (!pointer_fields(images, regions, count, &links))
             REFUSE("invalid pointer field (PC_SNAPSHOT_POINTERS)");
         /* (a restart leaves the frame's draw book to its owner, pc_frame_heap_restarted: it is not scrubbed a word at a
@@ -1809,12 +1782,6 @@ static const char* memory_links(char** images, const link_location* locations,
         if (!snapshot_queue_catalog(fields[LINK_CD_QUEUE], assets, encode))
             REFUSE("invalid disc queue asset ID");
     }
-    if (_opcodeFunctionTable && (!fields[LINK_EVENT_OPCODES] ||
-        !snapshot_event_opcodes(fields[LINK_EVENT_OPCODES], _opcodeFunctionTable, encode)))
-        REFUSE("invalid battle event opcode link");
-    if (pc_snapshot_skip_opcode_handlers && (!fields[LINK_EVENT_SKIP_OPCODES] ||
-        !snapshot_event_opcodes(fields[LINK_EVENT_SKIP_OPCODES], pc_snapshot_skip_opcode_handlers(), encode)))
-        REFUSE("invalid alternate battle event opcode link");
     if (vs_event_threadCursors) {
         const struct {
             int field;
@@ -1887,13 +1854,26 @@ static const char* memory_links(char** images, const link_location* locations,
             REFUSE("invalid idle effect pool link");
         if (fields[LINK_FX_FREE] && !named_pointer_array(fields[LINK_FX_FREE], 1, &links))
             REFUSE("invalid idle effect pool link");
+        /* (the package pointers keep the last effect's package, a static, while idle) */
+        if (fields[LINK_FX_PACKAGE] && !named_pointer_array(fields[LINK_FX_PACKAGE], 1, &links))
+            REFUSE("invalid idle effect package link");
+        if (fields[LINK_FX_SAVED_PACKAGE] && !named_pointer_array(fields[LINK_FX_SAVED_PACKAGE], 1, &links))
+            REFUSE("invalid idle effect package link");
+        /* (the two packages keep their last effect's links, its curves and tables, while idle: the next effect's
+         * load reads some before it writes them) */
+        if (&pc_snapshot_effect_layout)
+            for (int i = LINK_FX_PRIMARY_PACKAGE; i <= LINK_FX_SECONDARY_PACKAGE; i++) {
+                char* image = fields[i];
+                if (image && (!named_object_links(image, pc_snapshot_effect_layout.package_links, 12, &links) ||
+                                 !named_pointer_array(image + pc_snapshot_effect_layout.package_curves, 32, &links) ||
+                                 !named_pointer_array(image + pc_snapshot_effect_layout.package_tables, 4, &links)))
+                    REFUSE("invalid idle effect package link");
+            }
     }
     const char* why = heap_objects(fields, encode);
     if (why)
         return why; /* (a missing root: a scrub's heap_objects goes on past a refusal) */
     if (&pc_snapshot_ai_layout && sizeof(uintptr_t) == sizeof(uint64_t)) {
-        if (!ai_callback_table(fields[LINK_AI_CALLBACK_TABLE], &links))
-            REFUSE("invalid battle AI callback table");
         int active = 0;
         if (!fields[LINK_AI_STATES] || !fields[LINK_AI_GRID] || !fields[LINK_IN_GAME])
             return "missing AI state roots";
@@ -1967,7 +1947,7 @@ static uint64_t layout_key(void) { return &pc_snapshot_layout_key ? pc_snapshot_
  * statics' layout moved with it, which the layout key also says), and a state is valid for one build of the game's code anyway. */
 #define OLD_FORMAT "save state format changed: make a new state"
 #define MAGIC "ROODSNAP"
-#define VERSION 52 /* More words held for a few vsyncs are places: the loot menus' blocks (MENUB's lists, the modern Loot screen's copy) and a chest's loot, the first-person move, an orbiting boss's state, a room object waiting for its slot, the interaction's trigger record, the queued gimmick animations, the credits' decode input and a training spawn's ZUD and actors: a state from before holds them raw and is refused. (51: The view drawn during an action is in the file (CHUNK_VIEW): a state from before has none, and an action resumed from it would be framed anew. 50: The target sphere's block and its target rows, the ending's credits blocks and results picture, the battle's object data slots and a room's pending spawn are places: a state from before holds them raw and is refused. 49: No state resumes on its saved game stack (C9, D4): the header keeps the floating-point control only, and a file holds no stack image. 48: The spawn job keeps the actor an RPC removal asked for (enemy_spawn.c), and the models' and weapons' textures are placed images whose slot follows them under a shared image: a state from before is refused. 47: The sound stream's chunk and loop are named places (sound_stream.c), not addresses: a state from before holds them raw and is refused. 46: The disc reads' polls are gone: the story scene's sound-wait counters (story_boot.c) went with them, so a state from before has another layout and is refused. 45: The zone's room and enemy tables are spans of files (main.h vs_main_FileSpan, 8 bytes each), not 12-byte copies: a state from before holds the old tables and is refused. 44: No overlay file is read: the program loads, the menus and the effect files open their modules, and the main menu's background has its own buffer; a state from before holds the loaders' reads and is refused. 43: The game holds its disc reads as handles (game_cd_queue.h vs_main_DiscRead: slot and generation), and the read pool keeps no destination: a state from before holds slot pointers and is refused. 42: The images the game loads into pages it shares over time (the help, the end screens, the card sheet, the GIM pictures) are placed images with a retirement count, not homes: a save state from before is refused (its screens' images would be missing). 41: The game camera of the moment is kept (CHUNK_CAMERA): a state from before it is refused, as it would load the Map without its afterimage's frames. 40: The images the host places (boot_sdk.c pc_image_live, T5 S4) are game state: a save state from before them is refused, not loaded without them. 39: The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. 38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.) */
+#define VERSION 53 /* The game's const tables are no state (they left the saved statics), and the words into the image and its statics are places (the menus' lists and tables, the sound driver's, the credits' elements, the effect packages while idle, the LP64 imports' pointer words): a state from before is refused. (52: More words held for a few vsyncs are places: the loot menus' blocks (MENUB's lists, the modern Loot screen's copy) and a chest's loot, the first-person move, an orbiting boss's state, a room object waiting for its slot, the interaction's trigger record, the queued gimmick animations, the credits' decode input and a training spawn's ZUD and actors: a state from before holds them raw and is refused. (51: The view drawn during an action is in the file (CHUNK_VIEW): a state from before has none, and an action resumed from it would be framed anew. 50: The target sphere's block and its target rows, the ending's credits blocks and results picture, the battle's object data slots and a room's pending spawn are places: a state from before holds them raw and is refused. 49: No state resumes on its saved game stack (C9, D4): the header keeps the floating-point control only, and a file holds no stack image. 48: The spawn job keeps the actor an RPC removal asked for (enemy_spawn.c), and the models' and weapons' textures are placed images whose slot follows them under a shared image: a state from before is refused. 47: The sound stream's chunk and loop are named places (sound_stream.c), not addresses: a state from before holds them raw and is refused. 46: The disc reads' polls are gone: the story scene's sound-wait counters (story_boot.c) went with them, so a state from before has another layout and is refused. 45: The zone's room and enemy tables are spans of files (main.h vs_main_FileSpan, 8 bytes each), not 12-byte copies: a state from before holds the old tables and is refused. 44: No overlay file is read: the program loads, the menus and the effect files open their modules, and the main menu's background has its own buffer; a state from before holds the loaders' reads and is refused. 43: The game holds its disc reads as handles (game_cd_queue.h vs_main_DiscRead: slot and generation), and the read pool keeps no destination: a state from before holds slot pointers and is refused. 42: The images the game loads into pages it shares over time (the help, the end screens, the card sheet, the GIM pictures) are placed images with a retirement count, not homes: a save state from before is refused (its screens' images would be missing). 41: The game camera of the moment is kept (CHUNK_CAMERA): a state from before it is refused, as it would load the Map without its afterimage's frames. 40: The images the host places (boot_sdk.c pc_image_live, T5 S4) are game state: a save state from before them is refused, not loaded without them. 39: The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. 38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.) */
 
 /* The name and section belong to the game's region, independent of its
  * address and position in the linker or overlay table. Ids start at 2
@@ -2996,23 +2976,12 @@ int pc_snapshot_hash(char* out, int size, int encoded)
 /* RPC snapshot {action: "census"}: the raw pointers a state taken now would hold. Each 4-aligned 8-byte word of every region, as a
  * file holds it (encoded_images), whose value is an address in a saved region, the game stack or the game image: a
  * pointer no link encodes. "moved" counts those into the heap, the port arena and the stack, which a resume elsewhere
- * (ROOD_TEST_SNAPSHOT_RELOCATE) leaves pointing at the old place; the rest point into the pinned image and its statics
- * (by_target). Words in the payload of a free heap block are counted apart ("free": stale bytes, read by no one until
- * the block is handed out and written). The first `limit` moved words are listed (snapshot_census_smoke.py names them). */
-/* The game image, its code and statics (a census target: pinned, so its words are counted apart). */
-static char* image_range(size_t* size)
-{
-#ifdef _WIN32
-    const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)__ImageBase;
-    *size = ((const IMAGE_NT_HEADERS*)(__ImageBase + dos->e_lfanew))->OptionalHeader.SizeOfImage;
-    return __ImageBase;
-#else
-    extern char _end[];
-    *size = (size_t)(_end - __executable_start);
-    return __executable_start;
-#endif
-}
-int pc_snapshot_census(char* out, int size, int limit)
+ * (ROOD_TEST_SNAPSHOT_RELOCATE) leaves pointing at the old place; the rest point into the image and its statics
+ * (by_target), which a resume of an image loaded elsewhere would leave pointing at the old place too. Words in the
+ * payload of a free heap block are counted apart ("free": stale bytes, read by no one until the block is handed out and
+ * written). The first `limit` moved words are listed (snapshot_census_smoke.py names them), or with `pinned` the first
+ * `limit` words into the image and its statics. */
+int pc_snapshot_census(char* out, int size, int before, int limit, int pinned)
 {
     if (pc_hwc_drain)
         pc_hwc_drain();
@@ -3056,11 +3025,13 @@ int pc_snapshot_census(char* out, int size, int limit)
             count++;
             by_target[t]++;
             moved += is_moved;
-            if (is_moved && listed < limit && used < size - 200)
+            if (is_moved != pinned && before > 0)
+                before--; /* (an earlier page's) */
+            else if (is_moved != pinned && listed < limit && used < size - 200)
                 used += snprintf(out + used, (size_t)(size - used),
-                    "%s{\"at\":%llu,\"region\":\"%s%s\",\"offset\":%zu,\"to\":\"%s\",\"to_offset\":%llu}",
+                    "%s{\"at\":%llu,\"region\":\"%s%s\",\"offset\":%zu,\"to\":\"%s%s\",\"to_offset\":%llu,\"to_at\":%llu}",
                     listed++ ? "," : "", (unsigned long long)((uintptr_t)r[i].start + at), r[i].name, r[i].section, at,
-                    r[t].name, (unsigned long long)(word - (uintptr_t)r[t].start));
+                    r[t].name, r[t].section, (unsigned long long)(word - (uintptr_t)r[t].start), (unsigned long long)word);
         }
     }
     for (int i = 0; i < n; i++)

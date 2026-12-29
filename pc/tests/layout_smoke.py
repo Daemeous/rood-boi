@@ -15,7 +15,9 @@ try:
 
     # the game's resolver and the generator's agree on every typed data symbol and on each member of the structs
     checked = 0
-    typed = [(n, s) for n, s in table.syms.items() if s["kind"] == "d" and s["type"] and "@" not in n]
+    # (a function's static, C's name.N or C++'s _ZZ..., has a type too but is no path the game resolves)
+    typed = [(n, s) for n, s in table.syms.items() if s["kind"] == "d" and s["type"] and "@" not in n and "." not in n
+             and not n.startswith("_ZZ")]
     for name, sym in typed[::2]:
         paths = [name]
         t = table.types[sym["type"]]

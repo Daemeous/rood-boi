@@ -1328,6 +1328,7 @@ static int _discardItems(int init)
     static char vs_menu_lootLeaveConfirmationYesNoChoice;
     static char _ __attribute__((unused));
     static char* itemName;
+    PC_SNAPSHOT_POINTERS(itemName, 1);
 
     vs_battle_menuItem_t* menuItem;
 

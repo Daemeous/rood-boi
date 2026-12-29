@@ -8,6 +8,7 @@
  * PS1, where the timer interrupt could land between any two instructions:
  * the commands mask it (DisableEvent -> pc_sound_mask) and everything here
  * takes the sound lock. Sample banks and streams upload directly to SPU RAM. */
+#include "snapshot.h"
 #include "psx_types.h" /* psx_long: the SDK's 32-bit long on every build */
 #include "audio.h"
 #include "sound_stream.h"
@@ -15,6 +16,7 @@
 #include <stdlib.h>
 
 static psx_long (*driver_tick)(void);
+PC_SNAPSHOT_POINTERS(driver_tick, 1); /* (the game's tick function: a place in the image) */
 static int tick_enabled, reverb_depth_left, reverb_depth_right;
 
 /* SpuStart resets the SPU and leaves SPUCNT enabled and unmuted (0xC000), as

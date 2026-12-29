@@ -8,7 +8,7 @@
 extern unsigned char* vs_battle_aiActorAiStates[];
 extern unsigned short (*vs_battle_roomNavigationPatrolRoutes)[8];
 extern void pc_unimplemented(const char*);
-extern void pc_require_native_callback(unsigned, const char*, unsigned);
+extern void pc_require_native_callback(const void*, const char*, unsigned);
 extern int vs_battle_aiTryExecutePlannedActions(void*);
 extern int vs_battle_aiTryRecoverBlockedMovement(void*);
 extern void vs_battle_aiUpdateWanderMovement(void*, unsigned, int);
@@ -295,7 +295,7 @@ int behaviour_800DBC0C(void* state)
 }
 /* Native vs_battle_aiDecisionCallbacks (actor behaviour table indexed by actor flags bits 4-8);
  * build_boot.py verifies the original words before linking. */
-int (*vs_battle_aiDecisionCallbacks[])(void*) = { behaviour_800DBA4C, behaviour_800DBA88, behaviour_800DBB98,
+int (*const vs_battle_aiDecisionCallbacks[])(void*) = { behaviour_800DBA4C, behaviour_800DBA88, behaviour_800DBB98,
     vs_battle_aiUpdateCloseFollowBehavior, vs_battle_aiUpdateEnemyPursuitBehavior, vs_battle_aiUpdateGuardMovementBehavior, vs_battle_aiUpdatePatrolCombatBehavior, vs_battle_aiUpdateEscortCombatBehavior,
     behaviour_800DBC0C, 0 };
 
@@ -599,7 +599,7 @@ int vs_battle_aiStepTowardObstacleHeadingNearTarget(void* state, int a, directio
 }
 /* Native vs_battle_aiDetourStepHandlers (rows: around, follow, toward; columns: approach mode).
  * build_boot.py verifies the original words. */
-int (*vs_battle_aiDetourStepHandlers[3][4])() = {
+int (*const vs_battle_aiDetourStepHandlers[3][4])() = {
     { (int (*)())vs_battle_aiStepAroundObstacle, (int (*)())vs_battle_aiStepAroundObstacleNearTarget, (int (*)())vs_battle_aiStepAroundObstacle,
         (int (*)())vs_battle_aiStepAroundObstacleNearTarget },
     { (int (*)())vs_battle_aiStepAlongObstacle, (int (*)())vs_battle_aiStepAlongObstacleNearTarget, (int (*)())vs_battle_aiStepAlongObstacle,

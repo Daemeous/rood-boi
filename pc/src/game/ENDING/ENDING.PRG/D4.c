@@ -258,6 +258,9 @@ extern u_short vs_ending_creditsIllustrationPaletteY;
 /* Runtime state holding native pointers (renderer, data): defined natively in
  * the native layout; it restarts with the overlay's statics. */
 _creditsElement _creditsElements[32];
+/* (each element's renderer, a function, and its data: places in the image or the credits' files) */
+PC_SNAPSHOT_FIELD_POINTERS(_creditsElements[0].renderer, 32, sizeof(_creditsElement));
+PC_SNAPSHOT_FIELD_POINTERS(_creditsElements[0].data, 32, sizeof(_creditsElement));
 #else
 extern _creditsElement _creditsElements[];
 #endif

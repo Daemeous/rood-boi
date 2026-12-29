@@ -16,7 +16,7 @@ const pad = @import("common").pad;
 /// it (vs_battle_aiUpdateNavigationAreaMovement).
 fn routeTarget(state: *ai.vs_battle_aiState) void {
     if (state.gate != 0) {
-        c.pc_route_continuation(state, @truncate(@intFromPtr(state)));
+        c.pc_route_continuation(state, 0); // (the caller's top $s2 byte is unobservable: 0, not a byte of an address, which is another in every process)
         return;
     }
     const target = state.scriptedTargetXZ;

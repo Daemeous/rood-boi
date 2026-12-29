@@ -186,7 +186,7 @@ int vs_battle_aiCardinalPassabilityMask(vs_battle_aiState*, movementPathTest);
 int vs_battle_aiFollowObstacleDetour(vs_battle_aiState* state, movementPathTest test, int mask);
 
 typedef int (*movementApproachTest)(vs_battle_aiState*, int);
-extern int (*vs_battle_aiDetourStepHandlers[3][4])();
+extern int (*const vs_battle_aiDetourStepHandlers[3][4])();
 u_int vs_battle_aiFindClimbTarget(vs_battle_aiState*, u_int, int, int);
 int vs_battle_aiIsTileBehindActorTarget(vs_battle_aiState*, u_int);
 u_int vs_battle_aiFindAdjacentMovementDestination(vs_battle_aiState*, int, int, u_int);

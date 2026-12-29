@@ -1605,7 +1605,7 @@ u_char vs_mainMenu_miscItemToActionMap[] = { 0xE0, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5,
 
 u_char vs_mainMenu_inventoryItemCapacities[] = { 8, 16, 16, 8, 16, 48, 64, 2 };
 
-u_char* vs_mainMenu_inventoryIndices[] = { vs_main_inventoryIndices.weapons,
+u_char* const vs_mainMenu_inventoryIndices[] = { vs_main_inventoryIndices.weapons,
     vs_main_inventoryIndices.blades, vs_main_inventoryIndices.grips,
     vs_main_inventoryIndices.shields, vs_main_inventoryIndices.armor,
     vs_main_inventoryIndices.gems, vs_main_inventoryIndices.misc };

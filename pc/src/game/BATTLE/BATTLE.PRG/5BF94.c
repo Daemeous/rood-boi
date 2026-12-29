@@ -357,17 +357,17 @@ extern char vs_menu_frameworkAbilityGroupActionRanges[8];
 extern u_short vs_battle_doorStrings[574];
 extern u_int _keystreamState;
 extern char* vs_battle_puzzleTimerTextPointer;
-extern void (*vs_render_gimLayerDrawRoutines[])(gim_t*, int, u_long*);
+extern void (*const vs_render_gimLayerDrawRoutines[])(gim_t*, int, u_long*);
 extern func_800CCE10_t vs_menu_textBoxAnchors[][2];
 extern int vs_menu_informationHeaderSpriteSizes[];
 extern int vs_menu_informationHeaderSpriteWords[];
 extern u_char vs_effects_effectBufferIndex;
-extern effectExec vs_effects_scriptBehaviors[];
+extern const effectExec vs_effects_scriptBehaviors[];
 extern int vs_effects_emissionCounter;
 extern char vs_effects_actionVariantValues[];
 extern u_char vs_effects_pairedParticleColorPresets[][2][4];
 extern u_char vs_effects_particleColorPresetTable[][5][4];
-extern int (*vs_effects_scriptOpcodeHandlers[])(void*);
+extern int (*const vs_effects_scriptOpcodeHandlers[])(void*);
 extern u_char vs_effects_lastReactionSoundVariant;
 extern u_char vs_effects_actionVariant;
 extern u_char vs_battle_targetColumnEntries[2][16];
@@ -407,6 +407,7 @@ extern D_800F54D8_t vs_effects_effectCamera;
 /* Defined here: these hold pointers among their words, so they cannot be imports (LP64). */
 vs_battle_menuState_t vs_battle_menuState;
 vs_battle_stringContext_t vs_battle_stringContext;
+PC_SNAPSHOT_POINTERS(vs_battle_stringContext.strings, 10); /* (the actions' names, the menus' strings: places in their texts) */
 vs_battle_textBox vs_battle_textBoxes[8];
 PC_SNAPSHOT_FIELD_POINTERS(vs_battle_textBoxes[0].string, 8, sizeof(vs_battle_textBox));
 vs_effects_ParticleEmitterScratch pc_effect_scratch;
@@ -1201,7 +1202,7 @@ int pc_effect_func_800D4F00(void* node);
 int pc_effect_func_800D4FB4(void* node);
 int pc_effect_func_800D5048(void* node);
 int pc_effect_func_800D5088(void* node);
-int (*vs_effects_scriptOpcodeHandlers[49])(void*) = {
+int (*const vs_effects_scriptOpcodeHandlers[49])(void*) = {
     pc_effect_func_800D4720,
     pc_effect_func_800D474C,
     pc_effect_func_800D4778,
@@ -1252,9 +1253,9 @@ int (*vs_effects_scriptOpcodeHandlers[49])(void*) = {
     pc_effect_func_800D5048,
     pc_effect_func_800D5088,
 };
-effectExec vs_effects_scriptBehaviors[1] = { vs_effects_updateBoneTrail };
+const effectExec vs_effects_scriptBehaviors[1] = { vs_effects_updateBoneTrail };
 #ifdef ROOD_PC
-void (*vs_render_gimLayerDrawRoutines[4])(gim_t*, int, u_long*) = { vs_render_drawGimTiles, vs_render_drawGimFramebufferFade,
+void (*const vs_render_gimLayerDrawRoutines[4])(gim_t*, int, u_long*) = { vs_render_drawGimTiles, vs_render_drawGimFramebufferFade,
     vs_render_drawGimScanlineWipe, vs_render_drawGimTiles }; /* (3 was a crossfade with the frame through a scratch column: no script on the disc asks for it) */
 #endif
 

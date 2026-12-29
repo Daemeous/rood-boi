@@ -79,6 +79,7 @@ static int _pcListLost;
 static int _pcFramedNow(void);
 static int _pcMapSelection(void);
 static u_short* _pcPalingText; /* _renderScreen's _paling, for the frame's header */
+PC_SNAPSHOT_POINTERS(_pcPalingText, 1);
 static void _pcPublish(void);
 static void _pcPublishMap(vs_battle_scene* scene);
 static int _pcApply(int phase, int padActive);

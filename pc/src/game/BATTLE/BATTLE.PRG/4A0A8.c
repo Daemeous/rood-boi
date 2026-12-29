@@ -1051,7 +1051,7 @@ int vs_event_commandStartScriptContext(u_char* script, short slot);
 int vs_event_commandStopScriptContext(u_char* script, short slot);
 int vs_event_commandLoadNextEvent(u_char* script, short slot);
 int vs_event_commandFinishEvent(u_char* script, short slot);
-int (*_opcodeFunctionTable[256])(u_char*, short) = {
+int (*const _opcodeFunctionTable[256])(u_char*, short) = {
     vs_battle_invalidOpcode, /* 0x00 */
     vs_battle_invalidOpcode, /* 0x01 */
     vs_battle_invalidOpcode, /* 0x02 */

@@ -5,9 +5,13 @@
 #include "../button_prompt_ids.h"
 #include "../pad_input.h"
 #include <stddef.h>
+
 #include <string.h>
 
-static const pc_ws_provider* host;
+/* The Lua host's provider (lua_api_menu_ext.cpp), asked for at each use and never kept: a copy would be a pointer into the
+ * engine library that a save state and an engine reload would have to mend. NULL without the Lua host. */
+const pc_ws_provider* pc_ws_host_provider(void) __attribute__((weak));
+static const pc_ws_provider* host(void) { return pc_ws_host_provider ? pc_ws_host_provider() : NULL; }
 static int opened;
 static int buttons_off; /* the game's own list (the sort list) has the pad: the plugin sees no edges meanwhile */
 static unsigned clicked; /* PAD bits of the footer prompts clicked since the last tick */
@@ -74,11 +78,10 @@ int pc_ws_prompts_get(int i, int* b0, int* b1, const char** verb)
 
 const char* pc_ws_crumb_get(int i) { return i >= 0 && i < crumb_n ? crumb_text[i] : NULL; }
 
-void pc_ws_set_provider(const pc_ws_provider* p) { host = p; }
 
 void pc_ws_buttons(int on) { buttons_off = !on; }
 
-int pc_ws_screen_held(void) { return host && host->held && host->tick && host->held(); }
+int pc_ws_screen_held(void) { return host() && host()->held && host()->tick && host()->held(); }
 
 int pc_ws_screen_open(void) { return opened; }
 
@@ -91,8 +94,8 @@ void pc_ws_screen_close(void)
     clicked = 0;
     frame_at = 0;
     prompt_n = crumb_n = 0;
-    if (host && host->close)
-        host->close();
+    if (host() && host()->close)
+        host()->close();
 }
 
 /* The pad's pressed edges as the plugin's button names (button_prompt_ids.h), in this order (Triangle leaves the menu, so the plugin
@@ -122,16 +125,16 @@ int pc_ws_screen_tick(int look)
     last_frame = pc_vsync_count();
     if (!opened) {
         opened = 1;
-        if (host->open)
-            host->open(look);
+        if (host()->open)
+            host()->open(look);
     }
     pressed |= clicked;
     clicked = 0;
-    if (host->button && !buttons_off)
+    if (host()->button && !buttons_off)
         for (i = 0; i < sizeof PRESS_ORDER; ++i)
             if (pressed & 1u << PRESS_ORDER[i])
-                host->button(NAMES[PRESS_ORDER[i]]);
-    result = host->tick();
+                host()->button(NAMES[PRESS_ORDER[i]]);
+    result = host()->tick();
     if (result != PC_WS_BACK && result != PC_WS_CLASSIC)
         return PC_WS_RUNNING;
     return result;

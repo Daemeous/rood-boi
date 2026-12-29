@@ -105,12 +105,62 @@ class Symbols:
         sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
         import layout_table
         self.index = layout_table.NameIndex(layout_table.Table.for_binary(binary))
+        self.binary = binary
+        with open(binary, "rb") as f:
+            self.position_independent = f.read(18)[16] == 3  # (ET_DYN: the image loads where the system puts it)
 
     def name(self, address):
         return self.index.name(address)
 
+    def holds_integer(self, address):
+        """The word at `address` is in a static whose type says it holds no pointer there (an integer, a byte array): a
+        value that only looks like an address, as small numbers do while the image sits low (pinned). False where no
+        typed static covers it (the heap, an untyped region)."""
+        import bisect
+        if not hasattr(self, "_typed"):
+            import snapshot_pointer_lint
+            t = self.index.t
+            rows, words = [], set()
+            for name, sym in t.syms.items():
+                if sym["kind"] == "d" and sym["type"] and sym["size"]:
+                    rows.append((sym["address"], sym["address"] + sym["size"]))
+                    words.update(sym["address"] + o for o in snapshot_pointer_lint.pointer_words(t, sym["type"]))
+            rows.sort()
+            self._typed = (rows, [r[0] for r in rows], words)
+        rows, starts, words = self._typed
+        if address in words:
+            return False
+        i = bisect.bisect_right(starts, address) - 1
+        return any(rows[j][0] <= address < rows[j][1] for j in range(i, max(i - 64, -1), -1))
+
+    def code_name(self, address):
+        """A name for an address in the image's code or read-only data (nm: the layout table has the data only)."""
+        import bisect
+        import subprocess
+        if not hasattr(self, "_code"):
+            rows = []
+            for line in subprocess.run(["nm", "-S", "-C", "--defined-only", str(self.binary)], capture_output=True,
+                                       text=True).stdout.splitlines():
+                parts = line.split(maxsplit=3)
+                if len(parts) == 4 and all(c in "0123456789abcdef" for c in parts[0] + parts[1]):
+                    rows.append((int(parts[0], 16), int(parts[1], 16), parts[3]))
+            rows.sort()
+            self._code = (rows, [r[0] for r in rows])
+        rows, starts = self._code
+        i = bisect.bisect_right(starts, address) - 1
+        if i >= 0 and address < rows[i][0] + max(rows[i][1], 1):
+            return rows[i][2] + (f"+{address - rows[i][0]:#x}" if address != rows[i][0] else "")
+        return self.name(address)
+
     def is_volatile(self, address):
         return False  # (native statics holding wall-clock time: none now)
+
+
+def load_bias(game, symbols):
+    """Where the running game loaded its image less where it was linked (0 for an image at its link address): a
+    symbol's RPC address less the layout table's."""
+    known = "vs_main_heapCapacity"
+    return game.field(known).address - symbols.index.t.symbol(known)["address"]
 
 
 def diff(a, b, symbols, limit=40):

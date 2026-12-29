@@ -245,4 +245,4 @@ extern u_char vs_mainMenu_inventoryItemCapacities[];
 /**
  * Convenience map into the inventory index map in SLUS_010.40
  */
-extern u_char* vs_mainMenu_inventoryIndices[];
+extern u_char* const vs_mainMenu_inventoryIndices[];

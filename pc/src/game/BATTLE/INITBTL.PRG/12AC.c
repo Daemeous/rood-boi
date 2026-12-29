@@ -3,7 +3,7 @@
 #include "../BATTLE.PRG/4A0A8.h"
 #include "../BATTLE.PRG/573B8.h"
 
-static int (*vs_event_skipOpcodeHandlers[])(u_char*, short) = { vs_battle_invalidOpcode,
+static int (*const vs_event_skipOpcodeHandlers[])(u_char*, short) = { vs_battle_invalidOpcode,
     vs_battle_invalidOpcode, vs_battle_invalidOpcode, vs_battle_invalidOpcode,
     vs_battle_invalidOpcode, vs_battle_invalidOpcode, vs_battle_invalidOpcode,
     vs_battle_invalidOpcode, vs_battle_invalidOpcode, vs_battle_invalidOpcode,

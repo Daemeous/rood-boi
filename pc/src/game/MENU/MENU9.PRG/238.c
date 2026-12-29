@@ -405,6 +405,9 @@ void _calculateScore(void);
 
 static int _0 __attribute__((unused));
 static _gazetteRow _gazetteRows[32];
+/* (each row's title and description: places in MENU9's text) */
+PC_SNAPSHOT_FIELD_POINTERS(_gazetteRows[0].title, 32, sizeof(_gazetteRow));
+PC_SNAPSHOT_FIELD_POINTERS(_gazetteRows[0].description, 32, sizeof(_gazetteRow));
 static SVECTOR _cameraAngles;
 static int _enemyNavigationState;
 static int _menuState;
@@ -555,7 +558,7 @@ static char _noString[] __attribute__((unused)) = "NO\0";
 /**
  * Default boss rush times to beat.
  */
-static char const* _timeAttackReferenceTimes[] = { "$00:25:00", "$00:30:00", "$00:40:00",
+static char const* const _timeAttackReferenceTimes[] = { "$00:25:00", "$00:30:00", "$00:40:00",
     "$00:50:00", "$01:00:00", "$01:15:00", "$01:00:00", "$01:25:00" };
 
 #ifdef ROOD_PC

@@ -51,7 +51,7 @@ typedef struct {
     void (*take_all_apply)(const void* loot, const pc_ext_ref* left, int count, unsigned char* stored);
 } pc_ext_provider;
 
-void pc_ext_set_provider(const pc_ext_provider* provider);
+const pc_ext_provider* pc_ext_host_provider(void); /* the Lua host's (lua_api_menu_ext.cpp) */
 
 /* The wrappers the menus call. defs: the registered rows of the surface (capped at the surface's maximum). */
 int pc_ext_defs(int surface, pc_ext_def* out, int max);

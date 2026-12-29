@@ -660,11 +660,11 @@ extern int vs_field_legacyBackgroundGradientPackets[];
 extern char vs_battle_actionCategoryUsesTargeting[];
 extern char _wepIdCategories[12];
 extern u_short vs_battle_bladePpDamageBonuses[];
-extern int (*_hitFunctions[])(vs_action_t*, _hitEntity_t*, _hitEntity_t*, int, int);
-extern int (*_attackPrerequisiteFunctions[])(vs_action_t*, char*);
-extern void (*_actionEffectMediators[])(
+extern int (*const _hitFunctions[])(vs_action_t*, _hitEntity_t*, _hitEntity_t*, int, int);
+extern int (*const _attackPrerequisiteFunctions[])(vs_action_t*, char*);
+extern void (*const _actionEffectMediators[])(
     vs_action_t*, _hitEntity_t*, _hitEntity_t*, int, int);
-extern short (*_statCalculators[])(vs_action_t*, _hitEntity_t*, _hitEntity_t*, int, int);
+extern short (*const _statCalculators[])(vs_action_t*, _hitEntity_t*, _hitEntity_t*, int, int);
 extern int vs_battle_vitalsTickCounter;
 extern int vs_battle_regeneratingLimb;
 extern int vs_battle_targetingRiskTimer;

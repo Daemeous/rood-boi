@@ -26,10 +26,8 @@
 #include <algorithm>
 #include <cstring>
 
-// The game build links the core's side (ui/menu_effects.c, ui/menu_ext.c); the Lua probes do not: weak, so the effects refuse there.
+// The game build links the core's side (ui/menu_effects.c, ui/workshop_screen.c); the Lua probes do not: weak, so the effects refuse there.
 extern "C" {
-void pc_ext_set_provider(const pc_ext_provider* provider) __attribute__((weak));
-void pc_ws_set_provider(const pc_ws_provider* provider) __attribute__((weak));
 int pc_ws_screen_open(void) __attribute__((weak));
 void pc_effect_loot_session(const void* loot_inventory) __attribute__((weak));
 int pc_effect_check_args(const char* name, const pc_effect_args* args) __attribute__((weak));
@@ -607,20 +605,13 @@ int api_screen_prompts(lua_State* L)
     return 0;
 }
 
-struct Register {
-    Register()
-    {
-        static const pc_ext_provider provider = { host_defs, host_state, host_run, host_take_all_ask,
-            host_take_all_apply };
-        static const pc_ws_provider screen = { host_screen_held, host_screen_open, host_screen_button, host_screen_tick,
-            host_screen_close };
-        if (pc_ext_set_provider)
-            pc_ext_set_provider(&provider);
-        if (pc_ws_set_provider)
-            pc_ws_set_provider(&screen);
-    }
-} register_menu_ext;
+const pc_ext_provider provider = { host_defs, host_state, host_run, host_take_all_ask, host_take_all_apply };
+const pc_ws_provider screen = { host_screen_held, host_screen_open, host_screen_button, host_screen_tick, host_screen_close };
 } // namespace
+
+// The core asks for these at each use (ui/menu_ext.c, ui/workshop_screen.c): it keeps no pointer into this library.
+extern "C" const pc_ext_provider* pc_ext_host_provider(void) { return &provider; }
+extern "C" const pc_ws_provider* pc_ws_host_provider(void) { return &screen; }
 
 void effects_acting(int delta) { acting += delta; }
 

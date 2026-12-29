@@ -39,6 +39,7 @@
  *    (data_bridge.c). MAINMENU's vs_mainMenu_hideMenu is 1 while the run is
  *    latched (MENU7's own CONTAINER / YES / NO rows), as it was before after.
  */
+#include "../snapshot.h"
 #include "common.h"
 #include "../../../pc/src/game/BATTLE/BATTLE.PRG/146C.h"
 #include "../../../pc/src/game/BATTLE/BATTLE.PRG/573B8.h"
@@ -1929,6 +1930,7 @@ static struct {
     int save;            /* the Data screen's save list is up (container mode) */
     pc_ui_data_goal goal; /* a prompt's answer (the player's click) */
 } F;
+PC_SNAPSHOT_POINTERS(F.m7, 1); /* (MENU7's table: a place in the image) */
 
 int pc_ui_container_framed(void) { return F.latched; }
 

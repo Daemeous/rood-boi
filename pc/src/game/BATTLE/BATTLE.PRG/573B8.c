@@ -8,7 +8,7 @@
 #include "build/src/include/lbas.h"
 
 extern u_char vs_event_opcodeSizes[256]; /* the size of each event opcode, by opcode byte */
-extern int (*_opcodeFunctionTable[])(u_char*, short);
+extern int (*const _opcodeFunctionTable[])(u_char*, short);
 /* Where a jumping opcode handler sends the script (game/battle/event_jump.zig): the handlers return an int, which cannot hold an address; read in the same step. */
 u_char* vs_event_jumpTarget;
 extern unsigned char vs_event_scriptControlledActors[17];
@@ -110,4 +110,4 @@ void vs_battle_drawSphereWireLine(SVECTOR* start, SVECTOR* end, u_int color, int
 
 /* Declared for the Zig's c module (the C bodies that declared them are gone). */
 extern void pc_unimplemented(const char*);
-extern void pc_require_native_callback(unsigned, const char*, unsigned);
+extern void pc_require_native_callback(const void*, const char*, unsigned);

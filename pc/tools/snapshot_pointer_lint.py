@@ -12,15 +12,16 @@ So each symbol of the saved sections whose type holds a pointer (the layout tabl
   - registered: every pointer word of it in a PC_SNAPSHOT_POINTERS / _FIELD_POINTERS / _ID_OR_POINTER line;
   - a codec's: named in a link of snapshot.c (`[LINK_...] = { ... }`) or returned by a game unit's pc_snapshot_*
     accessor (`return &name`), whose owner walks it;
-  - or listed in pc/names/snapshot_pointer_reasons.tsv with why its words never point into a moved arena when a state
-    can be taken (the field wait): image (into the game's code, read-only data or statics), call (set and cleared within
-    one call), load (held only in a load, which is no field wait), unwritten (no code stores to it).
+  - or listed in pc/names/snapshot_pointer_reasons.tsv with why its words hold no pointer when a state can be taken
+    (the field wait): call (set and cleared within one call), load (held only in a load, which is no field wait).
+A pointer into the game's image, its code, read-only data or statics, needs its link as any other: a process that
+loads the image elsewhere would resume it pointing at the old place, and a static nothing writes keeps the address
+its link gave it in the process that saved it (a const table is no state: it leaves the saved statics).
 A symbol that is none of these fails, and so does a reason for a name that no longer needs one. No count: names."""
 import argparse
 import pathlib
 import re
 import struct
-import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -28,7 +29,7 @@ sys.path.insert(0, str(ROOT / "pc/tools"))
 import layout_table  # noqa: E402
 
 REASONS = ROOT / "pc/names/snapshot_pointer_reasons.tsv"
-KINDS = {"image", "call", "load", "unwritten"}
+KINDS = {"call", "load"}
 MAX_ELEMENTS = 4096  # (an array's elements looked at: the saved statics' largest pointer arrays are far smaller)
 
 
@@ -60,8 +61,9 @@ def pointer_words(table, tid, offset=0, out=None, depth=0):
     return out
 
 
-def registered_words(data, sections, raw):
-    """The addresses the rood_pointer_fields lines cover (a position-independent link: the field from its relocation)."""
+def registered_words(data, sections, raw, with_twice=False):
+    """The addresses the rood_pointer_fields lines cover (a position-independent link: the field from its relocation); with
+    with_twice, also those two lines cover (a state would encode them twice: a place is no pointer the second time)."""
     section = sections.get("rood_pointer_fields")
     if not section:
         return set()
@@ -74,12 +76,14 @@ def registered_words(data, sections, raw):
                     at, info, addend = struct.unpack_from("<QQq", data, i)
                     if info & 0xFFFFFFFF == 8:
                         relocated[at] = addend
-    words = set()
+    words, twice = set(), set()
     for i in range(0, size, 32):
         field, count, stride, _ = struct.unpack_from("<QIII", data, offset + i)
         field = field or relocated.get(address + i, 0)
-        words.update(field + k * stride for k in range(count))
-    return words
+        line = {field + k * stride for k in range(count)}
+        twice |= words & line
+        words |= line
+    return (words, twice) if with_twice else words
 
 
 def codec_names():
@@ -92,10 +96,29 @@ def codec_names():
         names.update(re.findall(r"[A-Za-z_]\w*", entry.group(1)))
     declared = set(re.findall(r"extern[^;(]*\b(pc_\w+)\s*\([^;]*\)\s*(?:__attribute__\(\(weak\)\))?\s*;", text))
     if declared:
-        bodies = subprocess.run(["git", "grep", "-h", "-A4", "-E", rf"^[A-Za-z_][^;]*\b({'|'.join(sorted(declared))})\([^;]*\)$",
-                                 "--", "pc/src", "game"], cwd=ROOT, capture_output=True, text=True).stdout
-        names.update(re.findall(r"return\s*&?\s*([A-Za-z_]\w*)\s*[;\[.]", bodies))
+        head = re.compile(rf"^[A-Za-z_][^;]*\b({'|'.join(sorted(declared))})\([^;]*\)$")
+        for text in source_texts():
+            lines = text.splitlines()
+            for i, line in enumerate(lines):
+                if head.match(line):  # (an accessor's definition: its next four lines hold its return)
+                    names.update(re.findall(r"return\s*&?\s*([A-Za-z_]\w*)\s*[;\[.]", "\n".join(lines[i + 1:i + 5])))
     return names
+
+
+def source_texts():
+    """The texts of the game's and the port's sources (pc/src, game), read from the tree: every file, tracked or not,
+    and no git needed (a source archive builds too)."""
+    for top in ("pc/src", "game"):
+        for path in sorted((ROOT / top).rglob("*")):
+            if path.suffix in (".c", ".h", ".inc", ".cpp", ".hpp", ".zig") and path.is_file():
+                yield path.read_text(errors="replace")
+
+
+def source_registered_names():
+    """The statics a PC_SNAPSHOT_* line in the sources names (build_boot.py: an LP64 import's own line, written where its
+    words are explained, is the one; the generated ones cover the rest)."""
+    line = re.compile(r"PC_SNAPSHOT_(?:FIELD_)?(?:POINTERS|ID_OR_POINTER|IDS_OR_POINTERS)\(\s*([A-Za-z_]\w*)")
+    return {name for text in source_texts() for name in line.findall(text)}
 
 
 def plain(name):
@@ -121,14 +144,18 @@ def check(binary):
     sections, raw = layout_table.elf_sections(data)
     table = layout_table.Table.read(str(binary) + ".layout")
     saved = saved_sections(sections)
-    registered = registered_words(data, sections, raw)
+    registered, twice = registered_words(data, sections, raw, with_twice=True)
     codecs = codec_names()
     reasons = load_reasons()
     needing, used = {}, set()
+    # (a codec's words by address: an LP64 import's region and the import inside it are two names for the same words)
+    codec_words = {sym["address"] + o for name, sym in table.syms.items() if sym["kind"] == "d" and plain(name) in codecs
+                   for o in range(0, sym["size"], 8)}
     for name, sym in table.syms.items():
         if sym["kind"] != "d" or not sym["type"] or not any(s <= sym["address"] < e for s, e in saved):
             continue
-        loose = [o for o in pointer_words(table, sym["type"]) if sym["address"] + o not in registered]
+        loose = [o for o in pointer_words(table, sym["type"]) if sym["address"] + o not in registered
+                 and sym["address"] + o not in codec_words]
         if not loose:
             continue
         own = plain(name)
@@ -138,7 +165,12 @@ def check(binary):
             used.add(own)
             continue
         needing.setdefault(own, len(loose))
-    problems = [f"{name}: {count} pointer word(s) in the saved statics with no registration, codec or reason "
+    index = layout_table.NameIndex(table)
+    # (a codec's extent is its whole symbol here, which may be more than it walks: a registration beside one is the
+    # census's to check, where a word encoded twice refuses the state)
+    doubled = sorted({index.name(a) for a in twice})
+    problems = [f"{name}: registered twice (a state would encode it twice)" for name in doubled]
+    problems += [f"{name}: {count} pointer word(s) in the saved statics with no registration, codec or reason "
                 f"(PC_SNAPSHOT_POINTERS, a link in snapshot.c, or {REASONS.relative_to(ROOT)})"
                 for name, count in sorted(needing.items())]
     problems += [f"{REASONS.relative_to(ROOT)}: {name} needs no reason (it holds no unregistered pointer word now)"

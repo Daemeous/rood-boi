@@ -1,3 +1,4 @@
+#include "pc/src/snapshot.h"
 #include "pc/src/item_catalog.h"
 #include "pc/src/fixed_angle.h"
 #ifdef ROOD_PC
@@ -136,6 +137,9 @@ static u_short vs_menu_containerTransferredMiscCount;
 static int vs_menu_containerDetailsClosedWithTriangle;
 static vs_menu_container* vs_menu_containerOtherStorage;
 vs_menu_container* vs_menuD_containerData;
+/* (parts of the resident storage: statics) */
+PC_SNAPSHOT_POINTERS(vs_menu_containerOtherStorage, 1);
+PC_SNAPSHOT_POINTERS(vs_menuD_containerData, 1);
 
 /* The data operations are ui/container_ops.c's (the native Container screen's; ported from here and kept as one
  * implementation now that the container is 999 slots with wide references): this is its context, read fresh. */

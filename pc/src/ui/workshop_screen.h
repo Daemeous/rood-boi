@@ -24,7 +24,7 @@ typedef struct {
     void (*close)(void);              /* the menu left by any path, the plugin unloaded */
 } pc_ws_provider;
 
-void pc_ws_set_provider(const pc_ws_provider* p);
+const pc_ws_provider* pc_ws_host_provider(void); /* the Lua host's (lua_api_menu_ext.cpp) */
 
 /* The pad's edges go to the plugin (1, the default) or are kept from it (0: a list of the game's own has the pad). Reset when the
  * screen closes. */

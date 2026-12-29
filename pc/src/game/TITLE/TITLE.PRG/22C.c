@@ -148,6 +148,7 @@ PC_SNAPSHOT_POINTERS(_mcData, 1);
 PC_SNAPSHOT_POINTERS(_textTable, 1);
 static char _0[4] __attribute__((unused));
 static saveFileInfo_t* _saveFileInfo;
+PC_SNAPSHOT_POINTERS(_saveFileInfo, 1); /* (_pcFiles: a static) */
 
 
 #define PC_LIST_MAX 200
@@ -196,6 +197,7 @@ static int _findCurrentSaveOnActiveMemcard(void)
 static pc_game_save _nativeLoadedSave;
 static pc_game_save _nativePendingSave;
 static const pc_store* _nativePendingStorage;
+PC_SNAPSHOT_POINTERS(_nativePendingStorage, 1); /* (the resident storage or pc_native_loaded_storage: statics) */
 
 static void _nativeSaveSummary(saveFileInfo_t* info, const pc_game_save* save)
 {
@@ -789,6 +791,7 @@ static int _printCharacter(u_int c, int x, int y, int clut)
 #ifdef ROOD_PC
 static char* _pcArrowState; /* _printString's blink step (the classic records':
                                PC_CLASSIC_IMMEDIATE) */
+PC_SNAPSHOT_POINTERS(_pcArrowState, 1); /* (its own arrowState: a static) */
 #endif
 
 static void _printString(char* text, int x, int y, int clut)

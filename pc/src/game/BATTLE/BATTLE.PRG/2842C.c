@@ -204,8 +204,8 @@ int vs_actors_getBoneEndpointByIndex(int, int, u_short*, int);
 void* vs_battle_reserveFloatingLabel();
 void vs_battle_removeFloatingLabel(int);
 
-extern int (*vs_field_textureEffectHandlers[])(vs_field_SwingEffectRecord*);
-extern int (*vs_field_roomEffectOpcodeHandlers[])(func_80092F74_t*, vs_field_RoomEffectCommandHeader*);
+extern int (*const vs_field_textureEffectHandlers[])(vs_field_SwingEffectRecord*);
+extern int (*const vs_field_roomEffectOpcodeHandlers[])(func_80092F74_t*, vs_field_RoomEffectCommandHeader*);
 extern char vs_field_weatherVolumeByIntensity[];
 extern int vs_battle_markerFrameScreenCorners[6][4];
 extern u_short vs_battle_markerFrameTexCoords[6][4];
