@@ -5,6 +5,7 @@ const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const pad = @import("common").pad;
 const psx = common.psx;
+const nav_grid = @import("nav_grid.zig");
 const v = @import("views_771A8");
 const c = @import("c_771A8");
 
@@ -12,10 +13,9 @@ fn abs(x: c_int) c_int {
     return if (x >= 0) x else -%x;
 }
 
-/// The collision grid's tile (scratchpad 0x1F8003C0, rows of 32).
+/// The navigation cell's flags.
 fn gridTile(z: c_int, x: c_int) u16 {
-    const rows: [*][32]u16 = pad.nav.cells.?;
-    return psx.at(psx.at(rows, z), x).*;
+    return nav_grid.flagsAt(pad.nav.cells.?, x, z);
 }
 
 fn stepActor(id: u8) *v.movementStepActor {

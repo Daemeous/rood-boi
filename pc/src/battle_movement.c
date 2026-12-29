@@ -364,11 +364,17 @@ int vs_battle_aiIsAdjacentTileStepBlocked(unsigned tile, int dir);
 int vs_battle_aiDirectionalBlockingActor(void* state, int dir);
 
 
+/* Tile (x, z) of a 32 by 32 grid, or `none` where the grid has no tile (an actor outside the map: game/battle/nav_grid.zig). */
+static unsigned grid_tile(unsigned short (*grid)[32], int x, int z, unsigned none)
+{
+    return x < 0 || x >= 32 || z < 0 || z >= 32 ? none : grid[z][x];
+}
+
 /* 70D4C.s vs_battle_aiCanWalkInDirection: whether direction `dir` is passable (1) or blocked (0),
  * cached in scratchpad 0x3D0 (valid bits) / 0x3D1 (passable bits). Blocked by
  * an actor (vs_battle_aiDirectionalBlockingActor), the occupancy/step test, reserved cell 0x38, cell
  * flags (bit 4 unless state byte 6, bits 5/7, mask byte 0x32 against bits
- * 8-15), a different area code when required, or a higher floor level. The
+ * 8-15), a different area code when required, a higher floor level, or no tile there or here (outside the map). The
  * original also stashes `dir` in GTE VXY2, which is not reproduced. */
 int vs_battle_aiCanWalkInDirection(void* state, int dir)
 {
@@ -384,17 +390,19 @@ int vs_battle_aiCanWalkInDirection(void* state, int dir)
         int next_z = ((int)((fine >> 16) & 0xff) + direction_dz(packed)) >> 1;
         if (next_x == tile_x && next_z == tile_z)
             goto done;
+        unsigned flags = grid_tile(vs_nav.cells, next_x, next_z, 0x8000);
+        int step_x = next_x - tile_x, step_z = next_z - tile_z; /* (past a tile's neighbours: his place has left the tile he is counted on) */
+        if (flags & 0x8000 || step_x < -1 || step_x > 1 || step_z < -1 || step_z > 1 || tile_x >= vs_move.width || tile_z >= vs_move.depth) {
+            blocked = 1;
+            goto done;
+        }
         if (dir & 1)
-            probe = (signed char)vs_move.lookup[(next_x - tile_x + 1) + (next_z - tile_z + 1) * 4];
-        unsigned char* cells = (unsigned char*)vs_nav.cells;
-        unsigned short* cell = (unsigned short*)(cells + next_x * 2 + next_z * 64);
+            probe = (signed char)vs_move.lookup[(step_x + 1) + (step_z + 1) * 4];
         if (!vs_nav.exits) {
             blocked = vs_battle_aiIsAdjacentTileStepBlocked(tile, probe);
         } else {
             unsigned reserved = base->previous.stuckMovementPosition.raw;
-            unsigned char* reserved_cell =
-                cells + (((reserved >> 10) & 0x3fc0) | ((reserved & 0xff) << 1));
-            if (reserved_cell == (unsigned char*)cell) {
+            if ((int)(reserved & 0xff) == next_x && (int)((reserved >> 16) & 0xff) == next_z) {
                 blocked = 1;
                 goto done;
             }
@@ -403,22 +411,19 @@ int vs_battle_aiCanWalkInDirection(void* state, int dir)
         }
         if (blocked)
             goto done;
-        unsigned flags = *cell;
         if ((blocked = (flags >> 4) & (base->flags4.b[2] ^ 1)))
             goto done;
         if ((blocked = ((flags >> 5) & 1) | ((flags >> 7) & 1)))
             goto done;
         if ((blocked = base->f32 & (flags >> 8)))
             goto done;
-        unsigned here = *(unsigned short*)(cells + tile_x * 2 + tile_z * 64);
+        unsigned here = grid_tile(vs_nav.cells, tile_x, tile_z, 0x8000);
         if ((base->f29 & (base->flags0.b[2] ^ 1)) && (here & 0xf) != (flags & 0xf)
             && (base->area & 0xf) != (flags & 0xf)) {
             blocked = 1;
             goto done;
         }
-        unsigned char* floors = (unsigned char*)vs_nav.floors;
-        blocked = (int)(*(unsigned short*)(floors + tile_x * 2 + tile_z * 64) & 0x1c00)
-                < (int)(*(unsigned short*)(floors + next_x * 2 + next_z * 64) & 0x1c00);
+        blocked = (grid_tile(vs_nav.floors, tile_x, tile_z, 0) & 0x1c00) < (grid_tile(vs_nav.floors, next_x, next_z, 0) & 0x1c00);
     }
 done:
     vs_move.flyTested |= 1u << dir;

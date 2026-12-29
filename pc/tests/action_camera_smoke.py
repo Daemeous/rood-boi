@@ -13,6 +13,7 @@ at the player's zooms 0.6, 1.0 and the farthest (Select's far distance, zoomed o
   effects  Eureka and Mark Trap, whose effects move the camera
   stopped  Ashley's blow at an enemy 672 units away that a block stops
   after    an item, and the targeting put away, after such a blow: the last action's enemy is not in their view
+  chest    a chest opened and closed, alone and after a blow in the next room: the view stays and frames nobody
   resumed  save states taken while a blow is framed: resumed, the view goes on as the uninterrupted game's; a damaged view is refused;
            loaded in the running game too
   turning  the stick held one way for minutes, in the field and in actions: every state saved on the way loads
@@ -49,6 +50,7 @@ from test_saves import default_save  # noqa: E402
 ROOM = (9, 18)  # 896 by 2176 units
 TARGET = 2  # the enemy's slot
 STAND = (786, 400)  # where Ashley stands, the enemy towards -x: the one line across the room no block or step stops a blow along
+CHEST_ROOM = (9, 17)
 BLOCKED = 600  # and this far along the wall a block stops it
 MARGIN = 0.08
 EASED = 30  # vsyncs from the action's start: action_camera_ease, 0.4 s, and a little
@@ -599,6 +601,59 @@ def after(out, pics):
         r.close()
 
 
+def chest(out, pics):
+    """The save room's chest opened, its list read and closed, on "Stays put": in the room as entered the view never moves; after a blow in
+    the next room, whose enemy the action queue still names, closing it frames nobody and the view stays the follow camera's own."""
+    import effect_census as census
+    for fought in (0, 1):
+        g = boot_attack(out / ("fought" if fought else "calm"), 1)
+        try:
+            if fought:
+                place(g, "beside", 672)
+                rows, start, field = record(g, [0, TARGET], 120 * 16 / 9, swing(g))
+                if not check(start is not None and field is not None and rows[start]["target"] == TARGET, "chest: a blow at an enemy before it"):
+                    continue
+            census.warp(g, *CHEST_ROOM)
+            g.run(120)
+            check(g.call("chest")["chests"][0]["opened"] == 0, "chest: the save room's, not opened yet")
+            g.pause()
+            g.mark()
+            for zoom in ("near", "normal"):
+                g.rewind()
+                name = f"chest {'after a blow' if fought else 'alone'} {zoom}"
+                zoom_to(g, zoom)
+                rows = kept[name] = [now(g, [0], 120 * 16 / 9)]
+                g.call("chest", open=0)
+                listed = closed = None
+                for v in range(3000):
+                    g.run(1)
+                    r = now(g, [0], 120 * 16 / 9)
+                    rows.append(r)
+                    if listed is None and g.value("vs_battle_menuState.currentMenu") == 0x0C:
+                        listed = v
+                    if listed is None:
+                        continue
+                    if closed is None and r["mode"][0] == 9 and v >= listed + 60 and (v - listed) % 40 == 0:
+                        g.call("input", buttons=["cross"], vsyncs=3)
+                    if closed is None and r["mode"][0] != 9:
+                        closed = len(rows) - 1
+                    if closed is not None and r["mode"][0] == 1 and len(rows) > closed + 90:
+                        break
+                if not check(closed is not None and rows[-1]["mode"][0] == 1, f"{name}: opened, its list read, closed, the field again"):
+                    continue
+                frames = [r["stick"]["action"].get("frame", {}) for r in rows]
+                drawn = [f["bodies"] for f in frames if f.get("on")]
+                check(not any(drawn), f"{name}: nobody framed ({len(drawn)} vsyncs of the closing's own view, bodies {sorted(set(drawn))})")
+                check(bool(drawn), f"{name}: the closing is one the action camera looks at")
+                since = closed - 1 if fought else 0
+                moved = max(math.dist(r["eye"], rows[since]["eye"]) for r in rows[since:])
+                check(moved < 2, f"{name}: the view stays {'as it closes' if fought else 'from the first press'} ({moved:.1f} units)")
+                off = max(math.dist(r["eye"], r["game_eye"]) for r in rows)
+                check(zoom != "normal" or off < 4, f"{name}: the follow camera's own view all along ({off:.1f} units off)")
+        finally:
+            g.close()
+
+
 def yaw_of(row):
     """Which way the view drawn looks (radians)."""
     return math.atan2(row["basis"][6], row["basis"][8])
@@ -858,14 +913,14 @@ def twice(out, pics):
             g.close()
 
 
-JUDGED = {"twice": twice, "shake": shake, "effects": effects, "zoomed": zoomed, "stopped": stopped, "after": after, "resumed": resumed, "turning": turning, "original": original}  # these check their own
+JUDGED = {"twice": twice, "shake": shake, "effects": effects, "zoomed": zoomed, "stopped": stopped, "after": after, "chest": chest, "resumed": resumed, "turning": turning, "original": original}  # these check their own
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--card", default=str(default_save()))
     ap.add_argument("--out")
-    ap.add_argument("--only", default="attack,item,spell,art,enemy,stopped,after,resumed,turning,shake,effects,zoomed,twice,original")
+    ap.add_argument("--only", default="attack,item,spell,art,enemy,stopped,after,chest,resumed,turning,shake,effects,zoomed,twice,original")
     ap.add_argument("--pics", action="store_true")
     args = ap.parse_args()
     if not pathlib.Path(args.card).exists():

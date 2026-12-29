@@ -4,6 +4,7 @@
 const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const pad = @import("common").pad;
+const nav_grid = @import("nav_grid.zig");
 const psx = common.psx;
 const v = @import("views_771A8");
 const c = @import("c_771A8");
@@ -28,7 +29,7 @@ fn routeHalf(pair: *const [2]u16, index: usize) u16 {
 /// orig: routeTile (pc/src/game/BATTLE/BATTLE.PRG/771A8.c)
 /// The area grid's tile (scratchpad 0x1F8003C0, rows of 32).
 fn routeTile(z: c_int, x: c_int) c_uint {
-    return psx.at(psx.at(pad.nav.cells.?, z), x).*;
+    return nav_grid.flagsAt(pad.nav.cells.?, x, z);
 }
 
 /// orig: routeSetArea (pc/src/game/BATTLE/BATTLE.PRG/771A8.c)
@@ -39,7 +40,7 @@ fn routeSetArea(s: *v.vs_battle_aiState, position: Position) c_int {
 
 /// The wall grid's tile (scratchpad 0x1F8003BC, rows of 32).
 fn wallTile(z: c_int, x: c_int) u16 {
-    return psx.at(psx.at(pad.nav.floors.?, z), x).*;
+    return nav_grid.floorAt(pad.nav.floors.?, x, z);
 }
 
 /// The C's `center:` tail: head for the target actor, or the candidate tile's centre.
@@ -156,9 +157,7 @@ pub fn vs_battle_aiResolveNavigationAreaRoute(state: ?*v.vs_battle_aiState, inde
         if (wallTile(psx.getBits(&candidate.p, "z"), psx.getBits(&candidate.p, "x")) & 0x1C00 != 0) {
             return stop(s, &candidate);
         }
-        const passages: [*]const u8 = pad.nav.bitmap.?;
-        const width: c_int = pad.move.width;
-        const cell = psx.at(passages, @as(c_int, psx.getBits(&position.p, "z")) *% width +% psx.getBits(&position.p, "x")).*;
+        const cell = nav_grid.blockedFrom(pad.nav.bitmap.?, pad.move.width, pad.move.depth, psx.getBits(&position.p, "x"), psx.getBits(&position.p, "z"));
         // *direction indexes the 8 headings: below 8 in the game's table; the shift as x86 masks it.
         if ((@as(c_int, cell) >> @truncate(@as(c_uint, direction.*))) & 1 != 0) {
             return stop(s, &candidate);

@@ -12,10 +12,9 @@ fn wanderDirection(index: c_int) *const v.D_800F16EC_t {
     return &pad.directions(v.D_800F16EC_t)[@intCast(index)];
 }
 
-/// WANDER_TILES[row][col]: a u16 table of 32 columns whose guest address is in
-/// scratchpad 0x1F8003C0. No bounds check, as in the C.
+/// The navigation cell's flags.
 fn wanderTile(row: c_int, col: c_int) c_int {
-    return @as(c_int, nav_grid.cell(pad.nav.cells.?, col, row).*);
+    return @as(c_int, nav_grid.flagsAt(pad.nav.cells.?, col, row));
 }
 
 /// orig: vs_battle_aiChooseNextWanderTile (pc/src/game/BATTLE/BATTLE.PRG/771A8.c)
@@ -31,12 +30,9 @@ pub fn vs_battle_aiChooseNextWanderTile(state: ?*v.vs_battle_aiState, tile: c_ui
     while (i < 4) : (i += 1) {
         if ((st.flags & 8) == 0) {
             if (pad.nav.exits != null) {
-                const bytes: [*]const u8 = pad.nav.bitmap.?;
                 const gz = @as(c_int, psx.getBits(&st.goal.p, "z"));
-                const dc = @as(c_int, pad.move.width);
                 const gx = @as(c_int, psx.getBits(&st.goal.p, "x"));
-                const idx: usize = @intCast(gz *% dc +% gx);
-                const byte: c_int = @as(c_int, bytes[idx]);
+                const byte: c_int = nav_grid.blockedFrom(pad.nav.bitmap.?, pad.move.width, pad.move.depth, gx, gz);
                 const y: c_int = (byte >> @as(u5, @intCast(i *% 2))) & 1;
                 psx.setBits(&candidate.p, "y", psx.conv(u8, y));
             } else {
@@ -54,7 +50,7 @@ pub fn vs_battle_aiChooseNextWanderTile(state: ?*v.vs_battle_aiState, tile: c_ui
                     (wanderTile(@as(c_int, psx.getBits(&st.goal.p, "z")), @as(c_int, psx.getBits(&st.goal.p, "x"))) & 15))
                 continue;
         }
-        if ((wanderTile(@as(c_int, psx.getBits(&candidate.p, "z")), @as(c_int, psx.getBits(&candidate.p, "x"))) & 32) == 0) {
+        if ((wanderTile(@as(c_int, psx.getBits(&candidate.p, "z")), @as(c_int, psx.getBits(&candidate.p, "x"))) & (32 | nav_grid.no_tile)) == 0) {
             choices[@intCast(count)] = i *% 2;
             count +%= 1;
         }

@@ -4,6 +4,7 @@
 const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const pad = @import("common").pad;
+const nav_grid = @import("nav_grid.zig");
 const psx = common.psx;
 const v = @import("views_771A8");
 const c = @import("c_771A8");
@@ -101,7 +102,7 @@ pub fn vs_battle_aiUpdateWanderMovement(state: ?*v.vs_battle_aiState, tile: c_ui
                 const z: c_int = @as(c_int, psx.getBits(&s.tile.position.p, "z")) +% psx.getBits(step, "dz");
                 const bounds = v.g.vs_battle_aiRoomAiState().*.?;
                 if (@as(c_int, bounds.maxZ) < z or z < bounds.minZ or @as(c_int, bounds.maxX) < x or x < bounds.minX or
-                    (psx.at(psx.at(gridRows(), z), x).* & 0x800) != 0)
+                    (nav_grid.flagsAt(gridRows(), x, z) & (0x800 | nav_grid.no_tile)) != 0)
                 {
                     s.cooldown = 0;
                     break;

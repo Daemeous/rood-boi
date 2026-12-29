@@ -11,6 +11,8 @@ pub fn vs_field_checkActorTrapAndFallTriggers(arg0: c_int, arg1: ?*v.vs_actors_A
     const temp_a2: c_uint = temp_v0 & 0x70000;
     const temp_s3: c_int = psx.conv(c_int, (temp_v0 >> 14) & 1);
 
+    // Outside the map there is no cell: no trap to step on and no pit to fall into. The
+    // original read the console's memory at address 0 as the cell.
     const temp_s4: ?*v._mpdRoomSection3 = if (temp_a2 != 0)
         @ptrCast(c.vs_field_collisionCellAt(0, 0, psx.conv(c_int, temp_a2 >> 16)))
     else
@@ -29,7 +31,7 @@ pub fn vs_field_checkActorTrapAndFallTriggers(arg0: c_int, arg1: ?*v.vs_actors_A
                 (temp_v0 & 0x70000) != 0)
             {
                 if (v.g.vs_battle_execMode().* != 3) {
-                    if (psx.getBits(temp_s4.?, "unk0_16") != 0) {
+                    if (temp_s4 != null and psx.getBits(temp_s4.?, "unk0_16") != 0) {
                         if ((temp_v0 & 0x1670_4000) == 0) {
                             const temp_v0_2: ?*v._mpdRoomSection9 = @ptrCast(c.vs_field_findRoomTriggerAtTile(
                                 psx.conv(c_int, psx.getBits(&arg1.?.packedTile.fields, "tileX")),
@@ -53,7 +55,7 @@ pub fn vs_field_checkActorTrapAndFallTriggers(arg0: c_int, arg1: ?*v.vs_actors_A
                 temp_s0.lastTriggerTile.u8[3] = psx.conv(u8, temp_s3);
             }
 
-            if (psx.getBits(temp_s4.?, "unk0_17") != 0) {
+            if (temp_s4 != null and psx.getBits(temp_s4.?, "unk0_17") != 0) {
                 if (arg1.?.position.vy >= 0x11) {
                     psx.get(psx.at(v.g.vs_battle_actors(), arg0).*.?.stats).?.currentHP = 0;
                     _ = c.vs_battle_resolveActorDefeat(0, arg0, 0);

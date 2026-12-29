@@ -73,8 +73,7 @@ pub fn updateActorNavigation() callconv(.c) void {
         state.position.word[1] = @bitCast(z);
         const tile_x: u8 = body.currentTileX;
         const tile_z: u8 = body.currentTileZ;
-        if (@as(c_uint, tile_z) * 32 + tile_x >= 1024) c.pc_unimplemented("actor navigation tile outside grid");
-        const ground: c_uint = nav_grid.cell(RoomTiles.flags().*.?, tile_x, tile_z).* & 15;
+        const ground: c_uint = nav_grid.flagsAt(RoomTiles.flags().*.?, tile_x, tile_z) & 15;
         x &= 65535;
         z &= 65535;
         state.finePositionXZ = (x >> 6) | ((z >> 6) << 16);

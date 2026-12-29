@@ -7,7 +7,7 @@ const c = @import("c_771A8");
 
 /// Navigation area encoded in the low nibble of a tile.
 fn terrainTile(z: u8, x: u8) c_int {
-    return @as(c_int, nav_grid.cell(pad.nav.cells.?, x, z).*) & 15;
+    return @as(c_int, nav_grid.flagsAt(pad.nav.cells.?, x, z)) & 15;
 }
 
 /// orig: vs_battle_aiUpdateNavigationAreaMovement (pc/src/game/BATTLE/BATTLE.PRG/771A8.c)

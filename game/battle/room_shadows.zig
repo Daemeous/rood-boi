@@ -39,7 +39,7 @@ pub fn vs_field_drawMovingPlatformShadows() callconv(.c) void {
     }) {
         if (psx.getBits(object, "isHidden") != 0) continue;
         if (c.vs_field_findRoomGeometryGroup(@as(c_int, psx.getBits(object, "sceneObjectId"))) == null) continue;
-        const cell = c.vs_field_collisionCellAt(psx.conv(c_uint, @divTrunc(object.positionX, 0x80000)), psx.conv(c_uint, @divTrunc(object.positionZ, 0x80000)), 0).?;
+        const cell = c.vs_field_collisionCellAt(psx.conv(c_uint, @divTrunc(object.positionX, 0x80000)), psx.conv(c_uint, @divTrunc(object.positionZ, 0x80000)), 0) orelse continue; // no floor under a platform outside the map: no shadow
         const cell_view: *v._mpdRoomSection3 = @ptrCast(cell);
         if (psx.getBits(cell_view, "unk0_17") != 0 and psx.conv(c_uint, @as(c_int, psx.getBits(cell_view, "unk0_0")) -% 15) >= 4) continue;
         var x: c_int = @divTrunc(object.positionX, 4096);

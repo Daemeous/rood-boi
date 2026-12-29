@@ -6,12 +6,6 @@ const v = @import("views_battle_movement");
 const psx = @import("common").psx;
 const pad = @import("common").pad;
 
-/// orig: nav_cell (pc/src/battle_movement.c)
-/// The navigation cell of tile (x, z) in the grid cached at scratchpad 0x3C0.
-fn navCell(x: c_int, z: c_int) *u16 {
-    return nav_grid.cell(pad.nav.cells.?, x, z);
-}
-
 /// orig: vs_battle_aiCanTraverseTileEdge (pc/src/battle_movement.c)
 /// Whether the actor may step from tile `from` to tile `to` in direction
 /// `dir`: 1 yes, 0 no, -1 when the step leaves its approach radius. Quirks
@@ -25,7 +19,7 @@ pub fn stepAllowed(state: *ai.vs_battle_aiState, from: c_uint, to: c_uint, dir: 
     const x: c_int = @intCast(to & 0xff);
     const z: c_int = @intCast((to >> 16) & 0xff);
     if (!(x < pad.move.width and z < pad.move.depth)) return 0;
-    const cell: c_uint = navCell(x, z).*;
+    const cell: c_uint = nav_grid.flagsAt(pad.nav.cells.?, x, z);
     if (cell & 0x30 != 0) return 0;
     if (state.flags0.b[2] == 0 and (cell & 0xf) != state.terrain132) return 0;
     const from_x: c_int = @intCast(from & 0xff);

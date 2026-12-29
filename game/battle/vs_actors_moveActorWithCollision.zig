@@ -66,6 +66,12 @@ fn reject(actor: *v.D_800F4538_t, turning: c_int, previousArea: c_int, direction
     return done(actor, 0, direction, 3);
 }
 
+/// Whether the floor last probed slows a walker (its cell's bit 5). An actor outside the map leaves no probed cell: no such floor.
+fn onSlowFloor() bool {
+    const tile = v.g.vs_field_collisionProbeTile().* orelse return false;
+    return ((tile[0] >> 5) & 1) != 0;
+}
+
 /// Label `blocked` of vs_actors_moveActorWithCollision: refused at once in the 0x180000 states, else rejected.
 fn blocked(actor: *v.D_800F4538_t, turning: c_int, previousArea: c_int, direction: c_int) c_int {
     if ((statusWord(actor) & 0x180000) != 0) {
@@ -412,12 +418,16 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
     }
 
     motion.vy = psx.conv(i16, c.vs_field_sampleActorSupportHeight(psx.cptr(c.SVECTOR, &body(actor).position), @as(c_int, motion.vx), @as(c_int, motion.vz), 1));
+    const noFloor = motion.vy == -3000;
     motion.vy = psx.conv(i16, @as(c_int, motion.vy) -% @as(c_int, body(actor).position.vy));
     if ((statusWord(actor) & 0x1F0000) == 0) {
         previousArea = @as(c_int, psx.getBits(actor, "supportGimmick"));
         psx.setBits(actor, "supportGimmick", psx.conv(u4, v.g.vs_actors_supportingGimmickIndex().*));
         psx.setBits(body(actor), "supportLayer", psx.conv(u4, v.g.vs_actors_platformContactId().*));
     }
+    // An enemy outside the map, where nothing stopped the step: it is refused as onto a wall (Ashley's is below, by its height). The
+    // original raised him to -3000, far above the room.
+    if (noFloor and input.?.pad != 0) return blocked(actor, turning, previousArea, direction);
     if (input.?.pad == 0) {
         if (@as(c_int, motion.vy) < -0x20 or status == 3) {
             i = -%@divTrunc(@as(c_int, motion.vy), 64);
@@ -493,7 +503,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
     }
 
     if (result > 0) {
-        if (((v.g.vs_field_collisionProbeTile().*.?[0] >> 5) & 1) != 0 and result == 1) {
+        if (result == 1 and onSlowFloor()) {
             actor.speedQuarters = 2;
             c.vs_actors_setActorTranslation(index, psx.cptr(c.SVECTOR, &motion), 0);
             return done(actor, distance, direction, status);
@@ -648,7 +658,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
             return 3;
         }
         actor.ledgeAttempts = 0;
-        if (((v.g.vs_field_collisionProbeTile().*.?[0] >> 5) & 1) == 0) {
+        if (!onSlowFloor()) {
             actor.speedQuarters = 5;
         }
     } else {

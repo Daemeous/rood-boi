@@ -36,8 +36,9 @@ pub fn vs_battle_aiCanFlyInDirection(state: ?*v.vs_battle_aiState, direction: c_
 
         // The tile table: a guest address in the scratchpad, rows of 32 u16. x and z are
         // at least minX and minZ (u8), so they are nonnegative here.
-        const tile: u16 = nav_grid.cell(pad.nav.cells.?, x, z).*;
-        if ((tile & 0x40) != 0) break :check false;
+        const tile: u16 = nav_grid.flagsAt(pad.nav.cells.?, x, z);
+        // (bounds that reach one past the map, as some rooms' do, name no tile there)
+        if ((tile & (0x40 | nav_grid.no_tile)) != 0) break :check false;
 
         if (@as(c_int, st.previous.directionalCachePoint.p.x) == x and @as(c_int, st.previous.directionalCachePoint.p.z) == z) break :check false;
 

@@ -4,9 +4,9 @@ const RoomTiles = nav_grid.RoomTiles;
 
 /// orig: vs_battle_aiReleaseAiDestinationTile (pc/src/actor_cleanup.c)
 /// Clears bit 7 of the grid's cell (x, z): halfwords from vs_battle_aiTileFlagMap, 32 per
-/// row; nothing without a grid. The offset is 32-bit unsigned arithmetic.
+/// row; nothing without a grid. Outside the grid there is no tile to mark.
 pub fn clearGridCellFlag(x: c_int, z: c_int) callconv(.c) void {
     if (RoomTiles.flags().*) |grid| {
-        nav_grid.cell(grid, x, z).* &= 0xff7f;
+        if (nav_grid.tileAt(grid, x, z)) |tile| tile.* &= 0xff7f;
     }
 }

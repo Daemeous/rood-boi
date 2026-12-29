@@ -22,6 +22,7 @@ pub fn vs_field_checkAshleyTileTriggers(actorId: c_int, cell: [*c]u8) callconv(.
     const falling: c_int = @intFromBool((status & 0x4000) != 0);
     const position: *v.vs_actors_ActorLocation = @ptrCast(@alignCast(cell));
     const tile: *align(1) const TileTarget = @ptrCast(&position.packedTile);
+    // Outside the map there is no cell: no event, object or door, and no pit under him (the original read address 0).
     var room: ?*align(1) const MpdTileCell = undefined;
     if (status & 0x70000 != 0) {
         room = @ptrCast(c.vs_field_collisionCellAt(0, 0, (status & 0x70000) >> 16));
@@ -38,7 +39,7 @@ pub fn vs_field_checkAshleyTileTriggers(actorId: c_int, cell: [*c]u8) callconv(.
     const word: *const i32 = &position.packedTile.value;
     if ((word.* & 0xFFFFFF) != (actor.lastTriggerTile.s32 & 0xFFFFFF) or falling != actor.lastTriggerTile.u8[3] or (status & 0x70000) != 0) {
         if (v.g.vs_battle_execMode().* != 3) {
-            if (room.?.hasEventTrigger and c.vs_event_evaluateRoomEventTriggers(2, 0, 0, 0) == 1) {
+            if (room != null and room.?.hasEventTrigger and c.vs_event_evaluateRoomEventTriggers(2, 0, 0, 0) == 1) {
                 c.vs_event_enterQueuedOrPreparedCutscene();
                 actor.lastTriggerTile.s32 = word.*;
                 actor.lastTriggerTile.u8[3] = @intCast(falling); // 0 or 1
@@ -51,7 +52,7 @@ pub fn vs_field_checkAshleyTileTriggers(actorId: c_int, cell: [*c]u8) callconv(.
                 c.vs_actors_resetActorRunMomentum(actorId);
                 return 1;
             }
-            if (room.?.hasRoomTrigger and (status & 0x504000) == 0) {
+            if (room != null and room.?.hasRoomTrigger and (status & 0x504000) == 0) {
                 const object = c.vs_field_findRoomTriggerAtTile(tile.tileX, tile.tileZ, tile.tileLayer);
                 if (object != null) {
                     if (object.*.kind != 0x10) {
@@ -63,7 +64,7 @@ pub fn vs_field_checkAshleyTileTriggers(actorId: c_int, cell: [*c]u8) callconv(.
                     c.vs_effects_spawnTrapTileEffect(@ptrCast(position));
                 }
             }
-            if (room.?.isPlatformDocked and (status & 0x4000) == 0) {
+            if (room != null and room.?.isPlatformDocked and (status & 0x4000) == 0) {
                 var doors: ?*v.vs_field_DoorMatchList = undefined;
                 if (status & 0x70000 != 0) {
                     if (status & 0x20000000 != 0) {
@@ -97,7 +98,7 @@ pub fn vs_field_checkAshleyTileTriggers(actorId: c_int, cell: [*c]u8) callconv(.
         }
         actor.lastTriggerTile.u8[3] = @intCast(falling); // 0 or 1
     }
-    if (!entered and room.?.isPit and position.position.vy > 16) {
+    if (!entered and room != null and room.?.isPit and position.position.vy > 16) {
         status = c.vs_field_roomFallDestination();
         if (status != -1 and status != 0) {
             door.zndId = psx.conv(u8, @divTrunc(status, 65536));

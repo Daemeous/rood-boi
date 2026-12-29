@@ -183,7 +183,11 @@ fn airborne(arg0: c_int, actor: *Actor, profile: c_int, state: c_int) void {
 
     if (next == .proceed) {
         y = c.vs_field_sampleActorSupportHeight(@ptrCast(pos), vel.vx, vel.vz, 1);
-        if (y == 3000 and psx.at(v.g.vs_field_tileSurfaceIds(), v.g.vs_field_collisionProbeTile().*.?[0] & 0x1F).* == 20) {
+        // No floor there (outside the map, or the walled half of a corner): he comes down where he is. The original set him on -3000, far
+        // above the room.
+        const no_floor = y == -3000;
+        if (no_floor) y = pos.vy;
+        if (!no_floor and y == 3000 and psx.at(v.g.vs_field_tileSurfaceIds(), v.g.vs_field_collisionProbeTile().*.?[0] & 0x1F).* == 20) {
             if (pos.vy <= 0 and @as(c_int, pos.vy) +% vel.vy >= 0) c.vs_effects_spawnGroundPlaneImpactEffect(@ptrCast(pos));
         }
         const top = @as(c_int, pos.vy) +% vel.vy;

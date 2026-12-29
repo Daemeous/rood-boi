@@ -10,7 +10,7 @@ const c = @import("c_battle_helpers");
 /// cell with bit 13 set has floor 0, else floor = sign15(sign((cell & 0x3FF)
 /// << 6) - ((cell & 0x1C00) >> 3)). Returns 1 when y < floor.
 pub fn belowFloor(x: c_int, y: c_int, z: c_int) callconv(.c) c_int {
-    const cell: c_uint = nav_grid.cell(pad.nav.floors.?, x >> 7, z >> 7).*;
+    const cell: c_uint = nav_grid.floorAt(pad.nav.floors.?, x >> 7, z >> 7);
     var floor: c_int = 0;
     if (cell & 0x2000 == 0) {
         const height: c_int = @as(c_int, @bitCast(cell << 22)) >> 16;

@@ -2,6 +2,7 @@
 //! (pc/src/game/BATTLE/BATTLE.PRG/71618.c).
 const common = @import("common");
 const pad = @import("common").pad;
+const nav_grid = @import("nav_grid.zig");
 const psx = common.psx;
 const v = @import("views_71618");
 const c = @import("c_71618");
@@ -47,9 +48,7 @@ pub fn vs_battle_aiUpdateActorDecisions() callconv(.c) void {
                     state.flags4.word = 0;
                     state.flags8.word = 0;
             
-                    // Rows of 32 cells, indexed unchecked as the C does (z * 32 + x: a tile byte past 31 reads on).
-                    const cells: [*]u16 = @ptrCast(pad.nav.cells.?);
-                    const terrain = psx.conv(c_int, cells[@as(usize, state.tile.b[2]) * 32 + state.tile.b[0]] & 15);
+                    const terrain = psx.conv(c_int, nav_grid.flagsAt(pad.nav.cells.?, state.tile.b[0], state.tile.b[2]) & 15);
                     state.area = psx.conv(u8, terrain);
                     state.terrain132 = psx.conv(i8, terrain);
                     @as(*c_int, @ptrCast(&pad.move.cache.word)).* = 0;

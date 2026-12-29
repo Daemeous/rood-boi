@@ -13,19 +13,20 @@ pub fn vs_battle_aiMoveWithHeightFilteredDirections(state: ?*v.vs_battle_aiState
     const s = state.?;
 
     const width: usize = pad.move.width;
-    const index = @as(usize, s.tile.terrain.p.z) * width + s.tile.terrain.p.x;
-    const tile = &pad.nav.bitmap.?[index];
-    const old: c_int = tile.*;
+    const inside = s.tile.terrain.p.x < width and s.tile.terrain.p.z < pad.move.depth;
+    // (outside the map there is no tile whose directions the heights could close: all are blocked)
+    const tile: ?*u8 = if (inside) &pad.nav.bitmap.?[@as(usize, s.tile.terrain.p.z) * width + s.tile.terrain.p.x] else null;
+    const old: c_int = if (tile) |t| t.* else 0;
     const actor = psx.get(s.actor);
 
-    tile.* = c.vs_battle_aiFilterDirectionsByGroundHeight(psx.conv(u8, old), s.tile.terrain.raw, @as(c_int, s.position.xyz[1]));
+    if (tile) |t| t.* = c.vs_battle_aiFilterDirectionsByGroundHeight(psx.conv(u8, old), s.tile.terrain.raw, @as(c_int, s.position.xyz[1]));
     c.vs_battle_aiResolveDirectionalMovement(@ptrCast(s),
         fixed_angle.atan2Angle(
             @as(c_int, s.position.xyz[0]) -% s.moveX,
             @as(c_int, s.position.xyz[2]) -% s.moveZ,
         ) & 0xFFF,
         0);
-    tile.* = psx.conv(u8, old);
+    if (tile) |t| t.* = psx.conv(u8, old);
 
     const mode: c_int = pad.move.command;
     // x86 masks a variable shift count to 5 bits; the C relies on that.

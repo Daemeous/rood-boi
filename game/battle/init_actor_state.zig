@@ -1,5 +1,6 @@
 //! Battle actor setup: records an actor's kind and, for an active actor, builds its initialization state (pc/src/game/BATTLE/BATTLE.PRG/7CD68.c).
-const RoomTiles = @import("nav_grid.zig").RoomTiles;
+const nav_grid = @import("nav_grid.zig");
+const RoomTiles = nav_grid.RoomTiles;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_7CD68");
@@ -138,7 +139,7 @@ pub fn initActorState(actor: ?*v.vs_battle_actor, options: c_int) callconv(.c) c
 
     if (id != 0) {
         if ((state.flags & 0x30) != 0 and (state.flags & 0xC6) != 0 and
-            (psx.at(psx.at(RoomTiles.flags().*.?, model.instance.currentTileZ), model.instance.currentTileX).* & 0x10) != 0 and
+            (nav_grid.flagsAt(RoomTiles.flags().*.?, model.instance.currentTileX, model.instance.currentTileZ) & 0x10) != 0 and
             (common.object.flags8(model).* & 0x200000) == 0)
         {
             state.next.nextView = @bitCast(tile.word);

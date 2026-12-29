@@ -8,7 +8,7 @@ const pad = @import("common").pad;
 /// (64-byte rows of 16-bit cells): sign((cell & 0x3FF) << 6) minus
 /// (cell & 0x1C00) >> 3.
 pub fn floorHeight(x: c_int, z: c_int) callconv(.c) c_int {
-    const cell: c_uint = nav_grid.cell(pad.nav.floors.?, x, z).*;
+    const cell: c_uint = nav_grid.floorAt(pad.nav.floors.?, x, z);
     const shifted: c_int = @bitCast(cell << 22);
     return (shifted >> 16) -% @as(c_int, @bitCast((cell & 0x1c00) >> 3));
 }

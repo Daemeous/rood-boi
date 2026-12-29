@@ -1,5 +1,6 @@
 //! Tile occupancy counts (D2: 7E05C.s; oracle pc/src/battle_movement.c).
-const RoomTiles = @import("../nav_grid.zig").RoomTiles;
+const nav_grid = @import("../nav_grid.zig");
+const RoomTiles = nav_grid.RoomTiles;
 const psx = @import("common").psx;
 const words = @import("../actor_words.zig");
 
@@ -10,9 +11,8 @@ const words = @import("../actor_words.zig");
 fn tileOccupancy(actor: [*]u8, delta: c_int) void {
     const placement: c_uint = words.tileWord(words.body(actor));
     if (RoomTiles.flags().* == null) return;
-    const bytes: [*]u8 = @ptrCast(RoomTiles.heights().*.?);
-    const offset = (placement & 0xff) *% 2 +% ((placement << 8) >> 18);
-    const cell: *align(1) u16 = @ptrCast(bytes + offset);
+    // (an actor outside the map stands on no tile: counted nowhere, coming and going)
+    const cell = nav_grid.tileAt(RoomTiles.heights().*.?, @as(u8, @truncate(placement)), @as(u8, @truncate(placement >> 16))) orelse return;
     cell.* = psx.conv(u16, @as(c_int, cell.*) +% (delta << 10));
 }
 

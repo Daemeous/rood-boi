@@ -2,6 +2,7 @@
 const ai = @import("views_71618");
 const c = @import("c_battle_movement");
 const v = @import("views_battle_movement");
+const nav_grid = @import("../nav_grid.zig");
 const psx = @import("common").psx;
 const words = @import("../actor_words.zig");
 const pad = @import("common").pad;
@@ -34,15 +35,13 @@ pub fn blockingActor(state: *ai.vs_battle_aiState, dir: c_int) callconv(.c) c_in
     const tile = state.tile.raw;
     const tile_x: c_int = @intCast(tile & 0xff);
     const tile_z: c_int = @intCast((tile >> 16) & 0xff);
-    const neighbour: c_int = @bitCast(((z >> 7) -% @as(c_uint, @bitCast(tile_z)) +% 1) *% 4 +%
-        ((x >> 7) -% @as(c_uint, @bitCast(tile_x)) +% 1));
-    const lookup: c_int = @as(i8, @bitCast(pad.lookupAt(neighbour).*));
+    // (outside the map no direction is open: whoever is ahead is met at the actor's own height)
+    const lost = nav_grid.outside(pad.move.width, pad.move.depth, tile_x, tile_z);
+    const lookup: c_int = if (lost) -1 else nav_grid.directionTo((@as(c_int, @bitCast(x)) >> 7) - tile_x, (@as(c_int, @bitCast(z)) >> 7) - tile_z);
     var open: c_int = 1;
     if (lookup >= 0) {
         if (pad.nav.exits != null) {
-            const bitmap: [*]u8 = pad.nav.bitmap.?;
-            const index: c_int = @as(c_int, pad.move.width) *% tile_z +% tile_x;
-            open = (@as(c_int, psx.at(bitmap, index).*) >> @truncate(@as(c_uint, @bitCast(lookup)))) & 1;
+            open = (@as(c_int, nav_grid.blockedFrom(pad.nav.bitmap.?, pad.move.width, pad.move.depth, tile_x, tile_z)) >> @truncate(@as(c_uint, @bitCast(lookup)))) & 1;
         } else {
             open = c.vs_battle_aiIsAdjacentTileStepBlocked(tile, lookup);
         }

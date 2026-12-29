@@ -903,6 +903,15 @@ suites = ["camera_stick_smoke", "field_heal_smoke", "camera_options_smoke", "cam
 paths = ["pc/plugins/rood.fps_camera/**", "pc/src/lua/lua_api_follow_camera.cpp", "pc/tests/fps_camera_smoke.py", "pc/src/camera_stick.*", "pc/src/room_render.c", "pc/src/actor_native.c", "pc/plugins/rood.targeting/**"]
 suites = ["fps_camera_smoke", "lua_smoke"]
 
+# ---- no cell under an actor outside the map ----
+[[rule]]
+paths = ["game/battle/vs_field_collisionCellAt.zig", "game/battle/nav_grid.zig", "game/battle/vs_field_check*Triggers.zig",
+         "game/battle/vs_actors_moveActorWithCollision.zig", "game/battle/vs_actors_updateActorJumpAndFall.zig",
+         "game/battle/vs_field_sampleActorCollisionPerimeter.zig", "game/battle/pc/blocking_actor.zig", "game/battle/pc/issue_command.zig",
+         "game/battle/pc/tile_occupancy.zig", "game/battle/pc/update_actor_navigation.zig", "pc/src/battle_movement.c",
+         "pc/tests/outside_map_smoke.py"]
+suites = ["outside_map_smoke"]
+
 # ---- the right stick's free view during actions ----
 [[rule]]
 paths = ["pc/src/camera_stick.*", "pc/src/action_frame.h", "pc/tests/action_camera_smoke.py", "pc/tests/camera_stick_action_smoke.py", "game/battle/vs_render_buildCameraViewMatrix.zig",

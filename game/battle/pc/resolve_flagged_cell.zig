@@ -30,7 +30,7 @@ pub fn resolveFlaggedCell(state: *ai.vs_battle_aiState, tile_in: c_uint, dir: c_
     var x: c_int = @intCast(tile & 0xff);
     var z: c_int = @intCast(tile >> 16);
     const limit: c_int = state.radiusB2;
-    if (nav_grid.cell(cells, x, z).* & 0x20 == 0) return tile; // 0 <= x, z <= 255
+    if (nav_grid.flagsAt(cells, x, z) & 0x20 == 0) return tile; // 0 <= x, z <= 255
     const packed_direction: c_int = pad.directionAt(dir).*;
     var result: c_int = 0;
     const max_steps: c_int = if (limit < 3) limit else 3;
@@ -39,7 +39,7 @@ pub fn resolveFlaggedCell(state: *ai.vs_battle_aiState, tile_in: c_uint, dir: c_
         x = (x +% directionDx(packed_direction)) & 0xff;
         z = (z +% directionDz(packed_direction)) & 0xff;
         tile = (@as(c_uint, @intCast(z)) << 16) | @as(c_uint, @intCast(x));
-        if (nav_grid.cell(cells, x, z).* & 0x20 != 0) {
+        if (nav_grid.flagsAt(cells, x, z) & 0x20 != 0) {
             if (limit != 0) continue;
             break;
         }

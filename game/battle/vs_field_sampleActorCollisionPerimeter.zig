@@ -5,9 +5,10 @@ const psx = common.psx;
 const v = @import("views_3A1A0");
 const c = @import("c_3A1A0");
 
-/// Reads the floor attribute flag, (*vs_field_collisionProbeTile >> 5) & 1, at the moment it is called.
+/// Reads the floor attribute flag, (*vs_field_collisionProbeTile >> 5) & 1, at the moment it is called. No tile (the last actor that
+/// probed stood outside the map, and there is no floor here either): 0, a floor that does not slow him.
 fn floorAttribute() u8 {
-    const word: c_uint = v.g.vs_field_collisionProbeTile().*.?[0];
+    const word: c_uint = (v.g.vs_field_collisionProbeTile().* orelse return 0)[0];
     return psx.conv(u8, (word >> 5) & 1);
 }
 

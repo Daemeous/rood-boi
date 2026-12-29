@@ -74,7 +74,8 @@ fn moveToward(state: *ai.vs_battle_aiState, cmd: *ActorCommand, angle_in: c_int)
     const x: c_int = state.position.xyz[0];
     var speed: c_uint = undefined;
     var kind: c_int = undefined;
-    if (gaitSpeed(state, false, &speed, &kind) < 0) {
+    // (outside the map every way is blocked: he stands)
+    if (gaitSpeed(state, false, &speed, &kind) < 0 or nav_grid.outside(pad.move.width, pad.move.depth, tile_x, tile_z)) {
         cmd.opcode = 2;
         return;
     }
@@ -84,7 +85,6 @@ fn moveToward(state: *ai.vs_battle_aiState, cmd: *ActorCommand, angle_in: c_int)
     const z: c_int = state.position.xyz[2];
     const new_x = x +% (step_x >> 12);
     const new_z = z +% (step_z >> 12);
-    const moved: c_uint = @as(c_uint, @bitCast(new_x)) | (@as(c_uint, @bitCast(new_z)) << 16);
     const lo_x = (((new_x -% size) >> 7) -% tile_x) +% 1;
     const lo_z = (((new_z -% size) >> 7) -% tile_z) +% 1;
     const hi_x = (((new_x +% size) >> 7) -% tile_x) +% 1;
@@ -93,21 +93,17 @@ fn moveToward(state: *ai.vs_battle_aiState, cmd: *ActorCommand, angle_in: c_int)
     var blocked: c_int = 0;
     var i: usize = 0;
     while (i < 4 and blocked == 0) : (i += 1) { // i < 4: the corner count
-        const dir: c_int = @as(i8, @bitCast(pad.lookupAt(corners[i][1] *% 4 +% corners[i][0]).*));
+        const dir = nav_grid.directionTo(corners[i][0] - 1, corners[i][1] - 1);
         if (dir < 0) continue;
         if (pad.nav.exits != null) {
             const floors = pad.nav.floors.?;
-            const bitmap = pad.nav.bitmap.?;
-            const here_cell = nav_grid.cell(floors, tile_x, tile_z);
-            const here: c_int = (@as(c_int, here_cell.*) >> 10) & 7;
+            const here: c_int = (@as(c_int, nav_grid.floorAt(floors, tile_x, tile_z)) >> 10) & 7;
             const there_z = (tile_z +% corners[i][1]) -% 1;
             const there_x = (tile_x +% corners[i][0]) -% 1;
-            const there_cell = nav_grid.cell(floors, there_x, there_z);
-            const there: c_int = (@as(c_int, there_cell.*) >> 10) & 7;
-            const index: isize = @as(c_int, pad.move.width) *% tile_z +% tile_x;
-            const byte = psx.at(bitmap, index);
+            const there: c_int = (@as(c_int, nav_grid.floorAt(floors, there_x, there_z)) >> 10) & 7;
+            const byte = nav_grid.blockedFrom(pad.nav.bitmap.?, pad.move.width, pad.move.depth, tile_x, tile_z);
             // dir is 0..127 here; the C shifts by it (x86 masks the amount to 5 bits).
-            blocked = ((@as(c_int, byte.*) >> @truncate(@as(c_uint, @bitCast(dir)))) & 1) | @intFromBool(here < there);
+            blocked = ((@as(c_int, byte) >> @truncate(@as(c_uint, @bitCast(dir)))) & 1) | @intFromBool(here < there);
         } else {
             blocked = c.vs_battle_aiIsAdjacentTileStepBlocked(tile, dir);
         }
@@ -115,10 +111,10 @@ fn moveToward(state: *ai.vs_battle_aiState, cmd: *ActorCommand, angle_in: c_int)
     if (blocked == 0) return;
     const centre_x = tile_x *% 128 +% 64;
     const centre_z = tile_z *% 128 +% 64;
-    const slide_x = (if (@as(c_int, @bitCast(moved & 0xffff)) < centre_x) centre_x -% 0x40 +% size else centre_x +% 0x3f -% size) -% x;
-    const slide_z = (if (@as(c_int, @bitCast(moved >> 16)) < centre_z) centre_z -% 0x40 +% size else centre_z +% 0x3f -% size) -% z;
+    const slide_x = (if (new_x < centre_x) centre_x -% 0x40 +% size else centre_x +% 0x3f -% size) -% x;
+    const slide_z = (if (new_z < centre_z) centre_z -% 0x40 +% size else centre_z +% 0x3f -% size) -% z;
     if ((slide_x | slide_z) == 0) return;
-    const packed_tile: c_uint = (@as(c_uint, @bitCast(tile_z)) << 16) | @as(c_uint, @bitCast(tile_x));
+    const packed_tile: c_uint = tile & 0xff00ff;
     if ((state.field9C & 0xff00ff) == packed_tile) return;
     state.field9C = @bitCast(packed_tile);
     cmd.opcode = 0xd;

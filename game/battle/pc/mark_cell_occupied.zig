@@ -7,5 +7,5 @@ const psx = @import("common").psx;
 /// Marks navigation cell (x, z) of vs_battle_aiTileFlagMap occupied (bit 0x80).
 pub fn markCellOccupied(x: c_int, z: c_int) callconv(.c) void {
     const grid = RoomTiles.flags().* orelse return;
-    nav_grid.cell(grid, x, z).* |= 0x80;
+    if (nav_grid.tileAt(grid, x, z)) |tile| tile.* |= 0x80;
 }

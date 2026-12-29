@@ -31,8 +31,10 @@ pub fn vs_battle_cacheSphereTerrainRow(position: [*c]c_ushort, row: c_uint) call
         const z: c_int = baseZ +% tileZ;
 
         var value: c_int = 0x10000;
-        if ((psx.conv(c_uint, x) < psx.conv(c_uint, width)) and (psx.conv(c_uint, z) < psx.conv(c_uint, height))) {
-            const room: *v._mpdRoomSection3 = @ptrCast(c.vs_field_collisionCellAt(psx.conv(c_uint, x), psx.conv(c_uint, z), 0).?);
+        const inside = (psx.conv(c_uint, x) < psx.conv(c_uint, width)) and (psx.conv(c_uint, z) < psx.conv(c_uint, height));
+        // (a room without cells: every place is as one outside the map)
+        if (if (inside) c.vs_field_collisionCellAt(psx.conv(c_uint, x), psx.conv(c_uint, z), 0) else null) |found| {
+            const room: *v._mpdRoomSection3 = @ptrCast(found);
 
             if (((@as(c_int, psx.getBits(room, "unk0_5")) >> 1) & 1) != 0) {
                 value = @bitCast(@as(c_uint, 0xF0800000));

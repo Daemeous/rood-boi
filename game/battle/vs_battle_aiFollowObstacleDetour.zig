@@ -3,6 +3,7 @@
 //! (pc/src/game/BATTLE/BATTLE.PRG/771A8.c).
 const common = @import("common");
 const pad = @import("common").pad;
+const nav_grid = @import("nav_grid.zig");
 const psx = common.psx;
 const v = @import("views_771A8");
 const c = @import("c_771A8");
@@ -71,10 +72,10 @@ pub fn vs_battle_aiFollowObstacleDetour(state: ?*v.vs_battle_aiState, test_: c.m
                     if (s.flags4.b[0] == 0) {
                         const x: c_int = @as(c_int, psx.getBits(&s.tile.position.p, "x")) +% psx.getBits(step(@bitCast(direction)), "dx");
                         const z: c_int = @as(c_int, psx.getBits(&s.tile.position.p, "z")) +% psx.getBits(step(@bitCast(direction)), "dz");
-                        const grid: [*][32]u16 = pad.nav.cells.?;
+                        const flags = nav_grid.flagsAt(pad.nav.cells.?, x, z);
                         const bounds = v.g.vs_battle_aiRoomAiState().*.?;
                         // mask: the C's shift is undefined outside 0-31.
-                        if ((@as(c_int, psx.at(psx.at(grid, z), x).*) >> @intCast(mask)) & 1 != 0 or
+                        if ((@as(c_int, flags) >> @intCast(mask)) & 1 != 0 or flags & nav_grid.no_tile != 0 or
                             x > bounds.maxX or z > bounds.maxZ or x < bounds.minX or z < bounds.minZ)
                         {
                             s.bE8 = 0;

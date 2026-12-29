@@ -2,6 +2,7 @@
 const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const pad = @import("common").pad;
+const nav_grid = @import("nav_grid.zig");
 const psx = common.psx;
 const v = @import("views_6FC00");
 const c = @import("c_6FC00");
@@ -149,12 +150,7 @@ pub fn vs_battle_aiUpdateTargetPerception(state: ?*v.vs_battle_aiState, id: c_in
     // Blocked when an actor nearer than the target sits on the line toward it.
     {
         const pos = objectOf(id);
-
-        // Rows of 32 cells, indexed unchecked as the C does (z * 32 + x: a tile byte past 31 reads on).
-        const cells: [*]u16 = @ptrCast(pad.nav.cells.?);
-        const z: usize = psx.getBits(&pos.tile.p, "z");
-        const x: usize = psx.getBits(&pos.tile.p, "x");
-        if ((cells[z * 32 + x] & 0x2000) != 0) {
+        if ((nav_grid.flagsAt(pad.nav.cells.?, psx.getBits(&pos.tile.p, "x"), psx.getBits(&pos.tile.p, "z")) & 0x2000) != 0) {
             psx.setBits(&relation.bits, "unk31", 1);
         } else {
             psx.setBits(&relation.bits, "unk31", psx.getBits(&relation.bits, "active"));

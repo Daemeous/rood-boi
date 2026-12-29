@@ -21,9 +21,10 @@ pub fn vs_field_updateCameraTileConstraint(arg0: c_int, arg1: ?*v.func_8006EBF8_
         var_a2 = @as(c_int, psx.getBits(f, "tileLayer"));
     }
 
+    // Outside the map there is no cell, so nothing of the room is marked as in the camera's way there.
     const room = c.vs_field_collisionCellAt(psx.conv(c_uint, var_a0), psx.conv(c_uint, var_a1), var_a2);
-    const tile: *align(1) const MpdTileCell = @ptrCast(room.?);
-    if ((tile.occlusionAndFloorFlags & 1) != 0) {
+    const tile: ?*align(1) const MpdTileCell = @ptrCast(room);
+    if (tile != null and (tile.?.occlusionAndFloorFlags & 1) != 0) {
         const f = arg1.?;
         _ = c.vs_field_applyCameraGeometryOcclusion(
             @as(c_int, psx.getBits(f, "tileX")),
