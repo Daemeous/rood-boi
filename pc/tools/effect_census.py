@@ -5,7 +5,7 @@
 
 The game's RPC `item_census` (draw_items.c) tallies every frame's draw items by the callers that made them while it is on. Each route
 turns it on after its set-up, plays a stretch, reads the tally and turns it off; the callers' return addresses are named from the
-binary's symbols (it is not position independent). The producer of a site is its innermost caller that is not the plumbing (the
+binary's symbols (the game gives them by the binary's own addresses). The producer of a site is its innermost caller that is not the plumbing (the
 item helpers); items are counted by that function. Per producer: items and triangles a frame it draws in (mean), its most in one
 frame, the share of the route's frames it draws in. Routes:
 

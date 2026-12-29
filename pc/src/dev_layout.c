@@ -13,6 +13,18 @@
 #include <unistd.h>
 #endif
 
+/* Where this process's image starts (the table's `base` as linked; no executable's start in a library: 0, a pinned host). */
+static uintptr_t image_start(void)
+{
+#ifdef _WIN32
+    extern char __ImageBase[];
+    return (uintptr_t)__ImageBase;
+#else
+    extern char __executable_start[] __attribute__((weak));
+    return (uintptr_t)__executable_start;
+#endif
+}
+
 typedef struct {
     char kind;
     unsigned size;
@@ -147,6 +159,7 @@ static int load_locked(const char** error)
     fclose(f);
     text[length] = 0;
     int type_cap = 0, field_cap = 0, sym_cap = 0, alias_cap = 0, falias_cap = 0;
+    uintptr_t bias = 0; /* where the image is minus where it was linked (the table's base): a position-independent image */
     type_count = 1;  /* id 0 is "no type" */
     for (char* line = text; line && *line;) {
         char* next = strchr(line, '\n');
@@ -163,6 +176,8 @@ static int load_locked(const char** error)
                 free(text);
                 goto done;
             }
+        } else if (!strcmp(c[0], "base") && n >= 2) {
+            bias = image_start() ? image_start() - (uintptr_t)strtoull(c[1], NULL, 16) : 0;
         } else if (!strcmp(c[0], "type") && n >= 6) {
             int id = atoi(c[1]);
             while (type_count <= id) {
@@ -196,7 +211,7 @@ static int load_locked(const char** error)
             syms = grow(syms, sym_count, sizeof *syms, &sym_cap);
             Sym* s = &syms[sym_count++];
             s->name = c[1];
-            s->address = (uintptr_t)strtoull(c[2], NULL, 16);
+            s->address = (uintptr_t)strtoull(c[2], NULL, 16) + bias; /* (as linked, then where the image is) */
             s->size = (unsigned)atol(c[3]);
             s->type = strcmp(c[4], "-") ? atoi(c[4]) : 0;
         } else if (!strcmp(c[0], "alias") && n >= 3) {

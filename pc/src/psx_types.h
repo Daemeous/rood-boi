@@ -13,19 +13,15 @@
 #ifndef ROOD_PSX_TYPES_H
 #define ROOD_PSX_TYPES_H
 
-/* The game's memory: the heap, the port arena and the game stack, each its own mapping (boot_runtime.c). These are their
- * default addresses; when one is taken the system places that mapping (a save state names its ranges, so a field state
- * still loads), and a stack-free field resume can choose fresh addresses. */
-#define ROOD_HEAP_DEFAULT 0x100000000ull
-#define ROOD_PORT_DEFAULT (ROOD_HEAP_DEFAULT + ROOD_HEAP_RESERVE)
-#define ROOD_STACK_BASE (ROOD_HEAP_DEFAULT + 0x14000000ull)
+/* The game's memory: the heap, the port arena and the game stack, each its own mapping where the system places it
+ * (boot_runtime.c): a save state names its places (region and offset), never an address. */
 #define ROOD_STACK_SIZE (64u << 20)
 /* The game heap: a reservation of ROOD_HEAP_RESERVE bytes, of which the host makes the first rood_heap_committed usable.
  * Its capacity is game state (vs_main_heapCapacity, main.h): it starts at the original's (ROOD_HEAP_ORIGINAL) and never
  * passes the reservation. */
 extern __UINTPTR_TYPE__ rood_heap_base __attribute__((weak));
 extern __UINTPTR_TYPE__ rood_heap_committed __attribute__((weak));
-#define ROOD_HEAP_BASE (&rood_heap_base ? rood_heap_base : ROOD_HEAP_DEFAULT)
+#define ROOD_HEAP_BASE (&rood_heap_base ? rood_heap_base : 0)
 #define ROOD_HEAP_ORIGINAL 0xF2000
 #define ROOD_HEAP_RESERVE 0x10000000ull /* 256 MB */
 /* The port arena (memory lane S6): the decoded file objects live here, never in the game heap, so decoding does not
@@ -33,11 +29,11 @@ extern __UINTPTR_TYPE__ rood_heap_committed __attribute__((weak));
  * lists). The snapshot saves all of it as the "port" range, so its size is a deliberate setting (a snapshot only loads
  * into a build with the same range). */
 extern __UINTPTR_TYPE__ rood_port_base __attribute__((weak));
-#define ROOD_PORT_BASE (&rood_port_base ? rood_port_base : ROOD_PORT_DEFAULT)
+#define ROOD_PORT_BASE (&rood_port_base ? rood_port_base : 0)
 #define ROOD_PORT_SIZE 0x40000
 /* A 32-bit identity for a place the game only compares (boot_runtime.c): the same for the same place in any process,
- * wherever the arenas are. 1 + the offset in the heap, 0x20000000 + the offset in the port arena, else the low 32 bits
- * of the address (the pinned image and its statics); 0 for NULL. */
+ * wherever the arenas and the image are. 1 + the offset in the heap, 0x20000000 + the offset in the port arena,
+ * 0x40000000 + the offset in the image (its code, data and statics); 0 for NULL. */
 unsigned int rood_address_token(const void* place);
 /* Whether [address, address + size) lies in the game's arenas (the heap's usable part, the port arena), as a host bridge
  * needs. */

@@ -6,8 +6,8 @@
 
 ROOD_VRAM_STREAM_LOG makes the game write one line per VRAM event of the stream (boot_runtime.c stream_event) to LOG.<pid>: frame, kind
 (1 upload, 2 store, 3 fill, 4 fill with a colour of the walk, 5 copy, 6 fence), rectangle, draws so far, bytes, the payload's hash, then the
-return addresses of the call (the writer's function and what called it). The game's binary is not position independent, so the addresses
-are named from `nm` of BINARY. The source of an event is the innermost caller that is not the plumbing (the walk's wrappers: LoadImage,
+return addresses of the call (the writer's function and what called it). The game prints them by the binary's own
+addresses (its load bias taken off), so they are named from `nm` of BINARY. The source of an event is the innermost caller that is not the plumbing (the walk's wrappers: LoadImage,
 MoveImage, ClearImage, the stream and the transfer); the table counts events and kilobytes per source and kind, uploads separately.
 """
 import argparse

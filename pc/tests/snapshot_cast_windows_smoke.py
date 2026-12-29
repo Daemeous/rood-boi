@@ -16,8 +16,7 @@ and a state is saved at the first vsync of each window (found by its condition, 
 Each state's kind (the file's header and RPC snapshot kind) must be "effects". The game then plays on to 30 vsyncs past
 the cast's end, saving a state every SAMPLE vsyncs, and is rewound. Each window's state is resumed in a new process, whose
 heap must be elsewhere, and played the same vsyncs: every sample must equal the first run's (the saved regions and the SPU,
-raw pointers into a moved arena aside; the host's own statics event_seam_smoke leaves out aside) and its sound stream
-position too.
+the host's own statics event_seam_smoke leaves out aside) and its sound stream position too.
 
 Then more spells are cast (CASTS), and a state is saved the first vsync the renderers attached are a window's set: one per
 payload shape with a layout (EFFECT/payloadLayout.h) and sets that mix them. Each must be an effects state that resumes
@@ -155,18 +154,16 @@ def cast(r, school, spell):
     assert r.camera_mode() not in (1, 2, 3), f"spell {spell} took no target"
 
 
-def heap_address(path):
-    return snapshot_diff.read(path)["regions"][snapshot_diff.region_id("heap")][0]
+def heap_address(game):
+    """Where the game's heap is in its process (RPC snapshot ranges: a file holds no address)."""
+    return next(r["start"] for r in game.call("snapshot", action="ranges")["ranges"] if r["name"] == "heap")
 
 
 def differences(a, b, symbols):
-    """The differing bytes of two states by symbol, but for raw pointers into an arena that moved (the same offset in each
-    state's arena) and the host's machine statics; the SPU's count too."""
-    xm, ym = snapshot_diff.moved_ranges(a), snapshot_diff.moved_ranges(b)
+    """The differing bytes of two states by symbol, but for the host's machine statics; the SPU's count too."""
     out = {}
     for key in set(a["regions"]) | set(b["regions"]):
-        address, x = a["regions"].get(key, (None, None))
-        _, y = b["regions"].get(key, (None, None))
+        x, y = a["regions"].get(key), b["regions"].get(key)
         if x is None or y is None:
             out[f"region {key:#x}"] = "in one state only"
             continue
@@ -177,11 +174,7 @@ def differences(a, b, symbols):
         for i in range(n):
             if x[i] == y[i]:
                 continue
-            if any(base + 8 <= n and snapshot_diff.raw_pointer(int.from_bytes(x[base:base + 8], "little"),
-                                                              int.from_bytes(y[base:base + 8], "little"), xm, ym)
-                   for base in (i - i % 8, i - i % 4)):
-                continue
-            name = symbols.name(address + i).split("+")[0].split("[")[0]
+            name = symbols.place(key, i).split("+")[0].split("[")[0]
             if name not in HOST_MACHINE_STATICS:
                 out[name] = out.get(name, 0) + 1
     if a["spu"] != b["spu"]:
@@ -263,7 +256,7 @@ def main():
                     wrong[w] = f"{w}: the state resumes by {kind} (RPC snapshot kind: {told}), not with the effects relocated"
                     return
                 g.mark()
-                found[w] = (snap, leg(w), charge[0])
+                found[w] = (snap, leg(w), charge[0], heap_address(g))
                 g.rewind()
 
             # The texture loads: Solid Shock with the charging skip off.
@@ -291,7 +284,8 @@ def main():
                     w = window(g) if early else None
                     if w and w not in found and w not in wrong:
                         take(w, i, f"effects {effects(g)}, stream {sound(g)}")
-                    attached = renderers(g, symbols_of)
+                    bias = snapshot_diff.load_bias(g, symbols)  # (the image is where this process loaded it)
+                    attached = renderers(g, lambda at: symbols_of(at - bias) if at else None)
                     for w, wanted in shapes.items():
                         if w not in found and w not in wrong and attached == wanted:
                             take(w, i, f"renderers {sorted(attached)}")
@@ -307,7 +301,7 @@ def main():
         assert not missing, f"no {', '.join(missing)} window (a spell's renderers changed? the CASTS table says what is looked for)"
 
         failed = []
-        for w, (snap, rows, mode) in found.items():
+        for w, (snap, rows, mode, saved_heap) in found.items():
             second = rood_rpc.Game.launch(card=str(card), fast=True, log=work / f"resume-{w}.log", extra_env=env, snapshot=snap)
             try:
                 host(second, mode)
@@ -324,7 +318,7 @@ def main():
                     mine = work / f"{w}-resumed-{i:04d}.snap"
                     second.call("snapshot", action="save", path=str(mine))
                     if i == 0:
-                        moved = heap_address(path), heap_address(mine)
+                        moved = saved_heap, heap_address(second)
                         assert moved[0] != moved[1], f"{w}: resumed with the heap at its saved address {moved[0]:#x}"
                     d = differences(snapshot_diff.read(path), snapshot_diff.read(mine), symbols)
                     assert not d, f"{w}: vsync {i} after the save differs from the uninterrupted game: {d}"

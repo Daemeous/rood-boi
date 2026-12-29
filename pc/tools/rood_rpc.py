@@ -15,7 +15,8 @@ CLI:
                                               (keeps running)
     rood_rpc.py headless                      which headless mode and GPU this machine gets
     rood_rpc.py call METHOD [JSON_PARAMS]     e.g. call input '{"buttons":["circle"],"vsyncs":4}'
-    rood_rpc.py symbol NAME                   address of a game symbol
+    rood_rpc.py symbol NAME                   link address of a game symbol (the binary's; the image
+                                              loads where the system places it: `call field` for the running game's)
     rood_rpc.py --rpc                         JSON-RPC lines on stdin/stdout; adds the
                                               client-side methods "symbol" and "read_symbol"
     rood_rpc.py lua 'return rood.version' [--plugin ID]   evaluate Lua in the running game
@@ -134,8 +135,8 @@ PROFILE = os.environ.get("ROOD_RPC_PROFILE")  # Game.call timing log (profile_re
 
 def symbols():
     """Game symbols -> addresses, from the layout table (the executable's own DWARF and symbol table, so no nm).
-    Tools name state by path and the game resolves it (Game.field); this answers `rood_rpc.py symbol` and the bridge's
-    `symbol`, and a build's decomp or new names alike.
+    Tools name state by path and the game resolves it (Game.field); this answers `rood_rpc.py symbol` with the link
+    addresses (the image loads where the system places it), for a build's decomp or new names alike.
     A Windows executable (a PE image, read by a MinGW nm under WSL: ROOD_SYMBOLS, ROOD_NM) still goes through nm."""
     global _symbols
     if _symbols is None:
@@ -1107,7 +1108,7 @@ def bridge(path):
         method, params = request.get("method"), request.get("params") or {}
         try:
             if method == "symbol":
-                result = {"address": symbols()[params["name"]]}
+                result = {"address": game.field(params["name"]).address}  # (where the running game has it: the image is position-independent)
             elif method == "read_symbol":
                 result = {"hex": game.data(params["name"], params.get("length", 4)).hex()}
             else:

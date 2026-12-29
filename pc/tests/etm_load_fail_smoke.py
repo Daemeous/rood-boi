@@ -7,7 +7,8 @@ The object-data queue (vs_battle_objectDataSlots, run each field frame) drops a 
 a weapon's effect texture) reads its file and frees the read before it reserves its texture page; a page already reserved
 fails it. This test reserves the page a request names, queues the request, and checks the failure leaves the loader idle
 (_loadEtmState 0), the read pool empty and the heap as it was; then frees the page and queues the same request again, which
-must load (a loader left at 1 took the dropped load's freed read for its own, and the game stopped on it).
+must load (a loader left at 1 took the dropped load's freed read for its own, and the game stopped on it). Its texels are a placed
+image at the page; the object's next load at another page gives it up with the page and places the next there.
 """
 import argparse
 import pathlib
@@ -64,7 +65,7 @@ def main():
         flags = g.data("vs_render_legacyTexturePageReservations", 0x20)
         pages = g.data("vs_actors_sequenceTexturePagesOneBased", OBJECTS)
         page = next(p for p in PAGES if not flags[p])  # a page no one holds
-        obj = max(i for i in range(OBJECTS) if not pages[i])  # an object without a page
+        obj = max(i for i in (1, 2, 3) if not pages[i])  # a shared sequence bank (objects 1-3: the scripts' ETM loads) without a page
         print(f"model {model}, page {page:#x}, object {obj}")
         heap = g.heap_free()
 
@@ -83,12 +84,36 @@ def main():
         queue(g, model, obj, page)
         if not settle(g):
             fails.append("the second load did not finish")
-        # The load reserves the page (4); the object's own record of it the room clears, as it has no object there.
+        # The load reserves the page (4).
         elif g.value(f"vs_render_legacyTexturePageReservations[{page}]") != 4:
             fails.append(f"the second load did not reserve page {page:#x}")
         if pool_held(g) or g.heap_free() != heap:
             fails.append(f"the second load left reads {pool_held(g)}, heap {g.heap_free()} (was {heap})")
         print(f"second load: page {page:#x} reserved {g.value(f'vs_render_legacyTexturePageReservations[{page}]')}, reads held {pool_held(g)}")
+
+        # The ETM's texels are a placed image at its page (load_etm.zig): one after the second load; the bank's next load at another page
+        # gives the first up with its page (freed after the retirement frames) and places the next there.
+        def etm_images():
+            return {e["name"]: e for e in g.call("images", allocations=True)["live"] if e["name"].startswith("etm.")}
+        name = f"etm.{model}.{page}"
+        placed = etm_images().get(name)
+        if not placed or (placed["x"], placed["y"], placed["w"], placed["retiring"]) != ((page & 15) * 64, 256, 64, 0):
+            fails.append(f"the second load's image is not at page {page:#x}: {etm_images()}")
+        flags = g.data("vs_render_legacyTexturePageReservations", 0x20)
+        other = next((p for p in PAGES if not flags[p] and p != page), None)
+        if other is not None:
+            queue(g, model, obj, other)
+            if not settle(g):
+                fails.append("the third load did not finish")
+            g.run(10)
+            now = etm_images()
+            kept = g.value(f"vs_render_legacyTexturePageReservations[{page}]") != 0
+            want = {f"etm.{model}.{other}"}
+            nxt = now.get(f"etm.{model}.{other}")
+            if kept or set(now) != want or not nxt or (nxt["x"], nxt["retiring"]) != ((other & 15) * 64, 0):
+                fails.append(f"after the load at page {other:#x}: the images {list(now)} (want {sorted(want)}: page {page:#x} "
+                             f"{'still reserved' if kept else 'given up'})")
+            print(f"third load: page {page:#x} {'still reserved' if kept else 'given up'}, images {[(n, e['x'], e['retiring']) for n, e in now.items()]}")
     except (RpcError, ConnectionError, OSError) as e:
         fails.append(f"the game stopped: {e}")
     finally:

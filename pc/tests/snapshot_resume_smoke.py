@@ -12,8 +12,9 @@ pc/tools/snapshot_layout.py).
    copy with the relinked binary and sends RPC restart {paused}: the process
    saves the auto-snapshot, runs the new executable and resumes there. The
    game state (RPC snapshot hash: guest RAM, scratchpad, I/O page, native
-   game statics, overlay statics, VRAM) must equal the state before, and
-   after FRAMES more vsyncs it must equal the original build resuming the
+   game statics, overlay statics, VRAM) must equal the state before, the
+   restarted image must be at another address (position-independent: the
+   state names its places), and after FRAMES more vsyncs it must equal the original build resuming the
    same snapshot and running the same vsyncs. A clean quit (RPC quit with
    ROOD_AUTOSNAP set) writes the auto-snapshot again.
 3. The opening snapshot's allocator links resolve at two heap and sentinel
@@ -91,7 +92,14 @@ def relink(work):
     first = command.index("-Wl,--gc-sections") + 1  # before every object
     command[first:first] = [str(pad)]
     subprocess.run(command, cwd=ROOT, check=True)
+    import layout_table
+    layout_table.Table.from_binary(moved).write(layout_of(moved))  # (its own layout table, as the build writes one)
     return moved
+
+
+def layout_of(binary):
+    """The layout table beside an executable (the game names its statics from it)."""
+    return binary.with_name(binary.name + ".layout")
 
 
 def state(game):
@@ -99,16 +107,19 @@ def state(game):
     return {k: h[k] for k in STATE_KEYS}, h["vsync"]
 
 
-def allocator_relocation(work, snapshot, heap_address, root_address, pointer_size):
-    memory = snapshot_diff.read(snapshot)["memory"]
-    heap = memory[heap_address]
-    for address, image in memory.items():
-        if address <= root_address < address + len(image):
-            offset = root_address - address
-            root = image[offset:offset + 2 * pointer_size + 8]
-            break
-    else:
-        raise AssertionError("snapshot lacks the heapA root")
+def static_place(regions, bases, address):
+    """The region (its id) and offset of the binary's static at `address`, from the regions a state holds."""
+    for region, (base, _) in bases.items():
+        if region in regions and base <= address < base + len(regions[region]):
+            return region, address - base
+    raise AssertionError(f"no saved region holds {address:#x}")
+
+
+def allocator_relocation(work, snapshot, bases, root_address, pointer_size):
+    regions = snapshot_diff.read(snapshot)["regions"]
+    heap = regions[snapshot_diff.region_id("heap")]
+    region, offset = static_place(regions, bases, root_address)
+    root = regions[region][offset:offset + 2 * pointer_size + 8]
     source = pathlib.Path(__file__).with_name("snapshot_allocator_relocation.c")
     probe = work / "allocator_relocation"
     image = work / "allocator.image"
@@ -122,6 +133,7 @@ def allocator_relocation(work, snapshot, heap_address, root_address, pointer_siz
         return subprocess.check_output([str(probe), hex(heap_base), hex(root_base), str(image), hex(capacity), hex(len(heap))],
                                        text=True).splitlines()
 
+    heap_address = 0x300000000  # (anywhere: the file's links are names)
     before = layout(heap_address, root_address)
     after = layout(heap_address + 0x20000000, root_address + 0x10000000)
     check(before == after and any(line.endswith(" free") for line in after)
@@ -173,12 +185,15 @@ def main():
     # 2. Restart into the relinked binary at the same moment.
     running = work / "rood_game"
     shutil.copy2(original, running)
+    shutil.copy2(layout_of(original), layout_of(running))
     rood_rpc.BINARY = running
     game = checkpoints.launch_at("opening", fast=True, socket_path=socket, log=work / "game.log", extra_env=env)
     process = game.processes[0]
     before, vsync = state(game)
+    image_before = game.field("vs_main_heapCapacity").address  # (a static: where this process loaded the image)
     shutil.copy2(moved, work / "rood_game.new")
     os.replace(work / "rood_game.new", running)  # as a rebuild replaces it
+    shutil.copy2(layout_of(moved), layout_of(running))
     started = awake()
     old_socket = os.stat(socket).st_ino
     reply = game.call("restart", paused=True)
@@ -187,10 +202,13 @@ def main():
     wait_listening(socket, process, old_socket)
     game = Game(socket, game.processes)
     after, vsync_after = state(game)
+    image_after = game.field("vs_main_heapCapacity").address
     seconds = awake() - started
     check(reply.get("vsync") == vsync and vsync_after == vsync,
           f"restart resumed at the vsync it was asked at ({vsync}, {seconds:.2f} s to the socket)")
     check(after == before, "the game state after the restart equals the state before it")
+    check(image_after != image_before, f"the restarted game's image is elsewhere ({image_before:#x} -> {image_after:#x}): "
+          "a position-independent image, its places named in the state")
     log = work / "game.log"
     check("[snapshot] restarting" in log.read_text(errors="replace"), "the process ran the new executable")
     shutil.copyfile(work / "last.snap", work / "at-restart.snap")
@@ -257,9 +275,9 @@ def main():
     data = (work / "at-restart.snap").read_bytes()
     _, _, pointer_size, _, _, _, _ = snapshot_diff.HEADER2.unpack_from(data)
     first = snapshot_diff.chunks_start(data)
-    tag, _, heap_address, size = snapshot_diff.CHUNK.unpack_from(data, first)
+    tag, _, size = snapshot_diff.CHUNK.unpack_from(data, first)
     second = first + snapshot_diff.CHUNK.size + size
-    next_tag, _, _, next_size = snapshot_diff.CHUNK.unpack_from(data, second)
+    next_tag, _, next_size = snapshot_diff.CHUNK.unpack_from(data, second)
     assert tag == next_tag == snapshot_diff.CHUNK_MEMORY
     third = second + snapshot_diff.CHUNK.size + next_size
     duplicate = work / "duplicate-region.snap"
@@ -272,17 +290,19 @@ def main():
         text = (work / "duplicate-region.log").read_text(errors="replace")
         check("invalid named memory region" in text, "a snapshot with a duplicate memory region is refused")
 
-    allocator_relocation(work, work / "at-restart.snap", heap_address, a["heapA"], pointer_size)
+    bases = snapshot_diff.region_bases(original)
+    allocator_relocation(work, work / "at-restart.snap", bases, a["heapA"], pointer_size)
 
     # Corrupt the allocator's first block ID at the named heapA sentinel.
     bad_links = bytearray(data)
+    root_region, root_offset = static_place(snapshot_diff.read(work / "at-restart.snap")["regions"], bases, a["heapA"])
     offset = first
     while True:
-        tag, _, address, size = snapshot_diff.CHUNK.unpack_from(data, offset)
+        tag, region, size = snapshot_diff.CHUNK.unpack_from(data, offset)
         assert tag != snapshot_diff.CHUNK_END
         offset += snapshot_diff.CHUNK.size
-        if tag == snapshot_diff.CHUNK_MEMORY and address <= a["heapA"] < address + size:
-            struct.pack_into("<Q", bad_links, offset + a["heapA"] - address + pointer_size, 1 << 32)
+        if tag == snapshot_diff.CHUNK_MEMORY and region == root_region:
+            struct.pack_into("<Q", bad_links, offset + root_offset + pointer_size, 1 << 32)
             break
         offset += size
     (work / "bad-heap-links.snap").write_bytes(bad_links)
@@ -318,7 +338,7 @@ def main():
     capacity = struct.unpack_from("<Q", data, first - 8)[0]
     at = first
     while True:
-        chunk_tag, region, chunk_address, extent = snapshot_diff.CHUNK.unpack_from(data, at)
+        chunk_tag, region, extent = snapshot_diff.CHUNK.unpack_from(data, at)
         assert chunk_tag != snapshot_diff.CHUNK_END, "no heap chunk"
         if chunk_tag == snapshot_diff.CHUNK_MEMORY and region == snapshot_diff.region_id("heap"):
             break
@@ -328,7 +348,7 @@ def main():
     cut = (min(extent, capacity) // VS_HEAP_UNIT - 64) * VS_HEAP_UNIT
     heap = bytearray(data[body:body + cut])
     struct.pack_into("<I", heap, cut - VS_HEAP_UNIT + 2 * pointer_size, units - (cut // VS_HEAP_UNIT - 1))
-    short = (data[:at] + snapshot_diff.CHUNK.pack(chunk_tag, region, chunk_address, cut) + bytes(heap)
+    short = (data[:at] + snapshot_diff.CHUNK.pack(chunk_tag, region, cut) + bytes(heap)
              + data[body + extent:])
     (work / "heap-short.snap").write_bytes(short)
     try:

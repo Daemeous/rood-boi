@@ -19,6 +19,8 @@ new names reads an older build, and the other way round.
 
 Sidecar format (tab separated, one record per line):
     build  <binary size> <name>
+    base   <the lowest loaded address, as linked>  (a position-independent binary loads elsewhere: dev_layout.c adds
+                                                  where the image is minus this to every symbol's address)
     type   <id> <kind> <size> <name> <extra>      kinds: s struct, u union, i signed, n unsigned, f float, b bool,
                                                   p pointer (extra: target id or -), a array (extra: "elem count"), v void
     fld    <type id> <name> <byte offset> <type id> <bit size> <bit offset>   (bit size 0: not a bit field; the bit
@@ -57,6 +59,15 @@ def elf_sections(data):
         end = data.index(b"\0", names_off + name)
         sections[data[names_off + name:end].decode()] = (kind, flags, addr, off, size, link, entsize)
     return sections, raw
+
+
+def elf_load_base(data):
+    """The lowest address a PT_LOAD segment is linked at: where the image starts (__executable_start)."""
+    phoff, = struct.unpack_from("<Q", data, 0x20)
+    phentsize, phnum = struct.unpack_from("<HH", data, 0x36)
+    loads = [struct.unpack_from("<Q", data, phoff + i * phentsize + 16)[0] for i in range(phnum)
+             if struct.unpack_from("<I", data, phoff + i * phentsize)[0] == 1]
+    return min(loads)
 
 
 def section_names(data, raw):
@@ -345,6 +356,7 @@ class Table:
         self.aliases = {}   # old symbol name -> new, and back
         self.faliases = {}  # struct name -> {old: new, new: old}
         self.build = ""
+        self.base = 0  # the lowest PT_LOAD address as linked (the symbols' addresses are as linked too)
 
     # ---- generation
     @classmethod
@@ -355,6 +367,7 @@ class Table:
                       section_bytes(data, sections, ".debug_str"), section_bytes(data, sections, ".debug_line_str"))
         table = cls()
         table.build = f"{len(data)} {pathlib.Path(path).name}"
+        table.base = elf_load_base(data)
         _Builder(table, dwarf).add_symbols(elf_symbols(data, sections, raw))
         table.load_names()
         return table
@@ -393,7 +406,7 @@ class Table:
         return seen
 
     def write(self, path):
-        lines = [f"build\t{self.build}"]
+        lines = [f"build\t{self.build}", f"base\t{self.base:x}"]
         keep = self.reachable()
         for tid in sorted(keep):
             t = self.types[tid]
@@ -421,6 +434,8 @@ class Table:
             c = line.split("\t")
             if c[0] == "build":
                 table.build = " ".join(c[1:])
+            elif c[0] == "base":
+                table.base = int(c[1], 16)
             elif c[0] == "type":
                 table.types[int(c[1])] = {"kind": c[2], "size": int(c[3]), "name": None if c[4] == "-" else c[4],
                                           "extra": c[5], "fields": []}

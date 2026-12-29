@@ -5,16 +5,29 @@ const c = @import("c_2842C");
 
 const RoomEffectInstance = v.vs_field_RoomEffectInstance;
 
+/// The slots' links, and the objects a running script's slot holds (vs_field_createRoomEffectObjects: from slot 64, the
+/// heap array its currentData points at while it is not originalData, kindOrObjectCount entries with links into the room).
 export const pc_snapshot_room_effect_layout: extern struct {
     count: usize,
     bytes: usize,
     script_links: [2]usize,
+    first_script: usize,
+    object_count: usize,
+    object_bytes: usize,
+    object_links: [2]usize,
 } = .{
     .count = @typeInfo(@TypeOf(v.g.vs_field_roomEffectInstances().*)).array.len,
     .bytes = @sizeOf(RoomEffectInstance),
     .script_links = .{
         @offsetOf(RoomEffectInstance, "currentData"),
         @offsetOf(RoomEffectInstance, "originalData"),
+    },
+    .first_script = 64,
+    .object_count = @offsetOf(RoomEffectInstance, "kindOrObjectCount"),
+    .object_bytes = @sizeOf(v.func_80092F74_t),
+    .object_links = .{
+        @offsetOf(v.func_80092F74_t, "sceneEntry"),
+        @offsetOf(v.func_80092F74_t, "scriptCursor"),
     },
 };
 

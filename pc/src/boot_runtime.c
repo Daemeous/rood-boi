@@ -37,7 +37,6 @@
 /* snapshot.c: the host resumes the game's saved field continuation after sampling input. */
 extern void pc_snapshot_run_fields(void (*start_game)(void)) __attribute__((weak));
 extern void pc_game_exec(void) __attribute__((weak));
-extern void pc_snapshot_boot_mapping(uintptr_t*, uintptr_t*, uintptr_t*) __attribute__((weak));
 /* engine_host.c (build_boot.py --engine-library only): load the engine
  * library before the first call into it; reload it at a vsync. */
 extern void pc_engine_start(void) __attribute__((weak));
@@ -538,8 +537,8 @@ static void stream_event(int kind, int x, int y, int w, int h, const void* paylo
             {   /* the callers (return addresses, the writer's function and what called it): pc/tools/vram_upload_census.py names them from the binary's symbols */
                 void* frames[12];
                 int depth = backtrace(frames, 12);
-                for (int i = 1; i < depth; i++)
-                    fprintf(log, " %lx", (unsigned long)frames[i]);
+                for (int i = 1; i < depth; i++) /* (by the binary's own addresses) */
+                    fprintf(log, " %lx", (unsigned long)((uintptr_t)frames[i] - pc_image_load_bias()));
             }
 #endif
             fputc('\n', log);
@@ -1045,7 +1044,7 @@ static void pc_dump_stack(int sig)
     int n = CaptureStackBackTrace(0, 62, frames, NULL);
 #else
     /* The frame-pointer chain (the build keeps frame pointers), each link checked: backtrace() unwinds by CFI, which the game's
-     * own stack (mapped at ROOD_STACK_BASE, run_game_on_low_stack) does not describe past its first frame: it ran off the stack and
+     * own stack (reserve_game_stack, run_game_on_low_stack) does not describe past its first frame: it ran off the stack and
      * the report of a stop (pc_unimplemented) died of a segmentation fault instead of printing. */
     int n = 0;
     void** fp = __builtin_frame_address(0);
@@ -1063,9 +1062,22 @@ static void pc_dump_stack(int sig)
 #endif
     char line[32];
     (void)sig;
+    /* Each frame as linked (addr2line reads the file): the image is position-independent, so where it loaded is taken off. */
+#ifdef _WIN32
+    extern char __ImageBase[];
+    const IMAGE_NT_HEADERS* nt = (const IMAGE_NT_HEADERS*)(__ImageBase + ((const IMAGE_DOS_HEADER*)__ImageBase)->e_lfanew);
+    const uintptr_t start = (uintptr_t)__ImageBase, end = start + nt->OptionalHeader.SizeOfImage,
+                    bias = start - (uintptr_t)nt->OptionalHeader.ImageBase;
+#else
+    extern char __executable_start[], _end[];
+    uint16_t type; /* the ELF header's e_type: 3, a position-independent executable, linked at 0 */
+    memcpy(&type, __executable_start + 16, sizeof type);
+    const uintptr_t start = (uintptr_t)__executable_start, end = (uintptr_t)_end, bias = type == 3 ? start : 0;
+#endif
     write(2, "[stack]", 7);
     for (int i = 0; i < n; i++) {
-        int len = snprintf(line, sizeof line, " %p", frames[i]);
+        const uintptr_t at = (uintptr_t)frames[i];
+        int len = snprintf(line, sizeof line, " %p", (void*)(at >= start && at < end ? at - bias : at));
         write(2, line, len);
     }
     write(2, "\n", 1);
@@ -1111,7 +1123,7 @@ static void pc_crash(int sig)
     signal(sig, SIG_DFL);
     raise(sig);
 }
-/* The game's stack: the game thread runs on a stack of its own at a fixed address (ROOD_STACK_BASE), which save states need. */
+/* The game's stack: the game thread runs on a stack of its own (reserve_game_stack). */
 static void run_game(void)
 {
     if (getenv("ROOD_STACK_SELFTEST"))
@@ -1175,26 +1187,15 @@ static LONG WINAPI pc_exception(EXCEPTION_POINTERS* info)
     pc_dump_stack(0);
     _exit(3);
 }
-/* A legacy save needs the address recorded in the file. A field resume can
- * let the operating system choose. The mapping belongs to the current host. */
+/* The game's stack, where the system places it (a save state holds no stack). The mapping belongs to the current host. */
 static char* game_stack __attribute__((section(".data.rood_host"))) = NULL;
-static int game_stack_fixed __attribute__((section(".data.rood_host"))) = 0;
 static const size_t game_stack_size = ROOD_STACK_SIZE;
-static int reserve_game_stack(uintptr_t address)
+static int reserve_game_stack(void)
 {
-    game_stack = VirtualAlloc((void*)address, game_stack_size, MEM_RESERVE | MEM_COMMIT,
-        PAGE_READWRITE);
-    game_stack_fixed = game_stack == (char*)address;
-    if (address && !game_stack_fixed)
-        fprintf(stderr, "[snapshot] game stack: 0x%llx is taken; save states load only in this session\n",
-            (unsigned long long)address);
-    if (!game_stack)
-        game_stack = VirtualAlloc(NULL, game_stack_size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    game_stack = VirtualAlloc(NULL, game_stack_size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     return game_stack != NULL;
 }
-/* snapshot.c: the stack's range. Unlike Linux, a stack elsewhere still saves
- * and loads in this process; a file made there names its address, which a
- * new process (at another address) refuses as a range it does not have. */
+/* snapshot.c: the stack's range. */
 char* pc_game_stack(size_t* size)
 {
     *size = game_stack_size;
@@ -1235,50 +1236,21 @@ static void run_game_on_low_stack(void)
 /* The switch between the host and the game's stack: host state (the registers and stack addresses of this process), not the
  * game's, so not in a save state or its hash. */
 static ucontext_t game_context __attribute__((section(".data.rood_host"))), host_context __attribute__((section(".data.rood_host")));
-/* Reserve a stack before the window. Legacy resumes require the recorded
- * address. Field resumes can use a fresh address chosen by the system. */
+/* The game's stack, where the system places it (a save state holds no stack). The destination process owns this mapping
+ * even after guest state is installed. */
 #define GAME_STACK_SIZE ROOD_STACK_SIZE
-/* The destination process owns this mapping even after guest state is installed. */
 static char* game_stack __attribute__((section(".data.rood_host"))) = NULL;
-static int game_stack_fixed __attribute__((section(".data.rood_host"))) = 0;
-static void reserve_game_stack(uintptr_t address)
+static int reserve_game_stack(void)
 {
-    void* p = mmap((void*)address, GAME_STACK_SIZE, PROT_READ | PROT_WRITE,
-        MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | (address ? MAP_FIXED_NOREPLACE : 0), -1, 0);
-    if (p != MAP_FAILED && (!address || (uintptr_t)p == address)) {
-        game_stack = p;
-        game_stack_fixed = 1;
-        return;
-    }
-    if (p != MAP_FAILED)
-        munmap(p, GAME_STACK_SIZE); /* an old kernel's hint, not the address */
-    if (!address) {
-        perror("game stack");
-        exit(1);
-    }
-    fprintf(stderr, "[snapshot] game stack: 0x%llx is taken; save states are off\n", (unsigned long long)address);
-    FILE* maps = fopen("/proc/self/maps", "r"); /* by what */
-    char line[512];
-    while (maps && fgets(line, sizeof line, maps)) {
-        unsigned long lo, hi;
-        if (sscanf(line, "%lx-%lx", &lo, &hi) == 2 && lo < address + GAME_STACK_SIZE && hi > address)
-            fprintf(stderr, "[snapshot]   %s", line);
-    }
-    if (maps)
-        fclose(maps);
-    p = mmap(NULL, GAME_STACK_SIZE, PROT_READ | PROT_WRITE,
-        MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-    if (p == MAP_FAILED) {
-        perror("game stack");
-        exit(1);
-    }
-    game_stack = p;
+    void* p = mmap(NULL, GAME_STACK_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    game_stack = p == MAP_FAILED ? NULL : p;
+    return game_stack != NULL;
 }
-/* snapshot.c: the stack mapping that can be used for save states. */
+/* snapshot.c: the stack's range. */
 char* pc_game_stack(size_t* size)
 {
     *size = GAME_STACK_SIZE;
-    return game_stack_fixed ? game_stack : NULL;
+    return game_stack;
 }
 void pc_game_stack_entered(void) { } /* Windows keeps stack bounds per thread */
 static void run_game_on_low_stack(void)
@@ -1301,43 +1273,40 @@ static void run_game_on_low_stack(void)
 #endif
 /* The game's arenas (psx_types.h): the heap's reservation, of which the first rood_heap_committed bytes are usable, and
  * the port arena (game/common/port_arena.zig reads its place). Host state: where this process put them. */
-uintptr_t rood_heap_base __attribute__((section(".data.rood_host"))) = ROOD_HEAP_DEFAULT;
+uintptr_t rood_heap_base __attribute__((section(".data.rood_host")));
 uintptr_t rood_heap_committed __attribute__((section(".data.rood_host")));
-uintptr_t rood_port_base __attribute__((section(".data.rood_host"))) = ROOD_PORT_DEFAULT;
+uintptr_t rood_port_base __attribute__((section(".data.rood_host")));
 const unsigned rood_port_size = ROOD_PORT_SIZE;
 /* The heap is made usable in steps of this many bytes (the first covers the original's capacity). */
 #define HEAP_COMMIT_STEP 0x100000u
 
 unsigned int rood_address_token(const void* place)
 {
-    const uintptr_t at = (uintptr_t)place, heap = at - ROOD_HEAP_BASE, port = at - ROOD_PORT_BASE;
+#ifdef _WIN32
+    const uintptr_t image_start = (uintptr_t)__ImageBase;
+#else
+    extern char __executable_start[];
+    const uintptr_t image_start = (uintptr_t)__executable_start;
+#endif
+    const uintptr_t at = (uintptr_t)place, heap = at - ROOD_HEAP_BASE, port = at - ROOD_PORT_BASE, image = at - image_start;
     if (!place)
         return 0;
     if (heap < ROOD_HEAP_RESERVE)
         return (unsigned)heap + 1u;
-    return port < ROOD_PORT_SIZE ? 0x20000000u + (unsigned)port : (unsigned)at;
+    if (port < ROOD_PORT_SIZE)
+        return 0x20000000u + (unsigned)port;
+    return image < 0xC0000000u ? 0x40000000u + (unsigned)image : (unsigned)at; /* (a place in the image: its offset) */
 }
 
-/* Reserve `size` bytes at `address` (0: where the system chooses), usable now if `usable`; when the address is taken, where
- * the system chooses (a log line says so). NULL if there is no room at all. */
-static void* map_game_range(const char* what, uintptr_t address, size_t size, int usable)
+/* Reserve `size` bytes where the system chooses, usable now if `usable`; NULL if there is no room. */
+static void* map_game_range(size_t size, int usable)
 {
 #ifdef _WIN32
-    void* p = VirtualAlloc((void*)address, size, MEM_RESERVE | (usable ? MEM_COMMIT : 0), usable ? PAGE_READWRITE : PAGE_NOACCESS);
-    if (!p && address)
-        p = VirtualAlloc(NULL, size, MEM_RESERVE | (usable ? MEM_COMMIT : 0), usable ? PAGE_READWRITE : PAGE_NOACCESS);
+    return VirtualAlloc(NULL, size, MEM_RESERVE | (usable ? MEM_COMMIT : 0), usable ? PAGE_READWRITE : PAGE_NOACCESS);
 #else
-    void* p = mmap((void*)address, size, usable ? PROT_READ | PROT_WRITE : PROT_NONE,
-        MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | (address ? MAP_FIXED_NOREPLACE : 0), -1, 0);
-    if (p == MAP_FAILED && address)
-        p = mmap(NULL, size, usable ? PROT_READ | PROT_WRITE : PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-    if (p == MAP_FAILED)
-        p = NULL;
+    void* p = mmap(NULL, size, usable ? PROT_READ | PROT_WRITE : PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    return p == MAP_FAILED ? NULL : p;
 #endif
-    if (p && address && (uintptr_t)p != address) /* (an old kernel takes the address as a hint: the system's choice too) */
-        fprintf(stderr, "[memory] %s: 0x%llx is taken; it is at 0x%llx\n", what, (unsigned long long)address,
-            (unsigned long long)(uintptr_t)p);
-    return p;
 }
 
 /* Make the heap's first `bytes` usable (rounded up to a commit step); 0 when they pass the reservation or the system
@@ -1481,12 +1450,10 @@ int main(int argc, char** argv)
         fprintf(stderr, "this checkpoint dumps the picture the renderer draws: pass --window (ROOD_HEADLESS=egl or xvfb needs no display)\n");
         return 1;
     }
-    /* Reserve the game memory before the graphics driver maps its own. */
-    uintptr_t heap_address = ROOD_HEAP_DEFAULT, port_address = ROOD_PORT_DEFAULT, stack_address = ROOD_STACK_BASE;
-    if (pc_snapshot_boot_mapping)
-        pc_snapshot_boot_mapping(&heap_address, &port_address, &stack_address);
-    void* heap = map_game_range("game heap", heap_address, ROOD_HEAP_RESERVE, 0);
-    void* port = map_game_range("port arena", port_address, ROOD_PORT_SIZE, 1);
+    /* Reserve the game memory before the graphics driver maps its own, where the system places it: a save state names its
+     * places (region and offset), so no address is the game's. */
+    void* heap = map_game_range(ROOD_HEAP_RESERVE, 0);
+    void* port = map_game_range(ROOD_PORT_SIZE, 1);
     if (!heap || !port) {
         fprintf(stderr, "game memory: no room for the %s\n", heap ? "port arena" : "game heap");
         return 1;
@@ -1497,14 +1464,10 @@ int main(int argc, char** argv)
         fprintf(stderr, "game memory: the game heap cannot be made usable\n");
         return 1;
     }
-#ifdef _WIN32
-    if (!reserve_game_stack(stack_address)) {
+    if (!reserve_game_stack()) {
         fprintf(stderr, "game stack: no free range\n");
         return 1;
     }
-#else
-    reserve_game_stack(stack_address);
-#endif
     if (pc_engine_start)
         pc_engine_start(); /* the engine library, once the game ranges are mapped */
     if (studio_app) {

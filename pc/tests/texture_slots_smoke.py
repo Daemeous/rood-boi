@@ -42,6 +42,10 @@ their own).
   from ETM page 0x1C); its image's place claimed (the test's claim: parked) until the blink is over: given up, it comes back with the frame
   it shows when it is never parked (the run again from the mark, no claim), not the one it showed at the claim (the frame, overlay and
   scroll moves, and a script's patch, are made into the kept texels while parked: model_images.zig move).
+  Then the ETM the frames come from (load_etm.zig): a placed image at its page; its page claimed (a test's claimer placed there, its
+  texels written) from the vsync before the actor's next blink until the blink is over: the ETM parked, the actor's texture as in the
+  same run with no claim (its frames from the ETM's kept texels); the claimer gone, the ETM back at its page with its own texels. A state
+  saved there (parked, the blink to come) resumed in a new process: the same, there.
 - An effect's package textures over the enemies' pages (effects-free, effects-full; game/battle/effect_images.zig). An effect's texture
   files load at page 24 + the file's slot: 25-27 for most, 25-30 for Bloody Sin (action 181, effect 128), 25-31 for effect 272. Enemies
   lie in slots 4-11 (pages 10-11) and the slot-20 fallback (page 31); slots 12-19 (pages 29-30) the game gives only to actor objects 1
@@ -578,7 +582,7 @@ def main():
             """An actor's texture frames moved while it is parked (see the module's notes): the opening's blinks."""
             case = "moves"
             from checkpoints import launch_at
-            from rood_rpc import Game  # noqa: F401
+            from rood_rpc import Game
             g = launch_at("title", fast=True, log=out / "game-moves.log", socket_path=f"/tmp/rood-texture-slots-moves-{os.getpid()}.sock",
                           extra_env={"ROOD_WINDOW": "640x480", "ROOD_GI": "0", "ROOD_CARD1": str(out / "absent-card1.mcd"),
                                      "ROOD_CARD2": str(out / "absent-card2.mcd")})
@@ -649,6 +653,84 @@ def main():
                                                          f"({sorted(set(seen))})")
                 check(back == stayed and back != closed, f"{case}: after the blink, back with the frame it shows had it stayed (the moves "
                                                          f"made into its kept texels; the frame at the claim {'differs' if closed != stayed else 'the same'})")
+                # The ETM the frames come from: a placed image at its page; under a claim of its page (as an effect's) it is parked, the
+                # actor's frames come from its kept texels (the claimer's there are not the frames), and it comes back whole after
+                bank = g.value("vs_actors_sharedSequenceBankTexturePages[0]")
+                etm = next((x for x in g.call("images", allocations=True)["live"] if x["name"].startswith("etm.")), None)
+                check(etm is not None and (etm["x"], etm["y"], etm["w"]) == ((bank & 15) * 64, 256, 64),
+                      f"{case}: the ETM is a placed image at its page {bank:#x} ({etm})")
+                if etm is not None:
+                    def etm_texels():
+                        reply = g.call("texmem", x=etm["x"], y=etm["y"], w=etm["w"], h=etm["h"])
+                        return reply.get("words") or reply.get("hex")
+                    own_etm = etm_texels()
+                    g.mark()
+                    n = 0
+                    for n in range(1, 1200):  # (the actor's next blink, counted from the mark)
+                        g.run(1)
+                        if max(frames()[blink][1]) > 1:
+                            break
+                    g.rewind()
+                    g.run(n - 1)
+                    g.mark()
+                    to_rest()
+                    unclaimed = texels()
+                    g.rewind()
+                    g.call("images", claim={"name": "test.etm", "x": etm["x"], "y": etm["y"], "w": etm["w"], "h": etm["h"]})
+                    g.call("images", place={"name": "test.etm", "w": etm["w"], "h": etm["h"], "x": etm["x"], "y": etm["y"]})
+                    g.call("ui_upscale", poke=[etm["x"], etm["y"], etm["w"], etm["h"], 0x1234])
+                    held = {x["name"]: x for x in g.call("images", allocations=True)["live"]}.get(etm["name"], {}).get("parked")
+                    snap = out / "etm-parked.snap"  # (a state saved while the ETM is parked, the blink still to come)
+                    g.call("snapshot", action="save", path=str(snap))
+                    for _ in range(60):
+                        if snap.exists() and snap.stat().st_size:
+                            break
+                        g.run(2)
+                    g.rewind()  # (the save's own vsyncs undone: the run below as the control's)
+                    g.call("images", claim={"name": "test.etm", "x": etm["x"], "y": etm["y"], "w": etm["w"], "h": etm["h"]})
+                    g.call("images", place={"name": "test.etm", "w": etm["w"], "h": etm["h"], "x": etm["x"], "y": etm["y"]})
+                    g.call("ui_upscale", poke=[etm["x"], etm["y"], etm["w"], etm["h"], 0x1234])
+                    seen = to_rest()
+                    claimed = texels()
+                    if args.out:
+                        import json
+                        (out / "etm-texels.json").write_text(json.dumps({"image": e, "unclaimed": unclaimed, "claimed": claimed}))
+                    check(held and len(set(seen)) > 1 and claimed == unclaimed,
+                          f"{case}: {etm['name']} parked under a claim of its page ({held}) while {e['name']} blinks ({sorted(set(seen))}): "
+                          f"its frames from the ETM's kept texels, as with no claim ({'the same' if claimed == unclaimed else 'differ'})")
+                    g.call("images", release="test.etm")
+                    g.run(10)
+                    back = {x["name"]: x for x in g.call("images", allocations=True)["live"]}.get(etm["name"], {})
+                    check(back.get("w") == etm["w"] and not back.get("parked") and etm_texels() == own_etm,
+                          f"{case}: the claimer gone: {etm['name']} back at its page with its own texels ({back})")
+                    # the state saved while parked, resumed in a new process: the blink from the kept texels there too, the ETM back after
+                    r = Game.launch(snapshot=snap, fast=True, log=out / "game-etm-resumed.log", extra_env={"ROOD_WINDOW": "640x480", "ROOD_GI": "0"},
+                                    socket_path=f"/tmp/rood-texture-slots-etm-{os.getpid()}.sock")
+                    try:
+                        was = {x["name"]: x for x in r.call("images", allocations=True)["live"]}.get(etm["name"], {}).get("parked")
+                        blinked = set()
+                        for _ in range(600):
+                            r.run(1)
+                            f = tuple(r.value(f"vs_actors_actorRecords[{blink}]->textureAnimationSlots[{k}].currentFrame") for k in range(2))
+                            blinked.add(f)
+                            if max(f) <= 1 and len(blinked) > 1:
+                                break
+                        r.run(30)
+
+                        def rtex(x):
+                            reply = r.call("texmem", x=x["x"], y=x["y"], w=x["w"], h=x["h"])
+                            return reply.get("words") or reply.get("hex")
+                        resumed_actor = rtex(e)
+                        r.call("images", release="test.etm")
+                        r.run(10)
+                        check(was and len(blinked) > 1 and resumed_actor == unclaimed and rtex(etm) == own_etm,
+                              f"{case}: the state saved while {etm['name']} is parked, resumed: parked there ({was}), {e['name']} blinks "
+                              f"({sorted(blinked)}) from its kept texels ({'as with no claim' if resumed_actor == unclaimed else 'differs'}), "
+                              f"and it is back with its own texels once the claimer is gone")
+                        faults = [line for line in (out / "game-etm-resumed.log").read_text(errors="replace").splitlines() if line.startswith("image:")]
+                        check(not faults, f"{case}: no image fault in the resumed state ({faults[:3]})")
+                    finally:
+                        r.close()
                 faults = [line for line in (out / "game-moves.log").read_text(errors="replace").splitlines() if line.startswith("image:")]
                 check(not faults, f"{case}: no image fault ({faults[:3]})")
             finally:

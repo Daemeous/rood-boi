@@ -13,6 +13,10 @@ try:
     game.wait_title()
     assert game.call("field", path="randIndex")["size"] == 4, "the game must answer `field` itself"
 
+    # the image is position-independent: every address is the linker's plus where this process loaded it (one bias for all)
+    bias = game.field("randIndex").address - rood_rpc.symbols()["randIndex"]
+    assert bias % 0x1000 == 0, f"the image's load bias {bias:#x} is a whole number of pages"
+
     # the game's resolver and the generator's agree on every typed data symbol and on each member of the structs
     checked = 0
     # (a function's static, C's name.N or C++'s _ZZ..., has a type too but is no path the game resolves)
@@ -26,7 +30,7 @@ try:
         for path in paths:
             ref = table.resolve(path)
             got = game.field(path, length=0)
-            assert (got.address, got.size) == (ref["address"], ref["size"]), (path, got, ref)
+            assert (got.address - bias, got.size) == (ref["address"], ref["size"]), (path, got, ref)
             assert got.kind == table.kind_word(ref["type"]), (path, got.kind)
             checked += 1
     assert checked > 2000, checked
@@ -39,8 +43,8 @@ try:
         ref = game.field(path, length=0)
         assert ref.size == size and kind in (None, ref.kind), (path, ref)
 
-    # a symbol's address is the one the linker gave it
-    assert game.field("randIndex").address == rood_rpc.symbols()["randIndex"]
+    # a symbol's address is the one the linker gave it, moved with the image
+    assert game.field("vs_main_heapCapacity").address - bias == rood_rpc.symbols()["vs_main_heapCapacity"]
 
     # a scalar: written and read back by name, then restored
     before = game.value("randIndex")

@@ -13,9 +13,7 @@ resume the snapshot in a new process and record the same. Passes when every
 recorded hash is equal, the presented frames are identical from within the
 warm-up on, and the two end states (snapshots) are byte-identical in every
 named region pc/src/snapshot.c saves (statics, heap, overlay statics, texture
-memory, SPU and the game's stack; pc/tests/snapshot_diff.py; only the
-wall-clock time of the last vsync and the host frames on the game stack may
-differ). The intro movie checkpoint also rewinds and compares each recorded
+memory and SPU; pc/tests/snapshot_diff.py). The intro movie checkpoint also rewinds and compares each recorded
 frame and state hash.
 
 Under run.py this is the first job: it (re)makes the cache's snapshots
@@ -30,7 +28,8 @@ The last line counts the checkpoints by how their states resume (the file
 header's kind, "field" or "effects"): at the phase loop, with the heap, port
 arena and stack where the system places them. No state resumes on its saved
 game stack (C9): a save outside the field wait is refused. The end states'
-differences name the raw pointers into a moved arena (snapshot_diff.py).
+differences are named by region and symbol (snapshot_diff.py: a file holds no
+address).
 """
 import argparse
 import fcntl

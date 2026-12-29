@@ -619,10 +619,10 @@ paths = ["pc/src/game/BATTLE/BATTLE.PRG/44F14.c", "game/battle/vs_field_updateGi
          "game/battle/gimmick_object_info.zig", "pc/src/game/SLUS_010.40/main.c"]
 suites = ["gimmick_fall_heap_smoke"]
 
-# ---- the game's memory mappings: the heap's reservation, the port arena, their fallback when an address is taken ----
+# ---- the game's memory mappings: the heap's reservation and the port arena, where the system places them ----
 [[rule]]
-paths = ["pc/src/boot_runtime.c", "pc/src/psx_types.h", "game/common/port_arena.zig", "pc/tests/address_taken_smoke.py"]
-suites = ["address_taken_smoke", "port_arena_smoke", "gimmick_fall_heap_smoke", "heap_growth_smoke"]
+paths = ["pc/src/boot_runtime.c", "pc/src/psx_types.h", "game/common/port_arena.zig"]
+suites = ["port_arena_smoke", "gimmick_fall_heap_smoke", "heap_growth_smoke"]
 
 # ---- the game heap's growth: the allocator, its query guard, the model viewers' heap check, the RPC heap ----
 [[rule]]

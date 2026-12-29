@@ -121,13 +121,21 @@ static struct {
  * pages, the shared sheets' homes), where a weapon's texture never is (rows 224-255) and an actor's lies in the slots of rows 256-511
  * (0-3: pages 16 and 18; 12-23: pages 29-31; native_model.c actor_origin) or in a lent page it moved to, still holding those slots. A
  * texture is at most a page wide (64 words) and holds one 64-row slot for every 64 rows it has (model_images.zig slotAt). So sixteen
- * slots' worth at most: sixteen textures, in sixteen strips of a slot's size (a texture in as many strips as its rows need). */
-enum { PC_IMAGE_PARKED = 16, PC_IMAGE_STRIP_ROWS = 64, PC_IMAGE_STRIP_WORDS = 64 * PC_IMAGE_STRIP_ROWS };
+ * slots' worth at most: sixteen textures, in sixteen strips of a slot's size (a texture in as many strips as its rows need).
+ * The ETMs (load_etm.zig: the actors' texture moves' source, named by its page, never moved) are parked under an effect's or a sheet's
+ * claim of their page (the scripts' 0x1A-0x1D): one for each shared sequence bank (three: objects 1-3, vs_event_scriptLoadObjectModel),
+ * a page of at most 256 rows (four strips) each. The records and strips are one pool, sized as the two counts added. */
+enum {
+    PC_IMAGE_PARKED_ACTORS = 16, PC_IMAGE_ACTOR_STRIPS = 16,
+    PC_IMAGE_PARKED_ETMS = 3, PC_IMAGE_ETM_STRIPS = PC_IMAGE_PARKED_ETMS * 4,
+    PC_IMAGE_PARKED = PC_IMAGE_PARKED_ACTORS + PC_IMAGE_PARKED_ETMS, PC_IMAGE_STRIPS = PC_IMAGE_ACTOR_STRIPS + PC_IMAGE_ETM_STRIPS,
+    PC_IMAGE_STRIP_ROWS = 64, PC_IMAGE_STRIP_WORDS = 64 * PC_IMAGE_STRIP_ROWS
+};
 static struct {
     short w, h; /* 0 a free record */
     signed char strips[256 / PC_IMAGE_STRIP_ROWS]; /* its rows' strips in pc_image_strips, a strip of 64 rows each */
 } pc_image_parked[PC_IMAGE_PARKED];
-static unsigned short pc_image_strips[PC_IMAGE_PARKED][PC_IMAGE_STRIP_WORDS];
+static unsigned short pc_image_strips[PC_IMAGE_STRIPS][PC_IMAGE_STRIP_WORDS];
 /* The claims whose claimer is not placed yet (pc_image_claim_from_models): no parked texture goes back into one, nor any into it from
  * elsewhere, until an image of the claimer's name is asked for (pc_image_alloc_at, pc_image_place_near: placed there or not, the claim is
  * over; placed, the image holds the place itself) or the claim is given up (pc_image_unclaim; pc_image_free_placed, where the game frees
@@ -389,6 +397,8 @@ pc_image pc_image_alloc(const char* name, int w, int h, pc_image_kind kind, int 
 }
 /* (a model's or a weapon's texture: game/battle/model_images.zig) */
 static int pc_image_is_model(const char* name) { return strncmp(name, "model.", 6) == 0 || strncmp(name, "weapon.", 7) == 0; }
+/* (an ETM's texture, the actors' texture moves' source: game/battle/load_etm.zig; named by its page, never moved: parked under a claim) */
+static int pc_image_is_etm(const char* name) { return strncmp(name, "etm.", 4) == 0; }
 /* (an effect's package texture: game/battle/effect_images.zig; drawn by its page's word, from data, never by handle) */
 static int pc_image_is_effect(const char* name) { return strncmp(name, "effect.", 7) == 0; }
 void pc_image_fault(const char* what, const char* name) { pc_image_fail(what, name); }
@@ -581,7 +591,7 @@ static int pc_image_strip_rows(int h, int k) { return h - k * PC_IMAGE_STRIP_ROW
 static int pc_image_park_strips(int r, int h)
 {
     int k = 0;
-    for (int strip = 0; strip < PC_IMAGE_PARKED && k * PC_IMAGE_STRIP_ROWS < h; ++strip) {
+    for (int strip = 0; strip < PC_IMAGE_STRIPS && k * PC_IMAGE_STRIP_ROWS < h; ++strip) {
         int used = 0;
         for (int i = 0; !used && i < PC_IMAGE_PARKED; ++i)
             for (int j = 0; !used && pc_image_parked[i].w && j * PC_IMAGE_STRIP_ROWS < pc_image_parked[i].h; ++j)
@@ -596,7 +606,7 @@ static void pc_image_move_tenants(const pc_image_home* e, int models_only)
     for (int slot = 0; slot < PC_IMAGE_LIVE; ++slot) {
         int x = pc_image_live[slot].x, y = pc_image_live[slot].y, w = pc_image_live[slot].w, h = pc_image_live[slot].h;
         if (!pc_image_live[slot].live || w <= 0 /* (parked: no place) */ || !(x < e->x + e->w && e->x < x + w && y < e->y + e->h && e->y < y + h)
-            || pc_image_is_shared(pc_image_live[slot].name) || (models_only && !pc_image_is_model(pc_image_live[slot].name)))
+            || pc_image_is_shared(pc_image_live[slot].name) || (models_only && !pc_image_is_model(pc_image_live[slot].name) && !pc_image_is_etm(pc_image_live[slot].name)))
             continue;
         if (pc_image_is_effect(pc_image_live[slot].name)) {
             /* An effect's texture is drawn by its page's word, so a copy elsewhere would not be drawn: it gives its place up, the shared
@@ -604,10 +614,11 @@ static void pc_image_move_tenants(const pc_image_home* e, int models_only)
             pc_image_live[slot].live = 0, pc_image_live[slot].retiring = 0;
             continue;
         }
-        int model = pc_image_is_model(pc_image_live[slot].name), nx = pc_image_lent_place(slot, w, e);
+        int model = pc_image_is_model(pc_image_live[slot].name), etm = pc_image_is_etm(pc_image_live[slot].name);
+        int nx = etm ? -1 : pc_image_lent_place(slot, w, e);
         pc_image image = pc_image_slot_handle(slot);
         if (nx < 0) {
-            if (!model) {
+            if (!model && !etm) {
                 pc_image_fail("no free lent page for an image drawn by handle under a shared image's home", pc_image_live[slot].name);
                 continue;
             }
@@ -622,7 +633,7 @@ static void pc_image_move_tenants(const pc_image_home* e, int models_only)
                 pc_image_read(image, 0, k * PC_IMAGE_STRIP_ROWS, w, pc_image_strip_rows(h, k), pc_image_strips[pc_image_parked[r].strips[k]]);
             pc_image_parked[r].w = (short)w, pc_image_parked[r].h = (short)h;
             pc_image_live[slot].parked = (unsigned char)(r + 1), pc_image_live[slot].w = 0;
-            if (pc_model_image_parked)
+            if (model && pc_model_image_parked)
                 pc_model_image_parked(x, y, w, h);
             continue;
         }
@@ -655,12 +666,12 @@ static void pc_image_unpark(void)
         for (int i = 0; clear && i < PC_IMAGE_LIVE; ++i)
             clear = i == slot || !pc_image_live[i].live || pc_image_live[i].w <= 0 || !(x < pc_image_live[i].x + pc_image_live[i].w
                 && pc_image_live[i].x < x + w && y < pc_image_live[i].y + pc_image_live[i].h && pc_image_live[i].y < y + h);
-        int nx = -1;
+        int nx = -1, etm = pc_image_is_etm(pc_image_live[slot].name);
         if (clear && pc_image_claimed(x, y, w, h))
             clear = 0;
-        if (clear && !(pc_model_image_may_return && pc_model_image_may_return(x, y, w, h)))
+        if (clear && !etm && !(pc_model_image_may_return && pc_model_image_may_return(x, y, w, h)))
             clear = 0;
-        if (!clear && (nx = pc_image_lent_place(slot, w, NULL)) < 0)
+        if (!clear && (etm || (nx = pc_image_lent_place(slot, w, NULL)) < 0)) /* (an ETM only at its own page) */
             continue;
         pc_image_live[slot].w = (short)w, pc_image_live[slot].parked = 0, pc_image_parked[r].w = 0;
         if (nx >= 0)
@@ -671,10 +682,32 @@ static void pc_image_unpark(void)
             pc_image_fail("a model's image moved that no texture slot holds", pc_image_live[slot].name);
     }
 }
+/* (the words of the rectangle (x, y, w, h: rect[0..3]) of the space where it lies wholly in a parked image's place: from its kept texels,
+ * the claimer's lying there now. 1 when one holds it) */
+static int pc_image_kept_source(const short* rect, unsigned short* words)
+{
+    int sx = rect[0], sy = rect[1], w = rect[2], h = rect[3];
+    for (int slot = 0; slot < PC_IMAGE_LIVE; ++slot) {
+        if (!pc_image_live[slot].live || !pc_image_live[slot].parked)
+            continue;
+        int r = pc_image_live[slot].parked - 1, ix = pc_image_live[slot].x, iy = pc_image_live[slot].y, iw = pc_image_parked[r].w;
+        if (!(sx >= ix && sy >= iy && sx + w <= ix + iw && sy + h <= iy + pc_image_parked[r].h))
+            continue;
+        for (int row = 0; row < h; ++row)
+            for (int col = 0; col < w; ++col) {
+                int u = sx - ix + col, v = sy - iy + row;
+                words[row * w + col] = pc_image_strips[pc_image_parked[r].strips[v / PC_IMAGE_STRIP_ROWS]][(v % PC_IMAGE_STRIP_ROWS) * iw + u];
+            }
+        return 1;
+    }
+    return 0;
+}
+static unsigned short pc_image_move_words[64 * 256] __attribute__((section(".data.rood_host")));
 /* A texture move into a parked image (the actors' texture maps' frames, overlays and scrolls, a script's patch: model_images.zig): the copy
  * of the rectangle (x, y, w, h: rect[0..3]) in the space to (x, y), the image's place, made now into its kept texels, as the game's move
- * packet would have made it in the frame. A source inside the image's own place (a scroll) is read from its kept texels (the claimer's lie
- * there now); any other from the space. The part outside the image is not written. 1 when `image` is a parked image. */
+ * packet would have made it in the frame. A source in a parked image's place (its own, a scroll's; an ETM's under an effect) is read from
+ * that image's kept texels (the claimer's lie there now); any other from the space. The part outside the image is not written. 1 when
+ * `image` is a parked image. */
 int pc_image_parked_move(pc_image image, const short* rect, int x, int y)
 {
     int slot = (image & 0xFFFF) - 1 - PC_IMAGE_HOMES;
@@ -682,19 +715,12 @@ int pc_image_parked_move(pc_image image, const short* rect, int x, int y)
         || pc_image_live[slot].generation != (unsigned short)((unsigned)image >> 16))
         return 0;
     int r = pc_image_live[slot].parked - 1, ix = pc_image_live[slot].x, iy = pc_image_live[slot].y, iw = pc_image_parked[r].w,
-        ih = pc_image_parked[r].h, sx = rect[0], sy = rect[1], w = rect[2], h = rect[3];
-    int own = sx >= ix && sy >= iy && sx + w <= ix + iw && sy + h <= iy + ih;
-    static unsigned short words[PC_IMAGE_STRIP_WORDS * (256 / PC_IMAGE_STRIP_ROWS)] __attribute__((section(".data.rood_host")));
+        ih = pc_image_parked[r].h, w = rect[2], h = rect[3];
+    unsigned short* words = pc_image_move_words;
     if (w <= 0 || h <= 0 || w > 64 || h > 256)
         return 1;
-    if (own)
-        for (int row = 0; row < h; ++row)
-            for (int col = 0; col < w; ++col) {
-                int u = sx - ix + col, v = sy - iy + row;
-                words[row * w + col] = pc_image_strips[pc_image_parked[r].strips[v / PC_IMAGE_STRIP_ROWS]][(v % PC_IMAGE_STRIP_ROWS) * iw + u];
-            }
-    else {
-        RECT from = { (short)sx, (short)sy, (short)w, (short)h };
+    if (!pc_image_kept_source(rect, words)) {
+        RECT from = { rect[0], rect[1], (short)w, (short)h };
         pc_vram_read(&from, (u_long*)words);
     }
     for (int row = 0; row < h; ++row)
@@ -703,6 +729,21 @@ int pc_image_parked_move(pc_image image, const short* rect, int x, int y)
             if (u >= 0 && v >= 0 && u < iw && v < ih)
                 pc_image_strips[pc_image_parked[r].strips[v / PC_IMAGE_STRIP_ROWS]][(v % PC_IMAGE_STRIP_ROWS) * iw + u] = words[row * w + col];
         }
+    return 1;
+}
+/* A texture move into a placed image whose source lies in a parked image's place (an ETM's frames while an effect holds its page): made
+ * now from the kept texels into the image (a move packet would copy the claimer's). The part outside the image is not written. 1 when
+ * it was made so, 0 when no parked image holds the source (the move packet's to make). */
+int pc_image_kept_move(pc_image image, const short* rect, int x, int y)
+{
+    const pc_image_home* home = pc_image_home_of(image);
+    int w = rect[2], h = rect[3];
+    if (home == NULL || w <= 0 || h <= 0 || w > 64 || h > 256 || !pc_image_kept_source(rect, pc_image_move_words))
+        return 0;
+    int x0 = x < home->x ? home->x : x, y0 = y < home->y ? home->y : y;
+    int x1 = x + w > home->x + home->w ? home->x + home->w : x + w, y1 = y + h > home->y + home->h ? home->y + home->h : y + h;
+    for (int row = y0; x0 < x1 && row < y1; ++row)
+        pc_image_write(image, x0 - home->x, row - home->y, x1 - x0, 1, pc_image_move_words + (row - y) * w + (x0 - x));
     return 1;
 }
 /* A GIM picture's claim of the pages the game reserves for it (game/battle/gim_images.zig): the models' textures that lie there move

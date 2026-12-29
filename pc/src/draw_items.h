@@ -604,6 +604,10 @@ void pc_frame_draw(void);
  * marker is, with the drawing state in effect there. */
 unsigned* pc_frame_place(int first, int count, unsigned* ot_entry, unsigned* packet);
 
+/* How far the system loaded the image from its link addresses (0 for an image at them): a code address less it is the
+ * address the binary's symbols give (nm), as the censuses that name their callers print them. */
+unsigned long long pc_image_load_bias(void);
+
 #ifdef __cplusplus
 }
 #endif

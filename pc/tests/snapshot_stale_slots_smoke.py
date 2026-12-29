@@ -184,8 +184,7 @@ def main():
         return 77
     out = pathlib.Path(tempfile.mkdtemp(prefix="stale-slots-"))
     save_copy(args.card, out / "card1.mcd")
-    env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_AUDIO": "none",
-           "ROOD_TEST_SNAPSHOT_RELOCATE": "1"}  # (the arenas where the system places them, for the census: snapshot_census_smoke)
+    env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_AUDIO": "none"}
     log = out / "game.log"
     last = f"book.markers[{ITEMS - 1}]"
     g = launch_at("save_room", card=out / "card1.mcd", fast=True, log=log, extra_env=env)

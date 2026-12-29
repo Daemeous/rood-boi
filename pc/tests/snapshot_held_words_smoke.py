@@ -18,8 +18,8 @@ steps (the same buttons and vsyncs), saving a state after each, and is rewound:
   of AI 0xAC / 0xAD is: vs_battle_aiArenaOrbit, a heap block), its fight under way for 60 vsyncs (a Zombie is no arena
   boss: some 140 vsyncs in, the uninterrupted game itself fails on it).
 Each word must be held at the save and, in the resumed game, point into its moved heap. Each state is resumed in a new process, whose heap must be
-elsewhere, and played the same steps: every state after a step must equal the first run's (raw pointers into a moved
-arena aside, and the host's own statics event_seam_smoke leaves out), and the modern Loot screen must show the same (its
+elsewhere, and played the same steps: every state after a step must equal the first run's (the host's own statics
+event_seam_smoke leaves out aside), and the modern Loot screen must show the same (its
 rows, cursor, mode and bag: RPC ui_menu). Then, in that process, the held thing over and another of its kind under way
 (another move, loot list, chest's loot or spawn), the state is loaded as a player loads one (F9) and played the same
 steps again, compared the same way: what the process made of the other one must not show.
@@ -184,11 +184,11 @@ def held(g, words):
     return [w for w in words if not g.value(w)]
 
 
-def outside_heap(g, words, state):
-    """The words that do not point into the game's heap as `state` (a state of this process) has it: a word a resume
-    left raw still holds the saving process's address."""
-    base, data = snapshot_diff.read(state)["regions"][snapshot_diff.region_id("heap")]
-    return [f"{w} {g.value(w):#x}" for w in words if not base <= g.value(w) < base + len(data)]
+def outside_heap(g, words):
+    """The words that do not point into the game's heap where this process has it (RPC snapshot ranges: a file holds no
+    address): a word a resume left raw still holds the saving process's address."""
+    heap = next(r for r in g.call("snapshot", action="ranges")["ranges"] if r["name"] == "heap")
+    return [f"{w} {g.value(w):#x}" for w in words if not heap["start"] <= g.value(w) < heap["start"] + heap["size"]]
 
 
 def main():
@@ -227,6 +227,7 @@ def main():
                 assert not missing, f"{name}: {', '.join(missing)} not held at the save"
                 snap = work / f"{name}.snap"
                 g.call("snapshot", action="save", path=str(snap))
+                saved_heap = heap_address(g)
                 rows = []
                 for i, s in enumerate([None] + steps):
                     if s:
@@ -235,7 +236,7 @@ def main():
                     g.call("snapshot", action="save", path=str(path))
                     rows.append((path, shown(g)))
                 print(f"{name}: saved with {', '.join(words)} held", flush=True)
-                found[name] = (snap, rows)
+                found[name] = (snap, rows, saved_heap)
                 g.rewind()
         finally:
             g.close()
@@ -245,7 +246,6 @@ def main():
         def compare(name, g, way, steps, rows, first, tag):
             """`g`, as the uninterrupted game was after step `first` (0: at the save), plays the steps after it: equal to
             the uninterrupted game at each, the Loot screen showing the same."""
-            moved = None
             for i, (s, (path, view)) in enumerate(zip([None] + steps, rows)):
                 if i < first:
                     continue
@@ -256,16 +256,13 @@ def main():
                         raise AssertionError(f"{name}, {way}: step {i} {s}: {e}") from e
                 mine = work / f"{name}-{tag}-{i:02d}.snap"
                 g.call("snapshot", action="save", path=str(mine))
-                if moved is None:
-                    moved = heap_address(path), heap_address(mine)
                 d = differences(snapshot_diff.read(path), snapshot_diff.read(mine), symbols)
                 assert not d, f"{name}, {way}: after step {i} {s} the game differs from the uninterrupted one: {d}"
                 assert shown(g) == view, (f"{name}, {way}: after step {i} {s} the Loot screen shows {shown(g)}, "
                                           f"not {view}")
                 mine.unlink()
-            return moved
 
-        for name, (snap, rows) in found.items():
+        for name, (snap, rows, saved_heap) in found.items():
             modern, _, words, steps, other = chosen[name]
             second = rood_rpc.Game.launch(card=str(card), fast=True, log=work / f"resume-{name}.log", extra_env=env,
                                           snapshot=snap)
@@ -273,13 +270,11 @@ def main():
                 host(second, modern)
                 missing = held(second, words)
                 assert not missing, f"{name}: the resumed game holds no {', '.join(missing)}"
-                mine = work / f"{name}-resumed.snap"
-                second.call("snapshot", action="save", path=str(mine))
-                raw = outside_heap(second, words, mine)
+                raw = outside_heap(second, words)
                 assert not raw, f"{name}: the resumed game's {', '.join(raw)} not in its heap"
-                mine.unlink()
-                moved = compare(name, second, "resumed in a new process", steps, rows, 0, "resumed")
+                moved = saved_heap, heap_address(second)
                 assert moved[0] != moved[1], f"{name}: resumed with the heap at its saved address {moved[0]:#x}"
+                compare(name, second, "resumed in a new process", steps, rows, 0, "resumed")
                 # The same state loaded in this game, the held thing over and another of its kind under way.
                 other(second)
                 passed = load_here(second, snap, work)

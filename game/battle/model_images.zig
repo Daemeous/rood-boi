@@ -107,14 +107,18 @@ extern fn pc_frame_move(packet: *anyopaque, rect: *const anyopaque, x: c_int, y:
 /// A texture move into the slot's image (the texture maps' frames, overlays and scrolls, a script's patch): the copy of `rect` (in the
 /// space) to (x, y), the image's place (origin). Queued as the game's move packet at `packet`, made in the frame; when the image is parked
 /// (a claimer's texels lie there now, and are not the slot's to change), made now into its kept texels instead (boot_sdk.c
-/// pc_image_parked_move), so that it comes back showing the frame and the overlays it would show had it stayed. true when the packet was
-/// queued (the caller moves the packet cursor past it).
+/// pc_image_parked_move), so that it comes back showing the frame and the overlays it would show had it stayed. A source that is parked
+/// (an ETM's page while an effect holds it) is read from its kept texels either way. true when the packet was queued (the caller moves the
+/// packet cursor past it).
 pub fn move(what: What, slot: c_int, packet: *anyopaque, rect: *const anyopaque, x: c_int, y: c_int) bool {
     const kept = heldOr(what, slot, 1);
     if (kept != 0) {
         _ = image.pc_image_parked_move(kept, rect, x, y);
         return false;
     }
+    // (a source in a parked image's place, an ETM's under an effect: from its kept texels, made now; the claimer's lie there)
+    const here = held(what, slot);
+    if (here != 0 and image.pc_image_kept_move(here, rect, x, y) != 0) return false;
     pc_frame_move(packet, rect, x, y);
     return true;
 }

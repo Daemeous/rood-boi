@@ -7,7 +7,7 @@
 snapshot_census_smoke takes the census at the fixed checkpoints, and slots the game fills only on the way
 (a door match while Ashley stands on a door tile, the collision workspace's actor while it resolves a move,
 the Game Over screen's buffers) are empty there. Here the game boots to save_room with the heap, port arena
-and stack where the system places them (ROOD_TEST_SNAPSHOT_RELOCATE=1, as snapshot_census_smoke) and:
+and stack where the system places them (as every boot: a value near one is nothing like a small number) and:
 
 - route: warps through determinism_smoke's five platform rooms (RPC room_goto {hold}), taking the census
   (RPC snapshot census) every N vsyncs through each warp's room setup and after it settles;
@@ -51,7 +51,6 @@ from snapshot_census_smoke import census  # noqa: E402
 from menu_nav import DATA_COMMAND, top_command  # noqa: E402
 from ui_ashley_smoke import continue_game  # noqa: E402
 
-RELOCATE = {"ROOD_TEST_SNAPSHOT_RELOCATE": "1"}
 
 
 class Tally:
@@ -84,7 +83,7 @@ def censused(game, tally, label):
 
 
 def route(card, tally, every, log):
-    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log, extra_env=RELOCATE)
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log)
     try:
         game.run(10)
         tally.take(game, "save_room +10")
@@ -107,7 +106,7 @@ def route(card, tally, every, log):
 
 
 def game_over(card, tally, log):
-    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log, extra_env=RELOCATE)
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log)
     try:
         game.run(30)
         game.store("vs_battle_actors[0]->stats->currentHP", 0)
@@ -135,7 +134,7 @@ def game_over(card, tally, log):
 
 
 def file_menu(card, tally, log):
-    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log, extra_env=RELOCATE)
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log)
     try:
         censused(game, tally, "data > save")
         game.press("triangle", vsyncs=3, settle=60)
@@ -153,7 +152,7 @@ def file_menu(card, tally, log):
 
 
 def title_load(card, tally, log):
-    game = checkpoints.launch_at("title", card=card, fast=True, log=log, extra_env=RELOCATE)
+    game = checkpoints.launch_at("title", card=card, fast=True, log=log)
     try:
         censused(game, tally, "title > continue")
         continue_game(game)
@@ -163,7 +162,7 @@ def title_load(card, tally, log):
 
 
 def sphere(card, tally, log):
-    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log, extra_env=RELOCATE)
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log)
     try:
         game.run(60)
         game.call("input", buttons=["circle"], vsyncs=3)
@@ -177,7 +176,7 @@ def sphere(card, tally, log):
 
 
 def intro_movie(tally, every, log):
-    game = checkpoints.launch_at("intro_movie", fast=True, log=log, extra_env=RELOCATE)
+    game = checkpoints.launch_at("intro_movie", fast=True, log=log)
     try:
         for _ in range(2400 // every):  # (the movie, then the title's own frames)
             game.run(every)
@@ -188,7 +187,7 @@ def intro_movie(tally, every, log):
 
 
 def ending(card, tally, every, log):
-    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log, extra_env=RELOCATE)
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log)
 
     def span(vsyncs, label):
         for _ in range(vsyncs // every):
@@ -209,7 +208,7 @@ def ending(card, tally, every, log):
 
 
 def soft_reset(card, tally, every, log):
-    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log, extra_env=RELOCATE)
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log)
     try:
         game.call("input", buttons=["l1", "l2", "r1", "r2", "start", "select"], vsyncs=6)
         for _ in range(1200 // every):
@@ -221,7 +220,7 @@ def soft_reset(card, tally, every, log):
 
 
 def door_load(card, tally, every, log):
-    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log, extra_env=RELOCATE)
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log)
     try:
         game.call("settings", apply="load_screen always")
         zone = game.state()["zone"]

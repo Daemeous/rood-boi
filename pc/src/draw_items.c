@@ -20,6 +20,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+#include <elf.h>
+#include <sys/auxv.h>
+#endif
 
 /* Items one frame can hold. The credits' busiest frame has about 600; a battle frame's effects have more. */
 #define ITEMS PC_FRAME_ITEMS
@@ -976,6 +980,34 @@ static void census_frame(void)
     }
     memset(census_claim, 0, sizeof census_claim);
 }
+#ifdef _WIN32
+unsigned long long pc_image_load_bias(void)
+{
+    extern char __ImageBase[];
+    /* (the PE32+ header's preferred base: e_lfanew at 0x3c, then the signature, the file header and 24 bytes of the optional one) */
+    uint32_t pe;
+    uint64_t preferred;
+    memcpy(&pe, __ImageBase + 0x3c, sizeof pe);
+    memcpy(&preferred, __ImageBase + pe + 4 + 20 + 24, sizeof preferred);
+    return (unsigned long long)((uintptr_t)__ImageBase - (uintptr_t)preferred);
+}
+#else
+unsigned long long pc_image_load_bias(void)
+{
+#if UINTPTR_MAX > 0xffffffffu
+    typedef Elf64_Phdr phdr;
+#else
+    typedef Elf32_Phdr phdr;
+#endif
+    /* (where the system put the program headers, less where the binary says they are) */
+    const phdr* h = (const phdr*)getauxval(AT_PHDR);
+    for (unsigned long i = 0, n = getauxval(AT_PHNUM); h && i < n; i++)
+        if (h[i].p_type == PT_PHDR)
+            return (unsigned long long)((uintptr_t)h - (uintptr_t)h[i].p_vaddr);
+    return 0;
+}
+#endif
+
 int pc_item_census_json(char* out, int size, int on, int reset)
 {
     int n = 0;
@@ -999,7 +1031,8 @@ int pc_item_census_json(char* out, int size, int on, int reset)
         }
         n += snprintf(out + n, (size_t)(size - n), "%s{\"at\":[", out[n - 1] != '[' ? "," : "");
         for (int k = 0; k < CENSUS_DEPTH && s->at[k]; k++)
-            n += snprintf(out + n, (size_t)(size - n), "%s%llu", k ? "," : "", (unsigned long long)(uintptr_t)s->at[k]);
+            n += snprintf(out + n, (size_t)(size - n), "%s%llu", k ? "," : "", /* (by the binary's own addresses) */
+                (unsigned long long)((uintptr_t)s->at[k] - pc_image_load_bias()));
         n += snprintf(out + n, (size_t)(size - n), "],\"items\":%u,\"claimed\":%u,\"polygons\":%u,\"triangles\":%u,\"frames\":%u,\"peak\":%u,\"kinds\":[", s->items,
             s->claimed, s->polygons, s->triangles, s->frames, s->peak);
         for (int k = 0; k < 15; k++)

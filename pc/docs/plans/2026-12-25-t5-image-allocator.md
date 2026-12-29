@@ -65,7 +65,7 @@ Uploads into the space that the host does not place (named only, `image.upload`/
 |---|---|---|---|---|
 | effect package textures, "effects.texture" | vs_effects_updateEffectTextureLoading | 64 x 256, page 24 + the FBT's slot (1-7, mostly 1-3; 4-7 only in effects 83 and 84 (page 28), 128 (25-30) and 272 (25-31): pages 25-30 are the lent pages, 31 slot 20's; slot 0, E000_0, is page 24: the pinned effect.system_sprites) | reserved (owner 2) per effect, retired in vs_effects_releaseEffectPackageResources | the effects' meshes and particles, page words from data |
 | effect palettes, "effects.palettes" | the same | 256 x (5 - slot) at (768, 240 + slot): over interface.fixed_palettes' row for slot 0 | per effect | CLUT words from data |
-| ETM, "effects.etm" | load_etm | 64 x h at the object's texture page, row 256 | reserved (owner 4) per battle object, retired in vs_content_releaseSequenceEffectTexture | the actors' sequence texture frames |
+| ETM, "etm.<file>.<page>" (done 2026-12-29: a placed image, game/battle/load_etm.zig) | load_etm | 64 x h at the bank's page, row 256: the scripts' 0x1A (22 loads), 0x1B (11), 0x1C (4), 0x1D (5), measured over the event scripts' main threads | reserved (owner 4) per shared sequence bank, retired in load_etm and vs_content_releaseSequenceEffectTexture; parked under an effect's or a sheet's claim of its page, the actors' moves reading its kept texels | the source of the actors' texture moves |
 | room textures, "room.texture" | load_znd_tims | the ZND's TIMs, x - 320, y + 256 (pages 16-22) | a room | the room's polygons (MPD), page words from data |
 | tiled backgrounds, "room.background" | vs_field_finishTiledBackgroundLoad | a TIM at the reserved background page | queued to vs_field_releaseTiledBackground | the tiled background drawer |
 | palette rows (vs_main_loadClut, "main.palette_row") | rooms (rows 224-226, platform freeze), ZND rows, material, models (parse_shp; appearance transitions; palette pulse), gimmicks (237), backgrounds (238), INITBTL (239), GIM and the menus (227) | 16-256 colours at (768 + offset, 224 + row) | per owner | CLUT words |
@@ -78,7 +78,7 @@ Uploads into the space that the host does not place (named only, `image.upload`/
 Order: effect package textures first (A7-4, done: game/battle/effect_images.zig; E000_0 is written into effect.system_sprites, whose
 page it is; each image placed exactly at its page, pc_image_alloc_at, and checked there, since the draws name the page; an enemy's image
 lent one of the pages moves off it, or with no lent page free is parked and back after the effect, as under a shared sheet;
-texture_slots_smoke's effects cases, effect_images_smoke's reloads), then ETM, the palette rows (one slice: a palette bank by owner), rooms and tiled
+texture_slots_smoke's effects cases, effect_images_smoke's reloads), then ETM (done 2026-12-29), the palette rows (one slice: a palette bank by owner), rooms and tiled
 backgrounds, the script's patch (a write into the model's image), the menus' battle-time uploads, the HUD's. The title and ending go with
 A9. A7-S20 after the battle-time ones.
 

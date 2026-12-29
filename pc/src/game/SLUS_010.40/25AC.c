@@ -4326,6 +4326,8 @@ psx_long vs_audio_seqTickPlayback(void)
             vs_audio_seqEmbeddedSoundEffectParams.Param1 = (__UINTPTR_TYPE__)p;
             vs_audio_seqEmbeddedSoundEffectParams.Param3 = p[2];
             Sound_Cmd_10_StartFieldMusic(&vs_audio_seqEmbeddedSoundEffectParams);
+            vs_audio_seqEmbeddedSoundEffectParams.Param1 = 0; /* ROOD_PC: the call's argument, read by nothing after it (the
+                                                                  * original left the sequence's address there; an address is no state) */
 
             var_s2_2 = g_ActiveMusicChannels;
             for (i = 32; i != 0; --i) {

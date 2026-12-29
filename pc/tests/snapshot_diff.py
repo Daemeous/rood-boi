@@ -14,13 +14,11 @@ import struct
 import sys
 
 HEADER2 = struct.Struct("<8sIIQQII")  # code and layout keys
-CHUNK = struct.Struct("<IIQQ")
+CHUNK = struct.Struct("<IIQ")  # tag, region (its name's id), size: no address (format 51)
 CHUNK_END, CHUNK_MEMORY, CHUNK_SPU, CHUNK_LOG = range(4)
 # The header's continuation kind (snapshot.c RESUME_*): how a state resumes ("stack" was a state on its saved game stack,
 # before format 49; none is written now).
 RESUME_KINDS = ("stack", "field", "effects")
-# Native statics that hold wall-clock time, not game state: none now.
-VOLATILE = set()
 
 
 def chunks_start(data):
@@ -44,23 +42,23 @@ def read(path):
         raise ValueError(f"{path}: format {version}, older than regions by name (4)")
     _, _, pointer_size, code_hash, _, vsync, kind = HEADER2.unpack_from(data, 0)
     offset = chunks_start(data)
-    memory, regions, spu, log = {}, {}, b"", b""
+    if version < 51:
+        raise ValueError(f"{path}: format {version}, older than chunks without addresses (51)")
+    regions, spu, log = {}, b"", b""
     while True:
-        tag, region, address, size = CHUNK.unpack_from(data, offset)
+        tag, region, size = CHUNK.unpack_from(data, offset)
         offset += CHUNK.size
         body = data[offset:offset + size]
         offset += size
         if tag == CHUNK_END:
             break
         if tag == CHUNK_MEMORY:
-            memory[address] = body
-            regions[region] = (address, body)
+            regions[region] = body
         elif tag == CHUNK_SPU:
             spu = body
         elif tag == CHUNK_LOG:
             log = body
-    return {"version": version, "vsync": vsync, "code_hash": code_hash, "pointer_size": pointer_size, "memory": memory,
-            "regions": regions, "spu": spu, "log": log,
+    return {"version": version, "vsync": vsync, "code_hash": code_hash, "pointer_size": pointer_size, "regions": regions, "spu": spu, "log": log,
             "resume_kind": RESUME_KINDS[kind] if kind < len(RESUME_KINDS) else f"unknown {kind}"}
 
 
@@ -79,23 +77,10 @@ def region_id(name, section=""):
     return 2 + h % (0xFFFFFFFF - 1)
 
 
-MOVABLE = {region_id("heap"): "heap", region_id("port"): "port"}  # the arenas a resume can place elsewhere
-
-
-def moved_ranges(snapshot):
-    """The arenas a resume can place elsewhere (ROOD_TEST_SNAPSHOT_RELOCATE): name -> (address, size)."""
-    return {MOVABLE[region]: (address, len(body)) for region, (address, body) in snapshot["regions"].items()
-            if region in MOVABLE}
-
-
-def raw_pointer(p, q, x_ranges, y_ranges):
-    """Whether words p and q (the same place in two states) are one raw pointer into an arena that moved: both
-    inside the matching arena of their own state, at the same offset."""
-    for name, (xa, xs) in x_ranges.items():
-        ya, ys = y_ranges.get(name, (xa, 0))
-        if xa != ya and xa <= p < xa + xs and ya <= q < ya + ys and p - xa == q - ya:
-            return True
-    return False
+def overlay_name(key):
+    """An overlay module's region name from its section key (build_boot.py: "battle_battle_prg" is "battle/battle")."""
+    folder, *file = key.split("_")[:-1]
+    return f"{folder}/{'_'.join(file)}"
 
 
 class Symbols:
@@ -108,6 +93,7 @@ class Symbols:
         self.binary = binary
         with open(binary, "rb") as f:
             self.position_independent = f.read(18)[16] == 3  # (ET_DYN: the image loads where the system puts it)
+        self.bases = region_bases(binary)
 
     def name(self, address):
         return self.index.name(address)
@@ -155,6 +141,42 @@ class Symbols:
     def is_volatile(self, address):
         return False  # (native statics holding wall-clock time: none now)
 
+    def place(self, region, offset):
+        """A name for byte `offset` of a region (its id): the symbol there in a static region, else "heap+0x..."."""
+        base = self.bases.get(region)
+        if base is None:
+            return f"{REGION_NAMES.get(region, f'region {region:#x}')}+{offset:#x}"
+        return self.name(base[0] + offset)
+
+    def address(self, region, offset=0):
+        """Where byte `offset` of a static region (its id) is in the binary, or None (the heap, the port arena)."""
+        base = self.bases.get(region)
+        return None if base is None else base[0] + offset
+
+
+REGION_NAMES = {region_id("heap"): "heap", region_id("port"): "port"}
+
+
+def region_bases(binary):
+    """The binary's static regions (snapshot.c ranges): id -> (link address, name). Its saved statics and each overlay's
+    .data and .bss, by the bounds the linker gives them; a file holds no address (format 51)."""
+    import re
+    import subprocess
+    nm = subprocess.run(["nm", "--defined-only", str(binary)], capture_output=True, text=True).stdout
+    bases = {}
+    for line in nm.splitlines():
+        parts = line.split()
+        if len(parts) != 3:
+            continue
+        m = re.fullmatch(r"__start_rood_(?:state_(data|bss)|ovl_(\w+)_(data|bss))", parts[2])
+        if not m:
+            continue
+        name, section = (f"state_{m[1]}", "") if m[1] else (overlay_name(m[2]), "." + m[3])
+        bases.setdefault(region_id(name, section), (int(parts[0], 16), name + section))
+    return bases
+
+
+
 
 def load_bias(game, symbols):
     """Where the running game loaded its image less where it was linked (0 for an image at its link address): a
@@ -168,43 +190,31 @@ def diff(a, b, symbols, limit=40):
     lines = []
     if a["code_hash"] != b["code_hash"]:
         return ["the snapshots come from different builds"]
-    # Regions by name (their ids): a state resumed elsewhere has its arenas at other addresses.
-    x_moved, y_moved = moved_ranges(a), moved_ranges(b)
+    # Regions by name (their ids): a file holds no address.
     for key in sorted(set(a["regions"]) | set(b["regions"])):
-        address, x = a["regions"].get(key, (None, None))
-        y_address, y = b["regions"].get(key, (None, None))
-        address = address if address is not None else y_address
+        x, y = a["regions"].get(key), b["regions"].get(key)
+        where = symbols.place(key, 0)
         if key == region_id("heap", "") and x is not None and y is not None and len(x) != len(y):
             # (a heap chunk holds its used extent, version 39: past it the heap is zero)
             x, y = x.ljust(max(len(x), len(y)), b"\0"), y.ljust(max(len(x), len(y)), b"\0")
         if x is None or y is None or len(x) != len(y):
-            lines.append(f"range {address:#x}: only in one snapshot or resized")
+            lines.append(f"range {where}: only in one snapshot or resized")
             continue
         if x == y:
             continue
         differing, shown = 0, []
-        moved = set()
-        if x_moved:
-            for w in range(len(x) // 8):
-                p, q = int.from_bytes(x[w * 8:w * 8 + 8], "little"), int.from_bytes(y[w * 8:w * 8 + 8], "little")
-                if p != q and raw_pointer(p, q, x_moved, y_moved):
-                    moved.add(w)
-        i = 0
-        while i < len(x):
-            if x[i] != y[i] and not symbols.is_volatile(address + i):
+        for i in range(len(x)):
+            if x[i] != y[i]:
                 differing += 1
-                name = symbols.name(address + i)
+                name = symbols.place(key, i)
                 if not shown or shown[-1][0] != name:
-                    shown.append([name, address + i, 0])
+                    shown.append([name, i, 0])
                 shown[-1][2] += 1
-            i += 1
-        if differing:
-            lines.append(f"range {address:#x} ({len(x)} bytes): {differing} bytes differ"
-                         + (f", {len(moved)} words of them raw pointers into a moved arena" if moved else ""))
-            for name, at, count in shown[:limit]:
-                lines.append(f"    {name} ({at:#x}): {count} bytes")
-            if len(shown) > limit:
-                lines.append(f"    ... {len(shown) - limit} more symbols")
+        lines.append(f"range {where} ({len(x)} bytes): {differing} bytes differ")
+        for name, at, count in shown[:limit]:
+            lines.append(f"    {name} (+{at:#x}): {count} bytes")
+        if len(shown) > limit:
+            lines.append(f"    ... {len(shown) - limit} more symbols")
     if a["spu"] != b["spu"]:
         count = sum(1 for p, q in zip(a["spu"], b["spu"]) if p != q) + abs(len(a["spu"]) - len(b["spu"]))
         lines.append(f"SPU state: {count} bytes differ")

@@ -766,6 +766,8 @@ extern const snapshot_navigation_layout pc_snapshot_nav_layout __attribute__((we
 typedef struct {
     size_t count, bytes;
     size_t script_links[2];
+    size_t first_script, object_count, object_bytes;
+    size_t object_links[2];
 } snapshot_room_effect_layout;
 
 struct snapshot_room_effect_slot;
@@ -1334,6 +1336,33 @@ static int navigation_links(char** fields, named_link_context* links)
     return 1;
 }
 
+/* A running script's objects (from first_script, the heap array currentData points at while it is not originalData): each
+ * one's scene entry and script cursor point into the room. `image` holds the slots' raw addresses (before their links are
+ * encoded, after they are decoded). */
+static int room_effect_object_links(char* image, char* heap, named_link_context* links)
+{
+    const snapshot_room_effect_layout* layout = &pc_snapshot_room_effect_layout;
+    if (!image || !heap)
+        return 0;
+    const uintptr_t base = (uintptr_t)ROOD_HEAP_BASE, capacity = snapshot_heap_capacity();
+    for (size_t i = layout->first_script; i < layout->count; i++) {
+        const char* slot = image + i * layout->bytes;
+        uintptr_t current, original;
+        memcpy(&current, slot + layout->script_links[0], sizeof current);
+        memcpy(&original, slot + layout->script_links[1], sizeof original);
+        const size_t count = (unsigned char)slot[layout->object_count];
+        if (!current || current == original)
+            continue;
+        if (current < base || current - base + count * layout->object_bytes > capacity)
+            return 0;
+        for (size_t k = 0; k < count; k++)
+            if (!named_object_links(heap + (current - base) + k * layout->object_bytes, layout->object_links,
+                    sizeof layout->object_links / sizeof *layout->object_links, links))
+                return 0;
+    }
+    return 1;
+}
+
 static int room_effect_links(char* image, named_link_context* links)
 {
     const snapshot_room_effect_layout* layout = &pc_snapshot_room_effect_layout;
@@ -1764,7 +1793,10 @@ static const char* memory_links(char** images, const link_location* locations,
                 REFUSE(refusal);
             }
         }
-        if (&pc_snapshot_room_effect_layout && !room_effect_links(fields[LINK_ROOM_EFFECTS], &links))
+        if (&pc_snapshot_room_effect_layout &&
+            ((encode && !room_effect_object_links(fields[LINK_ROOM_EFFECTS], fields[LINK_HEAP], &links)) ||
+                !room_effect_links(fields[LINK_ROOM_EFFECTS], &links) ||
+                (!encode && !room_effect_object_links(fields[LINK_ROOM_EFFECTS], fields[LINK_HEAP], &links))))
             REFUSE("invalid room effect script link");
         if (&pc_snapshot_nav_layout && !navigation_links(fields, &links))
             REFUSE("invalid battle navigation link");
@@ -1859,6 +1891,12 @@ static const char* memory_links(char** images, const link_location* locations,
             REFUSE("invalid idle effect package link");
         if (fields[LINK_FX_SAVED_PACKAGE] && !named_pointer_array(fields[LINK_FX_SAVED_PACKAGE], 1, &links))
             REFUSE("invalid idle effect package link");
+        /* (the eight renderer slots keep the last effects' entry points while idle: plug-in code, by its catalog id as
+         * when active) */
+        if (fields[LINK_FX_RENDERERS] && pc_snapshot_effect_callback_link)
+            for (size_t i = 0; i < sizeof(vs_battle_effectRenderers) / sizeof(void*); i++)
+                if (!pc_snapshot_effect_callback_link(fields[LINK_FX_RENDERERS] + i * sizeof(void*), links.encode))
+                    REFUSE("invalid idle effect renderer link");
         /* (the two packages keep their last effect's links, its curves and tables, while idle: the next effect's
          * load reads some before it writes them) */
         if (&pc_snapshot_effect_layout)
@@ -1947,7 +1985,7 @@ static uint64_t layout_key(void) { return &pc_snapshot_layout_key ? pc_snapshot_
  * statics' layout moved with it, which the layout key also says), and a state is valid for one build of the game's code anyway. */
 #define OLD_FORMAT "save state format changed: make a new state"
 #define MAGIC "ROODSNAP"
-#define VERSION 55 /* A model's texture whose place a claimer takes with no lent page free is parked, its texels kept in the image table's statics (boot_sdk.c pc_image_parked, pc_image_strips) and put back when the place is clear, and the claims whose claimer is not placed yet hold their places (pc_image_claims): a state from before has another layout and is refused. (53: The game's const tables are no state (they left the saved statics), and the words into the image and its statics are places (the menus' lists and tables, the sound driver's, the credits' elements, the effect packages while idle, the LP64 imports' pointer words): a state from before is refused. (52: More words held for a few vsyncs are places: the loot menus' blocks (MENUB's lists, the modern Loot screen's copy) and a chest's loot, the first-person move, an orbiting boss's state, a room object waiting for its slot, the interaction's trigger record, the queued gimmick animations, the credits' decode input and a training spawn's ZUD and actors: a state from before holds them raw and is refused. (51: The view drawn during an action is in the file (CHUNK_VIEW): a state from before has none, and an action resumed from it would be framed anew. 50: The target sphere's block and its target rows, the ending's credits blocks and results picture, the battle's object data slots and a room's pending spawn are places: a state from before holds them raw and is refused. 49: No state resumes on its saved game stack (C9, D4): the header keeps the floating-point control only, and a file holds no stack image. 48: The spawn job keeps the actor an RPC removal asked for (enemy_spawn.c), and the models' and weapons' textures are placed images whose slot follows them under a shared image: a state from before is refused. 47: The sound stream's chunk and loop are named places (sound_stream.c), not addresses: a state from before holds them raw and is refused. 46: The disc reads' polls are gone: the story scene's sound-wait counters (story_boot.c) went with them, so a state from before has another layout and is refused. 45: The zone's room and enemy tables are spans of files (main.h vs_main_FileSpan, 8 bytes each), not 12-byte copies: a state from before holds the old tables and is refused. 44: No overlay file is read: the program loads, the menus and the effect files open their modules, and the main menu's background has its own buffer; a state from before holds the loaders' reads and is refused. 43: The game holds its disc reads as handles (game_cd_queue.h vs_main_DiscRead: slot and generation), and the read pool keeps no destination: a state from before holds slot pointers and is refused. 42: The images the game loads into pages it shares over time (the help, the end screens, the card sheet, the GIM pictures) are placed images with a retirement count, not homes: a save state from before is refused (its screens' images would be missing). 41: The game camera of the moment is kept (CHUNK_CAMERA): a state from before it is refused, as it would load the Map without its afterimage's frames. 40: The images the host places (boot_sdk.c pc_image_live, T5 S4) are game state: a save state from before them is refused, not loaded without them. 39: The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. 38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.)) */
+#define VERSION 57 /* An ETM (the actors' texture moves' source) is a placed image, parked under a claim of its page with its texels kept in the image table's statics (boot_sdk.c pc_image_parked, pc_image_strips: three more records and twelve more strips): a state from before has another layout and is refused. (56: A chunk holds no address (its region is named), and the image and the arenas load where the system places them (T17-S3): a state from before is refused. 55: A model's texture whose place a claimer takes with no lent page free is parked, its texels kept in the image table's statics (boot_sdk.c pc_image_parked, pc_image_strips) and put back when the place is clear, and the claims whose claimer is not placed yet hold their places (pc_image_claims): a state from before has another layout and is refused. 53: The game's const tables are no state (they left the saved statics), and the words into the image and its statics are places (the menus' lists and tables, the sound driver's, the credits' elements, the effect packages while idle, the LP64 imports' pointer words): a state from before is refused. (52: More words held for a few vsyncs are places: the loot menus' blocks (MENUB's lists, the modern Loot screen's copy) and a chest's loot, the first-person move, an orbiting boss's state, a room object waiting for its slot, the interaction's trigger record, the queued gimmick animations, the credits' decode input and a training spawn's ZUD and actors: a state from before holds them raw and is refused. (51: The view drawn during an action is in the file (CHUNK_VIEW): a state from before has none, and an action resumed from it would be framed anew. 50: The target sphere's block and its target rows, the ending's credits blocks and results picture, the battle's object data slots and a room's pending spawn are places: a state from before holds them raw and is refused. 49: No state resumes on its saved game stack (C9, D4): the header keeps the floating-point control only, and a file holds no stack image. 48: The spawn job keeps the actor an RPC removal asked for (enemy_spawn.c), and the models' and weapons' textures are placed images whose slot follows them under a shared image: a state from before is refused. 47: The sound stream's chunk and loop are named places (sound_stream.c), not addresses: a state from before holds them raw and is refused. 46: The disc reads' polls are gone: the story scene's sound-wait counters (story_boot.c) went with them, so a state from before has another layout and is refused. 45: The zone's room and enemy tables are spans of files (main.h vs_main_FileSpan, 8 bytes each), not 12-byte copies: a state from before holds the old tables and is refused. 44: No overlay file is read: the program loads, the menus and the effect files open their modules, and the main menu's background has its own buffer; a state from before holds the loaders' reads and is refused. 43: The game holds its disc reads as handles (game_cd_queue.h vs_main_DiscRead: slot and generation), and the read pool keeps no destination: a state from before holds slot pointers and is refused. 42: The images the game loads into pages it shares over time (the help, the end screens, the card sheet, the GIM pictures) are placed images with a retirement count, not homes: a save state from before is refused (its screens' images would be missing). 41: The game camera of the moment is kept (CHUNK_CAMERA): a state from before it is refused, as it would load the Map without its afterimage's frames. 40: The images the host places (boot_sdk.c pc_image_live, T5 S4) are game state: a save state from before them is refused, not loaded without them. 39: The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. 38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.)) */
 
 /* The name and section belong to the game's region, independent of its
  * address and position in the linker or overlay table. Ids start at 2
@@ -1988,16 +2026,16 @@ typedef struct {
     uint16_t fpu_cw, pad;
     uint64_t heap_capacity; /* vs_main_heapCapacity: the heap range's size follows from it, so a load sets it first */
 } header;
+/* A chunk: its tag, its region by name (region_id; 0 for the chunks that are no memory) and its size. No address: a
+ * region is wherever this process holds it, and its pointers are names (format 51). */
 typedef struct {
     uint32_t tag, region;
-    /* Legacy address guard: the payload still holds native pointers.
-     * Restoration takes the destination from the region table. */
-    uint64_t address, size;
+    uint64_t size;
 } chunk;
 
-static int write_chunk(FILE* f, uint32_t tag, uint32_t region, const void* address, const void* data, uint64_t size)
+static int write_chunk(FILE* f, uint32_t tag, uint32_t region, const void* data, uint64_t size)
 {
-    chunk c = { tag, region, (uint64_t)(uintptr_t)address, size };
+    chunk c = { tag, region, size };
     return fwrite(&c, sizeof c, 1, f) == 1 && (!size || fwrite(data, 1, (size_t)size, f) == size);
 }
 
@@ -2212,8 +2250,7 @@ static int write_memory(FILE* f, const range* r, const uint32_t* ids, int n, int
     char* images[MAX_RANGES];
     int ok = encoded_images(r, ids, n, resume_kind, images);
     for (int i = 0; i < n && ok; i++)
-        ok = write_chunk(f, CHUNK_MEMORY, ids[i], r[i].start,
-            images[i] ? images[i] : r[i].start, strcmp(r[i].name, "heap") ? r[i].size : heap_used_extent(r[i].size));
+        ok = write_chunk(f, CHUNK_MEMORY, ids[i], images[i] ? images[i] : r[i].start, strcmp(r[i].name, "heap") ? r[i].size : heap_used_extent(r[i].size));
     for (int i = 0; i < n; i++)
         free(images[i]);
     return ok;
@@ -2258,7 +2295,7 @@ static int write_file(const char* path, int kind, char* error, int esize)
         ok = spu != NULL;
         if (ok) {
             pc_spu_state_save(spu);
-            ok = write_chunk(f, CHUNK_SPU, 0, NULL, spu, (uint64_t)size);
+            ok = write_chunk(f, CHUNK_SPU, 0, spu, (uint64_t)size);
         }
         free(spu);
     }
@@ -2270,7 +2307,7 @@ static int write_file(const char* path, int kind, char* error, int esize)
         ok = fog != NULL;
         if (ok) {
             pc_fog_state_save(fog);
-            ok = write_chunk(f, CHUNK_FOG, 0, NULL, fog, (uint64_t)size);
+            ok = write_chunk(f, CHUNK_FOG, 0, fog, (uint64_t)size);
         }
         free(fog);
     }
@@ -2280,7 +2317,7 @@ static int write_file(const char* path, int kind, char* error, int esize)
         ok = camera != NULL;
         if (ok) {
             pc_scene_camera_state_save(camera);
-            ok = write_chunk(f, CHUNK_CAMERA, 0, NULL, camera, (uint64_t)size);
+            ok = write_chunk(f, CHUNK_CAMERA, 0, camera, (uint64_t)size);
         }
         free(camera);
     }
@@ -2292,7 +2329,7 @@ static int write_file(const char* path, int kind, char* error, int esize)
         if (ok) {
             pc_camera_stick_file_save(view, h.vsync);
             ok = pc_camera_stick_file_check(view, view_why, (int)sizeof view_why) && /* (or no load would take it) */
-                write_chunk(f, CHUNK_VIEW, 0, NULL, view, (uint64_t)size);
+                write_chunk(f, CHUNK_VIEW, 0, view, (uint64_t)size);
         }
         free(view);
     }
@@ -2300,15 +2337,15 @@ static int write_file(const char* path, int kind, char* error, int esize)
         uint8_t* cells = malloc(SC_HEAD + 1024 * 512 * 2);
         ok = cells != NULL;
         if (ok)
-            ok = write_chunk(f, CHUNK_TEXMEM, 0, NULL, cells, state_cells_pack(pc_texmem_state_view(), 2, cells));
+            ok = write_chunk(f, CHUNK_TEXMEM, 0, cells, state_cells_pack(pc_texmem_state_view(), 2, cells));
         free(cells);
     }
     size_t log_size;
     char* log = read_log(&log_size);
     if (ok && log)
-        ok = write_chunk(f, CHUNK_LOG, 0, NULL, log, log_size);
+        ok = write_chunk(f, CHUNK_LOG, 0, log, log_size);
     free(log);
-    ok = ok && write_chunk(f, CHUNK_END, 0, NULL, NULL, 0);
+    ok = ok && write_chunk(f, CHUNK_END, 0, NULL, 0);
     ok = !fclose(f) && ok;
     if (!ok || pc_replace_file(part, path)) {
         remove(part);
@@ -2607,10 +2644,8 @@ static const char* prepare(const char* path, prepared* p)
             int j = 0;
             while (j < n && ids[j] != c->region)
                 j++;
-            const int moved_arena = j < n && (!strcmp(r[j].name, "heap") || !strcmp(r[j].name, "port"));
             const int heap = j < n && !strcmp(r[j].name, "heap");
-            if (j == n || seen[j] || (heap ? c->size > r[j].size : c->size != r[j].size) ||
-                (!moved_arena && c->address != (uintptr_t)r[j].start)) {
+            if (j == n || seen[j] || (heap ? c->size > r[j].size : c->size != r[j].size)) {
                 why = "invalid named memory region";
                 continue;
             }
@@ -2806,35 +2841,6 @@ static const char* requested_snapshot(int* strict)
     return !strcmp(path, "1") ? pc_snapshot_autosave_path() : path;
 }
 
-/* Before the graphics driver maps memory, pick the reservation policy.
- * A state resumes with its heap, port
- * arena and stack where the system places them: its regions are bound by
- * name and its links by region and offset (snapshot_equivalence proves
- * it at every checkpoint, snapshot_census_smoke that no raw pointer is
- * left). A plain boot uses the defaults, or the system's places under
- * ROOD_TEST_SNAPSHOT_RELOCATE=1 (the census finds raw pointers by their
- * values, which are then nothing like the small numbers near them). */
-void pc_snapshot_boot_mapping(uintptr_t* heap, uintptr_t* port, uintptr_t* stack)
-{
-    int strict;
-    const char* path = requested_snapshot(&strict);
-    const char* relocate = getenv("ROOD_TEST_SNAPSHOT_RELOCATE");
-    if (!path && relocate && !strcmp(relocate, "1")) {
-        *heap = *port = *stack = 0;
-        return;
-    }
-    FILE* f = path ? fopen(path, "rb") : NULL;
-    if (!f)
-        return;
-    header h;
-    const int fits = fread(&h, sizeof h, 1, f) == 1 && !memcmp(h.magic, MAGIC, 8) && h.version == VERSION &&
-        h.pointer_size == sizeof(void*) && h.code_key == code_key() && h.layout_key == layout_key();
-    fclose(f);
-    if (!fits)
-        return;
-    *heap = *port = *stack = 0;
-}
-
 /* Called by main instead of starting the game, after the window, audio and
  * overlay statics are initialised. ROOD_SNAPSHOT: resumes or exits with the
  * reason. ROOD_RESUME: resumes when the file fits this build, else returns
@@ -2899,7 +2905,7 @@ __attribute__((noinline)) int pc_snapshot_load_now(const char* path, char* error
     }
     size_t game_stack_size;
     char* stack = pc_game_stack(&game_stack_size);
-    const char* why = stack ? prepare(path, &pending) : "the game stack is not at its fixed address";
+    const char* why = stack ? prepare(path, &pending) : "the game has no stack of its own";
     if (why) {
         snprintf(error, (size_t)size, "%s", why);
         return -1;
@@ -2975,12 +2981,11 @@ int pc_snapshot_hash(char* out, int size, int encoded)
 
 /* RPC snapshot {action: "census"}: the raw pointers a state taken now would hold. Each 4-aligned 8-byte word of every region, as a
  * file holds it (encoded_images), whose value is an address in a saved region, the game stack or the game image: a
- * pointer no link encodes. "moved" counts those into the heap, the port arena and the stack, which a resume elsewhere
- * (ROOD_TEST_SNAPSHOT_RELOCATE) leaves pointing at the old place; the rest point into the image and its statics
- * (by_target), which a resume of an image loaded elsewhere would leave pointing at the old place too. Words in the
- * payload of a free heap block are counted apart ("free": stale bytes, read by no one until the block is handed out and
- * written). The first `limit` moved words are listed (snapshot_census_smoke.py names them), or with `pinned` the first
- * `limit` words into the image and its statics. */
+ * pointer no link encodes. "moved" counts those into the heap, the port arena and the stack, which a resume (the arenas
+ * where the system places them) leaves pointing at the old place; the rest point into the image and its statics
+ * (by_target), which a resume of a position-independent image leaves pointing at the old place too. Words in the payload of a free heap block are counted apart ("free": stale bytes, read by no one until
+ * the block is handed out and written). The first `limit` moved words are listed (snapshot_census_smoke.py names them), or
+ * with `pinned` the first `limit` words into the image and its statics, after the first `before` (pages). */
 int pc_snapshot_census(char* out, int size, int before, int limit, int pinned)
 {
     if (pc_hwc_drain)

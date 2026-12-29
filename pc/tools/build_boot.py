@@ -2857,11 +2857,10 @@ if win:
         MINGW_GXX,
         "-static",
         "-mconsole",
-        # Native code and data below 4 GB at a fixed address (psx_ptr fields
-        # hold native addresses; RIP-relative code reaches the guest RAM).
-        "-Wl,--image-base=0x400000",
-        "-Wl,--disable-dynamicbase",
-        "-Wl,--disable-high-entropy-va",
+        # Position-independent (base relocations), loaded where the system
+        # places it, above 4 GB too (T17-S3: a save state names its places).
+        "-Wl,--dynamicbase",
+        "-Wl,--high-entropy-va",
         "-Wl,--gc-sections",
         # Reproducible: no link time in the PE header, so an incremental and a clean build match.
         "-Wl,--no-insert-timestamp",
@@ -2913,9 +2912,8 @@ if win:
 # directory are not part of the program).
 (out / "objects.txt").write_text("".join(f"{o.relative_to(root)}\n" for o in objects))
 # Save states across engine rebuilds (pc/tools/snapshot_layout.py): the
-# game's code, read-only data and state at a fixed address after the engine
-# (64 bits: 0x18000000; the heap starts up to 1 GB past the image's end, which
-# must stay below the arenas at 4 GB), and the keys a snapshot is
+# game's code, read-only data and state at their own offset after the engine
+# (64 bits: 0x18000000 from the image's start), and the keys a snapshot is
 # checked against.
 pin_args = []
 if arch64:
@@ -3054,9 +3052,11 @@ link = (
     [
         "gcc",
         # 32 bits: native code below 16 MB, where 24-bit OT links can reach
-        # it. 64 bits: links are guest-only; non-PIE keeps native addresses
-        # below 4 GB (psx_ptr fields can hold them).
-        *(["-m64", "-no-pie"] if arch64 else ["-m32", "-no-pie", "-Wl,-Ttext-segment=0x00400000"]),
+        # it. 64 bits: position-independent, loaded where the system places
+        # it (T17-S3: a save state names its places, never an address; the
+        # pin script still orders the game's sections, now relative to the
+        # image's start).
+        *(["-m64", "-pie"] if arch64 else ["-m32", "-no-pie", "-Wl,-Ttext-segment=0x00400000"]),
         "-Wl,--gc-sections",
         *link_compress_flags,
         *[str(o) for o in objects],

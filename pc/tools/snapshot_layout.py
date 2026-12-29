@@ -1,12 +1,15 @@
 """The game's pinned layout, so save states survive engine rebuilds
 (pc/src/snapshot.c, build_boot.py's Linux link).
 
-A save state holds the game's memory and its call stack. The stack holds
-return addresses into game code and pointers into game data, so those must
-not move when only the engine (the rest of pc/) is rebuilt. The link puts
-them at a fixed address of their own, after the engine's sections, in this
-order from 0x18000000 (each output section holds only the game's input
-sections, so their addresses depend on the game's objects alone):
+A save state holds the game's memory, its pointers as places (a region and
+an offset; the image's code and data by their offset in it). The game's
+sections must not move within the image when only the engine (the rest of
+pc/) is rebuilt (the engine library's reload, --engine-library, keeps them
+where they are). The link puts them at an offset of their own, after the
+engine's sections, in this order from 0x18000000 (each output section holds
+only the game's input sections, so their offsets depend on the game's
+objects alone; the static build is position-independent, so the image
+itself is wherever the system loads it):
 
     rood_game_text    code of the game's units (src/ and the pc/src units
                       built like them) and traps.o
@@ -43,11 +46,6 @@ import symbol_names  # noqa: E402
 # from cannot show: an old save state would be misread, so it is refused instead (it goes into the layout key).
 #   2: the texture window (boot_runtime.c texture_window, draw_items.h pc_item tw) is a box, no longer the GP0 E2 word (T5 slice 4 step 5)
 STATE_ENCODING = 2
-
-# The highest end of the image: the kernel starts the heap at a random point
-# up to 1 GB past it (64 bits), and the arenas and the game stack start at 4 GB (psx_types.h).
-HEAP_LIMIT = 0x100000000 - 0x40000000
-
 
 def _kind(name):
     """The pinned output section an input section of a code-pinned object
@@ -224,12 +222,7 @@ def script(base, pinned, state_sections):
             lines.append(f"  {name} : {{ PROVIDE(__start_{name} = .); KEEP(*({name})) PROVIDE(__stop_{name} = .); }}")
         if kind == "data":
             lines.append("  . = ALIGN(0x1000);")
-    # Linux puts the heap (brk) up to 1 GB past the image's end (x86-64 ASLR):
-    # it must never reach the game stack (psx_types.h ROOD_STACK_BASE).
-    lines += ["  rood_game_end = .;",
-              f'  ASSERT(rood_game_end <= {HEAP_LIMIT:#x}, "the game region grew past {HEAP_LIMIT:#x}: the heap could '
-              f'start on the game stack (snapshot_layout.py)")',
-              "}", "INSERT AFTER .bss;", ""]
+    lines += ["  rood_game_end = .;", "}", "INSERT AFTER .bss;", ""]
     return "\n".join(lines)
 
 
