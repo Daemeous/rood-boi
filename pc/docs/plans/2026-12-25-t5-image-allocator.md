@@ -54,6 +54,30 @@ A7 follow-ups, after A7-3a (the save list's pictures as the renderer's own textu
   texels and no mark. With it, the emissive content key (emissive_editor.cpp content_key: the page word with the box) by
   image rather than page, so a moved texture's authored emissive still matches.
 
+## What is still not a placed image (inventory, 2026-12-28, after A7-3 S1)
+Uploads into the space that the host does not place (named only, `image.upload`/`pc_surface_upload`, or raw), by when they live:
+
+| Upload | Caller | Size, place | Lifetime | Drawn by |
+|---|---|---|---|---|
+| effect package textures, "effects.texture" | vs_effects_updateEffectTextureLoading | 64 x 256, page 24 + the FBT's slot (1-7, mostly 1-3; 4-7 only in effects 83 and 84 (page 28), 128 (25-30) and 272 (25-31): pages 25-30 are the lent pages, 31 slot 20's; slot 0, E000_0, is page 24: the pinned effect.system_sprites) | reserved (owner 2) per effect, retired in vs_effects_releaseEffectPackageResources | the effects' meshes and particles, page words from data |
+| effect palettes, "effects.palettes" | the same | 256 x (5 - slot) at (768, 240 + slot): over interface.fixed_palettes' row for slot 0 | per effect | CLUT words from data |
+| ETM, "effects.etm" | load_etm | 64 x h at the object's texture page, row 256 | reserved (owner 4) per battle object, retired in vs_content_releaseSequenceEffectTexture | the actors' sequence texture frames |
+| room textures, "room.texture" | load_znd_tims | the ZND's TIMs, x - 320, y + 256 (pages 16-22) | a room | the room's polygons (MPD), page words from data |
+| tiled backgrounds, "room.background" | vs_field_finishTiledBackgroundLoad | a TIM at the reserved background page | queued to vs_field_releaseTiledBackground | the tiled background drawer |
+| palette rows (vs_main_loadClut, "main.palette_row") | rooms (rows 224-226, platform freeze), ZND rows, material, models (parse_shp; appearance transitions; palette pulse), gimmicks (237), backgrounds (238), INITBTL (239), GIM and the menus (227) | 16-256 colours at (768 + offset, 224 + row) | per owner | CLUT words |
+| a script's texture patch | vs_event_restoreScriptTextureRectangle (pc_frame_move) | 18 x 36 from the battle sheet (470, 384) to (16, 400): inside actor slot 0's texture | one copy | that model |
+| the menus' backgrounds and Game Over's words | MAINMENU, MENU5, MENU7 (vs_battle_renderImage) | (640-767, 256) 160 x 240, (832, 256) 24 x 128, palettes in row 511 and (832, 384) | while those menus are up | the menus |
+| Lua HUD images | hud_bridge PC_HUD_CMD_IMAGE_LOAD (pc_vram_transfer) | the plugin's rectangle | per draw | the HUD |
+| the title and the ending | TITLE 22C.c, ENDING D4.c (pc_texture_upload) | their screens' rectangles | those screens (no battle state then) | those screens |
+| tools | dev_rpc texture writes, classic_parity's replay of held loads | any | a call | - |
+
+Order: effect package textures first (A7-4, done: game/battle/effect_images.zig; E000_0 is written into effect.system_sprites, whose
+page it is; each image placed exactly at its page, pc_image_alloc_at, and checked there, since the draws name the page; an enemy's image
+lent one of the pages moves off it, or with no lent page free gives its place up, as under a shared sheet; texture_slots_smoke's effects
+cases, effect_images_smoke's reloads), then ETM, the palette rows (one slice: a palette bank by owner), rooms and tiled
+backgrounds, the script's patch (a write into the model's image), the menus' battle-time uploads, the HUD's. The title and ending go with
+A9. A7-S20 after the battle-time ones.
+
 ## Decisions
 - A shared image's claim of its fixed home (`pc_image_create`) moves an image drawn by handle that still lies there into a
   free lent page (0x19-0x1F, unreserved, no image or home there), keeping its place in its page; with none free it faults by

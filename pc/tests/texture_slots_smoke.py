@@ -27,6 +27,22 @@ their own).
   marked "<name>.lost" (the original's result: the sheet's texels where X's were; one log line); the mark stays while an X holds the
   slot and goes with the last; menus-full: a rewind to before the mark brings the image back.
 - Game Over with an enemy on slot 20 (game_over): the Game Over screen comes up with no image fault.
+- An effect's package textures over the enemies' pages (effects-free, effects-full; game/battle/effect_images.zig). An effect's texture
+  files load at page 24 + the file's slot: 25-27 for most, 25-30 for Bloody Sin (action 181, effect 128), 25-31 for effect 272. Enemies
+  lie in slots 4-11 (pages 10-11) and the slot-20 fallback (page 31); slots 12-19 (pages 29-30) the game gives only to actor objects 1
+  and 16 (parse_shp.zig), never to a room's enemy. So an effect meets an enemy's image where a shared sheet's claim lent it a page
+  (25-30). Slots 4-11 filled and Death spawned onto slot 20. effects-free: Bloody Sin started by Death through the game's own entry for
+  an actor's action (action_driver.c), its six images by name ("effect.128.<n>" at page 24 + n), every enemy's texels unchanged and slot
+  20 on page 31 throughout and after, no lent page left reserved, and Triangle opens no menu while it runs (no shared sheet goes over an
+  effect's pages in play). Then Death's image moved to lent page 0x19 by the Quick Manual (as menus-free), and effects started by Death
+  the same way over it: a two-page effect (action 55, effect 2, pages 25-26, as the attack's hit effect, effect 1, the commonest):
+  Death's image moves on with its slot, its texels unchanged throughout and after; Solid Shock (97, effect 44, pages 25-27) and Bloody
+  Sin: the lent pages they leave lie under the shared images' homes, which a full-height image may not take, so Death's image gives its
+  place up (marked "<name>.lost", one log line; the original's result, the effect's texels where Death's were). effects-full: every lent
+  page but 0x19 held by the test, the two-page effect: Death's image gives its place up. Each effect's cues come from its carrier's
+  sequence; with an enemy that does not carry it the effect waits for them at phase 5 (as in actor_action_smoke.py), so after 300 vsyncs
+  the test ends it there as the last cue would leave it (every track started), and the game's own end runs: the pages given back, the
+  images freed after the retirement frames, nothing left. Then the enemies are released: no lent page stays reserved.
 
 In each: every enemy spawned is parsed, the enemies that stay keep their texels (their image's words unchanged), the new
 enemy's image holds its own texels (the words of the same enemy spawned alone), the model and weapon images are the slots in
@@ -46,6 +62,11 @@ import model_slots  # noqa: E402
 from test_saves import default_save  # noqa: E402
 
 ROOM = (9, 18)
+BLOODY_SIN, SOLID_SHOCK, SMALL = 181, 97, 55  # (actions: effects 128, 44 and 2)
+SMALL_IMAGES = {f"effect.2.{n}": 24 + n for n in range(1, 3)}  # (an effect of two pages, 25-26, as the attack's hit, effect 1)
+BLOODY_SIN_IMAGES = {f"effect.128.{n}": 24 + n for n in range(1, 7)}  # (E128_<n>.FBT at page 24 + its slot, n)
+SOLID_SHOCK_IMAGES = {f"effect.44.{n}": 24 + n for n in range(1, 4)}
+BLOODY_SIN_PAGES, SOLID_SHOCK_PAGES = tuple(BLOODY_SIN_IMAGES.values()), tuple(SOLID_SHOCK_IMAGES.values())
 
 
 def texture_slot_counts(table):
@@ -72,7 +93,8 @@ def main():
     parser.add_argument("--out")
     parser.add_argument("--cases", default="pair,twenty,menus-reserved,game_over,menus-full,menus-free",
                         help="the cases to run: pair (the 2-slot search), twenty (the slot-20 fallback), menus-full, menus-reserved, menus-free "
-                             "(the shared sheets over slot 20), game_over")
+                             "(the shared sheets over slot 20), game_over; effects-free, effects-full (an effect's pages over an enemy's: run.py's "
+                             "texture_slots_effects_smoke)")
     args = parser.parse_args()
     cases = set(args.cases.split(","))
     if not models.disc_image():
@@ -388,6 +410,170 @@ def main():
             gim = [e["name"] for e in game.call("images", allocations=True)["live"] if e["name"].startswith("gim.")]
             check(over and not faults, f"game over: the Game Over screen up with an enemy on slot 20, no image fault ({faults[:3]}; pictures {gim})")
 
+        def effect_phase():
+            return val("vs_effects_primaryPhase")
+
+        def start_effect(case, action, actor, pages):
+            """Action `action` by `actor` through the game's own entry for an actor's action (action_driver.c), run to the vsync where
+            its package's textures are up at `pages`: {image name: page} of the effect's images then (None if it did not get there)."""
+            started = game.call("action")["started"]
+            reply = game.call("action", id=action, actor=actor)
+            check(reply["accepted"], f"{case}: action {action} by actor {actor} accepted ({reply['why']})")
+            want = sum(1 << p for p in pages)
+            for _ in range(900):
+                game.run(1)
+                if val("vs_effects_loadedTextureSlots") & want == want and effect_phase() != 2:  # (past the texture loading)
+                    break
+            else:
+                seen = sorted(p for p in range(24, 32) if val("vs_effects_loadedTextureSlots") >> p & 1)
+                check(False, f"{case}: action {action} started ({game.call('action')['started'] > started}) and its textures up at {pages} "
+                             f"(held: {seen}; effect {val('vs_effects_actionRequest.effectId')}, phase {effect_phase()})")
+                return None
+            return {e["name"]: e["x"] // 64 + 16 * (e["y"] // 256) for e in game.call("images", allocations=True)["live"]
+                    if e["name"].startswith("effect.") and not e["retiring"]}
+
+        def end_effect(case):
+            """The effect ended as the game's last cue would leave it, and the game's own end run (see the module's notes)."""
+            for i in range(900):
+                if i >= 300 and effect_phase() == 5:  # (still waiting for its carrier's cues: ended as the last would leave it)
+                    game.store("vs_effects_startedTrackCount", val("vs_effects_trackCount"))
+                    game.store("vs_effects_primaryPhase", 4)
+                game.run(1)
+                if not val("vs_effects_loadedTextureSlots") & 0xFE000000:
+                    break
+            game.run(10)
+            left = [e["name"] for e in game.call("images", allocations=True)["live"] if e["name"].startswith("effect.")]
+            check(not val("vs_effects_loadedTextureSlots") & 0xFE000000 and not left,
+                  f"{case}: the effect ended: its pages given back, its images freed after the retirement frames (left: {left})")
+
+        def effects(variant):
+            """An effect's package textures over the enemies' texture pages (see the module's notes). variant: free (the lent pages free
+            but the effect's), full (every lent page held but the moved image's)."""
+            case = f"effects-{variant}"
+            spawned, pool = fill()
+            death = next((e for e in pool if names.get(e) == "Death"), pool[0] if pool else None)
+            x = spawn(death) if death is not None else None
+            r = record(x) if x else None
+            check(r is not None and r["texture"] == 20, f"{case}: {names.get(death)} spawned onto slot 20 ({r})")
+            if r is None:
+                return
+            spawned.append(x)
+            room_reservations = reservations()
+
+            def images():
+                return {s: (image_of(s), val(f"vs_render_legacyActorTextureSlots[{record(s)['texture']}].tpage")) for s in spawned}
+            first = {s: (name, words(e) if e else None, tpage) for s, ((name, e), tpage) in images().items()}
+            check(all(w for _, w, _ in first.values()), f"{case}: every enemy has its image ({ {s: k[0] for s, k in first.items()} })")
+
+            def unchanged(what, but=()):
+                for s, ((name, e), tpage) in images().items():
+                    if s not in but:
+                        check(e is not None and words(e) == first[s][1], f"{case}: {what}: {name or first[s][0]} keeps its texels (slot page {page_of(tpage)})")
+
+            def marks():
+                return [m for m in model_slots.mismatches(game)[0] if m.endswith(".lost")]
+
+            game.mark()
+            if variant == "free":
+                # 1. Bloody Sin (effect 128: pages 25-30), Death on slot 20 (page 31), the enemies on slots 4-11 (pages 10-11)
+                pages = start_effect(f"{case} Bloody Sin", BLOODY_SIN, x, BLOODY_SIN_PAGES)
+                check(pages == BLOODY_SIN_IMAGES, f"{case}: Bloody Sin's images by name at the pages its draws name ({pages})")
+                game.run(20)
+                shot(f"{case}-bloody-sin")
+                # (no menu opens while an action runs, so no shared sheet is placed over an effect's pages in play: Triangle does nothing)
+                game.press("triangle", vsyncs=3, settle=60)
+                opened = val("vs_battle_menuState.currentMenu") != 0x3F
+                check(not opened, f"{case}: Triangle opens no menu while Bloody Sin runs (menu {val('vs_battle_menuState.currentMenu'):#x})")
+                if opened:
+                    shot(f"{case}-menu-during-bloody-sin")
+                    from classic_parity import menu_close
+                    menu_close(game)
+                unchanged("Bloody Sin up")
+                check(slot20_page() == 31, f"{case}: slot 20 untouched by Bloody Sin (page {slot20_page()})")
+                healthy(f"{case}: Bloody Sin up", spawned)
+                end_effect(f"{case} Bloody Sin")
+                unchanged("after Bloody Sin")
+                check(reservations() == room_reservations, f"{case}: after Bloody Sin no lent page reserved ({reservations()})")
+                game.rewind()
+
+            # 2. Death's image moved to lent page 0x19 by the Quick Manual's sheet (the menus-free set-up)
+            from classic_parity import manual_open, manual_wait, menu_close, MANUAL_PAGE
+            manual_open(game)
+            game.press("circle", vsyncs=2, settle=2)
+            manual_wait(game, MANUAL_PAGE)
+            menu_close(game)
+            (d_name, d), _ = images()[x]
+            check(slot20_page() == 0x19 and d is not None and words(d) == first[x][1],
+                  f"{case}: {names[death]}'s image on lent page 0x19 after the manual ({slot20_page()}, {d_name})")
+            if slot20_page() != 0x19:
+                return
+            def on_lent():
+                return [(e["name"], e["x"] // 64 + 16 * (e["y"] // 256)) for e in game.call("images", allocations=True)["live"]
+                        if e["y"] >= 256 and e["w"] > 0 and 0x19 <= e["x"] // 64 + 16 <= 0x1E and not e["retiring"]]
+            print(f"{case}: after the manual, lent pages reserved {reservations()}, images on them {on_lent()}", flush=True)
+            held_by_test = [p for p in LENT if p != 0x19] if variant == "full" else []
+            for page in held_by_test:
+                if not val(f"vs_render_legacyTexturePageReservations[{page}]"):
+                    game.store(f"vs_render_legacyTexturePageReservations[{page}]", 6)
+            game.mark()
+            shot(f"{case}-before-effects")
+
+            def over_moved(what, action, images_want, moves, actor=None):
+                """`action` by Death, whose effect takes pages from 25: Death's image moves off them with its slot (moves), or gives its
+                place up, marked (one log line; the effect's texels where it was, as the original wrote over it)."""
+                lost_before = len(lost_lines())
+                pages = start_effect(f"{case} {what}", action, x if actor is None else actor, tuple(images_want.values()))
+                check(pages == images_want, f"{case}: {what}'s images by name at the pages its draws name ({pages})")
+                game.run(20)
+                tag = what.lower().replace(" ", "-")
+                shot(f"{case}-{tag}")
+                (n_name, n), _ = images()[x]
+                now = slot20_page()
+                if moves:
+                    check(now in LENT and now not in images_want.values() and n is not None and words(n) == first[x][1] and not marks(),
+                          f"{case}: {what}: {names[death]}'s image moved off the effect's pages with its slot (to page {now}), its texels "
+                          f"unchanged ({n_name})")
+                else:
+                    check(n is None and len(marks()) == 1 and len(lost_lines()) == lost_before + 1 and now in LENT,
+                          f"{case}: {what}: no lent page free, {names[death]}'s image gave its place up, marked ({marks()}; its slot on page "
+                          f"{now}; {lost_lines()[lost_before:]})")
+                unchanged(f"{what} up", but=(x,))
+                healthy(f"{case}: {what} up", spawned)
+                end_effect(f"{case} {what}")
+                game.run(20)
+                shot(f"{case}-after-{tag}")
+                if moves:
+                    unchanged(f"after {what}")
+                healthy(f"{case}: after {what}", spawned)
+
+            # 3. a two-page effect (action 55, effect 2: pages 25-26, as the attack's hit, effect 1, the commonest, which the driver's
+            # actor entry does not land): Death's image moves on to page 27 (free variant), or with
+            # every other lent page held gives its place up
+            over_moved("a two-page effect", SMALL, SMALL_IMAGES, variant == "free")
+            if variant == "free":
+                # 4. a spell (Solid Shock, effect 44: pages 25-27): the lent pages it leaves (28-30) lie under the shared images' homes
+                # (the help's, the card screens'), which a full-height image may not take, so Death's image gives its place up
+                game.rewind()
+                over_moved("Solid Shock", SOLID_SHOCK, SOLID_SHOCK_IMAGES, False)
+                # 5. Bloody Sin (effect 128: every lent page): the same
+                game.rewind()
+                over_moved("Bloody Sin over 0x19", BLOODY_SIN, BLOODY_SIN_IMAGES, False)
+
+            for page in held_by_test:
+                game.store(f"vs_render_legacyTexturePageReservations[{page}]", 0)
+            for s in list(spawned):
+                for _ in range(20):
+                    try:
+                        remove(s, case)
+                        break
+                    except Exception:  # (the last removal still under way)
+                        game.run(10)
+                spawned.remove(s)
+            settle_retired()
+            check(reservations() == room_reservations, f"{case}: the enemies released, no lent page left reserved ({reservations()}; "
+                                                       f"the room's {room_reservations})")
+            healthy(f"{case}: the enemies released", [])
+
         check(warp(game, *ROOM), f"the scene: zone {ROOM[0]} room {ROOM[1]}, no enemies")
         table = game.call("spawn_enemy", action="table")["table"]
         counts = texture_slot_counts(table)
@@ -447,6 +633,12 @@ def main():
         if "game_over" in cases:
             game_over()
             ran = True
+        for variant in ("free", "full"):
+            if f"effects-{variant}" in cases:
+                if ran:
+                    relaunch()
+                effects(variant)
+                ran = True
         for variant in ("full", "free"):  # (each moves the mark: a new process first)
             if f"menus-{variant}" in cases:
                 if ran:

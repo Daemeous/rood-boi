@@ -167,6 +167,14 @@ fn slotAt(x: c_int, y: c_int, w: c_int, h: c_int) ?Found {
 /// and its release find the image there), and the lent page is reserved while the image is in it. 0 when no slot holds an image there.
 export fn pc_model_image_moved(from_x: c_int, from_y: c_int, to_x: c_int, to_y: c_int, w: c_int, h: c_int) callconv(.c) c_int {
     const found = slotAt(from_x, from_y, w, h) orelse return 0;
+    // From a lent page (moved there earlier, now claimed by an effect's texture): the page goes back at once, so that the claimer's
+    // reservation takes it (vs_effects_updateEffectTextureLoading claims before it reserves); the image's words are already moved.
+    const home = slotPlace(found.what, found.slot).?;
+    const from_page = lentPage(from_x, from_y);
+    const reservations = pages.g.vs_render_legacyTexturePageReservations();
+    if ((pageX(pageWordOf(found.what, found.slot).*) != home.page_x or pageY(pageWordOf(found.what, found.slot).*) != home.page_y) and
+        from_page >= 0x19 and from_page <= 0x1E and psx.at(reservations, from_page).* == lent_value)
+        psx.at(reservations, from_page).* = 0;
     var j: c_int = 0;
     while (j < found.n and found.slot + j < count(found.what)) : (j += 1) {
         const word = pageWordOf(found.what, found.slot + j);

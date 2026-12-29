@@ -1120,11 +1120,17 @@ suites = ["image_table_smoke", "ctest", "image_digest_smoke"]
 paths = ["game/battle/model_images.zig", "game/battle/parse_shp.zig", "game/battle/parse_wep.zig", "game/battle/vs_content_releaseActorModel.zig",
          "game/battle/vs_content_releaseWeaponModel.zig", "pc/src/native_model/native_model.c",
          "pc/tests/model_slots.py", "pc/tests/model_images_smoke.py", "pc/tests/texture_slots_smoke.py"]
-suites = ["image_table_smoke", "model_images_smoke", "texture_slots_smoke"]
+suites = ["image_table_smoke", "model_images_smoke", "texture_slots_smoke", "texture_slots_effects_smoke"]
 # (native_model's header: the decoders' API, what no rule covered before and so the default set ran for; it keeps that set)
 [[rule]]
 paths = ["pc/src/native_model/native_model_formats.h"]
 suites = ["image_table_smoke", "model_images_smoke", "texture_slots_smoke", "@default"]
+
+# ---- the effects' package textures as images the host places (T5 A7-4): their loads and their release ----
+[[rule]]
+paths = ["game/battle/effect_images.zig", "game/battle/vs_effects_updateEffectTextureLoading.zig",
+         "game/battle/vs_effects_releaseEffectPackageResources.zig", "pc/tests/effect_images_smoke.py"]
+suites = ["image_table_smoke", "effect_images_smoke", "effect_images_retiring_smoke", "effect_images_chain_smoke", "texture_slots_smoke", "texture_slots_effects_smoke"]
 
 # ---- the texture memory's digest by name follows the placed images ----
 [[rule]]

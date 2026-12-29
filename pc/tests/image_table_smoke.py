@@ -19,7 +19,8 @@ marked (the table is game state). In the save room (the game's page retirements 
 frame is kept, and another whose place it still holds goes to the free place offered; at every stage the only images the host placed are the
 models' and weapons' textures ("model.<id>.texture", "weapon.<id>.texture": the save room and the fight have the models', by name; they are the
 texture slots whose count of users is above 0, both ways (model_slots.py), so none leaks and none is missing; the title's card
-sheet goes with its data; the screens that place images give them up as they close)."""
+sheet goes with its data; the screens that place images give them up as they close) and the effects' ("effect.<effect>.<n>", each in a
+page the effects hold: vs_effects_loadedTextureSlots)."""
 import argparse
 import fnmatch
 import os
@@ -79,8 +80,12 @@ def main():
         check(not missing, f"{name}: the loaders' names are owners (missing: {sorted(missing)})")
         placed = game.call("images", allocations=True)
         models = [image["name"] for image in placed["live"] if image["name"].startswith(("model.", "weapon."))]
-        others = [image["name"] for image in placed["live"] if not image["name"].startswith(("model.", "weapon."))]
-        check(placed["pinned"] > 0 and not others, f"{name}: the homes are pinned and the images placed are models' and weapons' textures (others: {others})")
+        others = [image["name"] for image in placed["live"] if not image["name"].startswith(("model.", "weapon.", "effect."))]
+        check(placed["pinned"] > 0 and not others, f"{name}: the homes are pinned and the images placed are models', weapons' and effects' textures (others: {others})")
+        held = game.value("vs_effects_loadedTextureSlots") & 0xFFFFFFFF
+        stray = [image["name"] for image in placed["live"] if image["name"].startswith("effect.") and not image["retiring"]
+                 and not held >> (image["x"] // 64 + 16 * (image["y"] // 256)) & 1]
+        check(not stray, f"{name}: every effect image lies in a page the effects hold (effect_images.zig; not: {stray})")
         if any(want.startswith("model.") for want in STAGES[name]):
             check(bool(models), f"{name}: the models drawn have their textures placed, by name ({models})")
         _, leaked, bare = model_slots.mismatches(game)

@@ -913,7 +913,16 @@ def suites(args, mode="egl"):
                  note="the texture memory's digest by name takes the placed images at each hash: equal states agree whenever the first hash ran; a freed image's word is in a digest")]
           if args.save.exists() else []),
         *([Suite("texture_slots_smoke", [PY, str(TESTS / "texture_slots_smoke.py"), "--card", str(args.save)], 600,
-                 note="T5 A7-3: a 2-slot texture never goes over a held 1-slot one, and the slot-20 fallback stays while an actor shares it; every enemy parsed with its own texels")]
+                 note="T5 A7-3: a 2-slot texture never goes over a held 1-slot one, and the slot-20 fallback stays while an actor shares it; every enemy parsed with its own texels"),
+           Suite("texture_slots_effects_smoke", [PY, str(TESTS / "texture_slots_smoke.py"), "--card", str(args.save), "--cases", "effects-free,effects-full"], 900,
+                 note="T5 A7-4: an effect's pages over an enemy's lent page: the enemy's image moves off with its slot, or with no lent page free gives its place up; nothing left")]
+          if args.save.exists() else []),
+        *([Suite("effect_images_smoke", ["env", "ROOD_EFFECT_IMAGES_PART=casts", PY, str(TESTS / "effect_images_smoke.py")], 900,  # (the default saves: event_seam_smoke, which the cast harness imports, reads the command line)
+                 note="T5 A7-4: every page the effects hold has its effect image, every effect image a page they hold; none left after a cast"),
+           Suite("effect_images_retiring_smoke", ["env", "ROOD_EFFECT_IMAGES_PART=retiring", PY, str(TESTS / "effect_images_smoke.py")], 900,
+                 note="T5 A7-4: a spell's pages asked for again while the last images there retire: placed exactly there, its own texels"),
+           Suite("effect_images_chain_smoke", ["env", "ROOD_EFFECT_IMAGES_PART=chain", PY, str(TESTS / "effect_images_smoke.py")], 900,
+                 note="T5 A7-4: spells chained on the first free frame, a rewind and a resumed state between a release and the reload")]
           if args.save.exists() else []),
         *([Suite("image_tenant_smoke", [PY, str(TESTS / "image_tenant_smoke.py"), "--card", str(args.save)], 300,
                  note="a shared image claims its home over a picture drawn by handle (Game Over's under the LOAD menu's card sheet): the picture moves to free pages, no fault")]

@@ -37,6 +37,12 @@ extern int pc_image_home_at(int i, const char** name, int* x, int* y, int* w, in
 extern pc_image pc_image_alloc(const char* name, int w, int h, pc_image_kind kind, int depth, int hint_x, int hint_y);
 extern pc_image pc_image_alloc_near(const char* name, int w, int h, pc_image_kind kind, int depth, int hint_x, int hint_y, const short* places, int n);
 extern void pc_image_free(pc_image image);
+/* pc_image_alloc_at: the same, exactly at (x, y), for a loader whose draws name the place by its word (an effect's page: game/battle/
+ * effect_images.zig): an image of the name retiring there, of the same size, kind and texel size, is kept; one retiring elsewhere is freed;
+ * images of other names retiring where it goes are written over (the original's load wrote over pages it had given up). A place a live
+ * image holds, or a live image of the name: a fault, as above. pc_image_fault: an image fault, named (fatal in a test run). */
+extern pc_image pc_image_alloc_at(const char* name, int w, int h, pc_image_kind kind, int depth, int x, int y);
+extern void pc_image_fault(const char* what, const char* name);
 /* pc_image_model_at: the model's or weapon's texture image (not retiring) whose place starts at (x, y), 0 for none: a texture slot's image
  * found by the place its slot names (game/battle/model_images.zig); given_up: instead the mark of one that gave its place up to a shared
  * image for lack of a lent page ("<name>.lost", of no width). pc_image_held: the placed image of that name, 0 for none (no fault: a name a
@@ -53,6 +59,9 @@ extern pc_image pc_image_held(const char* name);
  * title). pc_image_free_placed: every placed image, where the game frees all its pages
  * (vs_render_initializeTexturePages). */
 extern void pc_image_release_named(const char* name);
+/* pc_image_release_at: the same for the placed image whose name starts with `prefix` and whose place starts at (x, y): a loader that knows
+ * only the page it retires (vs_effects_releaseEffectPackageResources). */
+extern void pc_image_release_at(const char* prefix, int x, int y);
 extern void pc_image_free_named(const char* name);
 extern void pc_image_advance_retirements(void);
 extern void pc_image_free_placed(void);

@@ -2,6 +2,7 @@
 const common = @import("common");
 const psx = common.psx;
 const image = common.image;
+const effect_images = @import("effect_images.zig");
 const v = @import("views_6F014");
 const c = @import("c_6F014");
 
@@ -52,15 +53,15 @@ pub fn vs_effects_updateEffectTextureLoading() callconv(.c) c_int {
 
                 if (psx.at(&v.g.vs_effects_textureLoads().isClut, v.g.vs_effects_textureLoadIndex().*).* == 0) {
                     slot +%= 24;
+                    // ROOD_PC: a model's texture lent this page moves off it first, and gives the page back, so the reservation is the
+                    // effect's (effect_images.zig; the original's reservation failed there and its load wrote over the model's texture)
+                    effect_images.claim(@as(c_int, ctx.asset), slot);
                     _ = c.vs_render_reserveTexturePages(psx.conv(c_uint, slot), 1, 2);
                     // x86 shifts count by the low 5 bits.
                     const sh: u5 = @truncate(psx.conv(c_uint, slot));
                     v.g.vs_effects_loadedTextureSlots().* |= @bitCast(@as(c_uint, temp_s1) << sh);
-                    region.x = psx.conv(i16, (slot -% @divTrunc(slot, 16) *% 16) << 6);
-                    region.y = psx.conv(i16, @divTrunc(slot, 16) << 8);
-                    region.w = 64;
-                    region.h = 256;
-                    image.upload(&region, v.g.vs_effects_textureLoadBuffer().*, image.texture, "effects.texture");
+                    // ROOD_PC: the page's image, placed where the game reserved it (effect_images.zig)
+                    effect_images.place(@as(c_int, ctx.asset), slot, v.g.vs_effects_textureLoadBuffer().*);
                 } else {
                     region.x = 768;
                     region.y = psx.conv(i16, slot +% 240);

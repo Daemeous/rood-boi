@@ -27,7 +27,12 @@ pub extern fn pc_image_page_word_as(image: Image, x: c_int, y: c_int, depth: c_i
 /// place it used, until the draws carry handles), given up where it retires them, freed after its retirement frames.
 pub extern fn pc_image_alloc(name: [*c]const u8, w: c_int, h: c_int, kind: c_int, depth: c_int, hint_x: c_int, hint_y: c_int) Image;
 pub extern fn pc_image_alloc_near(name: [*c]const u8, w: c_int, h: c_int, kind: c_int, depth: c_int, hint_x: c_int, hint_y: c_int, places: [*c]const c_short, n: c_int) Image;
+/// pc_image_alloc_at: exactly at (x, y), what is retiring there written over (a loader whose draws name the place by its word);
+/// pc_image_fault: an image fault (fatal in a test run).
+pub extern fn pc_image_alloc_at(name: [*c]const u8, w: c_int, h: c_int, kind: c_int, depth: c_int, x: c_int, y: c_int) Image;
+pub extern fn pc_image_fault(what: [*c]const u8, name: [*c]const u8) void;
 pub extern fn pc_image_release_named(name: [*c]const u8) void;
+pub extern fn pc_image_release_at(prefix: [*c]const u8, x: c_int, y: c_int) void;
 pub extern fn pc_image_advance_retirements() void;
 pub extern fn pc_image_free_placed() void;
 pub extern fn pc_image_free(image: Image) void;

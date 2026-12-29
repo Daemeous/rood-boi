@@ -318,6 +318,37 @@ pc_image pc_image_alloc(const char* name, int w, int h, pc_image_kind kind, int 
 }
 /* (a model's or a weapon's texture: game/battle/model_images.zig) */
 static int pc_image_is_model(const char* name) { return strncmp(name, "model.", 6) == 0 || strncmp(name, "weapon.", 7) == 0; }
+/* (an effect's package texture: game/battle/effect_images.zig; drawn by its page's word, from data, never by handle) */
+static int pc_image_is_effect(const char* name) { return strncmp(name, "effect.", 7) == 0; }
+void pc_image_fault(const char* what, const char* name) { pc_image_fail(what, name); }
+pc_image pc_image_alloc_at(const char* name, int w, int h, pc_image_kind kind, int depth, int x, int y)
+{
+    char named[96];
+    const char* why = NULL;
+    int slot = name ? pc_image_live_slot(name) : -1;
+    pc_format(named, sizeof named, "%s (%d x %d at %d, %d)", name ? name : "(none)", w, h, x, y);
+    if (slot >= 0) {
+        if (pc_image_live[slot].retiring && pc_image_live[slot].x == x && pc_image_live[slot].y == y && pc_image_live[slot].w == w
+            && pc_image_live[slot].h == h && pc_image_live[slot].kind == kind && pc_image_live[slot].depth == depth) {
+            pc_image_live[slot].retiring = 0; /* (asked for again before its retirement ran out: kept, where it is: here) */
+            return pc_image_slot_handle(slot);
+        }
+        if (!pc_image_live[slot].retiring) {
+            pc_image_fail("an image of this name is placed already", named);
+            return 0;
+        }
+        pc_image_live[slot].live = 0, pc_image_live[slot].retiring = 0; /* (retiring elsewhere: its words are not these) */
+    }
+    /* Images still retiring where this one goes: written over now, as the original's load wrote over the page it had given up. */
+    for (int i = 0; i < PC_IMAGE_LIVE; ++i)
+        if (pc_image_live[i].live && pc_image_live[i].retiring && pc_image_live[i].w > 0 && x < pc_image_live[i].x + pc_image_live[i].w
+            && pc_image_live[i].x < x + w && y < pc_image_live[i].y + pc_image_live[i].h && pc_image_live[i].y < y + h)
+            pc_image_live[i].live = 0, pc_image_live[i].retiring = 0;
+    pc_image image = pc_image_place(name, w, h, kind, depth, x, y, &why);
+    if (!image)
+        pc_image_fail(why, named);
+    return image;
+}
 pc_image pc_image_model_at(int x, int y, int given_up)
 {
     for (int slot = 0; slot < PC_IMAGE_LIVE; ++slot)
@@ -345,6 +376,14 @@ void pc_image_release_named(const char* name)
     int slot = pc_image_live_slot(name);
     if (slot >= 0 && !pc_image_live[slot].retiring)
         pc_image_live[slot].retiring = 2;
+}
+void pc_image_release_at(const char* prefix, int x, int y)
+{
+    size_t n = strlen(prefix);
+    for (int slot = 0; slot < PC_IMAGE_LIVE; ++slot)
+        if (pc_image_live[slot].live && !pc_image_live[slot].retiring && pc_image_live[slot].x == x && pc_image_live[slot].y == y
+            && strncmp(pc_image_live[slot].name, prefix, n) == 0)
+            pc_image_live[slot].retiring = 2;
 }
 void pc_image_free_named(const char* name)
 {
@@ -431,12 +470,20 @@ static void pc_image_move_tenants(const pc_image_home* e, int models_only)
         if (!pc_image_live[slot].live || w <= 0 /* (a mark: no place) */ || !(x < e->x + e->w && e->x < x + w && y < e->y + e->h && e->y < y + h)
             || pc_image_is_shared(pc_image_live[slot].name) || (models_only && !pc_image_is_model(pc_image_live[slot].name)))
             continue;
+        if (pc_image_is_effect(pc_image_live[slot].name)) {
+            /* An effect's texture is drawn by its page's word, so a copy elsewhere would not be drawn: it gives its place up, the shared
+             * image's texels where it was, as the original's sheet went over it (its load asked for again, later, places it anew). */
+            pc_image_live[slot].live = 0, pc_image_live[slot].retiring = 0;
+            continue;
+        }
         int offset = x & 63, pages = (offset + w + 63) / 64;
         for (to = 0x19; to + pages - 1 <= 0x1F; ++to) {
             int page = to;
             while (page < to + pages && vs_render_legacyTexturePageReservations && vs_render_legacyTexturePageReservations[page] == 0)
                 ++page;
-            if (page == to + pages && y >= 256 && pc_image_room_for(slot, (to - 16) * 64 + offset, y))
+            int nx = (to - 16) * 64 + offset; /* (never onto the claimed place itself: an effect claims before it reserves) */
+            if (page == to + pages && y >= 256 && pc_image_room_for(slot, nx, y)
+                && !(nx < e->x + e->w && e->x < nx + w && y < e->y + e->h && e->y < y + h))
                 break;
         }
         int model = pc_image_is_model(pc_image_live[slot].name);
