@@ -335,6 +335,20 @@ no difference, vk_validation, frame_cost no worse, Windows, 4K captures). Each i
    glyphs are recorded and each is placed from its corners (RPC ui_upscale `recorded`, new); the neighbour's key in `draw_one` fails it
    (0 of 210) and ui_text_smoke and damage_numbers_smoke. build_compare --present --stream dialogue, ending, fight, menuf and map: 0
    frames differ, the same streams; the 4K captures at the owner's settings are identical.
+8. The stream digest by item. Each drawn item is hashed as its record (kind, corners, texels, colours, mode, window, area, flags,
+   placement, opacity, fade, sub-pixel, text tag), together with the state and native records. rood.classic's and the held packets keep
+   their words until B12. `build_compare --stream` and stream_smoke move to the new digest. Fail-before: a change in an item that leaves
+   its GP0 words the same (its opacity, anchor or screen flag) changes the new digest; the word digest misses it. Two runs of the same
+   build digest alike.
+   Done (12-28): `boot_runtime.c` `stream_item` hashes the drawn item (`draw_items.c` `pc_frame_drawing_item`, as `traced_place` placed
+   it) as two records: 0x200 its fields (kind, corners, flags and mode, palette and call, depth, corners, size, texels, colours, window,
+   native list, after and before, opacity, fade, anchor and its span, sub-pixel) and 0x201 what was resolved for it (wire, span shape,
+   text tag, placement, hidden, picture, sphere), with the modes it draws with and leaves as state words around them. The lowered words
+   are no longer read by the digest. Fail-before: a menu row's edge fade changed (255 to 247) with its words the same, in the main menu:
+   the word digest gives the same stream; the item digest differs (vsync 1814); each control run is alike. Proof: the pictures of dialogue
+   against the slice-6 head (build_compare --present): 0 frames differ (the stream differs, as a new digest must); ending, fight, menuf
+   and map through slice 7, whose pictures and stream equal 8's and whose pictures equal the slice-6 head's; in every compare the
+   control (a second run of the new build) gives the same stream.
 7. The lowering and the arena deleted: `lower_item` and `lower` as a draw path, the 20-word arena, `pc_draw_item_packet`, and chain 2 in
    `draw_packet`. Two readers still need packets until B12: rood.classic's claim and the classic capture. For them one function,
    `classic_items_as_words` in `classic_parity.c`, turns items into words. Its only callers are the claim (`immediate_build`'s packet),
@@ -342,11 +356,19 @@ no difference, vk_validation, frame_cost no worse, Windows, 4K captures). Each i
    the encoder's callers are counted and a new one fails. Every item-to-words reader named in the census (`lower_item`, `lower`,
    `pc_frame_lower`, `pc_frame_packet`, `immediate_of`, `pc_frame_command_item` and its two siblings) is checked absent. Fail-before: the
    rule fails on the slice-6 head and passes after.
-8. The stream digest by item. Each drawn item is hashed as its record (kind, corners, texels, colours, mode, window, area, flags,
-   placement, opacity, fade, sub-pixel, text tag), together with the state and native records. rood.classic's and the held packets keep
-   their words until B12. `build_compare --stream` and stream_smoke move to the new digest. Fail-before: a change in an item that leaves
-   its GP0 words the same (its opacity, anchor or screen flag) changes the new digest; the word digest misses it. Two runs of the same
-   build digest alike.
+   Done (12-28): the arena, `lower` / `lower_item`, `pc_frame_lower`, `pc_frame_packet`, `pc_frame_packet_words` and
+   `bubble_packet_words` are gone; the four item draws (`pc_draw_item_rect`, `_poly`, `_line`, `_native`) take only the item's key; the
+   popup is placed only from its items (`pc_ui_text_popup_place` and the walk's `next_packet` gone), and a draw item's precise corners
+   are found by its key. The vector bubbles' shape check reads the markers' items (a box's cells: `pc_frame_bubble_cells`) and decodes
+   only the game's own packets. Lint `item_encoder` 3 (a fourth caller fails: checked) and `item_lowering` 0 (21 on the slice-6 head).
+   build_compare --present --stream dialogue, ending, fight, menuf and map against slice 8: 0 frames differ, the same streams; against
+   the slice-6 head: 0 frames differ. ui_bubbles vector over rood.classic's frames: 10 verified, 0 mismatched. The 4K captures at the
+   owner's settings (the duke's bubble, the save room) are identical. frame_cost_smoke, two runs each, ms a vsync (field, sphere,
+   status): slice 6 1.73, 2.53, 1.06; slice 8 1.80, 2.58, 1.00; slice 7 1.71, 2.60, 1.01: no change beyond the run-to-run spread
+   (up to 0.3 ms).
+   Landed as one landing, 8 first, then 7: until 8 the digest took the lowered words, so 7 could not delete their last reader before 8
+   moved it; and the new digest cannot be compared with the old one, so 8 is proven by the pictures against the slice-6 head, then 7
+   by the same pictures and the same stream against 8.
 
 After B9, `commands()` decodes only rood.classic's emitted packets and the classic layer's held ones; B12 retires both.
 

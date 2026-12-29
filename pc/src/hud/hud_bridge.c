@@ -3758,7 +3758,7 @@ static int immediate_packets_drawn(const pc_hud_classic_cmd* cmds, int n, int ki
                 entry->at = (unsigned short)count;
                 for (int index = first + made - 1; index >= first; --index) {
                     unsigned words[3][16];
-                    int lengths[3], parts = pc_frame_lower(index, words, lengths);
+                    int lengths[3], parts = classic_items_as_words(index, words, lengths);
                     for (int part = 0; part < parts; ++part) {
                         if (entry->words + lengths[part] >= PC_CLASSIC_PACKET_WORDS)
                             break;

@@ -1,8 +1,7 @@
 #include "view.h"
-/* The sky (T24, pc/docs/plans/2026-12-05-t24-effects.md): included by draw_items.c, after lower() and draw_one().
+/* The sky (T24, pc/docs/plans/2026-12-05-t24-effects.md): included by draw_items.c, after draw_one().
  *
- * The game says which sky the room shows and what drives it: the gradient sphere's five ring colours and the camera's rotation, the flat
- * backdrop's tint, the panorama's tiles, scroll and roll. It makes one draw item (PC_ITEM_SKY) and no polygon. The renderer owns the
+ * The game says which sky the room shows and what drives it: the gradient sphere's five ring colours and the camera's rotation, the panorama's tiles, scroll and roll. It makes one draw item (PC_ITEM_SKY) and no polygon. The renderer owns the
  * geometry: the dome's vertices and triangles are data (pc/assets/environment/sky_dome.txt), turned by the camera's rotation here, at the
  * frame's draw; the panorama's tile grid is laid out here. The polygons are made at draw time from the state and handed on as the typed
  * items the walk draws (anchors, mode tracking and order as the game's own items had them: the picture is the one the game built), so a
@@ -206,13 +205,10 @@ static int sky_build_panorama(const pc_sky_state* s, pc_item* out, int max)
 }
 
 /* Draws the sky item: its polygons made from the state and drawn, last made first (the order a run of items at one depth drew in). */
-static uint32_t* sky_arena;
 static void draw_sky(int* mode, unsigned* window)
 {
     static pc_item list[SKY_TILES + SKY_DOME_TRIS + 2];
     int n = 0, max = (int)(sizeof list / sizeof list[0]);
-    if (!sky_arena && !(sky_arena = malloc((size_t)max * STRIDE * sizeof *sky_arena)))
-        return;
     switch (sky_now.kind) {
     case SKY_SPHERE:
         n = sky_build_sphere(&sky_now, list, max);
@@ -229,7 +225,7 @@ static void draw_sky(int* mode, unsigned* window)
     for (int k = n - 1; k >= 0; k--) {
         if (projected)
             place_view_overlay(&list[k], PC_LAYER_WORLD);
-        draw_one(&list[k], sky_arena + (size_t)k * STRIDE, mode, window, -1);
+        draw_one(&list[k], mode, window, -1);
     }
 }
 

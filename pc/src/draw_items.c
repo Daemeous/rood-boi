@@ -723,10 +723,10 @@ static const void* sites[SITES];
 
 /* boot_runtime.c: a primitive drawn from its item's fields as a member of an ordering table, with the draw modes the item sets before and
  * after it (B9 S3-S5: draw_one). */
-extern void pc_draw_item_line(void* packet, const void* key, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails);
-extern void pc_draw_item_native(void* packet, const void* key, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails);
-extern void pc_draw_item_poly(void* packet, const void* key, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails);
-extern void pc_draw_item_rect(void* packet, const void* key, int x, int y, unsigned wh, unsigned uv, unsigned rgb, unsigned code, const unsigned* lead, int leads,
+extern void pc_draw_item_line(const void* key, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails);
+extern void pc_draw_item_native(const void* key, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails);
+extern void pc_draw_item_poly(const void* key, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails);
+extern void pc_draw_item_rect(const void* key, int x, int y, unsigned wh, unsigned uv, unsigned rgb, unsigned code, const unsigned* lead, int leads,
     const unsigned* tail, int tails);
 /* boot_runtime.c: the draw state an item sets, applied as it is (B9 S2: draw_one). */
 extern void pc_draw_state_mode(unsigned mode);
@@ -778,7 +778,6 @@ void pc_frame_restored(void)
 }
 const float* pc_frame_drawing_sub; /* the item being drawn's sub-pixel place (pc_item sub; boot_runtime.c), NULL none */
 
-#define STRIDE 20 /* words per item in the packet arena: a mode packet (2) and the primitive (at most 15) */
 
 
 /* ---- The item census (RPC item_census; pc/tools/effect_census.py): which game code made the frame's items ----
@@ -1778,17 +1777,6 @@ int pc_frame_sites(int on, int reset, const void*** list, int* peak_items)
     return sites_count;
 }
 
-/* ---- the lowering: an item as the GP0 packet the game used to write ---- */
-
-static uint32_t* arena;
-
-static const void* pc_frame_packet(int index)
-{
-    if (!arena && !(arena = malloc((size_t)ITEMS * STRIDE * sizeof *arena)))
-        return NULL;
-    return arena + (size_t)index * STRIDE;
-}
-
 void pc_frame_group(int first, int count)
 {
     for (int i = first; i < first + count && i < pc_item_frame.count; i++) /* (the run's first index: the frame's state only) */
@@ -1896,24 +1884,6 @@ int pc_frame_marker_span(const void* start, const void* end, const void** lo, co
     return 1;
 }
 
-static int bubble_packet_words(const pc_item* host, unsigned* out, int max); /* bubble_native.inc */
-int pc_frame_packet_words(int index, unsigned* out, int max)
-{
-    unsigned words[3][16];
-    const frame_list* f = view();
-    if (index >= 0 && index < f->count && f->item[index].kind == PC_ITEM_BUBBLE)
-        return bubble_packet_words(&f->item[index], out, max);
-    int lengths[3], n = 0, packets = pc_frame_lower(index, words, lengths);
-    for (int k = 0; k < packets; k++) {
-        if (n + 1 + lengths[k] > max)
-            break;
-        out[n++] = (unsigned)lengths[k] << 24;
-        memcpy(out + n, words[k], (size_t)lengths[k] * sizeof words[k][0]);
-        n += lengths[k];
-    }
-    return n;
-}
-
 void pc_frame_restyle(int first, int count, int mode, int clut, int semi)
 {
     for (int i = first; i < first + count && i < pc_item_frame.count; i++) {
@@ -1929,7 +1899,7 @@ pc_item* pc_frame_item(int index)
 {
     return index >= 0 && index < pc_item_frame.count ? &pc_item_frame.item[index] : NULL;
 }
-/* (the item's slot in the game's list: the same item whatever list the draw reads it from, and wherever the lowering's arena lies) */
+/* (the item's slot in the game's list: the same item whatever list the draw reads it from) */
 const void* pc_frame_item_key(int index)
 {
     return index >= 0 && index < ITEMS ? (const void*)&pc_item_frame.item[index] : NULL;
@@ -1987,8 +1957,8 @@ static int layer_enabled(pc_view_layer layer)
 }
 
 /* The anchor (and opacity) an item draws with are its own fields: a range of items sets them on its items, the innermost range
- * (the fewest items) winning, as the smallest range of packets did. They used to be ranges of the item arena's addresses in
- * the hardware path's tables, which outlived the frame whose items they named.
+ * (the fewest items) winning, as the smallest range of packets did. They used to be ranges of addresses in the hardware
+ * path's tables, which outlived the frame whose items they named.
  *
  * A range used to place its items only on a layer the settings enabled, so the item list (the game's memory: a rewind or a state
  * file puts it back) held what the settings were. Now place_items runs the same rule for every combination of the settings at
@@ -2143,6 +2113,7 @@ pc_view_placement pc_frame_immediate_placement(void)
 
 /* Items [first, end) drawn at `opacity` (16.16: 0x10000 opaque), as the packets of a range were (the last range to name an item wins). */
 int pc_frame_drawing_hidden; /* the item being drawn is PC_ITEM_HW_HIDDEN (boot_runtime.c) */
+const pc_item* pc_frame_drawing_item; /* the item being drawn, as placed (draw_one), else NULL: the stream digest hashes it (boot_runtime.c) */
 const float* pc_frame_drawing_span; /* the item being drawn's fill shape (boot_runtime.c), NULL none */
 const float* pc_frame_drawing_wire; /* the item being drawn's unrounded line ends (boot_runtime.c), NULL none */
 int pc_frame_drawing_sphere;
@@ -2225,15 +2196,10 @@ static uint32_t rgb_word(const pc_item* it, int i)
 {
     return (uint32_t)it->rgb[i][0] | (uint32_t)it->rgb[i][1] << 8 | (uint32_t)it->rgb[i][2] << 16;
 }
-static uint32_t xy_word(const pc_item* it, int i)
-{
-    return (uint16_t)it->x[i] | (uint32_t)(uint16_t)it->y[i] << 16;
-}
-
 /* ui_traced.c: where a textured quad of the end screen's pictures is drawn, as the font lays them out (1: box x, y, w, h, u, v,
  * 0 x 0 not drawn; 0: as it is), the quad of the record's call its item names (`call`), and the picture it is set in the font for
  * (lowered_picture: 1 + its id, 0 none; drawn with it: pc_frame_drawing_picture). Only as drawn (draw_one): the items, and their
- * words as the parity walker, the packet capture and pc_frame_packet_words read them, keep the game's places. */
+ * words as the classic layer encodes them (classic_items_as_words), keep the game's places. */
 extern int pc_ui_traced_place(int call, unsigned page_word, int x, int y, int w, int h, int u, int v, int box[6], int* picture)
     __attribute__((weak));
 extern void pc_ui_traced_area(int call, int* top, int* bottom) __attribute__((weak));
@@ -2257,92 +2223,6 @@ static const pc_item* traced_place(const pc_item* it, pc_item* moved)
         moved->u[i] = (unsigned char)(box[4] + (right ? box[2] : 0)), moved->v[i] = (unsigned char)(box[5] + (bottom ? box[3] : 0));
     }
     return moved;
-}
-
-/* The words of `it` at `p` (after a tag word); returns how many. drawn: as draw_one draws it (`it` placed by traced_place there), its
- * primitive alone (draw_one applies the state it sets: a state item is never lowered drawn), else as the game placed it, state words
- * included. */
-static unsigned lower(const pc_item* it, uint32_t* p, int drawn)
-{
-    unsigned n = 0;
-    uint32_t semi = it->flags & PC_ITEM_SEMI ? 2u : 0u, raw = it->flags & PC_ITEM_RAW ? 1u : 0u;
-    if ((it->flags & PC_ITEM_BRACKET) && !drawn) /* (dither off: a textured polygon's page is in its own words) */
-        p[n++] = 0xe1000000u | (it->kind == PC_ITEM_LINE ? it->mode & 0x1ffu : 0u);
-    switch (it->kind) {
-    case PC_ITEM_MODE_SET:
-        if (it->mode != PC_ITEM_INHERIT) /* (INHERIT: a texture window alone) */
-            p[n++] = 0xe1000000u | it->mode;
-        break;
-    case PC_ITEM_NATIVE:
-        p[n++] = it->verts ? PC_NATIVE_TRANSLUCENT_MARKER : PC_NATIVE_MARKER;
-        p[n++] = it->native_list & 0xffffffu;
-        if (it->verts) {
-            p[n++] = (uint32_t)it->native_first & 0xffffffu;
-            p[n++] = (uint32_t)it->native_count & 0xffffffu;
-        }
-        break;
-    case PC_ITEM_COPY: /* (the words SetDrawMove wrote) */
-        p[n++] = 0x01000000u;
-        p[n++] = 0x80000000u;
-        p[n++] = xy_word(it, 0);
-        p[n++] = xy_word(it, 1);
-        p[n++] = (uint16_t)it->w | (uint32_t)(uint16_t)it->h << 16;
-        break;
-    case PC_ITEM_MASK:
-        p[n++] = 0xe6000000u | (it->x[0] ? 1u : 0u);
-        break;
-    case PC_ITEM_AREA: {
-        int top = it->y[0], bottom = it->y[0] + it->h - 1;
-        p[n++] = 0xe3000000u | ((uint32_t)top & 0x3ffu) << 10 | ((uint32_t)it->x[0] & 0x3ffu);
-        p[n++] = 0xe4000000u | ((uint32_t)bottom & 0x3ffu) << 10 | ((uint32_t)(it->x[0] + it->w - 1) & 0x3ffu);
-        if (it->flags & PC_ITEM_OFFSET)
-            p[n++] = 0xe5000000u | ((uint32_t)it->y[1] & 0x7ffu) << 11 | ((uint32_t)it->x[1] & 0x7ffu);
-        break;
-    }
-    case PC_ITEM_LINE:
-        if (it->flags & PC_ITEM_SHADED) {
-            p[n++] = rgb_word(it, 0) | (0x50u | semi) << 24;
-            p[n++] = xy_word(it, 0);
-            p[n++] = rgb_word(it, 1);
-            p[n++] = xy_word(it, 1);
-            break;
-        }
-        p[n++] = rgb_word(it, 0) | (0x40u | semi) << 24;
-        p[n++] = xy_word(it, 0);
-        p[n++] = xy_word(it, 1);
-        break;
-    case PC_ITEM_TILE:
-        p[n++] = rgb_word(it, 0) | (0x60u | semi) << 24;
-        p[n++] = xy_word(it, 0);
-        p[n++] = (uint16_t)it->w | (uint32_t)(uint16_t)it->h << 16;
-        break;
-    case PC_ITEM_SPRITE:
-        p[n++] = rgb_word(it, 0) | (0x64u | semi | raw) << 24;
-        p[n++] = xy_word(it, 0);
-        p[n++] = it->u[0] | (uint32_t)it->v[0] << 8 | (uint32_t)it->clut << 16;
-        p[n++] = (uint16_t)it->w | (uint32_t)(uint16_t)it->h << 16;
-        break;
-    case PC_ITEM_SCREEN: /* (a screen quad lowers as the flat polygon it is: what the renderer does with it is its attribute) */
-    case PC_ITEM_POLY: {
-        int quad = it->verts == 4, textured = (it->flags & PC_ITEM_TEXTURED) != 0, shaded = (it->flags & PC_ITEM_SHADED) != 0;
-        uint32_t code = 0x20u | raw | semi | (textured ? 4u : 0u) | (quad ? 8u : 0u) | (shaded ? 0x10u : 0u);
-        for (int i = 0; i < (quad ? 4 : 3); i++) {
-            if (i == 0)
-                p[n++] = rgb_word(it, 0) | code << 24;
-            else if (shaded)
-                p[n++] = rgb_word(it, i);
-            p[n++] = xy_word(it, i);
-            if (textured)
-                p[n++] = it->u[i] | (uint32_t)it->v[i] << 8 | (i == 0 ? (uint32_t)it->clut << 16 : i == 1 ? (uint32_t)it->mode << 16 : 0u);
-        }
-        break;
-    }
-    }
-    if ((it->flags & PC_ITEM_BRACKET) && !drawn)
-        p[n++] = 0xe1000200u;
-    if ((it->flags & PC_ITEM_AFTER) && !drawn)
-        p[n++] = 0xe1000000u | it->after;
-    return n;
 }
 
 /* Items [first, first + count) in draw order: larger depth first, then the later submission first. */
@@ -2377,39 +2257,15 @@ int pc_frame_order(int first, int count, int unplaced, int* out, int max)
     return m;
 }
 
-/* The packets an item stands for: its texture window and draw mode words, then its primitive. */
-static int lower_item(const pc_item* it, unsigned words[3][16], int lengths[3])
-{
-    uint32_t tmp[16];
-    unsigned n, packets = 0;
-    if (it->kind == PC_ITEM_NONE)
-        return 0;
-    n = lower(it, tmp, 0);
-    if (it->flags & PC_ITEM_WINDOW) {
-        words[packets][0] = 0xe2000000u | pc_tex_window_e2(it->tw); /* (the box as the PS1's E2 word: tex_window.h) */
-        lengths[packets++] = 1;
-    }
-    if (it->kind == PC_ITEM_POLY && (it->flags & PC_ITEM_TEXTURED) && (it->flags & PC_ITEM_BEFORE)) {
-        words[packets][0] = 0xe1000000u | it->before;
-        lengths[packets++] = 1;
-    } else if (it->kind != PC_ITEM_AREA && it->kind != PC_ITEM_MODE_SET && it->kind != PC_ITEM_MASK && it->kind != PC_ITEM_COPY && it->kind != PC_ITEM_NATIVE && it->mode != PC_ITEM_INHERIT && !(it->flags & PC_ITEM_BRACKET)
-        && !(it->kind == PC_ITEM_POLY && (it->flags & PC_ITEM_TEXTURED))) {
-        words[packets][0] = 0xe1000000u | it->mode;
-        lengths[packets++] = 1;
-    }
-    memcpy(words[packets], tmp, n * sizeof tmp[0]);
-    lengths[packets++] = (int)n;
-    return (int)packets;
-}
-
-int pc_frame_lower(int index, unsigned words[3][16], int lengths[3])
+/* Item `index` of the list reads see (pc_frame_view_last), NULL out of range. */
+const pc_item* pc_frame_view_item(int index)
 {
     const frame_list* f = view();
-    if (index < 0 || index >= f->count || f->item[index].kind == PC_ITEM_BUBBLE || f->item[index].kind == PC_ITEM_PRIM) /* (a bubble's part, or a batch of cells, is many: pc_frame_packet_words) */
-        return 0;
-    return lower_item(&f->item[index], words, lengths);
+    return index >= 0 && index < f->count ? &f->item[index] : NULL;
 }
 
+/* classic_parity.c: an item as the words the game wrote (for rood.classic's claim: the packet below) */
+extern int classic_items_as_words(int index, unsigned words[3][16], int lengths[3]) __attribute__((weak));
 static unsigned immediate_packet[1 + 8 * 48];
 /* The packet of the items from `first`; the key of the last item it holds a primitive of (NULL: none), and in commands[k] (when not NULL, up
  * to `room` of them) that of the last up to item first + k. */
@@ -2418,7 +2274,7 @@ static const void* immediate_build(int first, const void** commands, int room)
     unsigned words[3][16];
     int lengths[3], n = 0, last = -1;
     for (int i = first; i < pc_item_frame.count; i++) {
-        int packets = pc_frame_lower(i, words, lengths);
+        int packets = classic_items_as_words ? classic_items_as_words(i, words, lengths) : 0;
         for (int k = 0; k < packets && n + lengths[k] <= 8 * 48; k++) {
             memcpy(immediate_packet + 1 + n, words[k], (size_t)lengths[k] * sizeof words[k][0]);
             last = i;
@@ -2562,7 +2418,7 @@ void pc_frame_immediate(int first)
 
 /* Draws a run. `mode` is the draw mode the GPU is in; a packet sets it only when an item needs another
  * (a textured polygon sets its page itself, as it did). */
-/* One item lowered at `at` of the arena and drawn; `mode` and `window` are the draw mode and texture window the GPU is in. */
+/* One item drawn from its fields; `mode` and `window` are the draw mode and texture window the GPU is in. */
 extern void pc_draw_area_background(pc_view_background background) __attribute__((weak));
 /* The key of a composite item's cell that has no slot of its own (draw_one: index -1): not an item (pc_frame_key_item -1), the same for
  * every such cell. Nothing is registered under it, so no registry needs to tell the cells apart; the replay's keyed flag only asks
@@ -2578,7 +2434,7 @@ unsigned long long pc_frame_undrawn(int reset)
         undrawn = 0;
     return n;
 }
-static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* window_in, int index)
+static void draw_one(const pc_item* it, int* mode_in, unsigned* window_in, int index)
 {
     if (it->kind == PC_ITEM_BACKGROUND) {
         if (pc_draw_area_background)
@@ -2655,29 +2511,29 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
             pc_draw_state_mode(tail[k]);
     } else {
         pc_item moved;
-        const pc_item* placed = traced_place(it, &moved); /* (the end screen's quads where the font lays them out: lowered and drawn so) */
-        unsigned words = lower(placed, at + 3, 1);
+        const pc_item* placed = traced_place(it, &moved); /* (the end screen's quads where the font lays them out: drawn so) */
         /* (its key: the item's slot in the game's list (a talk bubble's cell: its box's); a cell of the sky, the weather or an effect's
          * batch (index -1) has none of its own, and takes cell_key, which is not an item: no registry holds it) */
         const void* key = index >= 0 ? pc_frame_item_key(index) : &cell_key;
         pc_frame_drawing_picture = lowered_picture;
-        at[2] = words << 24;
         pc_frame_drawing_hidden = (it->flags & PC_ITEM_HW_HIDDEN) != 0 || (index >= 0 && index == ui_published_item);
-        if (it->kind == PC_ITEM_POLY || it->kind == PC_ITEM_SCREEN) /* (drawn from its fields: its words are a key and the digest's) */
-            pc_draw_item_poly(at + 2, key, placed, lead, leads, tail, tails);
-        else if (it->kind == PC_ITEM_TILE || it->kind == PC_ITEM_SPRITE) { /* (drawn from its fields: its words are a key and the digest's) */
+        pc_frame_drawing_item = placed;
+        if (it->kind == PC_ITEM_POLY || it->kind == PC_ITEM_SCREEN)
+            pc_draw_item_poly(key, placed, lead, leads, tail, tails);
+        else if (it->kind == PC_ITEM_TILE || it->kind == PC_ITEM_SPRITE) {
             const int sprite = it->kind == PC_ITEM_SPRITE;
             const unsigned code = (sprite ? 0x64u : 0x60u) | (it->flags & PC_ITEM_SEMI ? 2u : 0u) | (sprite && (it->flags & PC_ITEM_RAW) ? 1u : 0u);
-            pc_draw_item_rect(at + 2, key, it->x[0], it->y[0], (uint16_t)it->w | (uint32_t)(uint16_t)it->h << 16,
+            pc_draw_item_rect(key, it->x[0], it->y[0], (uint16_t)it->w | (uint32_t)(uint16_t)it->h << 16,
                 sprite ? it->u[0] | (uint32_t)it->v[0] << 8 | (uint32_t)it->clut << 16 : 0u, rgb_word(it, 0), code, lead, leads, tail, tails);
         } else if (it->kind == PC_ITEM_LINE)
-            pc_draw_item_line(at + 2, key, placed, lead, leads, tail, tails);
+            pc_draw_item_line(key, placed, lead, leads, tail, tails);
         else if (it->kind == PC_ITEM_NATIVE)
-            pc_draw_item_native(at + 2, key, placed, lead, leads, tail, tails);
+            pc_draw_item_native(key, placed, lead, leads, tail, tails);
         else
             ++undrawn; /* (none: draw_run draws the composite kinds' cells) */
     }
     pc_frame_drawing_hidden = 0;
+    pc_frame_drawing_item = NULL;
     pc_frame_drawing_picture = 0;
     pc_frame_drawing_placement.geometry = PC_VIEW_UNPLACED;
     pc_frame_drawing_opacity = -1;
@@ -2914,8 +2770,6 @@ static void draw_run(int first, int count)
     uint64_t keys[ITEMS];
     int n = ordered(first, count, keys), mode = -1;
     unsigned window = ~0u; /* (the texture window's box word the GPU is in, when an item set it) */
-    if (!arena && !(arena = malloc((size_t)ITEMS * STRIDE * sizeof *arena)))
-        return;
     for (int k = 0; k < n; k++) {
         int index = (int)(0xffffffffu - (uint32_t)keys[k]);
         const int published = !pc_frame_drawing_immediate && ui_walk_item(index); /* (a draw at once: no record holds its items; one that takes
@@ -2927,7 +2781,7 @@ static void draw_run(int first, int count)
             if (published && !pc_item_frame.item[index].verts)
                 continue;
             photo_effect_submit(&pc_item_frame.item[index]);
-            draw_bubble(&pc_item_frame.item[index], arena + (size_t)index * STRIDE, &mode, &window, index);
+            draw_bubble(&pc_item_frame.item[index], &mode, &window, index);
             pc_hwc_photo_effect_end();
             continue;
         }
@@ -2950,7 +2804,7 @@ static void draw_run(int first, int count)
         const pc_item* item = &pc_item_frame.item[index];
         if (item->photo_layer)
             photo_effect_submit(item);
-        draw_one(item, arena + (size_t)index * STRIDE, &mode, &window, index);
+        draw_one(item, &mode, &window, index);
         if (item->photo_layer)
             pc_hwc_photo_effect_end();
     }

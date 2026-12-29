@@ -107,6 +107,11 @@ int pc_classic_walk(const pc_classic_walker* walker, const unsigned* head, const
 /* ROOD_CLASSIC_ITEMS=1 (dev): the claims of sites the game draws as packets draw as items too, so a display
  * comparison with it on and off covers the packets-to-items path (build_compare.py --new-env). */
 int pc_classic_force_items(void);
+/* Item `index` (draw_items.h pc_frame_view_item) as the packets the game wrote for it, up to three (a texture window, a draw mode, then
+ * the primitive; a polygon that carries its page has no mode packet): the payload words of packet k in words[k] (at most 16), how many
+ * in lengths[k]; returns the number of packets (0 for a bubble's part or a batch of cells). The one encoder of items into words, for
+ * rood.classic's claim and the classic capture until B12; nothing draws from them. */
+int classic_items_as_words(int index, unsigned words[3][16], int lengths[3]);
 void pc_classic_items_note(int converted, int type);
 /* The items of [first, end) that no marker places in a table (a frame with no ordering table: ENDING's), in
  * drawing order, as the packets they lower to. Items a marker places are read by the walks, where the marker is. */

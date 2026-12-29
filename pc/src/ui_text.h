@@ -348,11 +348,9 @@ float pc_ui_text_scale(void);
 /* The stored UI text scale alone (ui_text_popup_scale), without the Interface size: what a panel shows and sets. */
 float pc_ui_text_scale_stored(void);
 void pc_ui_text_set_scale(float scale);
-/* boot_polygons.inc: a 2D quad's corners (xy: 0 1 / 2 3, the packet's pixels)
- * moved to the UI text scale when its packet (`tag`: the ordering table's
- * packet, its successors through `next`) is a popup digit; 0 otherwise. */
-int pc_ui_text_popup_place(const uint32_t* tag, const uint32_t* (*next)(const uint32_t*), float xy[8]);
-int pc_ui_text_popup_place_item(int item, float xy[8]); /* the same for a draw item's quad */
+/* boot_gpu_polygons.inc: a draw item's quad's corners (xy: 0 1 / 2 3, in pixels without the drawing offset) moved to the UI text scale
+ * when the item (`item`: its index; the pieces after it are the quads made before it) is a popup digit; 0 otherwise. */
+int pc_ui_text_popup_place_item(int item, float xy[8]);
 typedef struct {
     long regions, failed; /* regions drawn from a font / that fell back to the original */
     long labels;          /* of those regions, fixed labels (text baked into images) */

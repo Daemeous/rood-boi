@@ -215,6 +215,7 @@ static int bubble_build(const pc_item* host, pc_item* out, int max)
 }
 
 #define BUBBLE_MAX_ITEMS (BUBBLE_STAGE * 5)
+_Static_assert(BUBBLE_MAX_ITEMS == PC_FRAME_BUBBLE_CELLS, "draw_items.h PC_FRAME_BUBBLE_CELLS");
 /* The host item's range fields (anchor, opacity, fade, the sub-pixel place) a made item draws with. */
 static void bubble_inherit(pc_item* it, const pc_item* host)
 {
@@ -226,8 +227,8 @@ static void bubble_inherit(pc_item* it, const pc_item* host)
     it->has_sub = host->has_sub, memcpy(it->sub, host->sub, sizeof it->sub);
 }
 
-/* Draws a box's part: its cells' items, the last made first as the walk draws items of one slot, each lowered at `at`. */
-static void draw_bubble(const pc_item* host, uint32_t* at, int* mode, unsigned* window, int index)
+/* Draws a box's part: its cells' items, the last made first as the walk draws items of one slot. */
+static void draw_bubble(const pc_item* host, int* mode, unsigned* window, int index)
 {
     if (!host->verts) /* (a dialogue box's terminal: the presenter draws its close) */
         return;
@@ -235,27 +236,16 @@ static void draw_bubble(const pc_item* host, uint32_t* at, int* mode, unsigned* 
     int n = bubble_build(host, list, BUBBLE_MAX_ITEMS);
     for (int k = n - 1; k >= 0; k--) {
         bubble_inherit(&list[k], host);
-        draw_one(&list[k], at, mode, window, index);
+        draw_one(&list[k], mode, window, index);
     }
 }
 
-/* The packets a box's part stands for, in the order they were added (the vector bubbles check them against the shape): `max` words. */
-static int bubble_packet_words(const pc_item* host, unsigned* out, int max)
+/* The cells box item `index` (pc_frame_view_item) is drawn as, in the order they were added (the vector bubbles check them against the
+ * shape): at most `max`; how many (0: not a box). */
+int pc_frame_bubble_cells(int index, pc_item* out, int max)
 {
-    static pc_item list[BUBBLE_MAX_ITEMS];
-    int n = bubble_build(host, list, BUBBLE_MAX_ITEMS), words = 0;
-    for (int k = 0; k < n; k++) {
-        unsigned w[3][16];
-        int lengths[3], packets = lower_item(&list[k], w, lengths);
-        for (int p = 0; p < packets; p++) {
-            if (words + 1 + lengths[p] > max)
-                return words;
-            out[words++] = (unsigned)lengths[p] << 24;
-            memcpy(out + words, w[p], (size_t)lengths[p] * sizeof w[p][0]);
-            words += lengths[p];
-        }
-    }
-    return words;
+    const pc_item* host = pc_frame_view_item(index);
+    return host && host->kind == PC_ITEM_BUBBLE ? bubble_build(host, out, max) : 0;
 }
 
 int pc_bubble_json(char* out, int size)

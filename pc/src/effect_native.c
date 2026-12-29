@@ -342,7 +342,7 @@ void pc_platform_shadows_end(const void* start, const void* end)
         const void *lo, *hi;
         uint32_t list = frame_list_current(platform_list, platform_serial) ? platform_list : 0;
         pc_hw_effect_packets(start, end, list);
-        if (pc_frame_marker_span(start, end, &lo, &hi)) /* (the squares are draw items: their lowered packets) */
+        if (pc_frame_marker_span(start, end, &lo, &hi)) /* (the squares are draw items: their keys) */
             pc_hw_effect_packets(lo, hi, list);
     }
 }
@@ -416,7 +416,7 @@ static int collecting;
 static uint32_t camera_serial = ~0u;
 static int camera_ok;
 
-/* The markers in [start, end) and the lowered packets of their items covered by `list` (0: drawn as they are). */
+/* The markers in [start, end) and the keys of their items covered by `list` (0: drawn as they are). */
 static void effect_items(const void* start, const void* end, uint32_t list)
 {
     const void *lo, *hi;

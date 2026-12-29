@@ -85,9 +85,8 @@ static unsigned polygon_command(const uint32_t* p, unsigned available)
     polygon_draw(&q, p);
     return words;
 }
-/* A polygon (a draw item: PC_ITEM_POLY, or a screen quad drawn as the flat polygon it is), as the GPU draws it. `p`: its command word, the
- * key the registries and readers find it by until B9 S6 (the precise corners, the popups, the glyph pieces: an item's is its lowered
- * command word in the arena). */
+/* A polygon (a draw item: PC_ITEM_POLY, or a screen quad drawn as the flat polygon it is), as the GPU draws it. `p`: a packet's command
+ * word (the guest's: what the registries know it by), NULL for a draw item (known by its key: drawing_key). */
 static void polygon_draw(const pc_item* it, const uint32_t* p)
 {
     const int count = it->verts == 4 ? 4 : 3, textured = (it->flags & PC_ITEM_TEXTURED) != 0, gouraud = (it->flags & PC_ITEM_SHADED) != 0;
@@ -146,13 +145,12 @@ static void polygon_draw(const pc_item* it, const uint32_t* p)
         pc_hwc_texture_sample(tpage, it->clut, texture_window, u0, v0, u1, v1, area_now());
     }
     /* ui_text: a battle number popup's digit at the UI text scale (ui_text.c; scale 1: unchanged). */
-    if (textured && count == 4 && drawing_tag && drawing_tag + 1 == p && pc_ui_text_popup_place) {
+    const int popup_item = textured && count == 4 && drawing_key && pc_frame_key_item ? pc_frame_key_item(drawing_key) : -1;
+    if (popup_item >= 0 && pc_ui_text_popup_place_item) { /* (a draw item's quad: its group is the popup) */
         float placed[8]; /* (as the packet's: without the drawing offset) */
         for (int i = 0; i < 4; ++i)
             placed[i * 2] = vertex[i].fx - draw_x, placed[i * 2 + 1] = vertex[i].fy - draw_y;
-        int item = pc_frame_key_item ? pc_frame_key_item(KEY(p)) : -1; /* (a draw item's quad: its group is the popup) */
-        if (item >= 0 && pc_ui_text_popup_place_item ? pc_ui_text_popup_place_item(item, placed)
-                                                     : pc_ui_text_popup_place(drawing_tag, next_packet, placed))
+        if (pc_ui_text_popup_place_item(popup_item, placed))
             for (int i = 0; i < 4; ++i) {
                 placed[i * 2] += draw_x, placed[i * 2 + 1] += draw_y;
                 vertex[i].fx = placed[i * 2], vertex[i].fy = placed[i * 2 + 1];

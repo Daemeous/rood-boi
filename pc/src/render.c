@@ -1592,7 +1592,7 @@ void render_list_translucent_clear(uint32_t id)
     if (list)
         list->translucent_used = 0;
 }
-/* The marker words a native item lowers to (draw_items.c): GP0 no-ops to every packet consumer except the native draw hook in
+/* The marker words of a native list (draw_items.h): GP0 no-ops to every packet consumer except the native draw hook in
  * pc_draw_packet (boot_runtime.c), which recognises them. */
 #define RENDER_MARKER PC_NATIVE_MARKER
 #define RENDER_TRANSLUCENT_MARKER PC_NATIVE_TRANSLUCENT_MARKER

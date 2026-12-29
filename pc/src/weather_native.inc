@@ -157,7 +157,6 @@ int pc_weather_streak(const short pos[3])
     return 1;
 }
 
-static uint32_t* weather_arena;
 static vs_gte_result weather_project(const short v[3])
 {
     return vs_gte_run(VS_GTE_RTPS, &weather_view, v, 0);
@@ -366,7 +365,7 @@ static void box_emit_one(void* ctx, int i, const short pos[3], const short back[
             place_view_overlay(&out[k], PC_LAYER_WORLD);
         if (d->blend < 256)
             out[k].flags |= PC_ITEM_OPACITY, out[k].opacity = (unsigned short)d->blend;
-        draw_one(&out[k], weather_arena + (size_t)((d->shown * 2 + k) % (WEATHER_MAX * 3)) * STRIDE, d->mode, d->window, -1);
+        draw_one(&out[k], d->mode, d->window, -1);
     }
     d->shown++;
 }
@@ -377,8 +376,6 @@ static void draw_weather_box(const pc_item* item, int* mode, unsigned* window)
     weather_box_drawn = 0;
     if (d.blend <= 0 || total <= 0 || (d.kind != 1 && d.kind != 2 && d.kind != 4))
         return;
-    if (!weather_arena && !(weather_arena = malloc((size_t)WEATHER_MAX * 3 * STRIDE * sizeof *weather_arena)))
-        return;
     weather_box_drawn = box_run(d.kind, total, (double)(pc_weather_box_size < 256.0f ? 256.0f : pc_weather_box_size), &pool_now, box_emit_one, &d);
     if (weather_box_measure) /* (the RPC has asked once: the reference box on this view with each draw, to compare the density per volume with the game's camera's; the pair is the last draw's) */
         weather_box_ref_here = box_run(d.kind, BOX_REF_N, BOX_REF_SIZE, &pool_now, NULL, NULL);
@@ -386,7 +383,7 @@ static void draw_weather_box(const pc_item* item, int* mode, unsigned* window)
         pc_item restore;
         memset(&restore, 0, sizeof restore);
         restore.kind = PC_ITEM_MODE_SET, restore.mode = (unsigned short)before;
-        draw_one(&restore, weather_arena, mode, window, -1);
+        draw_one(&restore, mode, window, -1);
     }
 }
 
@@ -400,48 +397,40 @@ static void draw_weather(const pc_item* item, int* mode, unsigned* window)
         return;
     if (item->verts == WEATHER_STREAK) {
         pc_item one;
-        if (!weather_arena && !(weather_arena = malloc((size_t)WEATHER_MAX * 3 * STRIDE * sizeof *weather_arena)))
-            return;
         weather_build_streak(item, &one);
         weather_fade(&one);
         place_view_overlay(&one, PC_LAYER_WORLD);
-        draw_one(&one, weather_arena + (size_t)((int)(item - pc_item_frame.item) % (WEATHER_MAX * 3)) * STRIDE, mode, window, -1);
+        draw_one(&one, mode, window, -1);
         return;
     }
     if (item->verts == WEATHER_FLAKE) {
         pc_item two[2];
         int n = weather_build_flake(item, two);
-        if (!weather_arena && !(weather_arena = malloc((size_t)WEATHER_MAX * 3 * STRIDE * sizeof *weather_arena)))
-            return;
         for (int k = n - 1; k >= 0; k--) {
             weather_fade(&two[k]);
             place_view_overlay(&two[k], PC_LAYER_WORLD);
-            draw_one(&two[k], weather_arena + (size_t)(((int)(item - pc_item_frame.item) * 2 + k) % (WEATHER_MAX * 3)) * STRIDE, mode, window, -1);
+            draw_one(&two[k], mode, window, -1);
         }
         return;
     }
     if (item->verts == WEATHER_DROP || item->verts == WEATHER_SPLASH) {
         pc_item one;
         int slot = (int)(item - pc_item_frame.item) % (WEATHER_MAX * 3);
-        if (!weather_arena && !(weather_arena = malloc((size_t)WEATHER_MAX * 3 * STRIDE * sizeof *weather_arena)))
-            return;
         if (item->verts == WEATHER_DROP)
             weather_build_drop(item, &one);
         else
             weather_build_splash(item, &one);
         weather_fade(&one);
-        draw_one(&one, weather_arena + (size_t)slot * STRIDE, mode, window, -1);
+        draw_one(&one, mode, window, -1);
         return;
     }
     static pc_item list[WEATHER_MAX * 3];
     int max = (int)(sizeof list / sizeof list[0]), n;
-    if (!weather_arena && !(weather_arena = malloc((size_t)max * STRIDE * sizeof *weather_arena)))
-        return;
     n = weather_build(&weather_now, list, max);
     weather_drawn_tiles = n;
     for (int k = n - 1; k >= 0; k--) {
         place_view_overlay(&list[k], PC_LAYER_VIEW_PIXELS);
-        draw_one(&list[k], weather_arena + (size_t)k * STRIDE, mode, window, -1);
+        draw_one(&list[k], mode, window, -1);
     }
 }
 

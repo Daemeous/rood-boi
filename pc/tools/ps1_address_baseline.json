@@ -33,5 +33,7 @@
  "texture_space_calls": 103,
  "texture_space_words": 2483,
  "texture_window": 11,
- "tool_address_read": 0
+ "tool_address_read": 0,
+ "item_encoder": 3,
+ "item_lowering": 0
 }

@@ -13,10 +13,10 @@
  * still has packets (a screen not converted yet) places a run of its items in the
  * ordering table with pc_frame_place: the walk draws them where the marker is.
  *
- * Today the host turns each item into the GP0 words the game used to write and
- * hands them to the packet path (the CPU rasterizer, the hardware path, ui_text,
- * the classic layer see what they saw). That is the transition's lowering; a
- * renderer that takes items directly replaces it. */
+ * The host draws each item from its fields (draw_one): no GP0 word is made for
+ * it. Only the classic layer still turns items into the words the game used to
+ * write (classic_parity.h classic_items_as_words), for rood.classic's claim and
+ * its capture. */
 #ifndef ROOD_DRAW_ITEMS_H
 #define ROOD_DRAW_ITEMS_H
 /* (plain C types: the game's own headers, which do not have stdint.h, include it) */
@@ -55,7 +55,7 @@ enum {
     PC_ITEM_BRACKET = 16, /* polygon or line, as the effect plugins drew: with dither off, the draw mode (a line's is
                            * `mode`) set for it alone, and page 0, no blend, dither on left after it */
     PC_ITEM_PLACED = 32,  /* a marker in an ordering table draws it (set by pc_frame_place) */
-    PC_ITEM_WINDOW = 64,  /* `tw` is the texture window it draws with (GP0 E2 when lowered); without the flag the window is left as it is */
+    PC_ITEM_WINDOW = 64,  /* `tw` is the texture window it draws with (GP0 E2 in the classic layer's words); without the flag the window is left as it is */
     PC_ITEM_AFTER = 128,  /* `after` is the draw mode (GP0 E1) left set after it; without the flag the mode it drew with stays */
     PC_ITEM_HW_HIDDEN = 1024, /* drawn into the game's own picture (VRAM) but left out of the hardware one (a rain drop solid room geometry hides) */
     PC_ITEM_OFFSET = 512, /* drawing area: x[1], y[1] is also the draw offset (GP0 E5) it sets */
@@ -84,7 +84,7 @@ int pc_frame_wipe_span(int edges[2]);
 #define PC_RGB(r, g, b) (((r) & 0xff) | ((g) & 0xff) << 8 | ((b) & 0xff) << 16)
 #define PC_GREY(v) (((v) & 0xff) * 0x010101)
 
-/* The words a native item lowers to (after the tag): the walk's native draw recognises them (render.c, boot_runtime.c). */
+/* The marker words of a native list (after the tag): the classic layer's words for a native item, and render.c's own packets. */
 #define PC_NATIVE_MARKER 0x00524e44u
 #define PC_NATIVE_TRANSLUCENT_MARKER 0x00544e44u
 
@@ -381,7 +381,7 @@ void pc_frame_text_leave(int first, int end);
 void pc_frame_rewind(int count);
 /* Whether item `index` is placed in an ordering table, and its kind. */
 int pc_frame_is_placed(int index);
-/* Reads (pc_frame_order, pc_frame_lower) see the last finished frame's items while on, not the frame being built: the
+/* Reads (pc_frame_order, pc_frame_view_item) see the last finished frame's items while on, not the frame being built: the
  * guest's packets at a vsync are the last frame's (the dev RPC's scan). */
 void pc_frame_view_last(int on);
 /* Items made in drawing order, with draw mode and texture window changes between them.
@@ -406,10 +406,12 @@ int pc_frame_run_end(pc_frame_run* run, int* first);
 /* Items [first, first + count) in the order they draw (the larger depth first, then the later submission first),
  * leaving out items that are placed in a table when `unplaced` is set; their indices go to out (at most max). */
 int pc_frame_order(int first, int count, int unplaced, int* out, int max);
-/* The packets item `index` is: what the GPU is given for it, up to three (a texture window, a draw mode, then the
- * primitive; a polygon that carries its page has no mode packet). The payload words of packet k go to words[k] (at most 16),
- * how many in lengths[k]; returns the number of packets. */
-int pc_frame_lower(int index, unsigned words[3][16], int lengths[3]);
+/* Item `index` of the list reads see (pc_frame_view_last), NULL out of range. */
+const pc_item* pc_frame_view_item(int index);
+/* The cells box item `index` is drawn as (a talk bubble's outline, fill and shadow), in the order they were added: at most `max`, how
+ * many; 0 when it is not a box. */
+int pc_frame_bubble_cells(int index, pc_item* out, int max);
+#define PC_FRAME_BUBBLE_CELLS 2560 /* the most cells a box is drawn as (bubble_native.inc BUBBLE_MAX_ITEMS) */
 /* Items one frame can hold, and its markers. */
 #define PC_FRAME_ITEMS 8192
 /* Item `index`, to read or change before the frame is drawn; NULL out of range. */
@@ -471,9 +473,6 @@ int pc_frame_marker_range(const void* start, const void* end, int* first, int* l
 /* The keys (pc_frame_item_key) of the items whose marker lies in [start, end) of packet memory: [*lo, *hi); both NULL when none does.
  * For the registries that know a range of packets by address (the effect ranges). */
 int pc_frame_marker_span(const void* start, const void* end, const void** lo, const void** hi);
-/* The packets item `index` is, as the tagged words a packet list holds (a tag word with the length, then the words), appended
- * to out (at most max words); returns how many words. */
-int pc_frame_packet_words(int index, unsigned* out, int max);
 /* The sprite items [first, first + count) drawn in the E1 word `mode`, with the CLUT word `clut`, semi-transparent when `semi`:
  * a caller restyling the text it just printed (it used to patch the printer's packets by their words). */
 void pc_frame_restyle(int first, int count, int mode, int clut, int semi);

@@ -305,72 +305,103 @@ static int build(bubble* B, const unsigned char* shape, int x, int y, int w, int
     return 1;
 }
 
-/* The routine's packets (the order it allocates them): its outline lines
- * (GP0 0x40), fill polygons (0x24 / 0x2C) and shadow packets (polygon 0x20
- * / 0x28 and black polyline 0x48) must be the geometry's. */
-#define FLAT_WORDS 8192
-static int flatten(const bubble* B, uint32_t* out, int max);
+/* The routine's primitives (the order it allocates them): its outline lines (GP0 0x40), fill polygons (0x24 / 0x2C) and shadows (polygon
+ * 0x20 / 0x28 and black polyline 0x48) must be the geometry's. A primitive as the check reads it: the command byte the GPU would see, how
+ * many words it takes, its first colour, its corners. Draw items (the markers' runs, a box's cells) give theirs from their fields; a packet
+ * of the game's own in the frame's range, from its words. */
+typedef struct {
+    unsigned code, len, rgb;
+    int corners;
+    short x[4], y[4];
+} prim;
+#define FLAT_PRIMS 4096
+static int flatten(const bubble* B, prim* out, int max);
 static int check_packets(bubble* B, const segments* seg, const polygons* poly)
 {
-    static uint32_t flat[FLAT_WORDS];
-    int flat_n = flatten(B, flat, FLAT_WORDS);
+    static prim flat[FLAT_PRIMS];
+    const int flat_n = flatten(B, flat, FLAT_PRIMS);
     if (flat_n < 0)
         return 0;
-    const uint32_t* p = flat;
-    const uint32_t* end = flat + flat_n;
     int lines = 0, fills = 0, shadows = 0, shadow_lines = 0;
     int debug = debug_level() == 5;
+    const prim* p = flat;
 #define MISMATCH(what)                                                                                               \
     do {                                                                                                             \
         if (debug)                                                                                                   \
-            fprintf(stderr, "[ui]   packet word %d of %d: %s (%08x)\n", (int)(p - flat),      \
-                (int)(end - flat), what, p[0]);                                                 \
+            fprintf(stderr, "[ui]   primitive %d of %d: %s (%02x %06x)\n", (int)(p - flat), flat_n, what, p->code, p->rgb); \
         return 0;                                                                                                    \
     } while (0)
-    while (p < end) {
-        unsigned len = p[0] >> 24;
-        if (p + 1 + len > end)
-            MISMATCH("past the end");
-        unsigned code = len ? p[1] >> 24 : 0;
-        if (len == 3 && code == 0x40 && !(p[1] & 0xFFFFFF)) { /* (a shadow's outline: black; the bubble's own is not) */
+    for (; p < flat + flat_n; p++) {
+        const unsigned len = p->len, code = p->code;
+        if (len == 3 && code == 0x40 && !p->rgb) { /* (a shadow's outline: black; the bubble's own is not) */
             ++shadow_lines;
-        } else if ((len == 4 || len == 5) && (code == 0x20 || code == 0x28) && !(p[1] & 0xFFFFFF)) { /* (its polygon) */
+        } else if ((len == 4 || len == 5) && (code == 0x20 || code == 0x28) && !p->rgb) { /* (its polygon) */
             ++shadows;
         } else if (len == 3 && code == 0x40) {
             if (lines >= seg->count)
                 MISMATCH("extra line");
             const int* a = B->game_points[seg->a[lines]];
             const int* b = B->game_points[seg->b[lines]];
-            if ((int16_t)p[2] != a[0] || (int16_t)(p[2] >> 16) != a[1] || (int16_t)p[3] != b[0]
-                || (int16_t)(p[3] >> 16) != b[1])
+            if (p->x[0] != a[0] || p->y[0] != a[1] || p->x[1] != b[0] || p->y[1] != b[1])
                 MISMATCH("line");
-            B->line_rgb = p[1] & 0xFFFFFF;
+            B->line_rgb = p->rgb;
             ++lines;
         } else if ((len == 7 || len == 9) && (code == 0x24 || code == 0x2C)) {
             if (fills >= poly->count || (code == 0x2C) != (poly->v[fills][3] >= 0))
                 MISMATCH("polygon kind");
             for (int j = 0; j < (code == 0x2C ? 4 : 3); j++) {
                 const int* q = B->game_points[poly->v[fills][j]];
-                if ((int16_t)p[2 + j * 2] != q[0] || (int16_t)(p[2 + j * 2] >> 16) != q[1])
+                if (p->x[j] != q[0] || p->y[j] != q[1])
                     MISMATCH("polygon");
             }
             ++fills;
         }
-        /* vs_battle_insertTpage's packet is two words; its tag says
-         * sizeof(sizeof(int)) / 4 words, 2 in the 64-bit build. */
-        p += len && code == 0xE2 && p[1] == 0xE2000000 ? 2 : 1 + len;
     }
 #undef MISMATCH
     if (debug)
-        fprintf(stderr, "[ui]   packets: %d lines (%d), %d fills (%d), %d shadows (%d lines)\n", lines, seg->count, fills,
+        fprintf(stderr, "[ui]   primitives: %d lines (%d), %d fills (%d), %d shadows (%d lines)\n", lines, seg->count, fills,
             poly->count, shadows, shadow_lines);
     return lines == seg->count && fills == poly->count && shadows == poly->count && shadow_lines == 4 * shadows && lines > 2;
 }
 
-/* The frame's packets as one list: each marker's items lowered to the packets they stand for (draw items a printer placed:
- * the outline's lines), the rest as they are. -1 when it does not fit. */
-static int flatten(const bubble* B, uint32_t* out, int max)
+/* A line or polygon item as a primitive (0: another kind: a box's mode or window, a tile). */
+static int item_prim(const pc_item* it, prim* out)
 {
+    const unsigned semi = it->flags & PC_ITEM_SEMI ? 2u : 0u, shaded = (it->flags & PC_ITEM_SHADED) != 0;
+    if (it->kind == PC_ITEM_LINE) {
+        out->code = (0x40u | semi) | (shaded ? 0x10u : 0u), out->len = shaded ? 4 : 3, out->corners = 2;
+    } else if (it->kind == PC_ITEM_POLY || it->kind == PC_ITEM_SCREEN) {
+        const unsigned quad = it->verts == 4, textured = (it->flags & PC_ITEM_TEXTURED) != 0, v = quad ? 4 : 3;
+        out->code = 0x20u | (it->flags & PC_ITEM_RAW ? 1u : 0u) | semi | (textured ? 4u : 0u) | (quad ? 8u : 0u) | (shaded ? 0x10u : 0u);
+        out->len = 1 + v * (1 + textured) + (shaded ? v - 1 : 0), out->corners = (int)v;
+    } else
+        return 0;
+    out->rgb = (unsigned)it->rgb[0][0] | (unsigned)it->rgb[0][1] << 8 | (unsigned)it->rgb[0][2] << 16;
+    for (int i = 0; i < 4; i++)
+        out->x[i] = it->x[i], out->y[i] = it->y[i];
+    return 1;
+}
+/* A packet of the game's own (its tag word at p) as a primitive (0: not a line or polygon). */
+static int packet_prim(const uint32_t* p, prim* out)
+{
+    const unsigned len = p[0] >> 24, code = len ? p[1] >> 24 : 0;
+    if (code < 0x20 || code > 0x5f)
+        return 0;
+    const int line = code >= 0x40, textured = !line && (code & 4), shaded = (code & 0x10) != 0;
+    const int corners = line ? 2 : code & 8 ? 4 : 3;
+    out->code = code, out->len = len, out->rgb = p[1] & 0xffffff, out->corners = corners;
+    memset(out->x, 0, sizeof out->x), memset(out->y, 0, sizeof out->y);
+    for (int j = 0, at = 2; j < corners && at <= (int)len; j++) {
+        out->x[j] = (short)p[at], out->y[j] = (short)(p[at] >> 16);
+        at += 1 + textured + (shaded && j + 1 < corners);
+    }
+    return 1;
+}
+/* The frame's primitives as one list, in the order they were allocated: each marker's items (a box's cells), the rest as the packets they
+ * are. -1 when it does not fit. */
+static int flatten(const bubble* B, prim* out, int max)
+{
+    static pc_item cells[PC_FRAME_BUBBLE_CELLS];
     const uint32_t* p = (const uint32_t*)B->start;
     const uint32_t* end = (const uint32_t*)B->end;
     int n = 0;
@@ -379,18 +410,25 @@ static int flatten(const bubble* B, uint32_t* out, int max)
         int first, count;
         if (p + 1 + len > end)
             return -1;
-        int step = len && (p[1] >> 24) == 0xE2 && p[1] == 0xE2000000 ? 2 : 1 + (int)len;
+        int step = len && (p[1] >> 24) == 0xE2 && p[1] == 0xE2000000 ? 2 : 1 + (int)len; /* (vs_battle_insertTpage's two words: its
+            * tag says sizeof(sizeof(int)) / 4 words, 2 in the 64-bit build) */
         if (pc_frame_marker(p, &first, &count)) {
             for (int k = first; k < first + count; k++) { /* (in the order they were added: as the packets were allocated) */
-                n += pc_frame_packet_words(k, out + n, max - n);
-                if (n >= max)
-                    return -1;
+                const pc_item* it = pc_frame_view_item(k);
+                if (!it || it->kind == PC_ITEM_PRIM)
+                    continue;
+                const int many = it->kind == PC_ITEM_BUBBLE;
+                const int cell_count = many ? pc_frame_bubble_cells(k, cells, PC_FRAME_BUBBLE_CELLS) : 1;
+                for (int c = 0; c < cell_count; c++) {
+                    if (n >= max)
+                        return -1;
+                    n += item_prim(many ? &cells[c] : it, &out[n]);
+                }
             }
         } else {
-            if (n + step > max)
+            if (n >= max)
                 return -1;
-            memcpy(out + n, p, (size_t)step * sizeof *p);
-            n += step;
+            n += packet_prim(p, &out[n]);
         }
         p += step;
     }

@@ -171,6 +171,15 @@ RULES = {
     "texture_space_words": re.compile(r"\b(?:getTPage|GetTPage|getTPageN|getClut|GetClut|setTPage|setClut|setDrawTPage|pc_tex_tpage4)\s*\("
                                       r"|\b(?:tpage|clut|tpageId|clutId|texPage|tpage_word|clut_word)\b"),
     "texture_window": re.compile(r"\b(?:SetTexWindow|setTexWindow|DR_TWIN|PC_ITEM_WINDOW)\b"),
+    # Draw items turned into GP0 words (B9 S7, pc/docs/plans/2026-12-22-off-the-ps1-remaining.md): the one encoder left,
+    # classic_parity.c classic_items_as_words, has three callers (rood.classic's claim, the classic capture's draw-run entries,
+    # classic_parity's item_packets) until B12 deletes it; a new caller fails. Its definition and declarations do not count.
+    "item_encoder": re.compile(r"(?<!int )\bclassic_items_as_words\s*\("),
+    # ... and the item-to-words readers the census named, gone: the draw's lowering (lower, lower_item, the arena's pc_frame_packet),
+    # its readers (pc_frame_lower, pc_frame_packet_words, a box's bubble_packet_words) and the command-word keys (immediate_of,
+    # pc_frame_command and its siblings). 0, and it stays 0.
+    "item_lowering": re.compile(r"\b(?:lower_item|pc_frame_lower|pc_frame_packet|pc_frame_packet_words|bubble_packet_words|immediate_of"
+                                r"|pc_frame_command|pc_frame_command_item|pc_frame_command_any_item|pc_frame_command_text)\b|\blower\s*\("),
 }
 # These two consumers call the BIOS file functions through names shared by
 # native I/O. build_boot.py maps their open/read/write/close/rename at compile time.
@@ -198,6 +207,8 @@ SKIP_FOR = {"pad_dead": ("game/battle/vs_battle_updateSphereTargetPosition.zig",
             "vram_reader": ("pc/src/vram_texels.h", "pc/src/tex_provider.c", "pc/src/gpu_hw.c", "pc/src/boot_runtime.c", "pc/src/hw_cmd.c", "pc/src/renderer_rq.c",
                             "pc/src/boot_window.c", "pc/src/vk_hw.c"),
             "vram_sdk_calls": ("pc/src/game/SLUS_010.40/libgpu/", "pc/src/boot_sdk.c"),
+            # (their own lower(): a string to lower case)
+            "item_lowering": ("pc/src/studio.cpp", "pc/src/library_model.cpp", "pc/src/editor_commands.cpp", "pc/src/ui/ui_abilities_draw.cpp"),
             "gpu_packet_writes": ("pc/src/game/SLUS_010.40/libgpu/", "pc/src/boot_sdk.c", "pc/src/boot_runtime.c",
                                   "pc/src/boot_gpu_polygons.inc", "pc/src/boot_gpu_lines.inc", "pc/src/gpu_hw.c",
                                   "pc/src/draw_items.c",

@@ -14,7 +14,7 @@
 
 extern int pc_hw_active;
 extern int pc_hw_suppress;
-/* Drop shadow and effect packet ranges (effect_native.c): [start, end) of the markers and lowered items of effects list `list`
+/* Drop shadow and effect packet ranges (effect_native.c): [start, end) of the markers and the keys of the items of effects list `list`
  * (0: no list took them, the items draw as they are). Recorded while an ordering table is built and made active at its DrawOTag.
  * They are covered once one of the list's translucent markers drew; the hardware path then skips them all (every polygon of an
  * effects list is native). Items in a range are world geometry, never screen furniture. */
@@ -125,7 +125,7 @@ static int compare_span_shapes(const void* a, const void* b)
     return x < y ? -1 : x > y;
 }
 
-/* The attributes of the packet whose tag word is at `p` (guest memory for a table's packets, the lowered arena for items):
+/* The attributes of the packet whose tag word is at `p` (guest memory for a table's packets; an item's key for items):
  * the effect, opacity and span ranges it lies in. Items supply their own placement. */
 void pc_hw_resolve(const void* p, pc_hw_attr* a)
 {

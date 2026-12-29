@@ -1379,26 +1379,12 @@ static int popup_kind(const pc_item* it, int r[4])
     return PIECE_NONE;
 }
 /* A piece of a popup: what it draws (PIECE_*; -1: not a textured flat quad), its rectangle and its first texel across (a digit's value),
- * and the key it is found again by (a packet's tag word, or 1 + a draw item's index). */
+ * and the key it is found again by (1 + its draw item's index). */
 typedef struct {
     const void* id;
     int kind, r[4], u0;
 } popup_part;
-/* A packet's (its tag word): a textured four-point polygon, flat (POLY_FT4). */
-static int popup_piece(const uint32_t* tag, popup_part* part)
-{
-    if (!tag || (tag[0] >> 24) != 9 || ((tag[1] >> 24) & 0xfc) != 0x2c)
-        return part->kind = -1;
-    pc_item q;
-    memset(&q, 0, sizeof q);
-    for (int i = 0; i < 4; i++) /* (POLY_FT4: rgb, then xy and uv for each corner; the palette with the first texel, the page the second) */
-        q.x[i] = (short)tag[2 + 2 * i], q.y[i] = (short)(tag[2 + 2 * i] >> 16), q.u[i] = (unsigned char)tag[3 + 2 * i],
-        q.v[i] = (unsigned char)(tag[3 + 2 * i] >> 8);
-    q.clut = (unsigned short)(tag[3] >> 16), q.mode = (unsigned short)(tag[5] >> 16);
-    part->id = tag, part->u0 = q.u[0];
-    return part->kind = popup_kind(&q, part->r);
-}
-/* A draw item's: a textured quad, flat (as it is drawn: the item's fields, not its lowered words). */
+/* A draw item's: a textured quad, flat (as it is drawn: the item's fields). */
 static int popup_piece_item(int item, popup_part* part)
 {
     const pc_item* it = pc_frame_item(item);
@@ -1487,21 +1473,6 @@ static int popup_place(const popup_part* first, int (*next)(const popup_part* fr
     return 1;
 }
 
-/* The packets a popup is drawn from: the walk's next packet after each (boot_runtime.c next_packet). */
-static const uint32_t* (*packet_next)(const uint32_t*);
-static int popup_next_packet(const popup_part* from, popup_part* out)
-{
-    const uint32_t* p = packet_next ? packet_next(from->id) : NULL;
-    return p && popup_piece(p, out) >= 0;
-}
-int pc_ui_text_popup_place(const uint32_t* tag, const uint32_t* (*next)(const uint32_t*), float xy[8])
-{
-    popup_part first;
-    if (popup_piece(tag, &first) <= PIECE_NONE)
-        return 0;
-    packet_next = next;
-    return popup_place(&first, popup_next_packet, xy);
-}
 
 /* The popup pieces that are draw items (damage digits, MISS letters, a stat change's sign and word: the game's own, or a classic claim's),
  * read from the items' fields. The piece that follows one is the textured quad added just before it (items of a slot draw last added first;
@@ -3264,7 +3235,7 @@ int pc_ui_text_status_quad(pc_tex_view view, const void* command, int u, int v, 
     return 0;
 }
 
-/* A small-capital word from one of its sprites (`command`: the sprite's lowered command): vs_battle_renderTextRawColor makes a call's sprites
+/* A small-capital word from one of its sprites (`command`: the sprite's key, draw_items.h pc_frame_item_key): vs_battle_renderTextRawColor makes a call's sprites
  * as the items of one group (10 rows of the info style's page, one CLUT, one row), drawn from the highest index down. Anything else
  * (another printer's glyphs) finds no word: drawn glyph by glyph, as before. */
 /* The same for draw items: a call's sprites are the items of one group, drawn from the highest index down. */

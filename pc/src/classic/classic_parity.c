@@ -18,13 +18,136 @@ extern unsigned pc_ui_text_glyph_at(unsigned tpage, unsigned clut, int u0, int v
  * where the marker is, so a capture reads them there (as the packets they lower to). Absent in the probe. */
 extern int pc_frame_marker(const unsigned* packet, int* first, int* count) __attribute__((weak));
 extern int pc_frame_order(int first, int count, int unplaced, int* out, int max) __attribute__((weak));
-extern int pc_frame_lower(int index, unsigned words[3][16], int lengths[3]) __attribute__((weak));
+extern const pc_item* pc_frame_view_item(int index) __attribute__((weak)); /* (absent in classic_parity_probe) */
 extern int pc_frame_suppress(int first, int end) __attribute__((weak));
 extern int pc_frame_markers_at(const void* entry, const void* lo, const void* hi, const void** out, int max) __attribute__((weak));
 extern const void* pc_frame_item_key(int index) __attribute__((weak));
 extern pc_item* pc_frame_item(int index) __attribute__((weak)); /* (absent in classic_parity_probe, as the others) */
 
 extern pc_view_placement pc_frame_item_placement(const pc_item* item) __attribute__((weak));
+
+/* ---- the items as words: the one encoder (B9 S7) ----
+ * Two readers still take packets until B12, rood.classic's claim (draw_items.c immediate_build) and the classic capture (hud_bridge.c's
+ * draw-run entries, item_packets here): for them an item is turned into the GP0 words the game used to write. Nothing draws from these
+ * words; ps1_address_lint counts this function's callers, and a new one fails. */
+static uint32_t word_rgb(const pc_item* it, int i)
+{
+    return (uint32_t)it->rgb[i][0] | (uint32_t)it->rgb[i][1] << 8 | (uint32_t)it->rgb[i][2] << 16;
+}
+static uint32_t word_xy(const pc_item* it, int i)
+{
+    return (uint16_t)it->x[i] | (uint32_t)(uint16_t)it->y[i] << 16;
+}
+/* The words of `it` at `p`, as the game placed it, state words included; returns how many. */
+static unsigned item_words(const pc_item* it, uint32_t* p)
+{
+    unsigned n = 0;
+    uint32_t semi = it->flags & PC_ITEM_SEMI ? 2u : 0u, raw = it->flags & PC_ITEM_RAW ? 1u : 0u;
+    if ((it->flags & PC_ITEM_BRACKET)) /* (dither off: a textured polygon's page is in its own words) */
+        p[n++] = 0xe1000000u | (it->kind == PC_ITEM_LINE ? it->mode & 0x1ffu : 0u);
+    switch (it->kind) {
+    case PC_ITEM_MODE_SET:
+        if (it->mode != PC_ITEM_INHERIT) /* (INHERIT: a texture window alone) */
+            p[n++] = 0xe1000000u | it->mode;
+        break;
+    case PC_ITEM_NATIVE:
+        p[n++] = it->verts ? PC_NATIVE_TRANSLUCENT_MARKER : PC_NATIVE_MARKER;
+        p[n++] = it->native_list & 0xffffffu;
+        if (it->verts) {
+            p[n++] = (uint32_t)it->native_first & 0xffffffu;
+            p[n++] = (uint32_t)it->native_count & 0xffffffu;
+        }
+        break;
+    case PC_ITEM_COPY: /* (the words SetDrawMove wrote) */
+        p[n++] = 0x01000000u;
+        p[n++] = 0x80000000u;
+        p[n++] = word_xy(it, 0);
+        p[n++] = word_xy(it, 1);
+        p[n++] = (uint16_t)it->w | (uint32_t)(uint16_t)it->h << 16;
+        break;
+    case PC_ITEM_MASK:
+        p[n++] = 0xe6000000u | (it->x[0] ? 1u : 0u);
+        break;
+    case PC_ITEM_AREA: {
+        int top = it->y[0], bottom = it->y[0] + it->h - 1;
+        p[n++] = 0xe3000000u | ((uint32_t)top & 0x3ffu) << 10 | ((uint32_t)it->x[0] & 0x3ffu);
+        p[n++] = 0xe4000000u | ((uint32_t)bottom & 0x3ffu) << 10 | ((uint32_t)(it->x[0] + it->w - 1) & 0x3ffu);
+        if (it->flags & PC_ITEM_OFFSET)
+            p[n++] = 0xe5000000u | ((uint32_t)it->y[1] & 0x7ffu) << 11 | ((uint32_t)it->x[1] & 0x7ffu);
+        break;
+    }
+    case PC_ITEM_LINE:
+        if (it->flags & PC_ITEM_SHADED) {
+            p[n++] = word_rgb(it, 0) | (0x50u | semi) << 24;
+            p[n++] = word_xy(it, 0);
+            p[n++] = word_rgb(it, 1);
+            p[n++] = word_xy(it, 1);
+            break;
+        }
+        p[n++] = word_rgb(it, 0) | (0x40u | semi) << 24;
+        p[n++] = word_xy(it, 0);
+        p[n++] = word_xy(it, 1);
+        break;
+    case PC_ITEM_TILE:
+        p[n++] = word_rgb(it, 0) | (0x60u | semi) << 24;
+        p[n++] = word_xy(it, 0);
+        p[n++] = (uint16_t)it->w | (uint32_t)(uint16_t)it->h << 16;
+        break;
+    case PC_ITEM_SPRITE:
+        p[n++] = word_rgb(it, 0) | (0x64u | semi | raw) << 24;
+        p[n++] = word_xy(it, 0);
+        p[n++] = it->u[0] | (uint32_t)it->v[0] << 8 | (uint32_t)it->clut << 16;
+        p[n++] = (uint16_t)it->w | (uint32_t)(uint16_t)it->h << 16;
+        break;
+    case PC_ITEM_SCREEN: /* (a screen quad lowers as the flat polygon it is: what the renderer does with it is its attribute) */
+    case PC_ITEM_POLY: {
+        int quad = it->verts == 4, textured = (it->flags & PC_ITEM_TEXTURED) != 0, shaded = (it->flags & PC_ITEM_SHADED) != 0;
+        uint32_t code = 0x20u | raw | semi | (textured ? 4u : 0u) | (quad ? 8u : 0u) | (shaded ? 0x10u : 0u);
+        for (int i = 0; i < (quad ? 4 : 3); i++) {
+            if (i == 0)
+                p[n++] = word_rgb(it, 0) | code << 24;
+            else if (shaded)
+                p[n++] = word_rgb(it, i);
+            p[n++] = word_xy(it, i);
+            if (textured)
+                p[n++] = it->u[i] | (uint32_t)it->v[i] << 8 | (i == 0 ? (uint32_t)it->clut << 16 : i == 1 ? (uint32_t)it->mode << 16 : 0u);
+        }
+        break;
+    }
+    }
+    if ((it->flags & PC_ITEM_BRACKET))
+        p[n++] = 0xe1000200u;
+    if ((it->flags & PC_ITEM_AFTER))
+        p[n++] = 0xe1000000u | it->after;
+    return n;
+}
+
+int classic_items_as_words(int index, unsigned words[3][16], int lengths[3])
+{
+    const pc_item* it = pc_frame_view_item ? pc_frame_view_item(index) : NULL;
+    uint32_t tmp[16];
+    unsigned n, packets = 0;
+    /* (a bubble's part, or a batch of cells, is many: their readers take their items) */
+    if (!it || it->kind == PC_ITEM_NONE || it->kind == PC_ITEM_BUBBLE || it->kind == PC_ITEM_PRIM)
+        return 0;
+    n = item_words(it, tmp);
+    if (it->flags & PC_ITEM_WINDOW) {
+        words[packets][0] = 0xe2000000u | pc_tex_window_e2(it->tw); /* (the box as the PS1's E2 word: tex_window.h) */
+        lengths[packets++] = 1;
+    }
+    if (it->kind == PC_ITEM_POLY && (it->flags & PC_ITEM_TEXTURED) && (it->flags & PC_ITEM_BEFORE)) {
+        words[packets][0] = 0xe1000000u | it->before;
+        lengths[packets++] = 1;
+    } else if (it->kind != PC_ITEM_AREA && it->kind != PC_ITEM_MODE_SET && it->kind != PC_ITEM_MASK && it->kind != PC_ITEM_COPY
+        && it->kind != PC_ITEM_NATIVE && it->mode != PC_ITEM_INHERIT && !(it->flags & PC_ITEM_BRACKET)
+        && !(it->kind == PC_ITEM_POLY && (it->flags & PC_ITEM_TEXTURED))) {
+        words[packets][0] = 0xe1000000u | it->mode;
+        lengths[packets++] = 1;
+    }
+    memcpy(words[packets], tmp, n * sizeof tmp[0]);
+    lengths[packets++] = (int)n;
+    return (int)packets;
+}
 
 static const char* const KIND_NAMES[PC_CLASSIC_KINDS] = { "", "status", "chain", "buff", "damage", "", "", "",
     "gauges", "figure", "status_icons", "battle_mode", "ability_icons", "actor_word", "timer", "emote", "text_frame", "text_band", "box_text", "image", "target_row", "target_line", "target_marker", "menu_background", "menu_command", "menu_row", "menu_cursor", "menu_tabs", "option_value", "items_category", "items_status_button", "equip_stats", "dp_pp_bars", "gem_slots", "stat_page", "ok_mark", "storage_buttons", "storage_counts", "loot_capacities", "discard_count", "rename_grid", "rename_box", "file_menu", "file_element", "menuf", "menuf_load", "map_rooms", "minimap", "status_panel" }; /* (hud.h's travel, notice, name_window: not the classic layer's) */
@@ -138,12 +261,12 @@ static int item_packets(const pc_classic_walker* walker, const unsigned* tag, co
 {
     static int order[ITEM_RUN] __attribute__((section(".data.rood_host")));
     int n, k, m = 0;
-    if (!pc_frame_order || !pc_frame_lower)
+    if (!pc_frame_order)
         return 0;
     n = pc_frame_order(first, count, unplaced, order, ITEM_RUN);
     for (k = 0; k < n; k++) {
         unsigned words[3][16];
-        int lengths[3], packets = pc_frame_lower(order[k], words, lengths);
+        int lengths[3], packets = classic_items_as_words(order[k], words, lengths);
         for (int j = 0; j < packets && m < max; j++) {
             pc_classic_packet* p = &out[m++];
             memset(p, 0, sizeof *p);

@@ -932,7 +932,8 @@ def digit_mask(c):
 
 
 # Where a landed hit shows (Ashley's strike on the Zombie in front of him, 4:3 picture): the damage number, the sparks beside it.
-HIT = {"number": (0.55, 0.38, 0.63, 0.56), "sparks": (0.62, 0.40, 0.72, 0.60), "gauges": BATTLE["gauges"], "battle_mode": BATTLE["battle_mode"],
+# (No gauges: nothing on them moves in this strike, so their box measures only the room behind; battle_mode's attack measures them.)
+HIT = {"number": (0.55, 0.38, 0.63, 0.56), "sparks": (0.62, 0.40, 0.72, 0.60), "battle_mode": BATTLE["battle_mode"],
        "figure": BATTLE["figure"], "centre": CENTRE}
 # Where the hit's number is looked for: the middle of the picture, so that the whole bounce is inside whatever view the strike keeps (its
 # exact white is the number's alone there; track_digit whole checks it stays whole).
@@ -943,7 +944,7 @@ HIT_DIGIT = (0.35, 0.20, 0.85, 0.80)
 def hit(out, card, hz, interp):
     """A landed attack: zone 9 room 18, the Zombie brought in front of Ashley (enemy_near), weapon drawn, Circle into the targeting
     sphere, Circle to strike. The burst starts when the game makes the damage number (RPC: vs_battle_floatingLabelCount): per region
-    the duties of the number, the sparks, the gauges and the badge, the number's bounce tracked (its own white, in the middle of the
+    the duties of the number, the sparks and the badge, the number's bounce tracked (its own white, in the middle of the
     picture: where the number shows depends on the view the action keeps, the player's or the original's framing), and the Zombie's HP
     before and after (the proof the hit landed)."""
     r = Run(out, card, hz, interp, tag="hit" + ("" if interp else "_c"))

@@ -154,7 +154,6 @@ extern void pc_hw_set_packet(const void*);
 extern int pc_ui_precise_lookup(int, const unsigned*, int, float*) __attribute__((weak)); /* ui_upscale.c */
 extern int pc_ui_precise_find(int, const unsigned*, int, float*) __attribute__((weak)); /* ui_upscale.c */
 /* ui_text.c: battle number popups at the UI text scale. */
-extern int pc_ui_text_popup_place(const uint32_t*, const uint32_t* (*)(const uint32_t*), float*) __attribute__((weak));
 extern int pc_ui_text_popup_place_item(int, float*) __attribute__((weak));
 extern int pc_frame_key_item(const void*) __attribute__((weak));
 /* Widescreen HUD anchoring of the packet about to draw (gpu_hw.c). */
@@ -1819,9 +1818,8 @@ const void* pc_gpu_command __attribute__((section(".data.rood_host")));
 /* Set while a packet DrawPrim hands over is drawn (not an ordering table):
  * ui_text.c tells the memory card screens' signs from the info style's. */
 int pc_gpu_immediate __attribute__((section(".data.rood_host")));
-/* The ordering table's packet being drawn (its tag word; NULL for DrawPrim's
- * single packets) and the one linked after a packet (NULL at the end or
- * outside guest memory): ui_text.c reads a popup number's following digits. */
+/* The ordering table's packet being drawn (its tag word; NULL for DrawPrim's single packets and for a draw item): its first command is
+ * the one the table's adoption found the sub-pixel corners of (precise_slot_for). */
 static const uint32_t* drawing_tag;
 /* The sub-pixel corners recorded for the command being drawn (ui_upscale.c): the slot the table's adoption found for its packet
  * (an adopted table's first command), -2 to ask by the command's address (a packet drawn where it lies). */
@@ -1837,14 +1835,6 @@ static intptr_t key_delta PC_HOST;
 static const void* drawing_key;
 #define KEY(q) (drawing_key ? drawing_key : GUEST(q))
 
-static const uint32_t* frame_next_packet(const uint32_t* tag);
-/* The packet after `tag`: in an adopted table, the frame's next entry; NULL for a packet drawn where it lies (DrawPrim, a lowered draw item:
- * nothing is linked after it). */
-static const uint32_t* next_packet(const uint32_t* tag)
-{
-    const uint32_t* next = frame_next_packet(tag);
-    return next && next != (const uint32_t*)1 ? next : NULL;
-}
 /* (which sparse register of guest memory a link names: the 32-bit build also followed native addresses) */
 static int round_px(float v)
 {
@@ -2146,6 +2136,7 @@ extern int render_translucent_marker(const uint32_t*, uint32_t*, int*, int*) __a
 extern void pc_hw_native_translucent(uint32_t, int, int, int, int, const int*, pc_tex_window, int) __attribute__((weak));
 extern int pc_hw_suppress __attribute__((weak)); /* gpu_hw.c: the packet is left out of the hardware picture */
 extern int pc_frame_drawing_hidden __attribute__((weak)); /* draw_items.c */
+extern const pc_item* pc_frame_drawing_item __attribute__((weak)); /* draw_items.c */
 extern int pc_frame_drawing_immediate __attribute__((weak)); /* draw_items.c: the item drawn is a kept draw at once */
 extern pc_view_placement pc_frame_drawing_placement __attribute__((weak));
 extern int pc_frame_drawing_opacity __attribute__((weak));
@@ -2259,25 +2250,10 @@ static void adopt(const void* head, int photo)
 }
 /* The entry after the one whose tag word is `tag` (a pointer into the frame's words): its tag, 1 for none, NULL when `tag` is
  * not in the frame. */
-static const uint32_t* frame_next_packet(const uint32_t* tag)
-{
-    if (!frame.count || tag < frame.words || tag >= frame.words + frame.used)
-        return NULL;
-    uint32_t off = (uint32_t)(tag - frame.words);
-    unsigned lo = 0, hi = frame.count;
-    while (lo < hi) {
-        unsigned mid = (lo + hi) / 2;
-        if (frame.entry[mid].off < off)
-            lo = mid + 1;
-        else
-            hi = mid;
-    }
-    if (lo >= frame.count || frame.entry[lo].off != off)
-        return NULL;
-    return lo + 1 < frame.count ? frame.words + frame.entry[lo + 1].off : (const uint32_t*)1;
-}
 static int precise_slot_for(const uint32_t* p)
 {
+    if (drawing_key) /* (a draw item: found by its key, item_attr) */
+        return walk_precise;
     if (walk_precise == -2)
         return pc_ui_precise_slot ? pc_ui_precise_slot(GUEST(p)) : -1;
     return drawing_tag && drawing_tag + 1 == p ? walk_precise : -1;
@@ -2360,21 +2336,81 @@ static void item_sync_after(void)
         PC_HWC_SYNC();
 }
 static void item_attr(const void* guest, pc_hw_attr* single);
-/* The walk's state around a primitive a draw item draws from its fields (pc_draw_item_rect, _poly, _line, _native): `packet` (its lowered
- * words in the arena) is its key, its attributes the item's own, the modes it draws with and leaves applied around it; the stream digest
- * takes its words with those modes (until B9 S8). item_enter makes the renderer's attributes the item's; item_primitive then takes its
- * words and applies the modes it draws with (a native list's marker is drawn between the two, as the marker packet's words were). */
+/* The stream digest's part of a draw item (B9 S8): the item as its record, not the words it used to lower to. Its fields as drawn (as
+ * traced_place placed it), what the draw makes of them (the placement its anchor resolves to under the settings, hidden from the hardware
+ * picture, a picture set in a font, a sphere's line), in two records; the modes it draws with and leaves are state words before and after
+ * it, as a packet's were. An item the words could not tell from another (an opacity, an anchor, a screen quad's flag) digests apart. */
+static uint32_t float_bits(float f)
+{
+    uint32_t u;
+    memcpy(&u, &f, sizeof u);
+    return u;
+}
+static void stream_item(const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails)
+{
+    if (!pc_stream_on || !it)
+        return;
+    uint32_t modes[3];
+    for (int k = 0; k < leads && k < 3; k++)
+        modes[k] = 0xe1000000u | (lead[k] & 0xffffffu);
+    if (leads)
+        stream_packet(modes, (unsigned)(leads < 3 ? leads : 3), 0);
+    int a[32], n = 0;
+    a[n++] = it->kind | it->verts << 8 | it->has_sub << 16 | it->photo_layer << 24;
+    a[n++] = it->flags | it->mode << 16;
+    a[n++] = it->clut | it->call << 16;
+    a[n++] = it->depth;
+    for (int i = 0; i < 4; i++)
+        a[n++] = (int)((uint16_t)it->x[i] | (uint32_t)(uint16_t)it->y[i] << 16);
+    a[n++] = (int)((uint16_t)it->w | (uint32_t)(uint16_t)it->h << 16);
+    a[n++] = (int)(it->u[0] | it->u[1] << 8 | it->u[2] << 16 | (uint32_t)it->u[3] << 24);
+    a[n++] = (int)(it->v[0] | it->v[1] << 8 | it->v[2] << 16 | (uint32_t)it->v[3] << 24);
+    for (int i = 0; i < 4; i++)
+        a[n++] = it->rgb[i][0] | it->rgb[i][1] << 8 | it->rgb[i][2] << 16;
+    a[n++] = (int)pc_tex_window_word(it->tw);
+    a[n++] = (int)it->native_list, a[n++] = it->native_first, a[n++] = it->native_count;
+    a[n++] = it->after | it->before << 16;
+    a[n++] = it->opacity | it->fade_a[0] << 16 | it->fade_a[1] << 24;
+    a[n++] = (int)float_bits(it->fade_y[0]), a[n++] = (int)float_bits(it->fade_y[1]);
+    a[n++] = (int)(it->anchor[0] | it->anchor[1] << 8 | it->anchor[2] << 16 | (uint32_t)it->anchor[3] << 24);
+    a[n++] = it->anchor[4] | it->anchor_span[0] << 16;
+    a[n++] = it->anchor_span[1] | it->anchor_span[2] << 16;
+    a[n++] = it->anchor_span[3] | it->anchor_span[4] << 16;
+    for (int i = 0; i < 3; i++)
+        a[n++] = (int)float_bits(it->sub[i]);
+    stream_record(0x200, a, n);
+    n = 0;
+    for (int i = 0; i < 4; i++)
+        a[n++] = (int)float_bits(it->wire[i]);
+    for (int i = 0; i < 5; i++)
+        a[n++] = (int)float_bits(it->span[i]);
+    a[n++] = (int)it->text.codepoint, a[n++] = (int)it->text.string;
+    a[n++] = (uint16_t)it->text.glyph | (int)(unsigned char)it->text.strip << 16 | it->text.set << 24;
+    a[n++] = it->text.style | it->text.advance << 8 | it->text.align << 16;
+    const pc_view_placement placed = &pc_frame_drawing_placement ? pc_frame_drawing_placement : (pc_view_placement){ PC_VIEW_UNPLACED, 0 };
+    a[n++] = (int)placed.geometry | placed.exact << 16;
+    a[n++] = (&pc_frame_drawing_hidden && pc_frame_drawing_hidden) | (&pc_frame_drawing_picture ? pc_frame_drawing_picture : 0) << 1;
+    a[n++] = &pc_frame_drawing_sphere ? pc_frame_drawing_sphere : 0;
+    stream_record(0x201, a, n);
+    for (int k = 0; k < tails && k < 3; k++)
+        modes[k] = 0xe1000000u | (tail[k] & 0xffffffu);
+    if (tails)
+        stream_packet(modes, (unsigned)(tails < 3 ? tails : 3), 0);
+}
+/* The walk's state around a primitive a draw item draws from its fields (pc_draw_item_rect, _poly, _line, _native): `key` is what the
+ * registries know it by (draw_items.h pc_frame_item_key), its attributes the item's own, the modes it draws with and leaves applied
+ * around it; the stream digest takes the item's record with those modes (stream_item). item_enter makes the renderer's attributes the
+ * item's; item_primitive then hashes it and applies the modes it draws with (a native list's marker is drawn between the two). */
 typedef struct {
     intptr_t outer_delta;
     int hidden_here, precise;
 } item_drawing;
-static item_drawing item_enter(uint32_t* p, const void* key)
+static item_drawing item_enter(const void* key)
 {
     item_drawing was = { key_delta, 0, -1 };
-    (void)p;
     pc_hwc_reads_game = 0;
     pc_hw_meter_walk(1);
-    key_delta = 0; /* (the arena's own words: read for the popup placement of a cell and the digest, keyed by `key`) */
+    key_delta = 0; /* (no packet: the item is known by `key`) */
     drawing_key = key;
     ++stream.draws;
     pc_hw_attr attr;
@@ -2386,22 +2422,21 @@ static item_drawing item_enter(uint32_t* p, const void* key)
         pc_hw_suppress = 1;
     return was;
 }
-static void item_primitive(uint32_t* p, int precise, const unsigned* lead, int leads, const unsigned* tail, int tails, int drawing)
+static void item_primitive(int precise, const unsigned* lead, int leads, const unsigned* tail, int tails, int drawing)
 {
     pc_gpu_immediate = &pc_frame_drawing_immediate && pc_frame_drawing_immediate; /* (a kept draw at once) */
-    drawing_tag = p;
     walk_precise = precise; /* (found by the item's key: item_attr) */
     item_lead = lead, item_leads = leads, item_tail = tail, item_tails = tails;
-    stream_packet(p + 1, *p >> 24, leads + tails > 0);
+    stream_item(&pc_frame_drawing_item ? pc_frame_drawing_item : NULL, lead, leads, tail, tails);
     for (int k = 0; k < leads; k++)
         draw_mode_set(lead[k]);
     if (drawing && pc_frame_published_blend) /* (what a published item's untextured shapes blend with: a marker draws none) */
         pc_frame_published_blend(drawn_blend);
 }
-static item_drawing item_begin(uint32_t* p, const void* key, const unsigned* lead, int leads, const unsigned* tail, int tails)
+static item_drawing item_begin(const void* key, const unsigned* lead, int leads, const unsigned* tail, int tails)
 {
-    item_drawing was = item_enter(p, key);
-    item_primitive(p, was.precise, lead, leads, tail, tails, 1);
+    item_drawing was = item_enter(key);
+    item_primitive(was.precise, lead, leads, tail, tails, 1);
     return was;
 }
 static void item_end(item_drawing was)
@@ -2422,46 +2457,41 @@ static void item_end(item_drawing was)
 /* A rectangle draw item (draw_items.c draw_one: a tile or a sprite) drawn from its fields, as the decoder drew its packet, with no word
  * decoded (B9 S3): x, y its top left in the drawing offset's units, `wh` its size (w | h << 16), `uv` its texels and palette, `rgb` its
  * colour, `code` the command byte its kind and flags make (tile 0x60, sprite 0x64, | 2 semi-transparent, | 1 raw), `lead` and `tail` the
- * modes it draws with and leaves (item_begin). `packet` is its lowered packet in the arena: until B9 S6 still its key (the
- * registries, the printers' strings: the command word), and until S8 the words the stream digest takes. */
-void pc_draw_item_rect(void* packet, const void* key, int x, int y, unsigned wh, unsigned uv, unsigned rgb, unsigned code, const unsigned* lead,
+ * modes it draws with and leaves (item_begin), `key` what the registries and the printers' strings know it by. */
+void pc_draw_item_rect(const void* key, int x, int y, unsigned wh, unsigned uv, unsigned rgb, unsigned code, const unsigned* lead,
     int leads, const unsigned* tail, int tails)
 {
-    uint32_t* p = packet;
-    item_drawing was = item_begin(p, key, lead, leads, tail, tails);
+    item_drawing was = item_begin(key, lead, leads, tail, tails);
     ++item_draws[DRAWN_RECT];
     const pc_hwc_draw_area* area = area_now();
     rect_draw(x + area->offset[0], y + area->offset[1], wh, uv, rgb, code, key);
     item_end(was);
 }
-/* A polygon draw item (draw_items.c draw_one: PC_ITEM_POLY, or a screen quad, PC_ITEM_SCREEN, drawn as the flat polygon it lowers to; `it`
- * as placed there) drawn from its fields, as the decoder drew its packet (polygon_draw), with no word decoded (B9 S4). `packet`, `lead` and
+/* A polygon draw item (draw_items.c draw_one: PC_ITEM_POLY, or a screen quad, PC_ITEM_SCREEN, drawn as the flat polygon it is; `it`
+ * as placed there) drawn from its fields, as the decoder drew its packet (polygon_draw), with no word decoded (B9 S4). `key`, `lead` and
  * `tail` as pc_draw_item_rect's. */
-void pc_draw_item_poly(void* packet, const void* key, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails)
+void pc_draw_item_poly(const void* key, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails)
 {
-    uint32_t* p = packet;
-    item_drawing was = item_begin(p, key, lead, leads, tail, tails);
+    item_drawing was = item_begin(key, lead, leads, tail, tails);
     ++item_draws[DRAWN_POLY];
-    polygon_draw(it, p + 1);
+    polygon_draw(it, NULL);
     item_end(was);
 }
 /* A line draw item (PC_ITEM_LINE, `it` as placed) drawn from its fields, as the decoder drew its packet (line_draw), with no word decoded
- * (B9 S5). `packet`, `lead` and `tail` as pc_draw_item_rect's. */
-void pc_draw_item_line(void* packet, const void* key, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails)
+ * (B9 S5). `key`, `lead` and `tail` as pc_draw_item_rect's. */
+void pc_draw_item_line(const void* key, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails)
 {
-    uint32_t* p = packet;
-    item_drawing was = item_begin(p, key, lead, leads, tail, tails);
+    item_drawing was = item_begin(key, lead, leads, tail, tails);
     ++item_draws[DRAWN_LINE];
     line_draw(it);
     item_end(was);
 }
 /* A native list's draw item (PC_ITEM_NATIVE: render.c, a model, the room, an effects list; verts 1 a translucent run of its entries
- * first, count) handed to the renderer from its fields (B9 S5), not read back from a marker packet. `packet`, `lead` and `tail` as
+ * first, count) handed to the renderer from its fields (B9 S5), not read back from a marker packet. `key`, `lead` and `tail` as
  * pc_draw_item_rect's. */
-void pc_draw_item_native(void* packet, const void* key, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails)
+void pc_draw_item_native(const void* key, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails)
 {
-    uint32_t* p = packet;
-    item_drawing was = item_enter(p, key);
+    item_drawing was = item_enter(key);
     ++item_draws[DRAWN_NATIVE];
     const pc_hwc_draw_area* a = area_now();
     const unsigned list = it->native_list & 0xffffffu;
@@ -2476,13 +2506,14 @@ void pc_draw_item_native(void* packet, const void* key, const pc_item* it, const
         stream_record(4, v, 10);
         pc_hwc_native_translucent(list, first, count, a, texture_window, (int)mask_set);
     }
-    item_primitive(p, was.precise, lead, leads, tail, tails, 0);
+    item_primitive(was.precise, lead, leads, tail, tails, 0);
     item_end(was);
 }
 /* The draw state an item sets (draw_items.c draw_one: a state item, a draw mode, a texture window, the mode a bracketed primitive draws
  * with or leaves after it), applied as it is: no words are decoded for it (B9 S2). What it sets is the walk's running state, the statics
  * above (tpage, drawn_blend, texture_window, mask_set and mask_check, draw_area): saved state, so a state restored between two items draws
- * on with what the first left. The stream digest still takes each as the GP0 word it was (B9 S8 hashes items). */
+ * on with what the first left. The stream digest takes each as the state word it sets, as the walk's state words are taken (a state set to
+ * what it already is is no change). */
 static void stream_item_state(const uint32_t* w, unsigned n)
 {
     ++item_draws[DRAWN_STATE];
@@ -2690,7 +2721,7 @@ static void draw_packet(void* data, int chain)
             if (placement.geometry != PC_VIEW_UNPLACED)
                 single.placement = placement;
         }
-        /* An item marker is not a GPU packet: what it places is hashed as the items are lowered and drawn, so a run's index
+        /* An item marker is not a GPU packet: what it places is hashed as the items are drawn (stream_item), so a run's index
          * (which moves when a producer becomes items) and its packet's own notes are not part of the digest. */
         int marker_first, marker_count;
         int item_marker = pc_frame_marker && pc_frame_marker(p, &marker_first, &marker_count);

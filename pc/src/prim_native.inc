@@ -133,7 +133,6 @@ static void prim_remember(const void* owner, const void* start, uintptr_t end, c
 static int prim_patches_now, prim_cells_now, prim_polys_now, prim_patches_last, prim_cells_last, prim_polys_last, prim_native_now, prim_native_last, prim_batches_native_now, prim_batches_native_last, prim_ribbons_now, prim_ribbons_last;
 extern unsigned long long pc_effect_patches_blended, pc_effect_patches_attached, pc_effect_patches_ringed, pc_effect_patches_gridded; /* effect_native.c */
 extern unsigned long long pc_particle_nodes_native, pc_particle_nodes_layered, pc_particle_nodes_items; /* effect_native.c */
-static uint32_t prim_words[STRIDE];
 float pc_effect_brightness = 1.0f; /* settings key effect_brightness */
 
 static void prim_begin(void)
@@ -517,7 +516,7 @@ static void prim_draw_cell(const pc_item* host, const pc_item* built, int cell, 
 {
     pc_item one = *built;
     if (one.kind == PC_ITEM_NATIVE) { /* (a native patch's cell: the polygons were made with the look) */
-        draw_one(&one, prim_words, mode, window, -1);
+        draw_one(&one, mode, window, -1);
         return;
     }
     prim_look(&one);
@@ -531,7 +530,7 @@ static void prim_draw_cell(const pc_item* host, const pc_item* built, int cell, 
     int first = host->verts == PRIM_PATCH ? prim_patch_first[host->native_first] : -1;
     if (first >= 0 && first + cell < PRIM_SCREEN_CELLS && prim_screen_moves[first + cell])
         pc_frame_screen_effect = prim_screen_delta[first + cell];
-    draw_one(&one, prim_words, mode, window, -1);
+    draw_one(&one, mode, window, -1);
     pc_frame_screen_effect = NULL;
 }
 
