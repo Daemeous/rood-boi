@@ -366,6 +366,10 @@ extern void* _etmData __attribute__((weak));
 PC_SNAPSHOT_POINTERS(vs_field_loadedBackgroundLayout, 1);
 PC_SNAPSHOT_POINTERS(vs_field_legacyBackgroundTimBuffer, 1);
 PC_SNAPSHOT_POINTERS(_etmData, 1);
+/* The effects' texture load buffer (vs_effects_updateEffectTextureLoading: a heap block held from a cast's first texture
+ * read to its last upload, about a dozen vsyncs of the hold). */
+extern void* vs_effects_textureLoadBuffer __attribute__((weak));
+PC_SNAPSHOT_POINTERS(vs_effects_textureLoadBuffer, 1);
 /* snapshot_key.c (build_boot.py, 64 bits): the game's code and state layout. */
 extern const unsigned long long pc_snapshot_code_key __attribute__((weak));
 extern const unsigned long long pc_snapshot_layout_key __attribute__((weak));

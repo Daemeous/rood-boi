@@ -7,7 +7,12 @@ In the casts lane's room (zone 9 room 18) Ashley casts Solid Shock through the m
 and a state is saved at the first vsync of each window (found by its condition, no renderer attached in any):
 - no-attachments: the particle pool taken, an effect instance, no particle in use;
 - pool-no-instance: the pool taken, no instance (between the plug-in's read and its first instance);
-- stream: a sound stream playing (its chunk and loop pointers are named places, sound_stream.c).
+- stream: a sound stream playing (its chunk and loop pointers are named places, sound_stream.c);
+- texture-load: the effect's textures being read and uploaded (vs_effects_textureLoadBuffer, a heap block, held): four
+  states, each LOAD_STEP vsyncs after the last (a state saved there once resumed with the block's address raw, and the
+  next upload read it in the moved heap and crashed). The charging skip loads the files back to back in the hold it
+  hides, where no state can be taken, so these come from a Solid Shock cast first with the skip off (the default, as
+  a player reaches them), and resume with it off; the block must be held at the save and after the resume.
 Each state's kind (the file's header and RPC snapshot kind) must be "effects". The game then plays on to 30 vsyncs past
 the cast's end, saving a state every SAMPLE vsyncs, and is rewound. Each window's state is resumed in a new process, whose
 heap must be elsewhere, and played the same vsyncs: every sample must equal the first run's (the saved regions and the SPU,
@@ -40,7 +45,9 @@ import skip_charging_smoke as smoke  # noqa: E402
 SAMPLE = 16
 LIGHTNING_BOLT, DARK_CHANT, EXPLOSION, FLAME_SPHERE, GAEA_STRIKE, AVALANCHE, RADIAL_SURGE = 98, 103, 106, 114, 118, 122, 126
 # (warlock spells: vs_main_actions ids)
-WINDOWS = ("no-attachments", "pool-no-instance", "stream")
+LOAD_STEP = 4
+TEXTURE_LOADS = tuple(f"texture-load-{n}" for n in range(4))
+WINDOWS = ("no-attachments", "pool-no-instance", "stream") + TEXTURE_LOADS
 # The spells cast, in order: (school, spell id, whether its early windows are looked for, {window: the renderers attached
 # then, by their own names (their payloads' shapes)}).
 CASTS = (
@@ -202,9 +209,11 @@ def main():
         env = {"ROOD_SETTINGS": str(settings), "ROOD_GI": "0", "ROOD_AUDIO": "none", "ROOD_OUT": str(work),
                "ROOD_LIGHTS": str(work / "lights"), "ROOD_PREFABS": str(work / "prefabs"), "ROOD_WINDOW": "960x720"}
 
-        def host(g):  # (host settings: not in a save state)
+        charge = ["skip"]  # the charging skip of the cast being looked at (a host setting: the resume sets it again)
+
+        def host(g, mode="skip"):  # (host settings: not in a save state)
             g.call("ui_menu", modern=True)
-            g.call("skip_charging", mode="skip", who="all", name=smoke.NAME_SECONDS)
+            g.call("skip_charging", mode=mode, who="all", name=smoke.NAME_SECONDS)
 
         room = work / "room.snap"
         g = launch_at("save_room", card=str(card), fast=True, log=work / "boot.log", extra_env=env)
@@ -254,8 +263,27 @@ def main():
                     wrong[w] = f"{w}: the state resumes by {kind} (RPC snapshot kind: {told}), not with the effects relocated"
                     return
                 g.mark()
-                found[w] = (snap, leg(w))
+                found[w] = (snap, leg(w), charge[0])
                 g.rewind()
+
+            # The texture loads: Solid Shock with the charging skip off.
+            charge[0] = "off"
+            host(g, "off")
+            cast(r, "warlock", smoke.SOLID_SHOCK)
+            load_start = None
+            for i in range(2500):
+                if g.value("vs_effects_textureLoadBuffer"):
+                    load_start = i if load_start is None else load_start
+                    n, step = divmod(i - load_start, LOAD_STEP)
+                    if not step and n < len(TEXTURE_LOADS) and TEXTURE_LOADS[n] not in found.keys() | wrong.keys():
+                        take(TEXTURE_LOADS[n], i, f"texture load {g.value('vs_effects_textureLoadIndex')} of "
+                             f"{g.value('vs_effects_textureLoads.assetCount')}, buffer held")
+                if i > 10 and r.mode_now()[0] == 1:
+                    break
+                g.run(1)
+            g.run(30)
+            charge[0] = "skip"
+            host(g)
 
             for school, spell, early, shapes in CASTS:
                 cast(r, school, spell)
@@ -279,14 +307,19 @@ def main():
         assert not missing, f"no {', '.join(missing)} window (a spell's renderers changed? the CASTS table says what is looked for)"
 
         failed = []
-        for w, (snap, rows) in found.items():
+        for w, (snap, rows, mode) in found.items():
             second = rood_rpc.Game.launch(card=str(card), fast=True, log=work / f"resume-{w}.log", extra_env=env, snapshot=snap)
             try:
-                host(second)
+                host(second, mode)
+                if w in TEXTURE_LOADS:
+                    assert second.value("vs_effects_textureLoadBuffer"), f"{w}: the resumed game holds no texture load buffer"
                 at = 0
                 for i, path, heard in rows:
                     if i > at:
-                        second.run(i - at)
+                        try:
+                            second.run(i - at)
+                        except rood_rpc.RpcError as e:
+                            raise AssertionError(f"{w}: the resumed game, {i} vsyncs after the save: {e}") from e
                     at = i
                     mine = work / f"{w}-resumed-{i:04d}.snap"
                     second.call("snapshot", action="save", path=str(mine))
