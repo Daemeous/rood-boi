@@ -32,6 +32,7 @@ typedef struct {
     float info_words, info_slack, info_tracking;
     float stem_darkening, darken_full, darken_none; /* pc_ui_text_darkening */
     float icon_height, icon_weight; /* pc_ui_text_icon_height, pc_ui_text_icon_weight: the button symbols in text */
+    float stroke_match, stroke_match_cap, stroke_match_angle; /* pc_ui_text_stroke_match(_cap): thin strokes emboldened toward the stems */
     float text_scale; /* pc_ui_text_scale: the battle popups' size with ui_text font (the presenter's damage numbers too) */
     pc_prompt_draw_settings prompts;
 } pc_ui_draw_settings;

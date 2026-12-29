@@ -6,8 +6,8 @@
 The Equip screen (the Status command's, Ashley's equipment) with the font text at 1920 x 1080 and 2560 x 1440 (a game each), the
 same held picture presented with ui_text_snap 0 and 1 (RPC graphics ui_text_snap; the paused game redraws it):
  - the setting reads back and ui_text reports it (snap), 1 by default;
- - the pictures differ (snap draws), and by little: the letters' ink centroids (connected components of the list's text, paired by
-   position) move less than one window pixel each, and on average less than half a one: a glyph moves by under half a window
+ - the pictures differ (snap draws), and by little: the letters' ink centroids (connected components of the list's text, each weighted
+   by all its ink: components; paired by position) move less than one window pixel each, and on average less than half a one: a glyph moves by under half a window
    pixel in x and y, no more;
  - the thin strokes (components at most 7 window pixels wide and as tall as a capital: l, I), at least three with each
    setting, from the equipment list ("Ashley Riot" and the save's names) and the INFORMATION heading below (the screen's
@@ -25,6 +25,7 @@ import sys
 import numpy as np
 
 SNAP_MAX = 1.02  # one window pixel plus the centroid estimate's noise
+GROW = 2         # window pixels: a letter's ink counted this far out from its brightness above the cut (its anti-aliased edge)
 from PIL import Image
 from scipy import ndimage
 
@@ -87,19 +88,28 @@ def shots(out, size):
 
 
 def components(luma, region, threshold):
-    """[(centroid x, centroid y, width, height, peak)] of the connected ink in `region` (x0, y0, x1, y1), brightness-weighted."""
+    """[(centroid x, centroid y, width, height, peak)] of the letters in `region` (x0, y0, x1, y1): each found as connected
+    brightness above `threshold` (its width, height and peak), its centroid weighted by all its ink, the brightness over the
+    region's background (its median), every pixel within GROW of a letter given to the nearest one (its anti-aliased edge counted,
+    a neighbour's not). A centroid of the brightness above a cut alone moves with the letter's weight: the pixels across the cut
+    change as a letter falls differently on the pixels, letters drawn at known shifts read up to 0.29 of a window pixel off."""
     x0, y0, x1, y1 = region
     sub = luma[y0:y1, x0:x1]
     labels, count = ndimage.label(sub > threshold)
+    distance, (iy, ix) = ndimage.distance_transform_edt(labels == 0, return_indices=True)
+    grown = np.where(distance <= GROW, labels[iy, ix], 0)
+    ink = np.clip(sub - float(np.median(sub)), 0, None)
     out = []
-    for k, sl in enumerate(ndimage.find_objects(labels), 1):
-        m = labels[sl] == k
-        w = np.where(m, sub[sl] - threshold, 0.0)
-        if w.sum() <= 0 or m.sum() < 6:
+    for k, (sl, gsl) in enumerate(zip(ndimage.find_objects(labels), ndimage.find_objects(grown)), 1):
+        core = labels[sl] == k
+        if gsl is None or core.sum() < 6:
             continue
-        ys, xs = np.mgrid[sl[0], sl[1]]
+        w = np.where(grown[gsl] == k, ink[gsl], 0.0)
+        if w.sum() <= 0:
+            continue
+        ys, xs = np.mgrid[gsl[0], gsl[1]]
         out.append((float((xs * w).sum() / w.sum()) + x0, float((ys * w).sum() / w.sum()) + y0, sl[1].stop - sl[1].start,
-                    sl[0].stop - sl[0].start, float(sub[sl][m].max())))
+                    sl[0].stop - sl[0].start, float(sub[sl][core].max())))
     return out
 
 

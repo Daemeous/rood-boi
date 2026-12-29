@@ -78,7 +78,7 @@ void hud_typography()
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("ui_text_%s_%s: %s", st.name, f.name, f.help);
     }
-    bool small = st.small_caps != 0, outline = st.outline != 0;
+    bool small = st.small_caps != 0, outline = st.outline != 0, match = st.match_strokes != 0;
     if (ImGui::Checkbox("Small capitals", &small)) {
         snprintf(key, sizeof key, "ui_text_%s_small_caps", st.name);
         pc_ui_text_setting(key, small ? "1" : "0");
@@ -88,6 +88,14 @@ void hud_typography()
         snprintf(key, sizeof key, "ui_text_%s_outline", st.name);
         pc_ui_text_setting(key, outline ? "1" : "0");
     }
+    ImGui::SameLine();
+    if (ImGui::Checkbox("Stroke matching", &match)) {
+        snprintf(key, sizeof key, "ui_text_%s_match_strokes", st.name);
+        pc_ui_text_setting(key, match ? "1" : "0");
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("ui_text_%s_match_strokes: Stroke match applies to this style (off: a face whose thin strokes are its design)",
+                          st.name);
     float word = pc_ui_text_word_space, margin = pc_ui_text_edge_margin, popup = pc_ui_text_scale_stored();
     if (ImGui::SliderFloat("Word space", &word, 0.5f, 3.0f, "%.2f"))
         set("ui_text_word_space", word);
@@ -140,6 +148,22 @@ void hud_typography()
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("ui_text_icon_weight: the icons' strokes thickened by this much of their height each side,\n"
                           "to the text's stems");
+    float stroke_match = pc_ui_text_stroke_match, stroke_match_cap = pc_ui_text_stroke_match_cap;
+    if (ImGui::SliderFloat("Stroke match", &stroke_match, 0.0f, 1.0f, stroke_match <= 0.0f ? "off" : "%.2f"))
+        set("ui_text_stroke_match", stroke_match);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("ui_text_stroke_match: a glyph whose thinnest strokes are thinner than its style's stems (the H's)\n"
+                          "emboldened by this much of the difference (a w's inner diagonals); 0: off");
+    if (ImGui::SliderFloat("Stroke match cap", &stroke_match_cap, 0.0f, 0.1f, "%.3f em"))
+        set("ui_text_stroke_match_cap", stroke_match_cap);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("ui_text_stroke_match_cap: the most stroke matching emboldens a glyph, each side, in ems");
+    float stroke_match_angle = pc_ui_text_stroke_match_angle;
+    if (ImGui::SliderFloat("Stroke match angle", &stroke_match_angle, 1.0f, 90.0f, "%.0f deg"))
+        set("ui_text_stroke_match_angle", stroke_match_angle);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("ui_text_stroke_match_angle: only strokes at least this steep count against the stems\n"
+                          "(a type's horizontals are thinner by design: the hyphen, the bar of e)");
     float line_slack = pc_ui_text_line_slack;
     if (ImGui::SliderFloat("Line slack", &line_slack, -1.0f, 8.0f, line_slack < 0.0f ? "off (box)" : "%.2f px"))
         set("ui_text_line_slack", line_slack);

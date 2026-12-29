@@ -68,22 +68,25 @@ unsigned pc_ui_text_generation = 1;
  * (6 x 10) to about 0.75. DIGITS_ASPECT keeps both at least this proportion (the
  * large ones a little shorter instead; font_match.py digits). */
 #define DIGITS_ASPECT 0.78f
+/* The last column (match_strokes) is stroke matching's (stroke_match): on for the text and label faces, whose thin
+ * standing strokes read pale beside their stems (Asap Condensed Bold's w); off for Alegreya (the digits, the pictures),
+ * a face whose thin and thick strokes are its design. */
 #define STYLE_DEFAULTS                                                                                           \
     {                                                                                                            \
         { "dialogue", "pc/third_party/fonts/PermanentMarker/PermanentMarker-Regular.ttf", 1.02f, 0.12f, -0.02f, \
-            0.0f, 1, 0, 1.0f, 0.0f, 0.0f },                                                                      \
+            0.0f, 1, 0, 1.0f, 0.0f, 0.0f, 1 },                                                                   \
         { "menu", "pc/third_party/fonts/AsapCondensed/AsapCondensed-Bold.ttf", 1.18f, 0.0f, -0.02f, 0.0f, 0, 0, \
-            1.0f, 0.0f, 0.0f },                                                                                  \
+            1.0f, 0.0f, 0.0f, 1 },                                                                               \
         { "info", "pc/third_party/fonts/ChakraPetch/ChakraPetch-Bold.ttf", 1.26f, 0.0f, 0.0f, 0.0f, 0, 1, 1.0f, \
-            1.0f, 0.0f },                                                                                        \
+            1.0f, 0.0f, 1 },                                                                                     \
         { "digits", "pc/third_party/fonts/Alegreya/Alegreya[wght].ttf", 1.07f, 0.0f, 0.02f, DIGITS_ASPECT, 0, 1, \
-            1.0f, 1.0f, 0.0f },                                                                                  \
+            1.0f, 1.0f, 0.0f, 0 },                                                                               \
         { "status", "pc/third_party/fonts/ChakraPetch/ChakraPetch-Bold.ttf", 1.26f, 0.0f, 0.0f, 0.0f, 0, 1,     \
-            1.0f, 1.0f, 0.02f },                                                                                 \
+            1.0f, 1.0f, 0.02f, 1 },                                                                              \
         { "labels", "pc/third_party/fonts/ChakraPetch/ChakraPetch-Bold.ttf", 1.26f, 0.0f, 0.0f, 0.0f, 0, 1,     \
-            1.0f, 1.0f, 0.0f },                                                                                  \
+            1.0f, 1.0f, 0.0f, 1 },                                                                               \
         { "pictures", "pc/third_party/fonts/Alegreya/Alegreya[wght].ttf", 1.0f, 0.0f, 0.02f, 0.0f, 0, 0,        \
-            1.0f, 0.0f, 0.0f },                                                                                  \
+            1.0f, 0.0f, 0.0f, 0 },                                                                               \
     }
 /* Image ids of the pictures' lines (below, after the status words' and the small-capital words' ids). */
 #define PICTURE_JOBS 256
@@ -334,6 +337,8 @@ void pc_ui_text_capture(pc_ui_draw_settings* out)
     out->darken_full = pc_ui_text_darken_full;
     out->darken_none = pc_ui_text_darken_none;
     out->icon_height = pc_ui_text_icon_height, out->icon_weight = pc_ui_text_icon_weight;
+    out->stroke_match = pc_ui_text_stroke_match, out->stroke_match_cap = pc_ui_text_stroke_match_cap;
+    out->stroke_match_angle = pc_ui_text_stroke_match_angle;
     out->text_scale = pc_ui_text_scale();
 }
 
@@ -380,6 +385,8 @@ typedef struct {
                                 * right (pairs; left > right: no ink), made at first use */
     int profile_y0, profile_rows;
     int from_worker; /* made ahead of use by the glyph worker (else at first use, here) */
+    float thin;      /* its thinner standing strokes' width, field pixels (stroke_thin; -1: none), measured at thin_rule */
+    float thin_rule; /* ... the steepness and x-height it was measured at (0: not yet) */
 } glyph_field;
 #define GLYPH_SLOTS 2048
 static glyph_field glyphs[GLYPH_SLOTS];
@@ -461,6 +468,74 @@ static const glyph_field* field_of(int slot, const char* font, unsigned codepoin
 static const glyph_field* field(int style, unsigned codepoint)
 {
     return field_of(style, PC_UI_DRAW_SETTING(styles, pc_ui_text_styles)[style].font, codepoint);
+}
+
+/* Stroke matching (ui_text_stroke_match; a style's match_strokes, STYLE_DEFAULTS): a glyph whose thinner standing strokes are thinner than its style's
+ * stems (the reference glyph H's) is emboldened by that much of half the difference, each side, at most ui_text_stroke_match_cap of
+ * an em. The same rule for every glyph, from its own outline: a w's inner diagonals (about half an n's stem in Asap Condensed Bold,
+ * thinned again by the stretch and a negative embolden) come nearer the stems beside them; a letter of stems alone is unchanged.
+ * Only standing strokes (upright or slanted, at least ui_text_stroke_match_angle degrees from the horizontal) are compared: a type's
+ * horizontals are thinner than its stems by design (the hyphen, the bars of e, t, f, A stay as they are), and only across the middle
+ * of the x-height (a comma, a full stop, quotes have no ink there). */
+#define STROKE_MATCH_DEFAULT 0.25f
+#define STROKE_MATCH_CAP_DEFAULT 0.03f
+#define STROKE_MATCH_ANGLE_DEFAULT 30.0f
+float pc_ui_text_stroke_match = STROKE_MATCH_DEFAULT, pc_ui_text_stroke_match_cap = STROKE_MATCH_CAP_DEFAULT,
+      pc_ui_text_stroke_match_angle = STROKE_MATCH_ANGLE_DEFAULT;
+/* The width of a field's thinner standing strokes (field pixels; -1: none): across each field row of the middle two fifths of the
+ * x-height `x_height` (field pixels above the baseline), each stroke the row crosses, if the row's cut through it is no longer than a
+ * stroke `angle` degrees from the horizontal would make it, as twice the deepest distance inside it (a slanted stroke's own width, not
+ * the row's cut); their lower quartile. */
+static float stroke_thin(glyph_field* g, float x_height, float angle)
+{
+    const float rule = angle * 1000.0f + x_height;
+    if (g->thin_rule == rule)
+        return g->thin;
+    g->thin_rule = rule, g->thin = -1.0f;
+    if (!g->sdf || x_height <= 0.0f)
+        return g->thin;
+    const float longest = 1.0f / sinf(fmaxf(angle, 1.0f) * 3.14159265f / 180.0f); /* (a row's cut over the stroke's width) */
+    float widths[512];
+    int n = 0;
+    /* (a field row iy is at y = -(iy + yoff) - 0.5 above the baseline: distance_at) */
+    const int top = (int)ceilf(-0.7f * x_height - g->yoff - 0.5f), bottom = (int)floorf(-0.3f * x_height - g->yoff - 0.5f);
+    for (int y = top < 0 ? 0 : top; y <= bottom && y < g->h && n < 512; y++) {
+        float deepest = 0.0f;
+        int run = 0;
+        for (int x = 0; x <= g->w && n < 512; x++) {
+            int v = x < g->w ? g->sdf[y * g->w + x] : 0;
+            if (v > 128)
+                deepest = fmaxf(deepest, (v - 128) / SDF_SCALE), ++run;
+            else if (run) {
+                if (run <= longest * 2.0f * deepest + 1.0f) /* (standing: a horizontal's cut is far longer than it is thick) */
+                    widths[n++] = 2.0f * deepest;
+                deepest = 0.0f, run = 0;
+            }
+        }
+    }
+    if (!n)
+        return g->thin;
+    for (int i = 1; i < n; i++) /* (sorted: a few hundred at most) */
+        for (int j = i; j > 0 && widths[j - 1] > widths[j]; j--) {
+            float t = widths[j];
+            widths[j] = widths[j - 1], widths[j - 1] = t;
+        }
+    return g->thin = widths[n / 4];
+}
+/* The embolden stroke matching adds to a glyph of `style` (field pixels each side; 0: off, the style's match_strokes off, or as thick
+ * as the stems). */
+static float stroke_match(int style, const glyph_field* f)
+{
+    const float match = PC_UI_DRAW_SETTING(stroke_match, pc_ui_text_stroke_match);
+    if (match <= 0.0f || !f || !PC_UI_DRAW_SETTING(styles, pc_ui_text_styles)[style].match_strokes)
+        return 0.0f;
+    glyph_field* ref = (glyph_field*)field(style, 'H');
+    const glyph_field* x = field(style, 'x');
+    const float angle = PC_UI_DRAW_SETTING(stroke_match_angle, pc_ui_text_stroke_match_angle), x_height = x ? x->top : 0.0f;
+    const float stem = ref ? stroke_thin(ref, x_height, angle) : -1.0f, thin = stroke_thin((glyph_field*)f, x_height, angle);
+    if (stem <= 0.0f || thin <= 0.0f || thin >= stem)
+        return 0.0f;
+    return fminf(match * (stem - thin) * 0.5f, PC_UI_DRAW_SETTING(stroke_match_cap, pc_ui_text_stroke_match_cap) * SDF_EM);
 }
 
 /* The field of `codepoint` in `f` made into *g (g->sdf NULL: the font lacks it), with `msdf` its three channels too; *ms
@@ -987,6 +1062,7 @@ typedef struct {
     const pc_ui_label* l;
     const glyph_field* glyph[LABEL_CHARS];
     float pen[LABEL_CHARS]; /* field pixels from the first glyph's origin */
+    float match[LABEL_CHARS]; /* the embolden stroke matching adds to each (stroke_match) */
     int count;
     float s, sx, cx_t, cx_s, base;
     float sd;               /* the scale below the baseline (descenders squeezed into the box) */
@@ -1099,7 +1175,7 @@ static int label_layout_make(pc_tex_view view, unsigned clut, const pc_ui_label*
             const glyph_field* g = field(PC_UI_TEXT_LABELS, (unsigned char)*c);
             if (!g || o->count == LABEL_CHARS)
                 return 0;
-            o->glyph[o->count] = g;
+            o->glyph[o->count] = g, o->match[o->count] = stroke_match(PC_UI_TEXT_LABELS, g);
             o->pen[o->count++] = pen;
             x0 = fminf(x0, pen + g->x0), x1 = fmaxf(x1, pen + g->x1), height = fmaxf(height, g->top);
             depth = fmaxf(depth, -g->bottom);
@@ -1191,7 +1267,7 @@ static int render_labels(pc_tex_view view, unsigned tpage, unsigned clut, int u0
                         float gx = fx - o->pen[i];
                         if (gx < g->x0 - SDF_PAD || gx > g->x1 + SDF_PAD)
                             continue;
-                        d = fmaxf(d, distance_at(g, gx, fy));
+                        d = fmaxf(d, distance_at(g, gx, fy) + o->match[i]);
                     }
                     d = (d + bold) * fminf(o->s, o->sx); /* original pixels (the squeeze below moves rows, not the edge) */
                 }
@@ -1578,7 +1654,7 @@ int pc_ui_text_render(pc_tex_view view, unsigned tpage, unsigned clut, int u0, i
         float half = (f->x1 - f->x0) * sx * 0.5f;
         cx_t = fminf(fmaxf(cx_t, side + half), box_w - side - half);
     }
-    float pivot = base - height * 0.5f, bold = st->embolden * SDF_EM;
+    float pivot = base - height * 0.5f, bold = st->embolden * SDF_EM + stroke_match(g.style, f);
     /* The disc: centred on the original dot's ink, its radius. */
     float disc_x = (box[0] + box[2]) * 0.5f, disc_y = (box[1] + box[3]) * 0.5f;
     float disc_r = fmaxf(box[2] - box[0], box[3] - box[1]) * 0.5f;
@@ -2705,7 +2781,7 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
             im->style = m->g.style;
             im->drawn = m->drawn;
             im->s = m->s, im->sx = r->sx, im->base = m->base, im->pivot = m->pivot;
-            im->slant = st->slant, im->bold = m->icon ? bold * m->bold_scale + m->weight : bold;
+            im->slant = st->slant, im->bold = m->icon ? bold * m->bold_scale + m->weight : bold + stroke_match(m->g.style, m->f);
             im->em = m->icon ? SDF_EM * m->s * m->bold_scale : 0.0f;
             float lean_lo = fminf(0.0f, st->slant * (m->pivot - (12 + DESCENT_ROWS))),
                   lean_hi = fmaxf(0.0f, st->slant * m->pivot);
@@ -3125,7 +3201,7 @@ static int status_layout(pc_tex_view view, status_string* s)
         im->style = style;
         im->drawn = drawn[i];
         im->s = sc, im->sx = sx, im->base = new_base - t, im->pivot = mid - t;
-        im->slant = st->slant, im->bold = bold, im->stroke = stroke;
+        im->slant = st->slant, im->bold = bold + stroke_match(style, fl[i]), im->stroke = stroke;
         float lean_lo = fminf(0.0f, st->slant * (im->pivot - (b - t))), lean_hi = fmaxf(0.0f, st->slant * im->pivot);
         im->left = (int)ceilf(-(fl[i]->x0 * sx + lean_lo) + pad);
         im->w = im->left + (int)ceilf(fl[i]->x1 * sx + lean_hi + pad);
@@ -3515,7 +3591,7 @@ static int label_line_layout(pc_tex_view view, label_line* l)
         im->style = PC_UI_TEXT_LABELS;
         im->drawn = drawn[i];
         im->s = sc, im->sx = sx, im->base = new_base - t, im->pivot = mid - t;
-        im->slant = st->slant, im->bold = bold, im->stroke = stroke;
+        im->slant = st->slant, im->bold = bold + stroke_match(PC_UI_TEXT_LABELS, g[i]), im->stroke = stroke;
         const float lean_lo = fminf(0.0f, st->slant * (im->pivot - (b - t))), lean_hi = fmaxf(0.0f, st->slant * im->pivot);
         im->left = (int)ceilf(-(g[i]->x0 * sx + lean_lo) + pad);
         im->w = im->left + (int)ceilf(g[i]->x1 * sx + lean_hi + pad);
@@ -3792,6 +3868,7 @@ enum {
     FIELD_SIZE,
     FIELD_STROKE,
     FIELD_TRACKING,
+    FIELD_MATCH_STROKES,
     FIELDS
 };
 static const struct {
@@ -3810,8 +3887,9 @@ static const struct {
     { "size", offsetof(pc_ui_text_style, size), 0, 0.25f, 4.0f },
     { "stroke", offsetof(pc_ui_text_style, stroke), 0, 0.0f, 4.0f },
     { "tracking", offsetof(pc_ui_text_style, tracking), 0, -0.5f, 1.0f },
+    { "match_strokes", offsetof(pc_ui_text_style, match_strokes), 1, 0, 1 },
 };
-#define TUNABLES 19
+#define TUNABLES 22
 static const struct {
     const char* name;
     float* value;
@@ -3836,6 +3914,9 @@ static const struct {
     { "darken_none", &pc_ui_text_darken_none, DARKEN_NONE_DEFAULT, 1.0f, 256.0f },
     { "icon_height", &pc_ui_text_icon_height, ICON_HEIGHT_DEFAULT, 0.5f, 2.0f },
     { "icon_weight", &pc_ui_text_icon_weight, ICON_WEIGHT_DEFAULT, 0.0f, 0.1f },
+    { "stroke_match", &pc_ui_text_stroke_match, STROKE_MATCH_DEFAULT, 0.0f, 1.0f },
+    { "stroke_match_cap", &pc_ui_text_stroke_match_cap, STROKE_MATCH_CAP_DEFAULT, 0.0f, 0.1f },
+    { "stroke_match_angle", &pc_ui_text_stroke_match_angle, STROKE_MATCH_ANGLE_DEFAULT, 1.0f, 90.0f },
 };
 
 /* "ui_text_<style>_<field>": its style and field. */
@@ -4155,9 +4236,9 @@ int pc_ui_text_json(char* out, int size)
                 loaded = &fonts[k];
         used += snprintf(out + used, (size_t)(size - used),
             "%s{\"name\":\"%s\",\"font\":\"%s\",\"loaded\":%s,\"stretch\":%g,\"slant\":%g,\"embolden\":%g,"
-            "\"aspect\":%g,\"small_caps\":%d,\"outline\":%d,\"size\":%g,\"stroke\":%g,\"tracking\":%g}",
+            "\"aspect\":%g,\"small_caps\":%d,\"outline\":%d,\"size\":%g,\"stroke\":%g,\"tracking\":%g,\"match_strokes\":%d}",
             i ? "," : "", st->name, st->font, !loaded ? "null" : loaded->ok ? "true" : "false", st->stretch, st->slant,
-            st->embolden, st->aspect, st->small_caps, st->outline, st->size, st->stroke, st->tracking);
+            st->embolden, st->aspect, st->small_caps, st->outline, st->size, st->stroke, st->tracking, st->match_strokes);
     }
     if (used < size) {
         used += snprintf(out + used, (size_t)(size - used), "],\"tunables\":{");

@@ -56,6 +56,7 @@ typedef struct {
     float size;        /* status, labels: cap height as a multiple of the original's */
     float stroke;      /* outlined styles: the outline's width in PS1 pixels (0: none) */
     float tracking;    /* status, labels: added letter spacing in em */
+    int match_strokes; /* stroke matching applies (ui_text_stroke_match): off for a face whose thin and thick strokes are its design */
 } pc_ui_text_style;
 extern pc_ui_text_style pc_ui_text_styles[PC_UI_TEXT_STYLES];
 /* A style's original cap height in PS1 pixels (the ink of its reference capital in VRAM) as ui_text last measured
@@ -306,6 +307,9 @@ extern float pc_ui_text_stem_darkening, pc_ui_text_darken_full, pc_ui_text_darke
 /* The game's button symbols in text (△ □ ○ ×) drawn as the PlayStation outline icons with ui_text font: ui_text_icon_height of the
  * text's cap height, their strokes thickened by ui_text_icon_weight of their height each side (ui_text.c icon_metrics). */
 extern float pc_ui_text_icon_height, pc_ui_text_icon_weight;
+/* Stroke matching (ui_text.c stroke_match): a glyph's thinnest strokes emboldened toward its style's stems by ui_text_stroke_match of
+ * the difference (0: off), at most ui_text_stroke_match_cap of an em each side. */
+extern float pc_ui_text_stroke_match, pc_ui_text_stroke_match_cap, pc_ui_text_stroke_match_angle;
 /* The three as drawn now (the published copy on the render thread and in the presenter): amount, full, none. */
 void pc_ui_text_darkening(float out[3]);
 /* The PS1 pixels distance texel `t` (bits 18-14 its em) gains drawn with edges `width` PS1 pixels wide (as text_darken). */

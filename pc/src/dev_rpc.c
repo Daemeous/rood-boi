@@ -3749,16 +3749,16 @@ static void handle_method(int peer, const char* request)
         /* ui_text.h: the option, its styles (font, placement), fonts loaded,
          * glyph fields made, regions and labels drawn, the status words laid
          * out; {style, font, stretch, slant, embolden, aspect, small_caps,
-         * outline, size, stroke, tracking} changes a style and {word_space,
+         * outline, size, stroke, tracking, match_strokes} changes a style and {word_space,
          * edge_margin, popup_scale, descender_lift, info_words, info_slack,
          * info_tracking, word_gap, line_slack, min_gap, box_margin,
          * unboxed_room, align_tolerance, align_edge, stem_darkening, darken_full,
-         * darken_none, icon_height, icon_weight} a tunable, as the settings keys do; {verify: true}
+         * darken_none, icon_height, icon_weight, stroke_match, stroke_match_cap, stroke_match_angle} a tunable, as the settings keys do; {verify: true}
          * checks the glyph fields (pc_ui_text_verify). */
         char style[32], text[300];
         if (params && string_value(member(params, "style"), style, sizeof style)) {
             static const char* const keys[] = { "font", "stretch", "slant", "embolden", "aspect", "small_caps",
-                "outline", "size", "stroke", "tracking" };
+                "outline", "size", "stroke", "tracking", "match_strokes" };
             int known = 0;
             for (int i = 0; i < PC_UI_TEXT_STYLES; i++)
                 known |= !strcmp(style, pc_ui_text_styles[i].name);
@@ -3785,7 +3785,7 @@ static void handle_method(int peer, const char* request)
             static const char* const tunables[] = { "word_space", "edge_margin", "popup_scale", "descender_lift",
                 "info_words", "info_slack", "info_tracking", "word_gap", "line_slack", "min_gap", "box_margin",
                 "unboxed_room", "align_tolerance", "align_edge", "stem_darkening", "darken_full", "darken_none", "icon_height",
-                "icon_weight" };
+                "icon_weight", "stroke_match", "stroke_match_cap", "stroke_match_angle" };
             for (int k = 0; k < (int)(sizeof tunables / sizeof tunables[0]); k++) {
                 double value;
                 char key[64];
