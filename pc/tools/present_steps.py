@@ -600,16 +600,29 @@ def combat(out, card, hz, interp):
     return results
 
 
-def track_digit(frames, box, hz, colour):
+def track_digit(frames, box, hz, colour, whole=False):
     """Where a pop-up digit is in each image: the centroid of the pixels of its colour inside `box` (picture fractions). Returns
-    (the images that show it moved from the image before, images with it, seconds they span)."""
-    seq = []
+    (the images that show it moved from the image before, images with it, seconds they span). `whole`: the box must hold the whole
+    number in every image that shows it (as many of its pixels as in most images, within 15 %): a number cut by the box's edge, or
+    gone out of it, is a measurement of the box, not of the number, and raises."""
+    seq, counts = [], []
     for f in frames:
         h, w, _ = f.shape
         c = f[int(box[1] * h):int(box[3] * h), int(box[0] * w):int(box[2] * w)].astype(int)
         m = colour(c)
         ys, xs = np.nonzero(m)
         seq.append((round(float(ys.mean()), 1), round(float(xs.mean()), 1)) if len(ys) >= 20 else None)
+        counts.append(len(ys))
+    if whole:
+        shown = [n for n in counts if n >= 20]
+        typical = float(np.median(shown)) if shown else 0.0
+        cut = [i for i, n in enumerate(counts) if 0 < n < 0.85 * typical]
+        first = next((i for i, n in enumerate(counts) if n >= 20), None)
+        last = max((i for i, n in enumerate(counts) if n >= 20), default=None)
+        gone = [i for i in range(first, last + 1) if counts[i] < 20] if first is not None else []
+        if cut or gone:
+            raise ValueError(f"the number is not whole inside its box {box}: {len(cut)} images cut, {len(gone)} without it between its first"
+                             f" and last (of {typical:.0f} pixels in most)")
     seen = [x for x in seq if x]
     moved = sum(1 for a, b in zip(seq, seq[1:]) if a and b and a != b)
     return moved, len(seen), len(seen) / hz
@@ -921,14 +934,18 @@ def digit_mask(c):
 # Where a landed hit shows (Ashley's strike on the Zombie in front of him, 4:3 picture): the damage number, the sparks beside it.
 HIT = {"number": (0.55, 0.38, 0.63, 0.56), "sparks": (0.62, 0.40, 0.72, 0.60), "gauges": BATTLE["gauges"], "battle_mode": BATTLE["battle_mode"],
        "figure": BATTLE["figure"], "centre": CENTRE}
+# Where the hit's number is looked for: the middle of the picture, so that the whole bounce is inside whatever view the strike keeps (its
+# exact white is the number's alone there; track_digit whole checks it stays whole).
+HIT_DIGIT = (0.35, 0.20, 0.85, 0.80)
 
 
 @scene
 def hit(out, card, hz, interp):
     """A landed attack: zone 9 room 18, the Zombie brought in front of Ashley (enemy_near), weapon drawn, Circle into the targeting
     sphere, Circle to strike. The burst starts when the game makes the damage number (RPC: vs_battle_floatingLabelCount): per region
-    the duties of the number, the sparks, the gauges and the badge, the number's bounce tracked (white pixels in its box), and the
-    Zombie's HP before and after (the proof the hit landed). The strike's camera is steady here, so the 2D reads cleanly."""
+    the duties of the number, the sparks, the gauges and the badge, the number's bounce tracked (its own white, in the middle of the
+    picture: where the number shows depends on the view the action keeps, the player's or the original's framing), and the Zombie's HP
+    before and after (the proof the hit landed)."""
     r = Run(out, card, hz, interp, tag="hit" + ("" if interp else "_c"))
     r.regions = HIT
     try:
@@ -957,7 +974,7 @@ def hit(out, card, hz, interp):
             from PIL import Image
             for i, f in enumerate(frames):
                 Image.fromarray(f).save(r.dir / f"hit-{i:03d}.png")
-        moved, seen, seconds = track_digit(frames, (0.56, 0.41, 0.60, 0.52), rate, digit_mask)
+        moved, seen, seconds = track_digit(frames, HIT_DIGIT, rate, digit_mask, whole=True)
         res["digit"] = {"images_with_digit": seen, "images_that_moved_it": moved, "moves_per_second": round(moved / max(seconds, 1e-9), 1)}
         changed, pairs, per_second = track_mask(frames, HIT["sparks"], rate, lambda c: (c[..., 0] > 190) & (c[..., 1] < 120) & (c[..., 2] < 120))
         res["red_sparks"] = {"image_pairs_with_sparks": pairs, "pairs_changed": changed, "per_second": per_second}
