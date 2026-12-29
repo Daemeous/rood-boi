@@ -48,11 +48,14 @@ A7 follow-ups, after A7-3a (the save list's pictures as the renderer's own textu
   overwrite it. The root: the image's life is not tied to the use that draws it. Release it when Game Over stops drawing
   it, or have the image hold its page in the table while it lives.
 - A7-S20: a model's texture moved off page 31 by a shared image's claim goes to page 0x19 only (0x1A-0x1C the main menu
-  reserves, 0x1D-0x1F lie under the help's homes); with 0x19 held it gives its place up ("<name>.lost", the original's
-  result: the enemy shows the sheet's texels). Once every upload is a placed image the claim can move it to any free place,
-  and the fallback and its mark go. Test: texture_slots_smoke menus-reserved and menus-full then expect the enemy's own
-  texels and no mark. With it, the emissive content key (emissive_editor.cpp content_key: the page word with the box) by
-  image rather than page, so a moved texture's authored emissive still matches.
+  reserves, 0x1D-0x1F lie under the help's homes), and one an effect's pages claim to a lent page past them. With no lent page
+  free it is parked (2026-12-29, A7-4b): the host keeps its texels and puts them back when the place is clear, or into a lent
+  page that frees first (boot_sdk.c pc_image_unpark), so after the claimer the enemy holds its own texels; while the claimer
+  holds the place the enemy draws the claimer's texels, as the original. The claim itself holds the place until its claimer is
+  asked for or it is given up (pc_image_claims), whatever the page, so an image freed between the two does not put him back
+  under the claimer; a room left ends every claim. Sixteen can be parked at once: the actors' slots in rows 256-511. Once every upload is a placed image the claim can move
+  it to any free place, and it is whole during the claim too. With it, the emissive content key (emissive_editor.cpp
+  content_key: the page word with the box) by image rather than page, so a moved texture's authored emissive still matches.
 
 ## What is still not a placed image (inventory, 2026-12-28, after A7-3 S1)
 Uploads into the space that the host does not place (named only, `image.upload`/`pc_surface_upload`, or raw), by when they live:
@@ -73,8 +76,8 @@ Uploads into the space that the host does not place (named only, `image.upload`/
 
 Order: effect package textures first (A7-4, done: game/battle/effect_images.zig; E000_0 is written into effect.system_sprites, whose
 page it is; each image placed exactly at its page, pc_image_alloc_at, and checked there, since the draws name the page; an enemy's image
-lent one of the pages moves off it, or with no lent page free gives its place up, as under a shared sheet; texture_slots_smoke's effects
-cases, effect_images_smoke's reloads), then ETM, the palette rows (one slice: a palette bank by owner), rooms and tiled
+lent one of the pages moves off it, or with no lent page free is parked and back after the effect, as under a shared sheet;
+texture_slots_smoke's effects cases, effect_images_smoke's reloads), then ETM, the palette rows (one slice: a palette bank by owner), rooms and tiled
 backgrounds, the script's patch (a write into the model's image), the menus' battle-time uploads, the HUD's. The title and ending go with
 A9. A7-S20 after the battle-time ones.
 

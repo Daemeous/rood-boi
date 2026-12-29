@@ -2,9 +2,9 @@
 ways: every placed "model.*" / "weapon.*" image lies at the place of a slot of its kind whose count of users is above 0, and every slot
 whose count is above 0 lies inside an image of its kind. A slot's place: the page its record's page word names, its row and column in
 the page from native_model's slot tables (pc/src/native_model/native_model.c actor_origin; a weapon's: half a page's width per slot,
-row 0xE0). An image that gave its place up to a shared image for lack of a lent page (boot_sdk.c pc_image_move_tenants) is kept as its
-mark, "<name>.lost", of no width (it holds no place), at the image's place with its rows: the slots it spanned count as holding it,
-by that mark alone."""
+row 0xE0). An image whose place a claimer took with no lent page free (boot_sdk.c pc_image_move_tenants) is parked: its texels kept by
+the host, its entry of no width (it holds no place) at the image's place with its rows ("parked": its width): the slots it spanned count
+as holding it, by that entry alone."""
 import pathlib
 import re
 
@@ -54,6 +54,6 @@ def mismatches(game):
                 continue
             x, y = slot_origin(kind, s, tpage)
             if not any(e["name"].startswith(kind + ".") and (e["x"] <= x < e["x"] + e["w"] and e["y"] <= y < e["y"] + e["h"]
-                                                             or e["name"].endswith(".lost") and e["x"] == x and e["y"] <= y < e["y"] + e["h"]) for e in live):
+                                                             or e.get("parked") and e["x"] == x and e["y"] <= y < e["y"] + e["h"]) for e in live):
                 bare.append((kind, s))
     return {e["name"]: e for e in live}, leaked, bare

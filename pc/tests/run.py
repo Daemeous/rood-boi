@@ -914,7 +914,7 @@ def suites(args, mode="egl"):
           if args.save.exists() else []),
         *([Suite("texture_slots_smoke", [PY, str(TESTS / "texture_slots_smoke.py"), "--card", str(args.save)], 600,
                  note="T5 A7-3: a 2-slot texture never goes over a held 1-slot one, and the slot-20 fallback stays while an actor shares it; every enemy parsed with its own texels"),
-           Suite("texture_slots_effects_smoke", [PY, str(TESTS / "texture_slots_smoke.py"), "--card", str(args.save), "--cases", "effects-free,effects-full"], 900,
+           Suite("texture_slots_effects_smoke", [PY, str(TESTS / "texture_slots_smoke.py"), "--card", str(args.save), "--cases", "parks,effects-free,effects-full"], 900,
                  note="T5 A7-4: an effect's pages over an enemy's lent page: the enemy's image moves off with its slot, or with no lent page free gives its place up; nothing left")]
           if args.save.exists() else []),
         *([Suite("effect_images_smoke", ["env", "ROOD_EFFECT_IMAGES_PART=casts", PY, str(TESTS / "effect_images_smoke.py")], 900,  # (the default saves: event_seam_smoke, which the cast harness imports, reads the command line)

@@ -113,7 +113,32 @@ static struct {
     unsigned short generation; /* moves at every alloc of the slot: 1 the first */
     unsigned char live;
     unsigned char retiring; /* given up (pc_image_release): the game's retirement advances left before the slot is free; 0 in use */
+    unsigned char parked; /* a model's texture whose place a claimer took, with no lent page free: its record in pc_image_parked + 1, 0 none */
 } pc_image_live[PC_IMAGE_LIVE];
+/* The texels of the models' textures that are parked (pc_image_move_tenants): kept here while the claimer holds their place (its entry
+ * of no width: it holds no place), and written back when the place is clear again, or into a lent page that is free (pc_image_unpark).
+ * Game state with the table. How many at once: the game's claims are all in rows 256-511 (the effects' pages 25-31, the GIM pictures'
+ * pages, the shared sheets' homes), where a weapon's texture never is (rows 224-255) and an actor's lies in the slots of rows 256-511
+ * (0-3: pages 16 and 18; 12-23: pages 29-31; native_model.c actor_origin) or in a lent page it moved to, still holding those slots. A
+ * texture is at most a page wide (64 words) and holds one 64-row slot for every 64 rows it has (model_images.zig slotAt). So sixteen
+ * slots' worth at most: sixteen textures, in sixteen strips of a slot's size (a texture in as many strips as its rows need). */
+enum { PC_IMAGE_PARKED = 16, PC_IMAGE_STRIP_ROWS = 64, PC_IMAGE_STRIP_WORDS = 64 * PC_IMAGE_STRIP_ROWS };
+static struct {
+    short w, h; /* 0 a free record */
+    signed char strips[256 / PC_IMAGE_STRIP_ROWS]; /* its rows' strips in pc_image_strips, a strip of 64 rows each */
+} pc_image_parked[PC_IMAGE_PARKED];
+static unsigned short pc_image_strips[PC_IMAGE_PARKED][PC_IMAGE_STRIP_WORDS];
+/* The claims whose claimer is not placed yet (pc_image_claim_from_models): no parked texture goes back into one, nor any into it from
+ * elsewhere, until an image of the claimer's name is asked for (pc_image_alloc_at, pc_image_place_near: placed there or not, the claim is
+ * over; placed, the image holds the place itself) or the claim is given up (pc_image_unclaim; pc_image_free_placed, where the game frees
+ * all its pages: a room left). The game's claimers place right after the claim, in the same call (effect_images.zig, gim_images.zig); a
+ * test's claim may wait frames. Game state with the table. */
+enum { PC_IMAGE_CLAIMS = 4 };
+static struct {
+    char name[PC_IMAGE_NAME];
+    short x, y, w, h; /* w 0 a free record */
+} pc_image_claims[PC_IMAGE_CLAIMS];
+static void pc_image_unpark(void);
 enum { PC_IMAGE_SHARED = (int)(sizeof pc_image_shared / sizeof pc_image_shared[0]) };
 /* A placed image as a home (its name pointing at the table's own copy), made when it is looked up: host memory, never saved. */
 static pc_image_home pc_image_live_home[PC_IMAGE_LIVE] __attribute__((section(".data.rood_host")));
@@ -252,7 +277,7 @@ pc_image pc_image_place(const char* name, int w, int h, pc_image_kind kind, int 
     pc_image_live[slot].kind = kind, pc_image_live[slot].depth = (unsigned char)depth;
     pc_image_live[slot].x = (short)x, pc_image_live[slot].y = (short)y, pc_image_live[slot].w = (short)w, pc_image_live[slot].h = (short)h;
     pc_image_live[slot].generation = (unsigned short)(pc_image_live[slot].generation % 0x7FFF + 1);
-    pc_image_live[slot].live = 1, pc_image_live[slot].retiring = 0;
+    pc_image_live[slot].live = 1, pc_image_live[slot].retiring = 0, pc_image_live[slot].parked = 0;
     return pc_image_slot_handle(slot);
 }
 int pc_image_unplace(pc_image image, const char** why)
@@ -264,7 +289,11 @@ int pc_image_unplace(pc_image image, const char** why)
         *why = "a pinned image is not freed";
         return 0;
     }
-    pc_image_live[(image & 0xFFFF) - 1 - PC_IMAGE_HOMES].live = 0;
+    int slot = (image & 0xFFFF) - 1 - PC_IMAGE_HOMES;
+    if (pc_image_live[slot].parked) /* (its slot's last user gone while parked: the texels go with it, never written over what came next) */
+        pc_image_parked[pc_image_live[slot].parked - 1].w = 0, pc_image_live[slot].parked = 0;
+    pc_image_live[slot].live = 0;
+    pc_image_unpark();
     return 1;
 }
 /* (every placed image that overlaps the rectangle is retiring, and one does) */
@@ -280,8 +309,8 @@ static int pc_image_only_retiring_at(int x, int y, int w, int h)
         }
     return any;
 }
-pc_image pc_image_place_near(const char* name, int w, int h, pc_image_kind kind, int depth, int hint_x, int hint_y, const short* places, int n,
-    const char** why)
+static pc_image pc_image_place_near_(const char* name, int w, int h, pc_image_kind kind, int depth, int hint_x, int hint_y, const short* places,
+    int n, const char** why)
 {
     int slot = name ? pc_image_live_slot(name) : -1;
     pc_image image;
@@ -300,6 +329,48 @@ pc_image pc_image_place_near(const char* name, int w, int h, pc_image_kind kind,
             *why = NULL;
     }
     return image;
+}
+static pc_image pc_image_alloc_at_(const char* name, int w, int h, pc_image_kind kind, int depth, int x, int y);
+/* (the claim of the place by this name over: its claimer came. 1 when there was one) */
+static int pc_image_claim_over(const char* name)
+{
+    int over = 0;
+    for (int i = 0; name && i < PC_IMAGE_CLAIMS; ++i)
+        if (pc_image_claims[i].w && strcmp(pc_image_claims[i].name, name) == 0)
+            pc_image_claims[i].w = 0, over = 1;
+    return over;
+}
+/* (a claim not yet over lies on the rectangle) */
+static int pc_image_claimed(int x, int y, int w, int h)
+{
+    for (int i = 0; i < PC_IMAGE_CLAIMS; ++i)
+        if (pc_image_claims[i].w && x < pc_image_claims[i].x + pc_image_claims[i].w && pc_image_claims[i].x < x + w && y < pc_image_claims[i].y + pc_image_claims[i].h
+            && pc_image_claims[i].y < y + h)
+            return 1;
+    return 0;
+}
+/* The claimer asked for (pc_image_claims): its claim over, and what is parked under it back if it went elsewhere or was refused. */
+pc_image pc_image_place_near(const char* name, int w, int h, pc_image_kind kind, int depth, int hint_x, int hint_y, const short* places, int n,
+    const char** why)
+{
+    int over = pc_image_claim_over(name);
+    pc_image image = pc_image_place_near_(name, w, h, kind, depth, hint_x, hint_y, places, n, why);
+    if (over)
+        pc_image_unpark();
+    return image;
+}
+pc_image pc_image_alloc_at(const char* name, int w, int h, pc_image_kind kind, int depth, int x, int y)
+{
+    int over = pc_image_claim_over(name);
+    pc_image image = pc_image_alloc_at_(name, w, h, kind, depth, x, y);
+    if (over)
+        pc_image_unpark();
+    return image;
+}
+void pc_image_unclaim(const char* name)
+{
+    if (pc_image_claim_over(name))
+        pc_image_unpark();
 }
 pc_image pc_image_alloc_near(const char* name, int w, int h, pc_image_kind kind, int depth, int hint_x, int hint_y, const short* places, int n)
 {
@@ -321,7 +392,7 @@ static int pc_image_is_model(const char* name) { return strncmp(name, "model.", 
 /* (an effect's package texture: game/battle/effect_images.zig; drawn by its page's word, from data, never by handle) */
 static int pc_image_is_effect(const char* name) { return strncmp(name, "effect.", 7) == 0; }
 void pc_image_fault(const char* what, const char* name) { pc_image_fail(what, name); }
-pc_image pc_image_alloc_at(const char* name, int w, int h, pc_image_kind kind, int depth, int x, int y)
+static pc_image pc_image_alloc_at_(const char* name, int w, int h, pc_image_kind kind, int depth, int x, int y)
 {
     char named[96];
     const char* why = NULL;
@@ -388,19 +459,30 @@ void pc_image_release_at(const char* prefix, int x, int y)
 void pc_image_free_named(const char* name)
 {
     int slot = pc_image_live_slot(name);
-    if (slot >= 0)
+    if (slot >= 0) {
+        if (pc_image_live[slot].parked)
+            pc_image_parked[pc_image_live[slot].parked - 1].w = 0, pc_image_live[slot].parked = 0;
         pc_image_live[slot].live = 0, pc_image_live[slot].retiring = 0;
+        pc_image_unpark();
+    }
 }
 void pc_image_advance_retirements(void)
 {
+    int freed = 0;
     for (int slot = 0; slot < PC_IMAGE_LIVE; ++slot)
         if (pc_image_live[slot].live && pc_image_live[slot].retiring && --pc_image_live[slot].retiring == 0)
-            pc_image_live[slot].live = 0;
+            pc_image_live[slot].live = 0, freed = 1;
+    if (freed) /* (a place given up: the textures parked under it go back) */
+        pc_image_unpark();
 }
 void pc_image_free_placed(void)
 {
     for (int slot = 0; slot < PC_IMAGE_LIVE; ++slot)
-        pc_image_live[slot].live = 0, pc_image_live[slot].retiring = 0;
+        pc_image_live[slot].live = 0, pc_image_live[slot].retiring = 0, pc_image_live[slot].parked = 0;
+    for (int i = 0; i < PC_IMAGE_PARKED; ++i)
+        pc_image_parked[i].w = 0;
+    for (int i = 0; i < PC_IMAGE_CLAIMS; ++i)
+        pc_image_claims[i].w = 0;
 }
 int pc_image_allocations_json(char* out, int size)
 {
@@ -419,9 +501,11 @@ int pc_image_allocations_json(char* out, int size)
                 name[k++] = (char)*c;
         name[k] = 0;
         n += pc_format(out + n, size - n,
-            "%s{\"name\":\"%s\",\"handle\":%d,\"generation\":%u,\"kind\":%d,\"depth\":%d,\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d,\"retiring\":%d}",
+            "%s{\"name\":\"%s\",\"handle\":%d,\"generation\":%u,\"kind\":%d,\"depth\":%d,\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d,\"retiring\":%d,"
+            "\"parked\":%d}",
             first ? "" : ",", name, pc_image_slot_handle(i), pc_image_live[i].generation, (int)pc_image_live[i].kind, pc_image_live[i].depth,
-            pc_image_live[i].x, pc_image_live[i].y, pc_image_live[i].w, pc_image_live[i].h, pc_image_live[i].retiring);
+            pc_image_live[i].x, pc_image_live[i].y, pc_image_live[i].w, pc_image_live[i].h, pc_image_live[i].retiring,
+            pc_image_live[i].parked ? pc_image_parked[pc_image_live[i].parked - 1].w : 0);
         first = 0;
     }
     if (n < size)
@@ -456,18 +540,62 @@ static int pc_image_room_for(int slot, int x, int y)
             return 0;
     return 1;
 }
+/* A free lent page for placed image `slot` (0x19-0x1F, x (page - 16) * 64, rows 256-511) at the same place in its page: no page of it
+ * reserved, no image, pinned home or shared image's home there, and not over `e` (the place being claimed, or NULL). Its x, or -1. Only
+ * these pages are known to be free: the rest of the space holds the game's uploads that are not yet images, which the host does not track
+ * (the image table is a host record, not the game's state). (The rest of the space joins the search once every upload is a placed image:
+ * A7-S20, pc/docs/plans/2026-12-25-t5-image-allocator.md.) */
+static int pc_image_lent_place(int slot, int w, const pc_image_home* e)
+{
+    int x = pc_image_live[slot].x, y = pc_image_live[slot].y, h = pc_image_live[slot].h, offset = x & 63, pages = (offset + w + 63) / 64;
+    short kept = pc_image_live[slot].w;
+    if (y < 256)
+        return -1;
+    pc_image_live[slot].w = (short)w; /* (pc_image_room_for measures the entry) */
+    for (int to = 0x19; to + pages - 1 <= 0x1F; ++to) {
+        int page = to;
+        while (page < to + pages && vs_render_legacyTexturePageReservations && vs_render_legacyTexturePageReservations[page] == 0)
+            ++page;
+        int nx = (to - 16) * 64 + offset;
+        if (page == to + pages && pc_image_room_for(slot, nx, y) && !(e && nx < e->x + e->w && e->x < nx + w && y < e->y + e->h && e->y < y + h)
+            && !pc_image_claimed(nx, y, w, h)) {
+            pc_image_live[slot].w = kept;
+            return nx;
+        }
+    }
+    pc_image_live[slot].w = kept;
+    return -1;
+}
+/* A model's image parked (its texels kept in pc_image_parked, the entry of no width) or put back: the game's slot follows (model_images.zig:
+ * a lent page's reservation given back while the claimer holds it; taken again on the way back, 0 when the page is not free for it). */
+extern void pc_model_image_parked(int x, int y, int w, int h) __attribute__((weak));
+extern int pc_model_image_may_return(int x, int y, int w, int h) __attribute__((weak));
 /* A shared image claims its home (pc_image_create): an image the draws name by handle that still lies there (a GIM picture whose pages
- * the game gave up while it goes on drawing it: Game Over's, under the LOAD menu's card sheet) moves to the pages the game lends
- * (0x19-0x1F, x (page - 16) * 64, rows 256-511) at the same place in its page: no page of it reserved, no image, pinned home or shared
- * image's home there. Its handle stays; its words go with it. On the PS1 the new image wrote over it. Only these pages are known to be
- * free: the rest of the space holds the game's uploads that are not yet images, which the host does not track (the image table is a
- * host record, not the game's state), so one with no free lent page stays, named, and the claim faults. (The rest of the space joins
- * the search once every upload is a placed image: A7, pc/docs/plans/2026-12-25-t5-image-allocator.md.) */
+ * the game gave up while it goes on drawing it: Game Over's, under the LOAD menu's card sheet) moves to the pages the game lends at the
+ * same place in its page (pc_image_lent_place). Its handle stays; its words go with it. On the PS1 the new image wrote over it. One with
+ * no free lent page stays, named, and the claim faults. A model's texture with no free lent page is parked: its texels kept by the host,
+ * its entry of no width (no place) until the place is clear again (pc_image_unpark); on the PS1 the claimer's texels stayed there. */
+/* (the rows of strip k of a texture of h rows) */
+static int pc_image_strip_rows(int h, int k) { return h - k * PC_IMAGE_STRIP_ROWS < PC_IMAGE_STRIP_ROWS ? h - k * PC_IMAGE_STRIP_ROWS : PC_IMAGE_STRIP_ROWS; }
+/* (record r given free strips for h rows: 0 when there are not enough) */
+static int pc_image_park_strips(int r, int h)
+{
+    int k = 0;
+    for (int strip = 0; strip < PC_IMAGE_PARKED && k * PC_IMAGE_STRIP_ROWS < h; ++strip) {
+        int used = 0;
+        for (int i = 0; !used && i < PC_IMAGE_PARKED; ++i)
+            for (int j = 0; !used && pc_image_parked[i].w && j * PC_IMAGE_STRIP_ROWS < pc_image_parked[i].h; ++j)
+                used = pc_image_parked[i].strips[j] == strip;
+        if (!used)
+            pc_image_parked[r].strips[k++] = (signed char)strip;
+    }
+    return k * PC_IMAGE_STRIP_ROWS >= h;
+}
 static void pc_image_move_tenants(const pc_image_home* e, int models_only)
 {
     for (int slot = 0; slot < PC_IMAGE_LIVE; ++slot) {
-        int x = pc_image_live[slot].x, y = pc_image_live[slot].y, w = pc_image_live[slot].w, h = pc_image_live[slot].h, to;
-        if (!pc_image_live[slot].live || w <= 0 /* (a mark: no place) */ || !(x < e->x + e->w && e->x < x + w && y < e->y + e->h && e->y < y + h)
+        int x = pc_image_live[slot].x, y = pc_image_live[slot].y, w = pc_image_live[slot].w, h = pc_image_live[slot].h;
+        if (!pc_image_live[slot].live || w <= 0 /* (parked: no place) */ || !(x < e->x + e->w && e->x < x + w && y < e->y + e->h && e->y < y + h)
             || pc_image_is_shared(pc_image_live[slot].name) || (models_only && !pc_image_is_model(pc_image_live[slot].name)))
             continue;
         if (pc_image_is_effect(pc_image_live[slot].name)) {
@@ -476,41 +604,33 @@ static void pc_image_move_tenants(const pc_image_home* e, int models_only)
             pc_image_live[slot].live = 0, pc_image_live[slot].retiring = 0;
             continue;
         }
-        int offset = x & 63, pages = (offset + w + 63) / 64;
-        for (to = 0x19; to + pages - 1 <= 0x1F; ++to) {
-            int page = to;
-            while (page < to + pages && vs_render_legacyTexturePageReservations && vs_render_legacyTexturePageReservations[page] == 0)
-                ++page;
-            int nx = (to - 16) * 64 + offset; /* (never onto the claimed place itself: an effect claims before it reserves) */
-            if (page == to + pages && y >= 256 && pc_image_room_for(slot, nx, y)
-                && !(nx < e->x + e->w && e->x < nx + w && y < e->y + e->h && e->y < y + h))
-                break;
-        }
-        int model = pc_image_is_model(pc_image_live[slot].name);
-        if (to + pages - 1 > 0x1F) {
-            if (model) {
-                /* No lent page free: the model's image gives its place up to the shared image, as the original's sheet went over it (its
-                 * texels the sheet's from now on; the slot's page word unchanged). Its entry stays as the mark of that, "<name>.lost", of
-                 * no width (it holds no place and no words; its rows kept: the slots it spanned), until the slot's last user frees it
-                 * (model_images.zig). */
-                char line[200];
-                pc_format(line, sizeof line, "[image] no free lent page for %s under %s: given up, the shared image's texels where it was (as the original)",
-                    pc_image_live[slot].name, e->name);
-                pc_log_line(line); /* (each time: one event each) */
-                int n = (int)strlen(pc_image_live[slot].name);
-                memcpy(pc_image_live[slot].name + (n > PC_IMAGE_NAME - 6 ? PC_IMAGE_NAME - 6 : n), ".lost", 6);
-                pc_image_live[slot].w = 0;
+        int model = pc_image_is_model(pc_image_live[slot].name), nx = pc_image_lent_place(slot, w, e);
+        pc_image image = pc_image_slot_handle(slot);
+        if (nx < 0) {
+            if (!model) {
+                pc_image_fail("no free lent page for an image drawn by handle under a shared image's home", pc_image_live[slot].name);
                 continue;
             }
-            pc_image_fail("no free lent page for an image drawn by handle under a shared image's home", pc_image_live[slot].name);
+            int r = 0;
+            while (r < PC_IMAGE_PARKED && pc_image_parked[r].w)
+                ++r;
+            if (r == PC_IMAGE_PARKED || w > 64 || h > 256 || !pc_image_park_strips(r, h)) {
+                pc_image_fail("no room to park a model's texture under a claim", pc_image_live[slot].name);
+                continue;
+            }
+            for (int k = 0; k * PC_IMAGE_STRIP_ROWS < h; ++k)
+                pc_image_read(image, 0, k * PC_IMAGE_STRIP_ROWS, w, pc_image_strip_rows(h, k), pc_image_strips[pc_image_parked[r].strips[k]]);
+            pc_image_parked[r].w = (short)w, pc_image_parked[r].h = (short)h;
+            pc_image_live[slot].parked = (unsigned char)(r + 1), pc_image_live[slot].w = 0;
+            if (pc_model_image_parked)
+                pc_model_image_parked(x, y, w, h);
             continue;
         }
-        pc_image image = pc_image_slot_handle(slot);
         unsigned short* words = malloc((size_t)w * (size_t)h * sizeof *words);
         if (!words)
             continue;
         pc_image_read(image, 0, 0, w, h, words);
-        pc_image_live[slot].x = (short)((to - 16) * 64 + offset);
+        pc_image_live[slot].x = (short)nx;
         pc_image_write(image, 0, 0, w, h, words);
         free(words);
         /* (a model's texture is drawn by its slot's page word, not by handle: the slot follows, in the same step) */
@@ -518,11 +638,54 @@ static void pc_image_move_tenants(const pc_image_home* e, int models_only)
             pc_image_fail("a model's image moved that no texture slot holds", pc_image_live[slot].name);
     }
 }
+/* The parked textures back (a place given up: an image freed, a claim over): each at its own place when nothing lies there now (no pinned
+ * home, no placed image, retiring ones included, no claim whose claimer is not placed yet, and its lent page not reserved by another), else in a free lent page, its slot following, else it
+ * stays parked. */
+static void pc_image_unpark(void)
+{
+    for (int slot = 0; slot < PC_IMAGE_LIVE; ++slot) {
+        if (!pc_image_live[slot].live || !pc_image_live[slot].parked)
+            continue;
+        int r = pc_image_live[slot].parked - 1, x = pc_image_live[slot].x, y = pc_image_live[slot].y, w = pc_image_parked[r].w, h = pc_image_parked[r].h;
+        int clear = 1;
+        for (int i = 0; clear && i < PC_IMAGE_HOMES; ++i) {
+            const pc_image_home* e = &pc_image_homes[i];
+            clear = !(x < e->x + e->w && e->x < x + w && y < e->y + e->h && e->y < y + h);
+        }
+        for (int i = 0; clear && i < PC_IMAGE_LIVE; ++i)
+            clear = i == slot || !pc_image_live[i].live || pc_image_live[i].w <= 0 || !(x < pc_image_live[i].x + pc_image_live[i].w
+                && pc_image_live[i].x < x + w && y < pc_image_live[i].y + pc_image_live[i].h && pc_image_live[i].y < y + h);
+        int nx = -1;
+        if (clear && pc_image_claimed(x, y, w, h))
+            clear = 0;
+        if (clear && !(pc_model_image_may_return && pc_model_image_may_return(x, y, w, h)))
+            clear = 0;
+        if (!clear && (nx = pc_image_lent_place(slot, w, NULL)) < 0)
+            continue;
+        pc_image_live[slot].w = (short)w, pc_image_live[slot].parked = 0, pc_image_parked[r].w = 0;
+        if (nx >= 0)
+            pc_image_live[slot].x = (short)nx;
+        for (int k = 0; k * PC_IMAGE_STRIP_ROWS < h; ++k)
+            pc_image_write(pc_image_slot_handle(slot), 0, k * PC_IMAGE_STRIP_ROWS, w, pc_image_strip_rows(h, k), pc_image_strips[pc_image_parked[r].strips[k]]);
+        if (nx >= 0 && !(pc_model_image_moved && pc_model_image_moved(x, y, nx, y, w, h)))
+            pc_image_fail("a model's image moved that no texture slot holds", pc_image_live[slot].name);
+    }
+}
 /* A GIM picture's claim of the pages the game reserves for it (game/battle/gim_images.zig): the models' textures that lie there move
- * as under a shared image's claim (their slots follow), or give their place up. On the PS1 the picture went over them (Game Over's,
- * gim.9 in page 31, over a slot-20 model's texture). */
+ * as under a shared image's claim (their slots follow), or are parked until the place is clear. On the PS1 the picture went over them
+ * (Game Over's, gim.9 in page 31, over a slot-20 model's texture). */
 void pc_image_claim_from_models(const char* name, int x, int y, int w, int h)
 {
+    int i = 0;
+    pc_image_claim_over(name); /* (claimed again: the new rectangle) */
+    while (i < PC_IMAGE_CLAIMS && pc_image_claims[i].w)
+        ++i;
+    if (i == PC_IMAGE_CLAIMS || !name || strlen(name) >= PC_IMAGE_NAME) {
+        pc_image_fail("no room for another claim whose claimer is not placed", name);
+        return;
+    }
+    memcpy(pc_image_claims[i].name, name, strlen(name) + 1);
+    pc_image_claims[i].x = (short)x, pc_image_claims[i].y = (short)y, pc_image_claims[i].w = (short)w, pc_image_claims[i].h = (short)h;
     const pc_image_home claim = { name, PC_IMAGE_TEXTURE, 0, (short)x, (short)y, (short)w, (short)h };
     pc_image_move_tenants(&claim, 1);
 }

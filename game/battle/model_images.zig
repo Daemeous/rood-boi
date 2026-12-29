@@ -4,7 +4,8 @@
 //! come from native_model's decoders (pc_nm_shp_load_texture, pc_nm_wep_load_texture). A slot's image is found where its slot record's page
 //! word says: when a shared image claims the place (boot_sdk.c pc_image_move_tenants: the help's and the card screens' sheets over page
 //! 31), the image moves to a lent page and the page words of the slots it spans follow it (pc_model_image_moved), the lent page reserved
-//! while it is there; the slot's last user puts its own page back. The texture moves of the actors' texture maps
+//! while it is there; with no lent page free the host parks its texels until the place is clear (pc_model_image_parked,
+//! pc_model_image_may_return), the slot's page word unchanged; the slot's last user puts its own page back. The texture moves of the actors' texture maps
 //! (vs_actors_textureFrameMove, vs_actors_textureOverlayMove, vs_actors_stepTextureScrolling) copy into the image where it lies (origin).
 const common = @import("common");
 const image = common.image;
@@ -93,14 +94,14 @@ pub fn origin(what: What, slot: c_int) ?Origin {
     return .{ .x = pageX(own_word) + place_.x - place_.page_x, .y = pageY(own_word) + place_.y - place_.page_y };
 }
 
-/// Where the slot's texture moves write (the texture maps' frames, overlays and scrolls): its image where it lies; null when the slot gave its
-/// image up to a shared image (the shared image's texels are there now, and are not the slot's to change) or is outside the kind's table.
+/// Where the slot's texture moves write (the texture maps' frames, overlays and scrolls): its image where it lies; null when the slot's image
+/// is parked (a claimer's texels are there now, and are not the slot's to change) or the slot is outside the kind's table.
 pub fn moves(what: What, slot: c_int) ?Origin {
     if (heldOr(what, slot, 1) != 0) return null;
     return origin(what, slot);
 }
 
-/// The image the slot holds, 0 for none (a slot whose image gave its place up to a shared image holds none: given_up, its mark instead).
+/// The image the slot holds where it lies, 0 for none (a slot whose image is parked holds none there: given_up, the parked entry instead).
 pub fn held(what: What, slot: c_int) image.Image {
     return heldOr(what, slot, 0);
 }
@@ -122,8 +123,8 @@ pub fn rewrite(what: What, slot: c_int, texture: *const c.pc_nm_texture, texels:
 pub fn release(what: What, slot: c_int, n: c_int) void {
     const handle = held(what, slot);
     if (handle != 0) image.pc_image_free(handle);
-    const mark = heldOr(what, slot, 1);
-    if (mark != 0) image.pc_image_free(mark);
+    const parked = heldOr(what, slot, 1); // (parked: its kept texels go with it)
+    if (parked != 0) image.pc_image_free(parked);
     const own_word: c_int = pageWordOf(what, slot).*;
     const home = slotPlace(what, slot) orelse return;
     if (pageX(own_word) != home.page_x or pageY(own_word) != home.page_y) {
@@ -160,6 +161,36 @@ fn slotAt(x: c_int, y: c_int, w: c_int, h: c_int) ?Found {
         }
     }
     return null;
+}
+
+/// Whether the slot's page word names a lent page it was moved to (not its own), and that page.
+fn lentAway(found: Found, x: c_int, y: c_int) ?usize {
+    const home = slotPlace(found.what, found.slot).?;
+    const word = pageWordOf(found.what, found.slot).*;
+    if (pageX(word) == home.page_x and pageY(word) == home.page_y) return null;
+    const page = lentPage(x, y);
+    return if (page >= 0x19 and page <= 0x1F) @intCast(page) else null;
+}
+
+/// boot_sdk.c pc_image_move_tenants: the image at (x, y) is parked (its place claimed, no lent page free): a lent page it had been moved
+/// to goes back at once, so that the claimer's reservation takes it; the slot's page words stay (its image comes back there, or moves).
+export fn pc_model_image_parked(x: c_int, y: c_int, w: c_int, h: c_int) callconv(.c) void {
+    const found = slotAt(x, y, w, h) orelse return;
+    const page = lentAway(found, x, y) orelse return;
+    const reservations = pages.g.vs_render_legacyTexturePageReservations();
+    if (psx.at(reservations, page).* == lent_value) psx.at(reservations, page).* = 0;
+}
+
+/// boot_sdk.c pc_image_unpark: whether the parked image at (x, y) may come back there (its place clear of images and of claims whose
+/// claimer is not placed yet: the host's own hold, pc_image_claims): in a lent page it had been moved to, only when the game has not
+/// reserved the page since for a load of its own (then reserved again for it); in its own page, always. 0 when no slot holds it.
+export fn pc_model_image_may_return(x: c_int, y: c_int, w: c_int, h: c_int) callconv(.c) c_int {
+    const found = slotAt(x, y, w, h) orelse return 0;
+    const page = lentAway(found, x, y) orelse return 1;
+    const reservations = pages.g.vs_render_legacyTexturePageReservations();
+    if (psx.at(reservations, page).* != 0) return 0;
+    psx.at(reservations, page).* = psx.conv(u8, lent_value);
+    return 1;
 }
 
 /// boot_sdk.c pc_image_move_tenants: the image at `from` moved to `to` (the same place in another page: a shared image claimed its home).

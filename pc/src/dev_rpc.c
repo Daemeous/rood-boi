@@ -4529,16 +4529,21 @@ static void handle_method(int peer, const char* request)
         int table = 0, allocations = 0;
         if (params && member(params, "allocations"))
             bool_value(member(params, "allocations"), &allocations);
-        if (params && (member(params, "place") || member(params, "unplace") || member(params, "release") || allocations)) {
+        if (params && (member(params, "place") || member(params, "unplace") || member(params, "release") || member(params, "claim")
+                           || member(params, "unclaim") || allocations)) {
             /* The images the host places (images.h, T5 S4): {allocations: true} lists them; {place: {name, w, h, kind, depth, x, y, near?}} places
              * one ({handle}; near: [x, y, ...] the places it may go where its own is held only by retiring images, pc_image_alloc_near);
-             * {unplace: handle} frees one; {release: name} gives one up (freed after the game's retirement frames). A refusal is an RPC error
-             * with the reason, never a fault. */
+             * {unplace: handle} frees one; {release: name} gives one up (freed after the game's retirement frames); {claim: {name, x, y, w, h}}
+             * claims the rectangle from the models' textures as a GIM picture's load does (pc_image_claim_from_models: each moves to a lent
+             * page with its slot, or is parked), before an image is placed there; {unclaim: name} gives the claim up (its claimer never
+             * comes: the textures parked under it go back), as an image of that name asked for ends it. A refusal is an RPC error with the reason, never a fault. */
             /* (weak: the studio links this unit without the game's images, boot_sdk.c) */
             extern int pc_image_place_near(const char*, int, int, pc_image_kind, int, int, int, const short*, int, const char**) __attribute__((weak));
             extern int pc_image_unplace(int, const char**) __attribute__((weak));
             extern void pc_image_release_named(const char*) __attribute__((weak));
             extern int pc_image_allocations_json(char*, int) __attribute__((weak));
+            extern void pc_image_claim_from_models(const char*, int, int, int, int) __attribute__((weak));
+            extern void pc_image_unclaim(const char*) __attribute__((weak));
             const char* why = NULL;
             const char* place = member(params, "place");
             if (!pc_image_place_near) {
@@ -4570,6 +4575,26 @@ static void handle_method(int peer, const char* request)
                     why = "a size, place, kind or depth out of range";
                 else
                     handle = pc_image_place_near(name, (int)w, (int)h, (pc_image_kind)kind, (int)depth, (int)x, (int)y, near, n / 2, &why);
+            } else if (member(params, "claim")) {
+                const char* claim = member(params, "claim");
+                char name[64] = "";
+                long long x = -1, y = -1, w = 0, h = 0;
+                string_value(member(claim, "name"), name, sizeof name);
+                number_value(member(claim, "x"), &x), number_value(member(claim, "y"), &y);
+                number_value(member(claim, "w"), &w), number_value(member(claim, "h"), &h);
+                if (!name[0] || x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 1024 || y + h > 512)
+                    why = "a claim needs a name and a rectangle in the space";
+                else if (!pc_image_claim_from_models)
+                    why = "no models' images in this build";
+                else
+                    pc_image_claim_from_models(name, (int)x, (int)y, (int)w, (int)h);
+            } else if (member(params, "unclaim")) {
+                char name[64] = "";
+                string_value(member(params, "unclaim"), name, sizeof name);
+                if (!pc_image_unclaim)
+                    why = "no models' images in this build";
+                else
+                    pc_image_unclaim(name);
             } else if (member(params, "release")) {
                 char name[64] = "";
                 string_value(member(params, "release"), name, sizeof name);

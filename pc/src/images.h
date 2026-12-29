@@ -44,13 +44,17 @@ extern void pc_image_free(pc_image image);
 extern pc_image pc_image_alloc_at(const char* name, int w, int h, pc_image_kind kind, int depth, int x, int y);
 extern void pc_image_fault(const char* what, const char* name);
 /* pc_image_model_at: the model's or weapon's texture image (not retiring) whose place starts at (x, y), 0 for none: a texture slot's image
- * found by the place its slot names (game/battle/model_images.zig); given_up: instead the mark of one that gave its place up to a shared
- * image for lack of a lent page ("<name>.lost", of no width). pc_image_held: the placed image of that name, 0 for none (no fault: a name a
+ * found by the place its slot names (game/battle/model_images.zig); given_up: instead one that is parked (its place claimed with no lent
+ * page free: its texels kept by the host until the place is clear, its entry of no width). Freeing a parked image drops its texels.
+ * pc_image_held: the placed image of that name, 0 for none (no fault: a name a
  * loader may not hold). */
 extern pc_image pc_image_model_at(int x, int y, int given_up);
 /* pc_image_claim_from_models: the models' and weapons' textures in the rectangle moved off it, as under a shared image's claim (a GIM
- * picture's pages, before it is placed there). */
+ * picture's pages, before it is placed there). The claim holds the rectangle (nothing parked goes back into it, nothing moves into it)
+ * until an image of the claimer's name is asked for (pc_image_alloc_at, pc_image_place_near and what calls them) or pc_image_unclaim gives
+ * it up; pc_image_free_placed ends every claim. */
 extern void pc_image_claim_from_models(const char* name, int x, int y, int w, int h);
+extern void pc_image_unclaim(const char* name);
 extern pc_image pc_image_held(const char* name);
 /* An image given up where the game retires the pages it reserved for it (vs_render_retireTexturePages): still drawn from until the game's
  * own retirement frames have run (pc_image_advance_retirements, with vs_render_advanceTexturePageRetirements: two of them), then freed.

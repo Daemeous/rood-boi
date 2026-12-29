@@ -36,7 +36,7 @@ pub extern fn pc_image_release_at(prefix: [*c]const u8, x: c_int, y: c_int) void
 pub extern fn pc_image_advance_retirements() void;
 pub extern fn pc_image_free_placed() void;
 pub extern fn pc_image_free(image: Image) void;
-/// The model's or weapon's texture image whose place starts at (x, y) (given_up: the mark of one that gave its place up to a shared image),
+/// The model's or weapon's texture image whose place starts at (x, y) (given_up: one that is parked, its texels kept by the host),
 /// and the placed image of a name: 0 for none (no fault).
 pub extern fn pc_image_model_at(x: c_int, y: c_int, given_up: c_int) Image;
 /// The models' and weapons' textures in the rectangle moved off it (a GIM picture's pages, before it is placed there).

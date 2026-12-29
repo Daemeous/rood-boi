@@ -506,14 +506,20 @@ int dev_layout_format_value(const dev_layout_ref* ref, char* out, size_t size)
         if (w == 4) {
             float f;
             memcpy(&f, (void*)ref->address, 4);
-            snprintf(out, size, "%.9g", (double)f);
+            if (f == f && f - f == 0)
+                snprintf(out, size, "%.9g", (double)f);
+            else
+                snprintf(out, size, "null");
         } else if (w == 8) {
             double d;
             memcpy(&d, (void*)ref->address, 8);
-            snprintf(out, size, "%.17g", d);
+            if (d == d && d - d == 0)
+                snprintf(out, size, "%.17g", d);
+            else
+                snprintf(out, size, "null");
         } else
             return 0;
-        return 1;
+        return 1; /* (a NaN or an infinity is no JSON number: null, so the reply stays JSON) */
     }
     uint64_t v = load_scalar(ref, w);
     if (t->kind == 'i') {

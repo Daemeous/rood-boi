@@ -17,16 +17,27 @@ their own).
   slot 20), one X removed, another 3- or 4-slot enemy Y spawned: Y does not take slot 20 (page 31 is still the other X's)
 
 - the shared sheets over slot 20 (menus-free, menus-reserved, menus-full): slots 4-11 filled, enemy X spawned onto slot 20 (page 31,
-  under the help's and the card screens' homes), the Quick Manual opened at a topic's page and closed, Data's LOAD list opened and closed
-  (SAVE is taken at save points only; the same sheet). Of the lent pages only 0x19 can take it while the menus are up (0x1A-0x1C the
-  main menu reserves; 0x1D-0x1F lie under the help's homes). menus-free: X's image moves there and its slot record's page word with it,
-  the page reserved while it is there, its texels unchanged throughout; no second move; X removed, its slot names page 31 again and no
-  lent page stays reserved; another X loaded into slot 20 holds the texels of the first; a save state after the move resumed in a new
+  under the help's and the card screens' homes), the Quick Manual opened at a topic's page and closed, Data's LOAD list opened and
+  closed (SAVE is taken at save points only; the same sheet). Of the lent pages only 0x19 can take it while the menus are up (0x1A-0x1C
+  the main menu reserves; 0x1D-0x1F lie under the help's homes). menus-free: X's image moves there and its slot record's page word with
+  it, the page reserved while it is there, its texels unchanged throughout; no second move; X removed, its slot names page 31 again and
+  no lent page stays reserved; another X loaded into slot 20 holds the texels of the first; a save state after the move resumed in a new
   process and X released there (nothing left); a rewind to before the move (slot, image and reservations agree again). With page 0x19
-  held (menus-reserved, two Xs sharing slot 20) or every lent page (menus-full), the sheet is placed and X's image gives its place up,
-  marked "<name>.lost" (the original's result: the sheet's texels where X's were; one log line); the mark stays while an X holds the
-  slot and goes with the last; menus-full: a rewind to before the mark brings the image back.
+  held (menus-reserved, two Xs sharing slot 20) or every lent page (menus-full), the sheet is placed and X's image is parked
+  (the sheet's texels where X's were, as the original; X's kept by the host) and back at its place with its own texels once the
+  menu has given its sheet up; with two Xs sharing the slot the first keeps it after the second's release; menus-full: a rewind to
+  before the manual has nothing parked.
 - Game Over with an enemy on slot 20 (game_over): the Game Over screen comes up with no image fault.
+- Parked textures in chains (parks): slots 4-11 filled, two enemies' images one above the other in a page; a test's claim over both
+  (pc_image_claim_from_models, as a GIM picture's load; no lent page can take an image of the first row) and its images placed there,
+  the test's texels written: both parked. The claim's first part given up: that image back at its place with its own texels, the other
+  still parked; the second part given up and claimed again before its retirement ran out (the same name: kept): still parked; a state
+  saved and a mark set there; the claimer gone: back with its own texels; the rewind to the mark: parked again, and back after; the
+  enemy released while parked: its kept texels go with it (the claimer's texels left where it was); the saved state resumed in a new
+  process: parked there, and back with its own texels once the claimer is gone. Then the claim's hold (pc_image_claims): the first
+  image's place claimed and an unrelated image's retirement run out before the claimer is placed: still parked, and the claimer placed
+  at its claimed place; a state saved and a mark set in that window: the rewind to it and the state resumed in a new process place the
+  claimer too; a claim whose claimer never comes, given up: back with its own texels.
 - An effect's package textures over the enemies' pages (effects-free, effects-full; game/battle/effect_images.zig). An effect's texture
   files load at page 24 + the file's slot: 25-27 for most, 25-30 for Bloody Sin (action 181, effect 128), 25-31 for effect 272. Enemies
   lie in slots 4-11 (pages 10-11) and the slot-20 fallback (page 31); slots 12-19 (pages 29-30) the game gives only to actor objects 1
@@ -37,12 +48,15 @@ their own).
   effect's pages in play). Then Death's image moved to lent page 0x19 by the Quick Manual (as menus-free), and effects started by Death
   the same way over it: a two-page effect (action 55, effect 2, pages 25-26, as the attack's hit effect, effect 1, the commonest):
   Death's image moves on with its slot, its texels unchanged throughout and after; Solid Shock (97, effect 44, pages 25-27) and Bloody
-  Sin: the lent pages they leave lie under the shared images' homes, which a full-height image may not take, so Death's image gives its
-  place up (marked "<name>.lost", one log line; the original's result, the effect's texels where Death's were). effects-full: every lent
-  page but 0x19 held by the test, the two-page effect: Death's image gives its place up. Each effect's cues come from its carrier's
-  sequence; with an enemy that does not carry it the effect waits for them at phase 5 (as in actor_action_smoke.py), so after 300 vsyncs
-  the test ends it there as the last cue would leave it (every track started), and the game's own end runs: the pages given back, the
-  images freed after the retirement frames, nothing left. Then the enemies are released: no lent page stays reserved.
+  Sin: the lent pages they leave lie under the shared images' homes, which a full-height image may not take, so Death's image is parked
+  while the effect holds its place (the effect's texels there, as the original) and back with its own texels after it. effects-full:
+  every lent page but 0x19 held by the test, the two-page effect: the same. After each effect every enemy, Death included, holds its own
+  texels. A state saved while Solid Shock holds Death's place, resumed in a new process and the effect ended there: Death back with his
+  own texels. Each effect's cues come from its carrier's sequence; with an enemy that does not carry it the effect waits for them at
+  phase 5 (as in actor_action_smoke.py), so after 300 vsyncs the test ends it there as the last cue would leave it (every track started,
+  the camera back on the action's), and the game's own end runs: the pages given back, the images freed after the retirement frames,
+  nothing left. With --out, beside each effect's pictures the same vsyncs from the mark with no effect. Then the enemies are released:
+  no lent page stays reserved.
 
 In each: every enemy spawned is parsed, the enemies that stay keep their texels (their image's words unchanged), the new
 enemy's image holds its own texels (the words of the same enemy spawned alone), the model and weapon images are the slots in
@@ -93,8 +107,8 @@ def main():
     parser.add_argument("--out")
     parser.add_argument("--cases", default="pair,twenty,menus-reserved,game_over,menus-full,menus-free",
                         help="the cases to run: pair (the 2-slot search), twenty (the slot-20 fallback), menus-full, menus-reserved, menus-free "
-                             "(the shared sheets over slot 20), game_over; effects-free, effects-full (an effect's pages over an enemy's: run.py's "
-                             "texture_slots_effects_smoke)")
+                             "(the shared sheets over slot 20), game_over; parks, effects-free, effects-full (parked textures in chains, an effect's "
+                             "pages over an enemy's: run.py's texture_slots_effects_smoke)")
     args = parser.parse_args()
     cases = set(args.cases.split(","))
     if not models.disc_image():
@@ -130,11 +144,13 @@ def main():
                 return None, None
             at = model_slots.slot_origin("model", r["texture"], slots[r["texture"]][1])
             for name, e in live.items():
-                if name.startswith("model.") and not name.endswith(".lost") and (e["x"], e["y"]) == at:
+                if name.startswith("model.") and not e.get("parked") and (e["x"], e["y"]) == at:
                     return name, e
             return None, None
 
         def words(e):
+            if e["w"] <= 0:  # (no place: none of its own)
+                return None
             reply = game.call("texmem", x=e["x"], y=e["y"], w=e["w"], h=e["h"])
             return reply.get("words") or reply.get("hex")
 
@@ -234,8 +250,9 @@ def main():
         def slot20_page():
             return page_of(val("vs_render_legacyActorTextureSlots[20].tpage"))
 
-        def lost_lines():
-            return [line for line in log.read_text(errors="replace").splitlines() if line.startswith("[image] no free lent page")]
+        def parked():
+            """The model images parked (their place claimed with no lent page free: their texels kept by the host)."""
+            return [n for n, e in model_slots.mismatches(game)[0].items() if e.get("parked")]
 
         def settle_retired():
             game.run(10)  # (a retired page is free again after the game's retirement frames)
@@ -244,7 +261,7 @@ def main():
             """The shared sheets over slot 20 (see the module's notes). variant: free, reserved (page 0x19 held), full (every lent
             page held)."""
             case = f"menus-{variant}"
-            lost = variant != "free"  # (page 0x19 the only lent page free while the menus are up: see the module's notes)
+            parks = variant != "free"  # (page 0x19 the only lent page free while the menus are up: see the module's notes)
             spawned, pool = fill()
             x_entry = pool[0] if pool else None
             x = spawn(x_entry) if x_entry is not None else None
@@ -270,7 +287,6 @@ def main():
             marked = list(spawned)
             if variant in ("free", "full"):
                 game.mark()
-            lost_before = len(lost_lines())
 
             # the Quick Manual at a topic's page: the help's sheets placed over page 31, frame by frame to the move
             from classic_parity import manual_open, manual_wait, menu_close, MANUAL_PAGE, data_files_open, data_files_leave, DATA_LOAD
@@ -279,11 +295,9 @@ def main():
             manual_wait(game, MANUAL_PAGE)
             page = slot20_page()
             now_name, now = image_of(x)
-            if lost:
-                marks = [e for n, e in model_slots.mismatches(game)[0].items() if n.endswith(".lost")]
-                check(page == 31 and now is None and len(marks) == 1 and len(lost_lines()) == lost_before + 1,
-                      f"{case}: no lent page free: the help's sheet placed, {names[x_entry]}'s image given up and marked ({[e['name'] for e in marks]}), "
-                      f"its slot on page 31 ({page}), one log line ({lost_lines()[lost_before:]})")
+            if parks:
+                check(page == 31 and now is None and parked() == [x_name],
+                      f"{case}: no lent page free: the help's sheet placed, {names[x_entry]}'s image parked ({parked()}), its slot on page 31 ({page})")
             else:
                 # (the main menu reserves 0x1A-0x1C as it opens: the move takes a lent page free then, not one the test holds)
                 check(page in LENT and page not in held_by_test and reservations()[page - 0x19] == 4 and now is not None and words(now) == x_words,
@@ -291,10 +305,12 @@ def main():
                       f"reserved ({reservations()}), its texels unchanged ({now_name} at {now and (now['x'], now['y'])})")
             healthy(f"{case}: the manual open", spawned)
             menu_close(game)
+            settle_retired()
             shot(f"{case}-after-manual")
-            if not lost:
-                now_name, now = image_of(x)
-                check(now is not None and words(now) == x_words and slot20_page() == page, f"{case}: after the manual, {names[x_entry]} keeps its texels")
+            now_name, now = image_of(x)
+            check(now is not None and words(now) == x_words and slot20_page() == page and not parked(),
+                  f"{case}: after the manual, {names[x_entry]}'s image {'back at its place' if parks else 'kept'}, its own texels (page "
+                  f"{slot20_page()}, {now_name}; parked {parked()})")
 
             if variant == "full":
                 # (the test's hold on the lent pages let go: the card screens reserve three of them for their own)
@@ -306,11 +322,14 @@ def main():
             data_files_open(game, DATA_LOAD)
             healthy(f"{case}: the load screen open", spawned)
             data_files_leave(game)
+            settle_retired()
             shot(f"{case}-after-save")
             now_name, now = image_of(x)
-            if not lost:
-                check(now is not None and words(now) == x_words and slot20_page() == page and reservations() == moved,
-                      f"{case}: after the load screen, {names[x_entry]} keeps its texels and its page, no other lent page taken ({reservations()})")
+            check(now is not None and words(now) == x_words and not parked(),
+                  f"{case}: after the load screen, {names[x_entry]}'s image holds its own texels ({now_name}; parked {parked()})")
+            if not parks:
+                check(slot20_page() == page and reservations() == moved,
+                      f"{case}: after the load screen, {names[x_entry]} keeps its page, no other lent page taken ({reservations()})")
             healthy(f"{case}: the menus closed", spawned)
 
             if variant == "free":
@@ -322,13 +341,13 @@ def main():
                     game.run(2)
 
             if x2:
-                # the second X released: the first still holds the slot and its image's mark
+                # the second X released: the first still holds the slot and its image, its own texels
                 check(remove(x2, case), f"{case}: the second {names[x_entry]} removed")
                 spawned.remove(x2)
                 settle_retired()
-                marks = [n for n in model_slots.mismatches(game)[0] if n.endswith(".lost")]
-                check(len(marks) == 1 and slot20_page() == 31 and reservations() == moved,
-                      f"{case}: the first {names[x_entry]} still holds slot 20 and its image's mark ({marks}; {reservations()})")
+                now_name, now = image_of(x)
+                check(now is not None and words(now) == x_words and slot20_page() == 31 and reservations() == moved,
+                      f"{case}: the first {names[x_entry]} still holds slot 20 and its image ({now_name}; {reservations()})")
 
             # X released: its slot on page 31 again, no lent page left reserved
             check(remove(x, case), f"{case}: {names[x_entry]} removed")
@@ -350,12 +369,11 @@ def main():
             healthy(f"{case}: slot 20 loaded again", spawned)
 
             if variant == "full":
-                # the rewind to before the mark: the image back at page 31, no mark
+                # the rewind to before the manual: the image on page 31, nothing parked
                 game.rewind()
                 now_name, now = image_of(x)
-                marks = [n for n in model_slots.mismatches(game)[0] if n.endswith(".lost")]
-                check(slot20_page() == 31 and now is not None and words(now) == x_words and not marks,
-                      f"menus-full: the rewind to before the mark: {names[x_entry]}'s image on page 31 again, no mark ({now_name}; {marks})")
+                check(slot20_page() == 31 and now is not None and words(now) == x_words and not parked(),
+                      f"menus-full: the rewind to before the manual: {names[x_entry]}'s image on page 31, nothing parked ({now_name}; {parked()})")
                 healthy("menus-full: the rewind", marked)
             if variant == "free":
                 # the rewind to before the move: the slot, its image and the reservations agree again
@@ -410,6 +428,148 @@ def main():
             gim = [e["name"] for e in game.call("images", allocations=True)["live"] if e["name"].startswith("gim.")]
             check(over and not faults, f"game over: the Game Over screen up with an enemy on slot 20, no image fault ({faults[:3]}; pictures {gim})")
 
+        vsyncs_run = [0]  # (the vsyncs the last start_effect or end_effect ran)
+
+        def parks():
+            """Parked textures in chains (see the module's notes), the claimer a test's image placed after a claim of its rectangle
+            (pc_image_claim_from_models, as a GIM picture's load) over the enemies' own pages, where no lent page can take them."""
+            case = "parks"
+            spawned, _ = fill()
+            images = sorted(((e["y"], s, name, e) for s in spawned for name, e in [image_of(s)] if e is not None and e["y"] < 256),
+                            key=lambda t: (t[3]["x"], t[0]))
+            pair = next(((a, b) for a, b in zip(images, images[1:]) if a[3]["x"] == b[3]["x"] and a[3]["y"] + a[3]["h"] == b[3]["y"]), None)
+            check(pair is not None, f"{case}: two enemies' images one above the other in a page ({[(t[2], t[3]['x'], t[3]['y']) for t in images]})")
+            if pair is None:
+                return
+            (_, sa, na, ea), (_, sb, nb, eb) = pair
+            wa, wb = words(ea), words(eb)
+            fill_word = 0x1234
+
+            def claimed(tag, e):
+                game.call("images", place={"name": f"test.claim.{tag}", "w": e["w"], "h": e["h"], "x": e["x"], "y": e["y"]})
+                game.call("ui_upscale", poke=[e["x"], e["y"], e["w"], e["h"], fill_word])
+
+            def own(s, e, want):
+                _, now = image_of(s)
+                return now is not None and (now["x"], now["y"]) == (e["x"], e["y"]) and words(now) == want
+
+            # 1. one claimer over two images: both parked, the claimer's texels where they were
+            game.call("images", claim={"name": "test.claim", "x": ea["x"], "y": ea["y"], "w": ea["w"], "h": ea["h"] + eb["h"]})
+            claimed("a", ea)
+            claimed("b", eb)
+            game.call("images", unclaim="test.claim")  # (its claimer's images are placed under other names: the claim given up, they hold the place)
+            check(sorted(parked()) == sorted([na, nb]) and image_of(sa)[1] is None and image_of(sb)[1] is None,
+                  f"{case}: one claim over {na} and {nb}: both parked ({parked()})")
+            healthy(f"{case}: both parked", spawned)
+            # 2. the claimer's place partly given up: the image under that part back with its own texels, the other still parked
+            game.call("images", release="test.claim.a")
+            settle_retired()
+            check(own(sa, ea, wa) and parked() == [nb], f"{case}: the claim's first part given up: {na} back with its own texels, {nb} still "
+                                                         f"parked ({parked()})")
+            # 3. a second claimer of the same place before the first's retirement runs out (the same name asked for again: kept): still parked
+            game.call("images", release="test.claim.b")
+            game.call("images", claim={"name": "test.claim.b", "x": eb["x"], "y": eb["y"], "w": eb["w"], "h": eb["h"]})
+            game.call("images", place={"name": "test.claim.b", "w": eb["w"], "h": eb["h"], "x": eb["x"], "y": eb["y"]})
+            settle_retired()
+            check(parked() == [nb] and image_of(sb)[1] is None, f"{case}: claimed again before its retirement ran out: {nb} still parked ({parked()})")
+            # 4. a state saved and a mark while it is parked: the kept texels are in both
+            snap = out / "parks.snap"
+            game.call("snapshot", action="save", path=str(snap))
+            for _ in range(60):
+                if snap.exists() and snap.stat().st_size:
+                    break
+                game.run(2)
+            game.mark()
+            game.call("images", release="test.claim.b")
+            settle_retired()
+            check(own(sb, eb, wb) and not parked(), f"{case}: the claimer gone: {nb} back with its own texels ({parked()})")
+            healthy(f"{case}: both back", spawned)
+            game.rewind()
+            check(parked() == [nb] and image_of(sb)[1] is None, f"{case}: the rewind to the mark: {nb} parked again ({parked()})")
+            game.call("images", release="test.claim.b")
+            settle_retired()
+            check(own(sb, eb, wb) and not parked(), f"{case}: after the rewind, the claimer gone: {nb} back with its own texels ({parked()})")
+            # 5. unloaded while parked: its kept texels go with it, never written over what lies there next
+            game.rewind()
+            remove(sb, case)
+            spawned.remove(sb)
+            check(not parked(), f"{case}: {nb}'s enemy released while parked: nothing parked ({parked()})")
+            reply = game.call("texmem", x=eb["x"], y=eb["y"], w=eb["w"], h=eb["h"])
+            claimers = reply.get("words") or reply.get("hex")
+            game.call("images", release="test.claim.b")
+            settle_retired()
+            reply = game.call("texmem", x=eb["x"], y=eb["y"], w=eb["w"], h=eb["h"])
+            got = reply.get("words") or reply.get("hex")
+            check(got == claimers and got != wb and image_of(sa)[1] is not None,
+                  f"{case}: the claimer gone after the release: {nb}'s texels not written back (the claimer's left there)")
+            healthy(f"{case}: released while parked", spawned)
+            # 6. the state saved while parked, resumed in a new process: the claimer gone, the image back with its own texels
+            from rood_rpc import Game
+            resumed = Game.launch(snapshot=snap, fast=True, log=out / "game-parks-resumed.log", extra_env={"ROOD_WINDOW": "960x720", "ROOD_GI": "0"},
+                                  socket_path=f"/tmp/rood-texture-slots-parks-{os.getpid()}.sock")
+            try:
+                resumed.run(10)
+                live = {e["name"]: e for e in resumed.call("images", allocations=True)["live"]}
+                was = live.get(nb, {})
+                resumed.call("images", release="test.claim.b")
+                resumed.run(10)
+                live = {e["name"]: e for e in resumed.call("images", allocations=True)["live"]}
+                back = live.get(nb, {})
+                reply = resumed.call("texmem", x=eb["x"], y=eb["y"], w=eb["w"], h=eb["h"])
+                check(was.get("parked") and back.get("w") == eb["w"] and not back.get("parked") and (back.get("x"), back.get("y")) == (eb["x"], eb["y"])
+                      and (reply.get("words") or reply.get("hex")) == wb,
+                      f"{case}: the state saved while {nb} was parked, resumed: parked there ({was.get('parked')}), back with its own texels once "
+                      f"the claimer is gone ({back})")
+            finally:
+                resumed.close()
+            # 7. the claim holds the place until its claimer is placed: an unrelated image's retirement runs out between the claim and the
+            # placement (the parked image does not come back), a state saved there, and a claim whose claimer never comes given up
+            def place_claimer(g, tag):
+                try:
+                    return g.call("images", place={"name": f"test.claim.{tag}", "w": ea["w"], "h": ea["h"], "x": ea["x"], "y": ea["y"]})["handle"]
+                except Exception as error:  # (refused: an RPC error with the reason)
+                    return str(error)
+
+            game.call("images", claim={"name": "test.claim.c", "x": ea["x"], "y": ea["y"], "w": ea["w"], "h": ea["h"]})
+            game.call("images", place={"name": "test.unrelated", "w": eb["w"], "h": eb["h"], "x": eb["x"], "y": eb["y"]})
+            game.call("images", release="test.unrelated")
+            settle_retired()
+            check(parked() == [na] and image_of(sa)[1] is None, f"{case}: an unrelated image's retirement run out between the claim and its "
+                                                                 f"claimer's placement: {na} still parked ({parked()})")
+            window = out / "parks-window.snap"
+            game.call("snapshot", action="save", path=str(window))
+            for _ in range(60):
+                if window.exists() and window.stat().st_size:
+                    break
+                game.run(2)
+            game.mark()
+            for attempt in ("placed", "after the rewind into the window"):
+                handle = place_claimer(game, "c")
+                game.call("ui_upscale", poke=[ea["x"], ea["y"], ea["w"], ea["h"], fill_word])
+                check(isinstance(handle, int) and handle > 0 and parked() == [na], f"{case}: the claimer {attempt}: at its claimed place "
+                                                                                   f"({handle}), {na} parked ({parked()})")
+                game.call("images", release="test.claim.c")
+                settle_retired()
+                check(own(sa, ea, wa) and not parked(), f"{case}: the claimer {attempt} gone: {na} back with its own texels ({parked()})")
+                if attempt == "placed":
+                    game.rewind()
+            healthy(f"{case}: the claim held", spawned)
+            game.call("images", claim={"name": "test.claim.d", "x": ea["x"], "y": ea["y"], "w": ea["w"], "h": ea["h"]})
+            game.run(10)
+            check(parked() == [na], f"{case}: claimed by one that never comes: {na} parked ({parked()})")
+            game.call("images", unclaim="test.claim.d")
+            check(own(sa, ea, wa) and not parked(), f"{case}: the claim given up: {na} back with its own texels ({parked()})")
+            resumed = Game.launch(snapshot=window, fast=True, log=out / "game-parks-window.log", extra_env={"ROOD_WINDOW": "960x720", "ROOD_GI": "0"},
+                                  socket_path=f"/tmp/rood-texture-slots-window-{os.getpid()}.sock")
+            try:
+                resumed.run(10)
+                was = {e["name"]: e for e in resumed.call("images", allocations=True)["live"]}.get(na, {})
+                handle = place_claimer(resumed, "c")
+                check(was.get("parked") and isinstance(handle, int) and handle > 0, f"{case}: the state saved between the claim and its "
+                                                                                    f"placement, resumed: {na} parked ({was}), the claimer placed ({handle})")
+            finally:
+                resumed.close()
+
         def effect_phase():
             return val("vs_effects_primaryPhase")
 
@@ -420,7 +580,7 @@ def main():
             reply = game.call("action", id=action, actor=actor)
             check(reply["accepted"], f"{case}: action {action} by actor {actor} accepted ({reply['why']})")
             want = sum(1 << p for p in pages)
-            for _ in range(900):
+            for vsyncs_run[0] in range(1, 901):
                 game.run(1)
                 if val("vs_effects_loadedTextureSlots") & want == want and effect_phase() != 2:  # (past the texture loading)
                     break
@@ -435,16 +595,50 @@ def main():
         def end_effect(case):
             """The effect ended as the game's last cue would leave it, and the game's own end run (see the module's notes)."""
             for i in range(900):
+                vsyncs_run[0] = i + 1
                 if i >= 300 and effect_phase() == 5:  # (still waiting for its carrier's cues: ended as the last would leave it)
                     game.store("vs_effects_startedTrackCount", val("vs_effects_trackCount"))
                     game.store("vs_effects_primaryPhase", 4)
                 game.run(1)
                 if not val("vs_effects_loadedTextureSlots") & 0xFE000000:
                     break
+            saved = game.data("vs_effects_savedActionCamera")
+            if game.data("vs_effects_effectCamera") != saved:
+                # (the camera back on the action's, as the carrier's last cue moves it, vs_effects_restoreActionEffectCamera: an enemy
+                # that does not carry the effect has none, and the view would stay where the effect left it)
+                game.store_data("vs_view.camera.position", saved[0:12])
+                game.store_data("vs_view.camera.lookAt", saved[16:28])
             game.run(10)
             left = [e["name"] for e in game.call("images", allocations=True)["live"] if e["name"].startswith("effect.")]
             check(not val("vs_effects_loadedTextureSlots") & 0xFE000000 and not left,
                   f"{case}: the effect ended: its pages given back, its images freed after the retirement frames (left: {left})")
+
+        def resumed_effect(snap, name, want):
+            """A state saved while the effect held Death's place (his texture parked), resumed in a new process and the effect ended there
+            (as end_effect): his image back with its own texels."""
+            from rood_rpc import Game
+            resumed = Game.launch(snapshot=snap, fast=True, log=out / "game-effect-resumed.log", extra_env={"ROOD_WINDOW": "960x720", "ROOD_GI": "0"},
+                                  socket_path=f"/tmp/rood-texture-slots-effect-{os.getpid()}.sock")
+            try:
+                def rval(path):
+                    return resumed.value(path)
+                was = {e["name"]: e for e in resumed.call("images", allocations=True)["live"]}.get(name, {})
+                for i in range(900):
+                    if i >= 300 and rval("vs_effects_primaryPhase") == 5:
+                        resumed.store("vs_effects_startedTrackCount", rval("vs_effects_trackCount"))
+                        resumed.store("vs_effects_primaryPhase", 4)
+                    resumed.run(1)
+                    if not rval("vs_effects_loadedTextureSlots") & 0xFE000000:
+                        break
+                resumed.run(10)
+                back = {e["name"]: e for e in resumed.call("images", allocations=True)["live"]}.get(name, {})
+                reply = resumed.call("texmem", x=back.get("x", 0), y=back.get("y", 0), w=max(back.get("w", 1), 1), h=max(back.get("h", 1), 1))
+                faults = [line for line in (out / "game-effect-resumed.log").read_text(errors="replace").splitlines() if line.startswith("image:")]
+                check(was.get("parked") and back.get("w") and not back.get("parked") and (reply.get("words") or reply.get("hex")) == want and not faults,
+                      f"the state saved during Solid Shock ({name} parked: {was.get('parked')}), resumed and the effect ended there: {name} back with "
+                      f"its own texels ({back}; faults {faults[:2]})")
+            finally:
+                resumed.close()
 
         def effects(variant):
             """An effect's package textures over the enemies' texture pages (see the module's notes). variant: free (the lent pages free
@@ -469,9 +663,6 @@ def main():
                 for s, ((name, e), tpage) in images().items():
                     if s not in but:
                         check(e is not None and words(e) == first[s][1], f"{case}: {what}: {name or first[s][0]} keeps its texels (slot page {page_of(tpage)})")
-
-            def marks():
-                return [m for m in model_slots.mismatches(game)[0] if m.endswith(".lost")]
 
             game.mark()
             if variant == "free":
@@ -519,10 +710,11 @@ def main():
             shot(f"{case}-before-effects")
 
             def over_moved(what, action, images_want, moves, actor=None):
-                """`action` by Death, whose effect takes pages from 25: Death's image moves off them with its slot (moves), or gives its
-                place up, marked (one log line; the effect's texels where it was, as the original wrote over it)."""
-                lost_before = len(lost_lines())
+                """`action` by Death, whose effect takes pages from 25: Death's image moves off them with its slot (moves), or is parked
+                (the effect's texels where it was, as the original wrote over it; its own kept by the host) and comes back with its own
+                texels once the effect has given the page up."""
                 pages = start_effect(f"{case} {what}", action, x if actor is None else actor, tuple(images_want.values()))
+                during_at = vsyncs_run[0] + 20
                 check(pages == images_want, f"{case}: {what}'s images by name at the pages its draws name ({pages})")
                 game.run(20)
                 tag = what.lower().replace(" ", "-")
@@ -530,21 +722,39 @@ def main():
                 (n_name, n), _ = images()[x]
                 now = slot20_page()
                 if moves:
-                    check(now in LENT and now not in images_want.values() and n is not None and words(n) == first[x][1] and not marks(),
+                    check(now in LENT and now not in images_want.values() and n is not None and words(n) == first[x][1] and not parked(),
                           f"{case}: {what}: {names[death]}'s image moved off the effect's pages with its slot (to page {now}), its texels "
                           f"unchanged ({n_name})")
                 else:
-                    check(n is None and len(marks()) == 1 and len(lost_lines()) == lost_before + 1 and now in LENT,
-                          f"{case}: {what}: no lent page free, {names[death]}'s image gave its place up, marked ({marks()}; its slot on page "
-                          f"{now}; {lost_lines()[lost_before:]})")
+                    check(n is None and parked() == [first[x][0]] and now in LENT,
+                          f"{case}: {what}: no lent page free, {names[death]}'s image parked ({parked()}; its slot on page {now})")
                 unchanged(f"{what} up", but=(x,))
                 healthy(f"{case}: {what} up", spawned)
+                during = None
+                if not moves and variant == "free" and action == SOLID_SHOCK:
+                    during = out / "solid-shock-parked.snap"
+                    game.call("snapshot", action="save", path=str(during))
+                    for _ in range(60):
+                        if during.exists() and during.stat().st_size:
+                            break
+                        game.run(2)
                 end_effect(f"{case} {what}")
+                after_at = during_at + vsyncs_run[0] + 10 + 20
                 game.run(20)
                 shot(f"{case}-after-{tag}")
-                if moves:
-                    unchanged(f"after {what}")
+                (n_name, n), _ = images()[x]
+                check(n is not None and words(n) == first[x][1] and not parked(),
+                      f"{case}: after {what}: {names[death]}'s image holds its own texels (page {slot20_page()}, {n_name}; parked {parked()})")
+                unchanged(f"after {what}")
                 healthy(f"{case}: after {what}", spawned)
+                # the same vsyncs from the mark with no effect: the pictures beside these (Death's pose is his own there, his texels the same)
+                game.rewind()
+                game.run(during_at)
+                shot(f"{case}-without-{tag}")
+                game.run(after_at - during_at)
+                shot(f"{case}-after-without-{tag}")
+                if during is not None:
+                    resumed_effect(during, first[x][0], first[x][1])
 
             # 3. a two-page effect (action 55, effect 2: pages 25-26, as the attack's hit, effect 1, the commonest, which the driver's
             # actor entry does not land): Death's image moves on to page 27 (free variant), or with
@@ -632,6 +842,11 @@ def main():
             ran = True
         if "game_over" in cases:
             game_over()
+            ran = True
+        if "parks" in cases:
+            if ran:
+                relaunch()
+            parks()
             ran = True
         for variant in ("free", "full"):
             if f"effects-{variant}" in cases:
