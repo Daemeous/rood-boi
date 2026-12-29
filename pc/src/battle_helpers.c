@@ -85,7 +85,7 @@ void vs_battle_lineFlatItem(unsigned* ot, int semi, int rgb, int xy0, int xy1)
 {
     vs_battle_tileItem(ot, ((unsigned)rgb & 0xffffff) | (semi ? 0x42000000u : 0x40000000u), (unsigned)xy0, (unsigned)xy1);
 }
-const void* vs_battle_spriteCommand(int item) { return pc_frame_command(item); }
+const void* vs_battle_spriteCommand(int item) { return pc_frame_item_key(item); }
 /* The sprite's colour (0xBBGGRR, each channel cut to a byte) and whether it is semi-transparent. */
 int vs_battle_spriteColor(int item, int rgb, int semi)
 {

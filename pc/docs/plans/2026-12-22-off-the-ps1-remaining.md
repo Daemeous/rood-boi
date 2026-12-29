@@ -318,11 +318,23 @@ no difference, vk_validation, frame_cost no worse, Windows, 4K captures). Each i
    items no draw took (`undrawn`, 0) in place of `item_words` (line 1598 and other 14080 words before over item_state_smoke's route).
    `bubble_packet_words` still lowers a box's cells for the vector bubbles' shape check: a reader, not a draw, for slice 7.
 6. Keys by item, not by arena address. The replay's keyed flag, the effect, span and precise-slot registries, the glyph and word lookup
-   and the popup placement all take the item (its index in the frame and the frame's number). `pc_hwc_set_packet`'s address,
-   `immediate_of` and `pc_frame_command_item` / `_any_item` / `_text` go. The glyph lookup by command word (`ui_text.c`, `glyph_now`)
-   and `vs_now_command` take the item index. Fail-before: a build that moves the arena every frame (its addresses then never repeat)
-   breaks the popup placement and the replay keys before (text_present, ui_text_snap, display_rate_smoke). After the slice it changes
-   nothing, because no key is an address.
+   and the popup placement all take the item's key: its identity, its slot in the game's frame list (`pc_frame_item_key` and back,
+   `pc_frame_key_item`, which tells an item's key from a game packet's word by a range check on the list). Chosen (12-28) over an index and
+   a frame number through every signature: the handle that already travels from the printers (Zig and decomp), `gim_text`, the effect
+   ranges and `pc_gpu_command` to ui_text keeps its type, so no caller that only passes it on changes, and no picture can change from a
+   stale match newly refused; the frame number is added only to the records that outlive their frame. `pc_hwc_set_packet`'s address,
+   `immediate_of` and `pc_frame_command_item` / `_any_item` / `_text` go. The glyph lookup (`ui_text.c`, `glyph_now`) and
+   `vs_now_command` take the item's key. Fail-before: a build that moves the arena at every draw finds 4 of a closing bubble's 210
+   recorded glyph corners (precise_quads_smoke); after the slice it changes nothing, because no key is an address.
+   Done (12-28): `draw_items.h` `pc_frame_item_key` / `pc_frame_key_item` / `pc_frame_key_text` in place of the command words; `draw_one`
+   passes the item's key to the four draws (a composite's cells with no slot of their own share one key that is no item); the popup,
+   `pc_hwc_set_packet` and `pc_gpu_command` take the key drawn. The precise corners, ui_text's status strings and picture carriers (the
+   records kept past their frame) hold the frame number; ui_text's status lookup never matches a key of the other domain. Text drawn at
+   once (TITLE, MENU7) has its ○ / × exchanged on the item, not on words no draw reads; the English data has no ○ / × in such text, so no
+   picture changes (button_roles_symbols_smoke covers the two texts that have one). precise_quads_smoke (new): a closing bubble's
+   glyphs are recorded and each is placed from its corners (RPC ui_upscale `recorded`, new); the neighbour's key in `draw_one` fails it
+   (0 of 210) and ui_text_smoke and damage_numbers_smoke. build_compare --present --stream dialogue, ending, fight, menuf and map: 0
+   frames differ, the same streams; the 4K captures at the owner's settings are identical.
 7. The lowering and the arena deleted: `lower_item` and `lower` as a draw path, the 20-word arena, `pc_draw_item_packet`, and chain 2 in
    `draw_packet`. Two readers still need packets until B12: rood.classic's claim and the classic capture. For them one function,
    `classic_items_as_words` in `classic_parity.c`, turns items into words. Its only callers are the claim (`immediate_build`'s packet),

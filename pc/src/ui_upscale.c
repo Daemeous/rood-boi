@@ -1373,12 +1373,17 @@ int pc_ui_upscale_verify(long* mismatches, long* foreign)
  * glyphs in 16.16 fixed point that the packet truncates: while a talk
  * bubble zooms open or shut its text is scaled, and the truncation makes
  * the glyphs' spacing and sizes jump a pixel at a time. The glyph emitter
- * (fixed_font.c) records the unrounded corners by packet address; the
- * polygon path takes them for 2D packets whose whole-pixel corners still
- * match (an address carries another packet the next frame). */
+ * (fixed_font_char.zig) records the unrounded corners by its item's key
+ * (draw_items.h pc_frame_item_key) and the frame it was made in; the
+ * polygon path takes them for the item of that key in that frame whose
+ * whole-pixel corners still match (a slot holds another item the next
+ * frame). */
+extern unsigned pc_frame_serial(void) __attribute__((weak)); /* draw_items.c */
+static unsigned precise_frame(void) { return pc_frame_serial ? pc_frame_serial() : 0; }
 #define PRECISE_SLOTS 4096
 static struct {
     uintptr_t packet;
+    unsigned frame; /* the frame its item was made in (pc_frame_serial) */
     uint32_t xy[4]; /* the corners as the packet holds them (x | y << 16) */
     float f[8];
 } precise[PRECISE_SLOTS];
@@ -1387,7 +1392,9 @@ void pc_ui_precise_quad(const void* packet, const float* corners)
     unsigned s = (unsigned)(((uintptr_t)packet >> 2) * 2654435761u) & (PRECISE_SLOTS - 1);
     if (debug > 2)
         fprintf(stderr, "[ui] glyph %p at %.3f,%.3f..%.3f,%.3f\n", packet, corners[0], corners[1], corners[6], corners[7]);
+    ++stats.recorded;
     precise[s].packet = (uintptr_t)packet;
+    precise[s].frame = precise_frame();
     for (int i = 0; i < 4; i++) {
         precise[s].xy[i] = (uint32_t)(uint16_t)(int16_t)floorf(corners[i * 2])
                          | (uint32_t)(uint16_t)(int16_t)floorf(corners[i * 2 + 1]) << 16;
@@ -1396,11 +1403,11 @@ void pc_ui_precise_quad(const void* packet, const float* corners)
 }
 /* The recorded corners whatever pc_ui_subpixel is (ui_text_layout line
  * places scaled glyphs from them). */
-/* The slot holding the recorded corners of the command at `packet`, -1 none (the address carries no recorded glyph). */
+/* The slot holding the recorded corners of the glyph whose key is `packet` in this frame, -1 none. */
 int pc_ui_precise_slot(const void* packet)
 {
     unsigned s = (unsigned)(((uintptr_t)packet >> 2) * 2654435761u) & (PRECISE_SLOTS - 1);
-    return precise[s].packet == (uintptr_t)packet ? (int)s : -1;
+    return precise[s].packet == (uintptr_t)packet && precise[s].frame == precise_frame() ? (int)s : -1;
 }
 int pc_ui_precise_find(int slot, const unsigned* xy, int count, float* corners)
 {

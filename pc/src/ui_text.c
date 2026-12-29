@@ -1839,8 +1839,8 @@ static int glyph_now(void* const* commands, int count, int glyph, int x, int y, 
         int shown = pc_button_roles_glyph(glyph);
         if (shown != glyph) {
             for (int i = 0; i < count; i++) {
-                int item = pc_frame_command_item(commands[i]);
-                if (item >= 0) /* (an item: not yet the packet's words) */
+                int item = pc_frame_key_item(commands[i]);
+                if (item >= 0) /* (an item: its fields, never words through its key) */
                     pc_frame_item(item)->u[0] = (unsigned char)(pc_frame_item(item)->u[0] + (shown - glyph) * 12);
                 else
                     shift_texels(commands[i], (shown - glyph) * 12);
@@ -1858,7 +1858,7 @@ static int glyph_now(void* const* commands, int count, int glyph, int x, int y, 
         pen->string = pc_frame_text_new();
     pen->valid = 1, pen->y = y, pen->next_x = next_x;
     for (int i = 0; i < count && glyph >= 0; i++) {
-        const int item = commands ? pc_frame_command_any_item(commands[i]) : -1;
+        const int item = commands ? pc_frame_key_item(commands[i]) : -1;
         if (item >= 0) { /* (the item carries what its printer said) */
             pc_frame_text_tag(item, charset[glyph % 189], glyph >= 189 ? PC_UI_TEXT_DIALOGUE : PC_UI_TEXT_MENU, pen->string, advance);
             pc_item_text* t = &pc_frame_item(item)->text;
@@ -1899,7 +1899,7 @@ static void status_now(const void* first, const void* end, const pc_text_typeset
 int pc_ui_text_piece_call(const void* command, pc_ui_text_piece_info* info)
 {
     info->string = 0, info->advance = 0;
-    const pc_item_text* t = command ? pc_frame_command_text(command) : NULL;
+    const pc_item_text* t = command ? pc_frame_key_text(command) : NULL;
     if (!t || t->glyph < 0) /* (a font glyph's: its printer's string, advance and alignment, as its item carries them) */
         return 0;
     info->string = t->string, info->advance = (float)t->advance, info->align = t->align;
@@ -2937,10 +2937,11 @@ int pc_ui_text_image_render(int image, int factor, uint32_t* out)
 #define STATUS_IMAGE_BASE (1 << 20) /* image ids: STATUS_IMAGE_BASE + string * STATUS_GLYPHS + glyph */
 typedef struct {
     unsigned stamp; /* vsync it was printed at */
+    unsigned frame; /* the frame its items were made in (pc_frame_serial): an item's key names its slot in that frame alone */
     int count;
     unsigned tpage;
     struct {
-        const void* command; /* its sprite's command word */
+        const void* command; /* its sprite's: a packet's command word, or an item's key (pc_frame_item_key) */
         int x, y, u, v, w;
         unsigned clut;
         int space;
@@ -3014,12 +3015,13 @@ void pc_text_status_items(int first, int count, const pc_text_typeset* typeset)
         s->typeset = *typeset;
     s->style = PC_UI_TEXT_STATUS;
     s->tpage = 12;
+    s->frame = pc_frame_serial();
     for (int i = first + count - 1; i >= first && s->count < STATUS_GLYPHS; i--) {
         const pc_item* it = pc_frame_item(i);
         if (!it || it->kind != PC_ITEM_SPRITE)
             continue;
         s->tpage = it->mode & 0x7ff;
-        s->glyph[s->count].command = pc_frame_command(i);
+        s->glyph[s->count].command = pc_frame_item_key(i);
         s->glyph[s->count].x = it->x[0], s->glyph[s->count].y = it->y[0];
         s->glyph[s->count].u = it->u[0], s->glyph[s->count].v = it->v[0];
         s->glyph[s->count].clut = it->clut, s->glyph[s->count].w = it->w;
@@ -3226,11 +3228,15 @@ int pc_ui_text_status_quad(pc_tex_view view, const void* command, int u, int v, 
     if (PC_UI_DRAW_SETTING(text, pc_ui_text) != PC_UI_TEXT_FONT || !pc_tex_view_valid(view) || !command || h != 10)
         return 0;
     unsigned now = call_now();
+    const int item = pc_frame_key_item(command) >= 0;
     for (int k = 1; k <= STATUS_STRINGS; k++) {
         status_string* s = &statuses[(status_next - k + STATUS_STRINGS) % STATUS_STRINGS];
         if (!s->count || now - s->stamp > CALL_AGE)
             continue;
-        const char *lo = s->glyph[0].command, *hi = s->glyph[s->count - 1].command; /* (items: later glyphs have lower addresses) */
+        /* (a string's glyphs are items' keys or a packet's words, never both: a key is ordered only against its own kind's) */
+        if ((pc_frame_key_item(s->glyph[0].command) >= 0) != item || (item && s->frame != pc_frame_serial()))
+            continue;
+        const char *lo = s->glyph[0].command, *hi = s->glyph[s->count - 1].command; /* (items: later glyphs come first) */
         if (lo > hi)
             lo = s->glyph[s->count - 1].command, hi = s->glyph[0].command;
         if ((const char*)command < lo || (const char*)command > hi)
@@ -3285,7 +3291,7 @@ static int find_word_items(int index, unsigned clut, status_string* s)
             break;
         if (s->count == STATUS_GLYPHS)
             return 0; /* (longer than any word: glyph by glyph) */
-        s->glyph[s->count].command = pc_frame_command(i);
+        s->glyph[s->count].command = pc_frame_item_key(i);
         s->glyph[s->count].x = g->x[0], s->glyph[s->count].y = y;
         s->glyph[s->count].u = g->u[0], s->glyph[s->count].v = g->v[0];
         s->glyph[s->count].clut = clut, s->glyph[s->count].w = g->w;
@@ -3296,7 +3302,7 @@ static int find_word_items(int index, unsigned clut, status_string* s)
 }
 static int find_word(const void* command, unsigned clut, status_string* s)
 {
-    int item = pc_frame_command_item(command);
+    int item = pc_frame_key_item(command);
     return item >= 0 && find_word_items(item, clut, s);
 }
 
@@ -4305,9 +4311,9 @@ typedef struct {
     int w, h;
 } picture_job;
 typedef struct {
-    const void* command;
+    const void* command; /* its sprite's item's key (pc_frame_item_key) */
     int job, col0, col1, row0, row1;
-    unsigned stamp;
+    unsigned stamp, frame; /* the vsync and the frame (pc_frame_serial) its item was made in */
 } picture_carrier;
 static picture_job picture_jobs[PICTURE_JOBS];
 static picture_carrier picture_carriers[PICTURE_CARRIERS];
@@ -4611,6 +4617,7 @@ void pc_ui_text_picture_add(const void* command, const pc_ui_picture_line* line,
     picture_carrier* c = &picture_carriers[picture_next_carrier];
     picture_next_carrier = (picture_next_carrier + 1) % PICTURE_CARRIERS;
     c->command = command, c->job = job, c->col0 = col0, c->col1 = col1, c->row0 = row0, c->row1 = row1, c->stamp = now;
+    c->frame = pc_frame_serial();
     pthread_mutex_unlock(&picture_lock);
 }
 
@@ -4654,7 +4661,7 @@ int pc_ui_text_picture_quad(const void* command, int u, int v, int w, int h, uns
             break;
         if (now - c->stamp > CALL_AGE)
             break;
-        if (c->command != command)
+        if (c->command != command || (pc_frame_key_item(command) >= 0 && c->frame != pc_frame_serial()))
             continue;
         picture_job* j = &picture_jobs[c->job];
         if (!picture_layout(j))

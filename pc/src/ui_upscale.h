@@ -89,7 +89,7 @@ typedef struct {
     long frame_lookups, frame_misses; /* the last frame */
     double frame_ms, miss_ms; /* CPU time in lookups / magnifying, the last frame */
     int factor, gpu; /* gpu: 1 Vulkan compute, 2 GL compute, 0 CPU */
-    long precise, fractional; /* sub-pixel text: glyph quads placed, of them between pixels */
+    long precise, fractional, recorded; /* sub-pixel text: glyph quads placed, of them between pixels; glyph quads recorded */
 } pc_ui_upscale_stats;
 void pc_ui_upscale_get_stats(pc_ui_upscale_stats* s);
 /* Self-check (RPC ui_upscale verify): every atlas entry read back and
@@ -97,9 +97,10 @@ void pc_ui_upscale_get_stats(pc_ui_upscale_stats* s);
  * the mismatching texels and texels whose value is not in the entry's
  * source (palette violations). */
 int pc_ui_upscale_verify(long* mismatches, long* foreign);
-/* Sub-pixel 2D: a quad packet's unrounded corners (x, y pairs in packet
- * order, VRAM pixels before the drawing offset), and their lookup for a
- * packet whose whole-pixel corners are xy[] (x | y << 16). */
+/* Sub-pixel 2D: a glyph quad's unrounded corners (x, y pairs in packet
+ * order, VRAM pixels before the drawing offset) by its item's key
+ * (draw_items.h pc_frame_item_key), held for the frame it was made in, and
+ * their lookup for the quad whose whole-pixel corners are xy[] (x | y << 16). */
 void pc_ui_precise_quad(const void* packet, const float* corners);
 int pc_ui_precise_slot(const void* packet);
 int pc_ui_precise_lookup(int slot, const unsigned* xy, int count, float* corners);

@@ -137,8 +137,8 @@ typedef struct {
 
 /* The game's text printers (src/, ROOD_PC: vs_battle_printVariableWidthFontChar,
  * vs_mainMenu_renderRowLabel, MENU7's and TITLE's _printCharacter; fixed_font.c)
- * report each character they set: glyph >= 0 with its sprite packets'
- * command words (count: 1, or 12 one-row strips), glyph -1 for a space (no
+ * report each character they set: glyph >= 0 with its sprites' keys (an
+ * item's: draw_items.h pc_frame_item_key; count: 1, or 12 one-row strips), glyph -1 for a space (no
  * packet); x, y the pen and next_x where it moves (16.16 pixels), advance in
  * texels. Characters set one after another on one line, each where the
  * previous one left the pen (or a few spaces on), are one string: line layout
@@ -154,7 +154,7 @@ void pc_text_align_hint(int hint);
  * justify code) says so once; pc_text_line_align_now is what it said (0: nothing). */
 void pc_text_line_align(int align);
 int pc_text_line_align_now(void);
-/* The string of the sprite whose command word is at `command` (gpu_hw.c, as
+/* The string of the sprite whose key is `command` (gpu_hw.c, as
  * a piece is buffered; found by what it draws: its place and its texels):
  * info->string and info->advance; 0 when no printer reported it. */
 int pc_ui_text_piece_call(const void* command, pc_ui_text_piece_info* info);
@@ -204,7 +204,7 @@ void pc_text_status(const void* first, const void* end);
 /* The same with a classic draw's typography (pc/src/classic/typeset.h: the plugin's look
  * table decides; NULL or fields not set: the defaults, ui_text_edge_margin, ui_text_word_space). */
 void pc_text_status_typeset(const void* first, const void* end, const pc_text_typeset* typeset);
-/* Glyphs are reported as the printers set them, by their items' command words (pc_text_glyph). */
+/* Glyphs are reported as the printers set them, by their items' keys (pc_text_glyph; draw_items.h pc_frame_item_key). */
 /* The same for the draw items [first, first + count) (draw_items.h). */
 void pc_text_status_items(int first, int count, const pc_text_typeset* typeset);
 /* gpu_hw.c: whether the sprite whose command word is at `command` (texels u,

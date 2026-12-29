@@ -337,7 +337,7 @@ static int site_empty(const void* first, const void* end)
 static u_long* packet_cursor(void) { return vs_scratch.nextPrim; }
 static void packet_cursor_set(u_long* p) { vs_scratch.nextPrim = p; }
 static int lua_anchor HUD_HOST;
-/* The parity mode's pieces that hold an edge of their own (d.edge): the packets [from, to) and the items' packets [item_from, item_to] of a
+/* The parity mode's pieces that hold an edge of their own (d.edge): the packets [from, to) and the items' keys [item_from, item_to] of a
  * run of commands, and the anchor a range of them records (classic_packets). */
 static struct {
     const void *from, *to, *item_from, *item_to;
@@ -3613,8 +3613,8 @@ static void classic_edge_range(void* from, void* to, int items, int items_end, i
     if (shadowed) { /* (the parity mode: noted for the walk of the shadow, which reads each packet's anchor) */
         if (shadow_run_count < 16) {
             shadow_runs[shadow_run_count].from = from, shadow_runs[shadow_run_count].to = to;
-            shadow_runs[shadow_run_count].item_from = items_end > items && pc_frame_packet ? pc_frame_packet(items) : NULL;
-            shadow_runs[shadow_run_count].item_to = items_end > items && pc_frame_packet ? pc_frame_packet(items_end - 1) : NULL;
+            shadow_runs[shadow_run_count].item_from = items_end > items && pc_frame_item_key ? pc_frame_item_key(items) : NULL;
+            shadow_runs[shadow_run_count].item_to = items_end > items && pc_frame_item_key ? pc_frame_item_key(items_end - 1) : NULL;
             shadow_runs[shadow_run_count++].anchor = pc_frame_layer_recorded(layer);
         }
         return;

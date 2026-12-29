@@ -1758,6 +1758,8 @@ def suites(args, mode="egl"):
               note="textured quads (flipped sprites too) sample only their own texels: CPU, hardware 1x and 4x"),
         Suite("button_cells_smoke", [PY, str(TESTS / "button_cells_smoke.py")], 180,
               note="the ○ / × cells follow the button roles in a textured polygon as in a sprite (synthetic cells, hardware target)"),
+        Suite("precise_quads_smoke", [PY, str(TESTS / "precise_quads_smoke.py")], 180,
+              note="a closing talk bubble's glyph quads take the sub-pixel corners recorded by their items' keys (ui_subpixel)"),
         Suite("ui_lines_smoke", [PY, str(TESTS / "ui_lines_smoke.py")], 420,
               note="2D lines: 1x = CPU, 4x scale-thick, joins closed, no light dots along outlines; "
                    "vector talk bubbles follow the game's zoom, all shapes; options saved"),

@@ -156,7 +156,7 @@ extern int pc_ui_precise_find(int, const unsigned*, int, float*) __attribute__((
 /* ui_text.c: battle number popups at the UI text scale. */
 extern int pc_ui_text_popup_place(const uint32_t*, const uint32_t* (*)(const uint32_t*), float*) __attribute__((weak));
 extern int pc_ui_text_popup_place_item(int, float*) __attribute__((weak));
-extern int pc_frame_command_item(const void*) __attribute__((weak));
+extern int pc_frame_key_item(const void*) __attribute__((weak));
 /* Widescreen HUD anchoring of the packet about to draw (gpu_hw.c). */
 #include "gpu_attr.h"
 #include "frames.h"
@@ -1831,6 +1831,11 @@ static int precise_slot_for(const uint32_t* p);
  * a single packet drawn where it lies). */
 static intptr_t key_delta PC_HOST;
 #define GUEST(q) ((const void*)((uintptr_t)(q) + (uintptr_t)key_delta))
+/* The key of the draw item being drawn from its fields (item_enter .. item_end: draw_items.h pc_frame_item_key; a cell's that has no slot of
+ * its own), else NULL. KEY: what a primitive is known by to the registries and lookups: the item's key while one is drawn, else the
+ * packet's guest address. */
+static const void* drawing_key;
+#define KEY(q) (drawing_key ? drawing_key : GUEST(q))
 
 static const uint32_t* frame_next_packet(const uint32_t* tag);
 /* The packet after `tag`: in an adopted table, the frame's next entry; NULL for a packet drawn where it lies (DrawPrim, a lowered draw item:
@@ -2361,28 +2366,31 @@ static void item_attr(const void* guest, pc_hw_attr* single);
  * words and applies the modes it draws with (a native list's marker is drawn between the two, as the marker packet's words were). */
 typedef struct {
     intptr_t outer_delta;
-    int hidden_here;
+    int hidden_here, precise;
 } item_drawing;
-static item_drawing item_enter(uint32_t* p)
+static item_drawing item_enter(uint32_t* p, const void* key)
 {
-    item_drawing was = { key_delta, 0 };
+    item_drawing was = { key_delta, 0, -1 };
+    (void)p;
     pc_hwc_reads_game = 0;
     pc_hw_meter_walk(1);
-    key_delta = 0; /* (the arena's own words: their address is the key) */
+    key_delta = 0; /* (the arena's own words: read for the popup placement of a cell and the digest, keyed by `key`) */
+    drawing_key = key;
     ++stream.draws;
     pc_hw_attr attr;
-    item_attr(p, &attr);
+    item_attr(key, &attr);
+    was.precise = attr.precise;
     pc_hwc_set_attr(&attr, area_now(), display.area[2]);
     was.hidden_here = pc_frame_drawing_hidden && &pc_hw_suppress && !pc_hw_suppress;
     if (was.hidden_here)
         pc_hw_suppress = 1;
     return was;
 }
-static void item_primitive(uint32_t* p, const unsigned* lead, int leads, const unsigned* tail, int tails, int drawing)
+static void item_primitive(uint32_t* p, int precise, const unsigned* lead, int leads, const unsigned* tail, int tails, int drawing)
 {
     pc_gpu_immediate = &pc_frame_drawing_immediate && pc_frame_drawing_immediate; /* (a kept draw at once) */
     drawing_tag = p;
-    walk_precise = -2;
+    walk_precise = precise; /* (found by the item's key: item_attr) */
     item_lead = lead, item_leads = leads, item_tail = tail, item_tails = tails;
     stream_packet(p + 1, *p >> 24, leads + tails > 0);
     for (int k = 0; k < leads; k++)
@@ -2390,10 +2398,10 @@ static void item_primitive(uint32_t* p, const unsigned* lead, int leads, const u
     if (drawing && pc_frame_published_blend) /* (what a published item's untextured shapes blend with: a marker draws none) */
         pc_frame_published_blend(drawn_blend);
 }
-static item_drawing item_begin(uint32_t* p, const unsigned* lead, int leads, const unsigned* tail, int tails)
+static item_drawing item_begin(uint32_t* p, const void* key, const unsigned* lead, int leads, const unsigned* tail, int tails)
 {
-    item_drawing was = item_enter(p);
-    item_primitive(p, lead, leads, tail, tails, 1);
+    item_drawing was = item_enter(p, key);
+    item_primitive(p, was.precise, lead, leads, tail, tails, 1);
     return was;
 }
 static void item_end(item_drawing was)
@@ -2405,6 +2413,7 @@ static void item_end(item_drawing was)
         pc_hw_suppress = 0;
     walk_precise = -2;
     drawing_tag = NULL;
+    drawing_key = NULL;
     pc_gpu_immediate = 0;
     key_delta = was.outer_delta;
     item_sync_after();
@@ -2415,33 +2424,33 @@ static void item_end(item_drawing was)
  * colour, `code` the command byte its kind and flags make (tile 0x60, sprite 0x64, | 2 semi-transparent, | 1 raw), `lead` and `tail` the
  * modes it draws with and leaves (item_begin). `packet` is its lowered packet in the arena: until B9 S6 still its key (the
  * registries, the printers' strings: the command word), and until S8 the words the stream digest takes. */
-void pc_draw_item_rect(void* packet, int x, int y, unsigned wh, unsigned uv, unsigned rgb, unsigned code, const unsigned* lead, int leads,
-    const unsigned* tail, int tails)
+void pc_draw_item_rect(void* packet, const void* key, int x, int y, unsigned wh, unsigned uv, unsigned rgb, unsigned code, const unsigned* lead,
+    int leads, const unsigned* tail, int tails)
 {
     uint32_t* p = packet;
-    item_drawing was = item_begin(p, lead, leads, tail, tails);
+    item_drawing was = item_begin(p, key, lead, leads, tail, tails);
     ++item_draws[DRAWN_RECT];
     const pc_hwc_draw_area* area = area_now();
-    rect_draw(x + area->offset[0], y + area->offset[1], wh, uv, rgb, code, p + 1);
+    rect_draw(x + area->offset[0], y + area->offset[1], wh, uv, rgb, code, key);
     item_end(was);
 }
 /* A polygon draw item (draw_items.c draw_one: PC_ITEM_POLY, or a screen quad, PC_ITEM_SCREEN, drawn as the flat polygon it lowers to; `it`
  * as placed there) drawn from its fields, as the decoder drew its packet (polygon_draw), with no word decoded (B9 S4). `packet`, `lead` and
  * `tail` as pc_draw_item_rect's. */
-void pc_draw_item_poly(void* packet, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails)
+void pc_draw_item_poly(void* packet, const void* key, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails)
 {
     uint32_t* p = packet;
-    item_drawing was = item_begin(p, lead, leads, tail, tails);
+    item_drawing was = item_begin(p, key, lead, leads, tail, tails);
     ++item_draws[DRAWN_POLY];
     polygon_draw(it, p + 1);
     item_end(was);
 }
 /* A line draw item (PC_ITEM_LINE, `it` as placed) drawn from its fields, as the decoder drew its packet (line_draw), with no word decoded
  * (B9 S5). `packet`, `lead` and `tail` as pc_draw_item_rect's. */
-void pc_draw_item_line(void* packet, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails)
+void pc_draw_item_line(void* packet, const void* key, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails)
 {
     uint32_t* p = packet;
-    item_drawing was = item_begin(p, lead, leads, tail, tails);
+    item_drawing was = item_begin(p, key, lead, leads, tail, tails);
     ++item_draws[DRAWN_LINE];
     line_draw(it);
     item_end(was);
@@ -2449,10 +2458,10 @@ void pc_draw_item_line(void* packet, const pc_item* it, const unsigned* lead, in
 /* A native list's draw item (PC_ITEM_NATIVE: render.c, a model, the room, an effects list; verts 1 a translucent run of its entries
  * first, count) handed to the renderer from its fields (B9 S5), not read back from a marker packet. `packet`, `lead` and `tail` as
  * pc_draw_item_rect's. */
-void pc_draw_item_native(void* packet, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails)
+void pc_draw_item_native(void* packet, const void* key, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails)
 {
     uint32_t* p = packet;
-    item_drawing was = item_enter(p);
+    item_drawing was = item_enter(p, key);
     ++item_draws[DRAWN_NATIVE];
     const pc_hwc_draw_area* a = area_now();
     const unsigned list = it->native_list & 0xffffffu;
@@ -2467,7 +2476,7 @@ void pc_draw_item_native(void* packet, const pc_item* it, const unsigned* lead, 
         stream_record(4, v, 10);
         pc_hwc_native_translucent(list, first, count, a, texture_window, (int)mask_set);
     }
-    item_primitive(p, lead, leads, tail, tails, 0);
+    item_primitive(p, was.precise, lead, leads, tail, tails, 0);
     item_end(was);
 }
 /* The draw state an item sets (draw_items.c draw_one: a state item, a draw mode, a texture window, the mode a bracketed primitive draws
@@ -2605,11 +2614,16 @@ static int mode_packet(const uint32_t* p)
             return 0;
     return 1;
 }
-/* A draw item's packet's attributes: the ranges its key lies in, and what the item carries itself (its anchor, opacity, screen flag,
- * fade, span, wire, sphere, picture and sub-pixel offset: draw_items.c), not a range of the arena's addresses. */
-static void item_attr(const void* guest, pc_hw_attr* single)
+/* A draw item's attributes: the ranges its key (draw_items.h pc_frame_item_key) lies in (an effect's items), the sub-pixel corners recorded
+ * for it, and what the item carries itself (its anchor, opacity, screen flag, fade, span, wire, sphere, picture and sub-pixel offset:
+ * draw_items.c). */
+static void item_attr(const void* key, pc_hw_attr* single)
 {
-    resolve_attr(guest, single);
+    attr_none(single);
+    if (pc_hw_resolve)
+        pc_hw_resolve(key, single);
+    if (pc_ui_precise_slot)
+        single->precise = (short)pc_ui_precise_slot(key); /* (a printer records a glyph's corners by its item's key) */
     if (!&pc_frame_drawing_placement)
         return;
     if (pc_frame_drawing_placement.geometry != PC_VIEW_UNPLACED)

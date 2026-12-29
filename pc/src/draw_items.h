@@ -425,17 +425,21 @@ void pc_frame_draw_now(int first);
 /* Place immediate draws until the next hold. PC_LAYER_DEFAULT clears it. */
 void pc_frame_hold_layer(pc_view_layer layer);
 pc_view_placement pc_frame_immediate_placement(void);
-/* The packet's last primitive's first word (the command word ui_text keys on), the packet of the items from `first` (as rood.classic's claim
- * is given a draw at once). */
+/* The key (pc_frame_item_key) of the last item from `first` that the packet of the items from `first` holds a primitive of (as rood.classic's
+ * claim is given a draw at once): what ui_text keys the glyph a printer drew at once on. */
 const void* pc_frame_immediate_command(int first);
-/* The same for every item: commands[k] is the command word of the primitive of item first + k in that packet (k < room). */
+/* The same for every item: commands[k] is the key of the last item up to first + k that the packet holds a primitive of (k < room). */
 void pc_frame_immediate_commands(int first, const void** commands, int room);
-/* The command word of item `index`'s lowered packet: ui_text keys its words on it, as it did on a packet's. The index
- * of the item a command word belongs to, -1 when it is none's. */
-const void* pc_frame_command(int index);
-int pc_frame_command_item(const void* command);
-/* The address of item `index`'s lowered packet (where the draw puts it; the key of anchors and interpolation). */
-const void* pc_frame_packet(int index);
+/* An item's key (B9 S6): the item's identity, its slot in the game's frame list. What the registries and lookups that used to be keyed by
+ * the command word of a primitive take for an item: the glyph and word lookups (ui_text), the sub-pixel corners (ui_upscale's precise
+ * quads), the effect ranges (pc_frame_marker_span), the classic capture's anchors, the replay's keyed flag. A key is compared, or turned back
+ * into the item by pc_frame_key_item, never read as words; the same handle also carries a game packet's word (a primitive's first word
+ * in guest memory), which pc_frame_key_item tells apart by a range check on the list (-1: not an item). Keys of one domain order as
+ * their items or packets do; two of different domains are never ordered against each other. */
+const void* pc_frame_item_key(int index);
+int pc_frame_key_item(const void* key);
+/* The printer's tag of the item a key names (NULL: not an item, or no tag). */
+const pc_item_text* pc_frame_key_text(const void* key);
 /* An ordering table made (ClearOTag, ClearOTagR: `reverse`), and the order the runs placed in the table of a DrawOTag's `head` draw in. */
 void pc_frame_table(const void* base, int n, int reverse);
 /* The frame's ordering tables, as the game makes and draws them (boot_sdk.c): a table of `n` entries made (a `reverse` one is drawn from its last entry), and the
@@ -464,8 +468,8 @@ int pc_frame_run_pages(int first, int count, unsigned current, int (*wanted)(uns
 /* The item indices [*first, *end) of the markers that lie in [start, end) of packet memory (a site whose statement
  * added items by printers that place them with markers: its item range, whoever called it); 0 when none. */
 int pc_frame_marker_range(const void* start, const void* end, int* first, int* last);
-/* The lowered packets (their arena addresses) of the items whose marker lies in [start, end) of packet memory: [*lo, *hi);
- * both NULL when none does. For readers that know a range of packets by address (the vector bubbles). */
+/* The keys (pc_frame_item_key) of the items whose marker lies in [start, end) of packet memory: [*lo, *hi); both NULL when none does.
+ * For the registries that know a range of packets by address (the effect ranges). */
 int pc_frame_marker_span(const void* start, const void* end, const void** lo, const void** hi);
 /* The packets item `index` is, as the tagged words a packet list holds (a tag word with the length, then the words), appended
  * to out (at most max words); returns how many words. */
@@ -501,10 +505,6 @@ void pc_frame_text_begin(void);
 void pc_frame_text_end(void);
 void pc_frame_text_tag(int item, unsigned codepoint, int style, unsigned string, int advance);
 void pc_item_text_tag(pc_item* it, unsigned codepoint, int style, unsigned string, int advance); /* the same by the item */
-/* The item a packet's command word belongs to (an arena item's, or one of a packet drawn at once while its items last), -1 none; its
- * printer's tag (NULL: none). */
-int pc_frame_command_any_item(const void* command);
-const pc_item_text* pc_frame_command_text(const void* command);
 void pc_frame_mode_item(int depth, int mode);
 /* The next marker index, and placement for the item runs submitted since that index. */
 int pc_frame_marker_count(void);

@@ -723,10 +723,10 @@ static const void* sites[SITES];
 
 /* boot_runtime.c: a primitive drawn from its item's fields as a member of an ordering table, with the draw modes the item sets before and
  * after it (B9 S3-S5: draw_one). */
-extern void pc_draw_item_line(void* packet, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails);
-extern void pc_draw_item_native(void* packet, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails);
-extern void pc_draw_item_poly(void* packet, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails);
-extern void pc_draw_item_rect(void* packet, int x, int y, unsigned wh, unsigned uv, unsigned rgb, unsigned code, const unsigned* lead, int leads,
+extern void pc_draw_item_line(void* packet, const void* key, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails);
+extern void pc_draw_item_native(void* packet, const void* key, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails);
+extern void pc_draw_item_poly(void* packet, const void* key, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails);
+extern void pc_draw_item_rect(void* packet, const void* key, int x, int y, unsigned wh, unsigned uv, unsigned rgb, unsigned code, const unsigned* lead, int leads,
     const unsigned* tail, int tails);
 /* boot_runtime.c: the draw state an item sets, applied as it is (B9 S2: draw_one). */
 extern void pc_draw_state_mode(unsigned mode);
@@ -1782,7 +1782,7 @@ int pc_frame_sites(int on, int reset, const void*** list, int* peak_items)
 
 static uint32_t* arena;
 
-const void* pc_frame_packet(int index)
+static const void* pc_frame_packet(int index)
 {
     if (!arena && !(arena = malloc((size_t)ITEMS * STRIDE * sizeof *arena)))
         return NULL;
@@ -1889,10 +1889,10 @@ int pc_frame_marker_span(const void* start, const void* end, const void** lo, co
                 last = markers[i].first + markers[i].count;
         }
     *lo = *hi = NULL;
-    if (first < 0 || !pc_frame_packet(first))
+    if (first < 0)
         return 0;
-    *lo = pc_frame_packet(first);
-    *hi = (const char*)pc_frame_packet(last - 1) + STRIDE * sizeof *arena;
+    *lo = &pc_item_frame.item[first];
+    *hi = &pc_item_frame.item[last];
     return 1;
 }
 
@@ -1929,18 +1929,22 @@ pc_item* pc_frame_item(int index)
 {
     return index >= 0 && index < pc_item_frame.count ? &pc_item_frame.item[index] : NULL;
 }
-/* (the primitive's tag is word 2 of an item's 20, its command word 3) */
-const void* pc_frame_command(int index)
+/* (the item's slot in the game's list: the same item whatever list the draw reads it from, and wherever the lowering's arena lies) */
+const void* pc_frame_item_key(int index)
 {
-    const uint32_t* at = pc_frame_packet(index);
-    return at ? at + 3 : NULL;
+    return index >= 0 && index < ITEMS ? (const void*)&pc_item_frame.item[index] : NULL;
 }
-int pc_frame_command_item(const void* command)
+int pc_frame_key_item(const void* key)
 {
-    const uint32_t* at = (const uint32_t*)command - 3;
-    if (!arena || !command || at < arena || at >= arena + (size_t)pc_item_frame.count * STRIDE || (size_t)(at - arena) % STRIDE)
+    const pc_item* at = key;
+    if (!key || at < pc_item_frame.item || at >= pc_item_frame.item + pc_item_frame.count)
         return -1;
-    return (int)((size_t)(at - arena) / STRIDE);
+    return (int)(at - pc_item_frame.item);
+}
+const pc_item_text* pc_frame_key_text(const void* key)
+{
+    const int item = pc_frame_key_item(key);
+    return item >= 0 && pc_item_frame.item[item].text.set ? &pc_item_frame.item[item].text : NULL;
 }
 
 extern int pc_hw_layout_enabled(void) __attribute__((weak));
@@ -2407,45 +2411,26 @@ int pc_frame_lower(int index, unsigned words[3][16], int lengths[3])
 }
 
 static unsigned immediate_packet[1 + 8 * 48];
-static short immediate_of[8 * 48]; /* the item whose primitive starts at word k past the packet's tag (pc_frame_command_text) */
-/* The packet of the items from `first`; `commands` (when not NULL) takes the primitive of item first + k as commands[k] (up to `room` of them). */
-static const unsigned* immediate_build(int first, const void** commands, int room)
+/* The packet of the items from `first`; the key of the last item it holds a primitive of (NULL: none), and in commands[k] (when not NULL, up
+ * to `room` of them) that of the last up to item first + k. */
+static const void* immediate_build(int first, const void** commands, int room)
 {
     unsigned words[3][16];
-    int lengths[3], n = 0, last = 0;
+    int lengths[3], n = 0, last = -1;
     for (int i = first; i < pc_item_frame.count; i++) {
         int packets = pc_frame_lower(i, words, lengths);
         for (int k = 0; k < packets && n + lengths[k] <= 8 * 48; k++) {
             memcpy(immediate_packet + 1 + n, words[k], (size_t)lengths[k] * sizeof words[k][0]);
-            immediate_of[n] = (short)i;
-            last = n;
+            last = i;
             n += lengths[k];
         }
         if (commands && i - first < room)
-            commands[i - first] = n ? immediate_packet + 1 + last : NULL;
+            commands[i - first] = last >= 0 ? pc_frame_item_key(last) : NULL;
     }
     immediate_packet[0] = (unsigned)n << 24;
-    return n ? immediate_packet + 1 + last : NULL;
+    return last >= 0 ? pc_frame_item_key(last) : NULL;
 }
 const void* pc_frame_immediate_command(int first) { return immediate_build(first, NULL, 0); }
-/* The item a command word belongs to: an item drawn from the arena (pc_frame_command_item) or one of the packet drawn at once (the screens
- * that drew with DrawPrim: vs_now_begin .. vs_now_end, while its items last); -1 none. */
-int pc_frame_command_any_item(const void* command)
-{
-    const int item = pc_frame_command_item(command);
-    if (item >= 0)
-        return item;
-    const unsigned* w = command;
-    if (!w || w < immediate_packet + 1 || w >= immediate_packet + 1 + 8 * 48)
-        return -1;
-    const int at = immediate_of[w - (immediate_packet + 1)];
-    return at >= 0 && at < pc_item_frame.count ? at : -1;
-}
-const pc_item_text* pc_frame_command_text(const void* command)
-{
-    const int item = pc_frame_command_any_item(command);
-    return item >= 0 && pc_item_frame.item[item].text.set ? &pc_item_frame.item[item].text : NULL;
-}
 void pc_frame_immediate_commands(int first, const void** commands, int room) { immediate_build(first, commands, room); }
 extern int pc_ui_window_now_items(int first, int end, int run) __attribute__((weak)); /* hud_bridge.c: a window drawn at once takes them */
 /* Draws at once drawn as items (B7). A draw at once (vs_now_end, rood.classic's own draws at once) leaves its items in the frame, as a run;
@@ -2579,6 +2564,10 @@ void pc_frame_immediate(int first)
  * (a textured polygon sets its page itself, as it did). */
 /* One item lowered at `at` of the arena and drawn; `mode` and `window` are the draw mode and texture window the GPU is in. */
 extern void pc_draw_area_background(pc_view_background background) __attribute__((weak));
+/* The key of a composite item's cell that has no slot of its own (draw_one: index -1): not an item (pc_frame_key_item -1), the same for
+ * every such cell. Nothing is registered under it, so no registry needs to tell the cells apart; the replay's keyed flag only asks
+ * that a key be there. */
+static const char cell_key;
 /* The items draw_one reached that no draw of a kind takes (RPC draw_state undrawn; host count): none, as draw_run draws the composite kinds'
  * cells and every other kind is drawn from its fields. */
 static unsigned long long undrawn __attribute__((section(".bss.rood_host")));
@@ -2668,20 +2657,23 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
         pc_item moved;
         const pc_item* placed = traced_place(it, &moved); /* (the end screen's quads where the font lays them out: lowered and drawn so) */
         unsigned words = lower(placed, at + 3, 1);
+        /* (its key: the item's slot in the game's list (a talk bubble's cell: its box's); a cell of the sky, the weather or an effect's
+         * batch (index -1) has none of its own, and takes cell_key, which is not an item: no registry holds it) */
+        const void* key = index >= 0 ? pc_frame_item_key(index) : &cell_key;
         pc_frame_drawing_picture = lowered_picture;
         at[2] = words << 24;
         pc_frame_drawing_hidden = (it->flags & PC_ITEM_HW_HIDDEN) != 0 || (index >= 0 && index == ui_published_item);
         if (it->kind == PC_ITEM_POLY || it->kind == PC_ITEM_SCREEN) /* (drawn from its fields: its words are a key and the digest's) */
-            pc_draw_item_poly(at + 2, placed, lead, leads, tail, tails);
+            pc_draw_item_poly(at + 2, key, placed, lead, leads, tail, tails);
         else if (it->kind == PC_ITEM_TILE || it->kind == PC_ITEM_SPRITE) { /* (drawn from its fields: its words are a key and the digest's) */
             const int sprite = it->kind == PC_ITEM_SPRITE;
             const unsigned code = (sprite ? 0x64u : 0x60u) | (it->flags & PC_ITEM_SEMI ? 2u : 0u) | (sprite && (it->flags & PC_ITEM_RAW) ? 1u : 0u);
-            pc_draw_item_rect(at + 2, it->x[0], it->y[0], (uint16_t)it->w | (uint32_t)(uint16_t)it->h << 16,
+            pc_draw_item_rect(at + 2, key, it->x[0], it->y[0], (uint16_t)it->w | (uint32_t)(uint16_t)it->h << 16,
                 sprite ? it->u[0] | (uint32_t)it->v[0] << 8 | (uint32_t)it->clut << 16 : 0u, rgb_word(it, 0), code, lead, leads, tail, tails);
         } else if (it->kind == PC_ITEM_LINE)
-            pc_draw_item_line(at + 2, placed, lead, leads, tail, tails);
+            pc_draw_item_line(at + 2, key, placed, lead, leads, tail, tails);
         else if (it->kind == PC_ITEM_NATIVE)
-            pc_draw_item_native(at + 2, placed, lead, leads, tail, tails);
+            pc_draw_item_native(at + 2, key, placed, lead, leads, tail, tails);
         else
             ++undrawn; /* (none: draw_run draws the composite kinds' cells) */
     }

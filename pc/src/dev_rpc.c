@@ -4138,11 +4138,11 @@ static void handle_method(int peer, const char* request)
             "{\"display\":[%d,%d,%d,%d],\"area\":[%d,%d,%d,%d],\"mode\":\"%s\",\"factor\":%d,\"backend\":\"%s\",\"lookups\":%ld,\"hits\":%ld,\"misses\":%ld,"
             "\"bypassed\":%ld,\"over_budget\":%ld,\"resets\":%ld,\"entries\":%ld,\"texels\":%ld,"
             "\"frame_lookups\":%ld,\"frame_misses\":%ld,\"frame_ms\":%.4f,\"miss_ms\":%.4f,\"verified\":%d,"
-            "\"mismatches\":%ld,\"foreign\":%ld,\"precise\":%ld,\"fractional\":%ld}",
+            "\"mismatches\":%ld,\"foreign\":%ld,\"precise\":%ld,\"fractional\":%ld,\"recorded\":%ld}",
             display[0], display[1], display[2], display[3], area[0], area[1], area[2], area[3], pc_ui_upscale_names[pc_ui_upscale ? 1 : 0], st.factor,
             st.gpu == 1 ? "vulkan" : st.gpu == 2 ? "gl" : "cpu", st.lookups, st.hits, st.misses, st.bypassed,
             st.over_budget, st.resets, st.entries, st.texels, st.frame_lookups, st.frame_misses, st.frame_ms,
-            st.miss_ms, checked, mismatches, foreign, st.precise, st.fractional);
+            st.miss_ms, checked, mismatches, foreign, st.precise, st.fractional, st.recorded);
         long long want = 0;
         if (params && number_value(member(params, "regions"), &want) && want > 0) {
             static int regions[64][5];

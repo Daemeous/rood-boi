@@ -150,7 +150,7 @@ static void polygon_draw(const pc_item* it, const uint32_t* p)
         float placed[8]; /* (as the packet's: without the drawing offset) */
         for (int i = 0; i < 4; ++i)
             placed[i * 2] = vertex[i].fx - draw_x, placed[i * 2 + 1] = vertex[i].fy - draw_y;
-        int item = pc_frame_command_item ? pc_frame_command_item(GUEST(p)) : -1; /* (a draw item's quad: its group is the popup) */
+        int item = pc_frame_key_item ? pc_frame_key_item(KEY(p)) : -1; /* (a draw item's quad: its group is the popup) */
         if (item >= 0 && pc_ui_text_popup_place_item ? pc_ui_text_popup_place_item(item, placed)
                                                      : pc_ui_text_popup_place(drawing_tag, next_packet, placed))
             for (int i = 0; i < 4; ++i) {
@@ -190,7 +190,7 @@ static void polygon_draw(const pc_item* it, const uint32_t* p)
         }
         pc_hwc_set_bounds(x0, y0, x1, y1, code, tpage, textured ? texels : NULL, area_now(), pc_hwc_next_2d_order());
     }
-    pc_hwc_set_packet(GUEST(p));
+    pc_hwc_set_packet(KEY(p));
     /* ui_text_layout line: a scaled glyph cell (a zooming talk bubble's
      * text) is laid out with its line (gpu_hw.c); its triangles below are
      * then the original, drawn while the layout is off. */
@@ -205,7 +205,7 @@ static void polygon_draw(const pc_item* it, const uint32_t* p)
             fxy[i * 2] += draw_x, fxy[i * 2 + 1] += draw_y;
             fuv[i * 2] = vertex[i].u, fuv[i * 2 + 1] = vertex[i].v;
         }
-        pc_gpu_command = GUEST(p);
+        pc_gpu_command = KEY(p);
         text_piece = pc_hwc_text_quad(fxy, fuv, vertex[0].color, code, tpage, it->clut, texture_window, area_now(), mask_set,
             mask_check);
         pc_gpu_command = NULL;

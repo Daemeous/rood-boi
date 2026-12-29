@@ -21,7 +21,7 @@ extern int pc_frame_order(int first, int count, int unplaced, int* out, int max)
 extern int pc_frame_lower(int index, unsigned words[3][16], int lengths[3]) __attribute__((weak));
 extern int pc_frame_suppress(int first, int end) __attribute__((weak));
 extern int pc_frame_markers_at(const void* entry, const void* lo, const void* hi, const void** out, int max) __attribute__((weak));
-extern const void* pc_frame_packet(int index) __attribute__((weak));
+extern const void* pc_frame_item_key(int index) __attribute__((weak));
 extern pc_item* pc_frame_item(int index) __attribute__((weak)); /* (absent in classic_parity_probe, as the others) */
 
 extern pc_view_placement pc_frame_item_placement(const pc_item* item) __attribute__((weak));
@@ -155,7 +155,7 @@ static int item_packets(const pc_classic_walker* walker, const unsigned* tag, co
                 pc_view_geometry geometry = held && pc_frame_item_placement
                     ? pc_frame_item_placement(held).geometry : PC_VIEW_UNPLACED;
                 p->anchor = (signed char)(geometry != PC_VIEW_UNPLACED ? geometry
-                        : walker->anchor && pc_frame_packet ? walker->anchor(pc_frame_packet(order[k]), walker->user) : 0);
+                        : walker->anchor && pc_frame_item_key ? walker->anchor(pc_frame_item_key(order[k]), walker->user) : 0);
             }
             p->at = (unsigned short)(tag ? ((const char*)tag - (const char*)lo) / 4 : 0);
         }

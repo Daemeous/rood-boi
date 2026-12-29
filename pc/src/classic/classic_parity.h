@@ -89,7 +89,8 @@ typedef struct {
     unsigned w[PC_CLASSIC_PACKET_WORDS];
 } pc_classic_packet;
 
-/* How the walker reads a packet: its anchor. */
+/* How the walker reads a packet: its anchor. `tag` is a packet's tag word in guest memory, or for a draw item its key
+ * (pc_frame_item_key: compared, never read). */
 typedef struct {
     int (*anchor)(const unsigned* tag, void* user);
     void* user;
