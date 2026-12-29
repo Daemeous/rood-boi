@@ -88,6 +88,7 @@ int pc_dev_actors(struct pc_dev_actor* out, int max)
         out[n].pos[1] = model->position.vy + sub[1];
         out[n].pos[2] = model->position.vz + sub[2];
         out[n].sub[0] = sub[0], out[n].sub[1] = sub[1], out[n].sub[2] = sub[2];
+        out[n].height = actor->menuCameraHeightOffset;
         out[n].radius = actor->shadowRadius;
         out[n].facing = model->facing & 0xfff;
         out[n].weapon_drawn = model->weaponDrawn == 1;

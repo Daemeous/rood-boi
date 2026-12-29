@@ -547,6 +547,10 @@ extern void pc_scene_camera_state_save(void* out) __attribute__((weak));
 extern void pc_scene_camera_state_load(const void* in) __attribute__((weak));
 extern void pc_gte_clear_projection_log(void) __attribute__((weak));
 extern void pc_photo_state_replaced(void) __attribute__((weak));
+extern int pc_camera_stick_file_size(void) __attribute__((weak)); /* camera_stick.c: the view drawn, what it goes on from (CHUNK_VIEW) */
+extern void pc_camera_stick_file_save(void* out, unsigned vsync) __attribute__((weak));
+extern int pc_camera_stick_file_check(const void* in, char* why, int size) __attribute__((weak));
+extern void pc_camera_stick_file_load(const void* in, unsigned vsync) __attribute__((weak));
 extern void pc_save_picture_restored(void) __attribute__((weak)); /* save_picture.cpp */
 extern void pc_rpc_restored(void) __attribute__((weak));  /* dev_rpc.c: listen, paused */
 extern void pc_window_resumed(unsigned vsync) __attribute__((weak)); /* boot_window.c: the fields a booted run had presented */
@@ -1950,7 +1954,7 @@ static uint64_t layout_key(void) { return &pc_snapshot_layout_key ? pc_snapshot_
  * statics' layout moved with it, which the layout key also says), and a state is valid for one build of the game's code anyway. */
 #define OLD_FORMAT "save state format changed: make a new state"
 #define MAGIC "ROODSNAP"
-#define VERSION 50 /* The target sphere's block and its target rows, the ending's credits blocks and results picture, the battle's object data slots and a room's pending spawn are places: a state from before holds them raw and is refused. (49: No state resumes on its saved game stack (C9, D4): the header keeps the floating-point control only, and a file holds no stack image. 48: The spawn job keeps the actor an RPC removal asked for (enemy_spawn.c), and the models' and weapons' textures are placed images whose slot follows them under a shared image: a state from before is refused. 47: The sound stream's chunk and loop are named places (sound_stream.c), not addresses: a state from before holds them raw and is refused. 46: The disc reads' polls are gone: the story scene's sound-wait counters (story_boot.c) went with them, so a state from before has another layout and is refused. 45: The zone's room and enemy tables are spans of files (main.h vs_main_FileSpan, 8 bytes each), not 12-byte copies: a state from before holds the old tables and is refused. 44: No overlay file is read: the program loads, the menus and the effect files open their modules, and the main menu's background has its own buffer; a state from before holds the loaders' reads and is refused. 43: The game holds its disc reads as handles (game_cd_queue.h vs_main_DiscRead: slot and generation), and the read pool keeps no destination: a state from before holds slot pointers and is refused. 42: The images the game loads into pages it shares over time (the help, the end screens, the card sheet, the GIM pictures) are placed images with a retirement count, not homes: a save state from before is refused (its screens' images would be missing). 41: The game camera of the moment is kept (CHUNK_CAMERA): a state from before it is refused, as it would load the Map without its afterimage's frames. 40: The images the host places (boot_sdk.c pc_image_live, T5 S4) are game state: a save state from before them is refused, not loaded without them. 39: The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. 38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.) */
+#define VERSION 51 /* The view drawn during an action is in the file (CHUNK_VIEW): a state from before has none, and an action resumed from it would be framed anew. (50: The target sphere's block and its target rows, the ending's credits blocks and results picture, the battle's object data slots and a room's pending spawn are places: a state from before holds them raw and is refused. 49: No state resumes on its saved game stack (C9, D4): the header keeps the floating-point control only, and a file holds no stack image. 48: The spawn job keeps the actor an RPC removal asked for (enemy_spawn.c), and the models' and weapons' textures are placed images whose slot follows them under a shared image: a state from before is refused. 47: The sound stream's chunk and loop are named places (sound_stream.c), not addresses: a state from before holds them raw and is refused. 46: The disc reads' polls are gone: the story scene's sound-wait counters (story_boot.c) went with them, so a state from before has another layout and is refused. 45: The zone's room and enemy tables are spans of files (main.h vs_main_FileSpan, 8 bytes each), not 12-byte copies: a state from before holds the old tables and is refused. 44: No overlay file is read: the program loads, the menus and the effect files open their modules, and the main menu's background has its own buffer; a state from before holds the loaders' reads and is refused. 43: The game holds its disc reads as handles (game_cd_queue.h vs_main_DiscRead: slot and generation), and the read pool keeps no destination: a state from before holds slot pointers and is refused. 42: The images the game loads into pages it shares over time (the help, the end screens, the card sheet, the GIM pictures) are placed images with a retirement count, not homes: a save state from before is refused (its screens' images would be missing). 41: The game camera of the moment is kept (CHUNK_CAMERA): a state from before it is refused, as it would load the Map without its afterimage's frames. 40: The images the host places (boot_sdk.c pc_image_live, T5 S4) are game state: a save state from before them is refused, not loaded without them. 39: The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. 38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.) */
 
 /* The name and section belong to the game's region, independent of its
  * address and position in the linker or overlay table. Ids start at 2
@@ -1978,8 +1982,10 @@ static int region_ids(const range* r, int count, uint32_t* ids)
  * CAMERA: the game camera of the moment (scene_capture.c pc_scene_camera_state_save), as a rewind mark keeps it: a screen that draws no world
  * (the Map) sets none, and the renderer keeps no frame without one (gpu_hw.c finish_recording), so the Map's afterimage read no frame of
  * its own after a load and its picture settled at half.
+ * VIEW: the view drawn during an action or by the right stick, and the game's own under it (camera_stick.c pc_camera_stick_file_save): the game
+ * reads its own from there, and the framing goes on where it was. Every value is checked before the state is taken.
  * No chunk holds the renderer's picture: what a primitive drew is the game's next frames' to draw again (gpu_hw.c pc_hw_resync). */
-enum { CHUNK_END, CHUNK_MEMORY, CHUNK_SPU, CHUNK_LOG, CHUNK_FOG, CHUNK_TEXMEM, CHUNK_TEXT, CHUNK_CAMERA };
+enum { CHUNK_END, CHUNK_MEMORY, CHUNK_SPU, CHUNK_LOG, CHUNK_FOG, CHUNK_TEXMEM, CHUNK_TEXT, CHUNK_CAMERA, CHUNK_VIEW };
 typedef struct {
     char magic[8];
     uint32_t version, pointer_size;
@@ -2285,6 +2291,18 @@ static int write_file(const char* path, int kind, char* error, int esize)
         }
         free(camera);
     }
+    char view_why[160] = "";
+    if (ok && pc_camera_stick_file_size) {
+        const int size = pc_camera_stick_file_size();
+        void* view = malloc((size_t)size);
+        ok = view != NULL;
+        if (ok) {
+            pc_camera_stick_file_save(view, h.vsync);
+            ok = pc_camera_stick_file_check(view, view_why, (int)sizeof view_why) && /* (or no load would take it) */
+                write_chunk(f, CHUNK_VIEW, 0, NULL, view, (uint64_t)size);
+        }
+        free(view);
+    }
     if (ok && pc_texmem_state_view) { /* (a buffer for the write only: the host keeps no copy of the texture memory's words) */
         uint8_t* cells = malloc(SC_HEAD + 1024 * 512 * 2);
         ok = cells != NULL;
@@ -2301,7 +2319,10 @@ static int write_file(const char* path, int kind, char* error, int esize)
     ok = !fclose(f) && ok;
     if (!ok || pc_replace_file(part, path)) {
         remove(part);
-        snprintf(error, (size_t)esize, "writing %s failed", path);
+        if (view_why[0])
+            snprintf(error, (size_t)esize, "the view cannot be saved: %s", view_why);
+        else
+            snprintf(error, (size_t)esize, "writing %s failed", path);
         return -1;
     }
     fprintf(stderr, "[snapshot] saved %s at vsync %u (%d ranges, %s)\n", path, h.vsync, n,
@@ -2580,7 +2601,7 @@ static const char* prepare(const char* path, prepared* p)
     if (chunks && !pc_heap_commit(((size_t)hp->heap_capacity + 0xFFFu) & ~(size_t)0xFFFu))
         why = "the game heap cannot hold the state's capacity";
     range r[MAX_RANGES];
-    int n = ranges(r), have_texmem = 0, camera_chunk = 0, memory_regions = 0;
+    int n = ranges(r), have_texmem = 0, camera_chunk = 0, view_chunk = 0, memory_regions = 0;
     uint32_t ids[MAX_RANGES];
     unsigned char seen[MAX_RANGES] = { 0 };
     char* images[MAX_RANGES] = { 0 };
@@ -2633,6 +2654,18 @@ static const char* prepare(const char* path, prepared* p)
             if (!pc_scene_camera_state_size || c->size != (uint64_t)pc_scene_camera_state_size())
                 why = "a camera chunk of another size";
             camera_chunk = 1;
+        } else if (c->tag == CHUNK_VIEW) {
+            if (!pc_camera_stick_file_size || c->size != (uint64_t)pc_camera_stick_file_size() || view_chunk)
+                why = "a view chunk of another size";
+            else {
+                static char damaged[200];
+                char value[160];
+                if (!pc_camera_stick_file_check(chunks[i].data, value, (int)sizeof value)) {
+                    snprintf(damaged, sizeof damaged, "a damaged view chunk: %s", value);
+                    why = damaged;
+                }
+            }
+            view_chunk = 1;
         } else if (c->tag != CHUNK_SPU && c->tag != CHUNK_FOG && c->tag != CHUNK_TEXT && c->tag != CHUNK_LOG)
             why = "unknown chunk";
     }
@@ -2640,6 +2673,8 @@ static const char* prepare(const char* path, prepared* p)
         why = "no texture memory chunk";
     if (chunks && !why && pc_scene_camera_state_size && !camera_chunk)
         why = "no camera chunk";
+    if (chunks && !why && pc_camera_stick_file_size && !view_chunk)
+        why = "no view chunk";
     if (chunks && !why && memory_regions != n)
         why = "missing ranges";
     if (chunks && !why) {
@@ -2712,6 +2747,8 @@ static void apply(prepared* p, const char* path, int replay_log)
                 fprintf(stderr, "[snapshot] the interactive fog's state does not fit: it starts at rest\n");
         } else if (c->tag == CHUNK_CAMERA) {
             pc_scene_camera_state_load(data); /* (its size checked when the file was read) */
+        } else if (c->tag == CHUNK_VIEW) {
+            pc_camera_stick_file_load(data, p->h.vsync); /* (checked when the file was read) */
         } else if (c->tag == CHUNK_LOG && replay_log) {
             fprintf(stderr, "[snapshot] the log of the run that saved %s:\n", path);
             fwrite(data, 1, (size_t)c->size, stderr);

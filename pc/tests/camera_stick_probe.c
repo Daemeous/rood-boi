@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "action_frame.h"
 #include "camera_stick.h"
 #include "scene_capture.h"
 
@@ -45,6 +46,69 @@ static void check(int ok, const char* what)
     failures += !ok;
 }
 
+/* The action camera's arithmetic (action_frame.h): projected as the game's view matrix does, whoever it says is framed is in the picture. */
+static action_frame_box man(float x, float z)
+{
+    action_frame_box b = { { x - 40, -210, z - 40 }, { x + 40, 0, z + 40 } };
+    return b;
+}
+static float edge_use(const action_frame_view* v, float yaw, float pitch, float half, const action_frame_box* b)
+{
+    action_frame_lens l = action_frame_axes(yaw, pitch, 512, half, 112, 0);
+    float worst = 0;
+    for (int i = 0; i < 8; i++) {
+        float p[3] = { i & 1 ? b->hi[0] : b->lo[0], i & 2 ? b->hi[1] : b->lo[1], i & 4 ? b->hi[2] : b->lo[2] }, x = 0, y = 0, z = v->distance;
+        for (int k = 0; k < 3; k++)
+            x += (p[k] - v->look[k]) * l.right[k], y += (p[k] - v->look[k]) * l.down[k], z += (p[k] - v->look[k]) * l.away[k];
+        if (z < 1)
+            return 99;
+        worst = fmaxf(worst, fmaxf(fabsf(x) * 512 * 1.125f / z / half, fabsf(y) * 512 / z / 112));
+    }
+    return worst;
+}
+static void action_frames(void)
+{
+    char what[256];
+    const float look[3] = { 0, -90, 0 }, pitch = -384 * (2 * 3.14159265f / 4096), margin = 0.08f;
+    float worst = 0, largest = 0;
+    int stays_wrong = 0, not_least = 0;
+    for (int wide = 0; wide < 2; wide++)
+        for (int reach = 0; reach < 4; reach++)
+            for (int side = 0; side < 16; side++)
+                for (int zoom = 0; zoom < 3; zoom++) {
+                    float half = wide ? 213.3f : 160, yaw = side * 3.14159265f / 8, distance = (float[]) { 922, 1536, 3456 }[zoom];
+                    action_frame_box two[2] = { man(0, 0), man(0, (float[]) { 90, 384, 672, 1024 }[reach]) };
+                    action_frame_lens l = action_frame_axes(yaw, pitch, 512, half, 112, margin);
+                    action_frame_view v = action_frame_solve(&l, look, distance, 2640, 3456, 3456, two, 2), start = v;
+                    memcpy(start.look, look, sizeof look), start.distance = distance;
+                    float use = fmaxf(edge_use(&v, yaw, pitch, half, &two[0]), edge_use(&v, yaw, pitch, half, &two[1]));
+                    float was = fmaxf(edge_use(&start, yaw, pitch, half, &two[0]), edge_use(&start, yaw, pitch, half, &two[1]));
+                    float moved = fabsf(v.distance - distance);
+                    for (int k = 0; k < 3; k++)
+                        moved = fmaxf(moved, fabsf(v.look[k] - look[k]));
+                    worst = fmaxf(worst, use), largest = fmaxf(largest, v.distance);
+                    stays_wrong += was <= 1 - margin - 0.001f && distance <= 2640 && moved > 0.01f;
+                    if (v.distance > distance + 0.01f) { /* let out: no nearer view holds them */
+                        action_frame_view near = action_frame_solve(&l, v.look, v.distance - 8, 1e9f, v.distance - 8, 3456, two, 2);
+                        not_least += near.framed == 2;
+                    }
+                }
+    snprintf(what, sizeof what, "both framed at every reach, side, zoom and shape (worst %.3f of the edge, out to %.0f)", worst, largest);
+    check(worst <= 1 - margin + 0.001f, what);
+    check(!stays_wrong, "framed already: not moved");
+    check(!not_least, "let out only as far as it must");
+    /* A wall 1600 from the look-at's place: Ashley whole, the other as far as it lets him. */
+    action_frame_box apart[3] = { man(0, 0), man(1024, 0), man(-3000, 0) };
+    action_frame_lens l = action_frame_axes(0, pitch, 512, 160, 112, margin);
+    action_frame_view v = action_frame_solve(&l, look, 1536, 2640, 1600, 3456, apart, 2);
+    check(v.framed == 1 && v.distance == 1600 && edge_use(&v, 0, pitch, 160, &apart[0]) <= 0.921f && v.look[0] * l.right[0] > 100,
+        "a wall too near for both: back to it, Ashley whole, the look-at toward the other");
+    /* An area's targets further apart than any view holds: Ashley and the main one. */
+    v = action_frame_solve(&l, look, 1536, 2640, 3456, 3456, apart, 3);
+    check(v.framed == 2 && edge_use(&v, 0, pitch, 160, &apart[0]) <= 0.921f && edge_use(&v, 0, pitch, 160, &apart[1]) <= 0.921f,
+        "an area too wide: Ashley and the main target");
+}
+
 static pc_spherical_camera camera;
 /* One game frame every two vsyncs, as at 30 fps. */
 static void frames(int n, int locked)
@@ -61,6 +125,7 @@ static int wrap(int d) { return ((d + 2048) & 0xFFF) - 2048; }
 
 int main(void)
 {
+    action_frames();
     char what[200];
     check(pc_camera_stick_shape(0.1f, 0.15f, 1.6f) == 0, "inside the dead zone: 0");
     check(fabsf(pc_camera_stick_shape(1, 0.15f, 1.6f) - 1) < 1e-6f, "full deflection: 1");

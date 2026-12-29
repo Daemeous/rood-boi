@@ -70,7 +70,7 @@ static struct rewind_mark {
     int valid, count, spu_size, fog_size;
     unsigned gen; /* a new number each time the slot is marked (the write tracking's pair cache is keyed by it) */
     char camera[256];
-    char stick[1024]; /* camera_stick.c's state (pc_camera_stick_state_size bytes) */
+    char stick[1280]; /* camera_stick.c's state (pc_camera_stick_state_size bytes) */
     char window[64];  /* boot_window.c's simulated display (pc_window_sim_state_size bytes) */
     snap_context context;
     pc_state_range ranges[MAX_RANGES];

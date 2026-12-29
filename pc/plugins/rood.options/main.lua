@@ -85,7 +85,7 @@ M.pages = {
   { id = "controls", title = "Controls", help = "The right stick camera and vibration.",
     rows = {
       "camera_stick", "camera_stick_speed", "camera_stick_deadzone", "camera_stick_curve", "camera_stick_invert_x",
-      "camera_stick_zoom", "camera_stick_invert_y", "camera_stick_zoom_speed", "camera_stick_collision",
+      "camera_stick_zoom", "camera_stick_invert_y", "camera_stick_zoom_speed", "camera_stick_collision", "action_camera",
       "camera_stick_r3_reset", "camera_stick_idle_reset", "camera_stick_keys", "reset_camera",
       "qol_fp_invert_y", "qol_map_invert", "qol_map_controls", "qol_confirm_cross", "qol_field_cross_attack",
       "shortcut_menu",

@@ -174,7 +174,10 @@ static void pages()
     CHECK(find(I, "ui_outline_boost") == find(I, "ui_lines") + 1 && find(I, "ui_wire_width") == find(I, "ui_outline_boost") + 1
         && find(I, "ui_bubbles") == find(I, "ui_wire_width") + 1);
     CHECK(value(I, "ui_wire_width") == "1.5 px");
-    CHECK(pc_ui_settings_rows(C) == (game ? 31 : 30)); // with the six analog pace, curve, speed, stride, smoothing and hold rows, the mouse cursor and the shortcut menu
+    CHECK(pc_ui_settings_rows(C) == (game ? 32 : 31)); // with the action camera, the six analog pace, curve, speed, stride, smoothing and hold rows, the mouse cursor and the shortcut menu
+    CHECK(find(C, "action_camera") == find(C, "camera_stick_collision") + 1 && value(C, "action_camera") == "Stays put");
+    CHECK(change(C, "action_camera", 1) == 1 && pc_action_camera == 1 && value(C, "action_camera") == "Original");
+    CHECK(change(C, "action_camera", -1) == 1 && pc_action_camera == 0);
     // the look inversions after the stick camera (qol_fp_invert_y, qol_map_invert)
     CHECK(find(C, "qol_fp_invert_y") == find(C, "reset_camera") + 1 && find(C, "qol_map_invert") == find(C, "reset_camera") + 2);
     CHECK(value(C, "qol_map_invert") == "Off" && change(C, "qol_map_invert", 1) == 1 && pc_qol_map_invert == 1);

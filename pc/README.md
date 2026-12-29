@@ -267,8 +267,11 @@ stick put them. An R3 reset in a menu waits for the field.
 
 During an action (Ashley's attacks, chains and defences, Break Arts,
 spells and items, the enemies' attacks and spells) the game holds its
-camera; the stick then orbits and zooms the view drawn around the action
-camera's own look-at, with the field's speed, zoom range and limits.
+camera and only the view drawn moves: by default it stays the player's and
+goes only as far as it must to have everyone the action concerns in the
+picture (`action_camera` below), or it is the original's framing. Either
+way the stick orbits and zooms it around its look-at, with the field's
+speed, zoom range and limits.
 Only the picture changes:
 the game's camera and the view matrix the game reads stay its own. The
 cutaway walls, the rooms' view triggers and the sky take that view's yaw,
@@ -297,6 +300,10 @@ action eases it back too.
 | `camera_stick_idle_reset` | 0 | seconds without stick input before the camera resets itself (0 off) |
 | `camera_stick_keys` | 1 | the keyboard keys above |
 | `camera_stick_action_release` | 0.35 | seconds the action's view eases back to the game's where the follow camera does not take it over |
+| `action_camera` | 0 | during attacks, arts, spells, items and the enemies' actions. 0 Stays put: the view, its turn and its lens stay yours and move only as far as needed to have the one acting and everyone acted on whole in the picture (back when too close, in when too far, sideways by the smallest shift), then back to your zoom. 1 Original: the game's own zoom and framing; a zoom closer than the game's is let out for that action until both are in the picture |
+| `action_camera_margin`, `action_camera_size` | 0.08, 0.17 | the share of the picture kept clear at each edge; the least share of its height a standing body has |
+| `action_camera_ease`, `action_camera_room` | 0.4, 25 | seconds a move takes; world units kept about each body for what it does |
+| `action_camera_effects` | 1 | Ward, Eureka, Mark Trap and Bloody Sin show the shots their effects make (0: the view stays) |
 | `cursor_autohide` | 1 | the mouse cursor: 0 always shown, 1 hidden while the gamepad was the last device used (a button, or a stick or trigger past `cursor_pad_axis` of 32767, default 16000); it returns when the mouse moves `cursor_motion_px` pixels (default 4), clicks or scrolls, or a key is pressed, and always while the F1 overlay is open (Options > Controls > Mouse cursor; RPC `system` reply `cursor`) |
 | `camera_stick_menus` | `command magic arts abilities loot chest shortcut message` | the menus where the stick turns the camera, space separated (`none`: none); also `items`, `status`, `equip`, `map`, `data`, `options`, `score`, `manual`, `setup`, `storage`, `menu11`, `menu15`; saved only when changed |
 | `qol_map_invert` | 0 | the map screen pans the other way on both axes (D-pad, the left stick the game reads as the D-pad, arrow keys) |

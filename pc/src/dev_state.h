@@ -18,6 +18,7 @@ struct pc_dev_actor {
     int slot; /* the actor slot vs_actors_actorRecords[slot]: 0 Ashley */
     float pos[3]; /* its feet, world units (y down): the game's whole units plus the fraction it is drawn past them */
     float sub[3]; /* that fraction (analog_move.c pc_actor_subunit_offset; |sub| < 1) */
+    float height; /* it stands this tall (world units), whatever its pose now: the game's own, which an attack's line is tested with */
     float radius; /* its drop shadow's radius (world units): its footprint */
     int facing; /* 0..4095 */
     int weapon_drawn; /* battle mode (its weaponDrawn; Ashley's is the player's) */

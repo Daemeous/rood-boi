@@ -4,10 +4,17 @@ const psx = @import("common").psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
 
+const BlowStopped = *const fn (chosen: c_int, spot: ?*const v.SVECTOR) callconv(.c) void;
+const BlowBegins = *const fn () callconv(.c) void;
+
 /// orig: vs_battle_resolveActionTargets (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Resolves action `action`'s hits against its targets into `result`; with `arg3` set, it also commits the result to `source` and charges the action.
 pub fn vs_battle_resolveActionTargets(action: c_int, result: ?*v.vs_battle_ActionRequest, source: ?*v.vs_battle_ActionRequest, arg3: c_int) callconv(.c) void {
     const spec = psx.at(v.g.actions(), action);
+    // ROOD_PC: the view during the action keeps whom a stopped blow was aimed at (camera_stick.c); a chain's blows are still that action's.
+    if (arg3 != 0 and v.g.vs_battle_actionState().*.?.queueIndex == 0) {
+        if (psx.weak(BlowBegins, "pc_camera_blow_begins")) |begins| begins();
+    }
     c.vs_battle_clearActionRequest(result);
     const res = result.?;
     res.actionIndex = psx.conv(u16, action);
@@ -131,6 +138,9 @@ pub fn vs_battle_resolveActionTargets(action: c_int, result: ?*v.vs_battle_Actio
                             @as(c_int, res.primaryTarget.target.targetActor),
                         );
                         if (redirected != 0) {
+                            if (psx.weak(BlowStopped, "pc_camera_blow_stopped")) |stopped| {
+                                stopped(if (entry.kind == 0) entry.target.targetActor else -1, if (impact.pad == 0) &impact else null);
+                            }
                             if (impact.pad == 0) {
                                 entry.kind = 1;
                                 @as(*v.SVECTOR, @ptrCast(&entry.target)).* = impact;

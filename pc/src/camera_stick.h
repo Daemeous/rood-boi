@@ -54,6 +54,14 @@ extern char pc_camera_stick_menus[256];
  * to the game's where the follow camera does not take it over). The stick's speed and zoom range are the follow camera's. */
 extern float pc_camera_stick_action_release;
 extern const char* const pc_camera_stick_menus_default;
+/* The camera during actions (camera_stick.c "the action camera"; settings action_camera*). */
+enum { PC_ACTION_CAMERA_STAYS, PC_ACTION_CAMERA_ORIGINAL };
+extern int pc_action_camera; /* stays put, moving only as far as it must to keep everyone in the picture; or the game's own framing */
+extern float pc_action_camera_margin; /* the share of the picture kept clear at each edge */
+extern float pc_action_camera_size; /* a standing body no smaller than this share of the picture's height */
+extern float pc_action_camera_ease; /* seconds a move takes */
+extern float pc_action_camera_room; /* world units about a body, for what it does during the action */
+extern int pc_action_camera_effects; /* the four effects whose scripts move the camera show their own shots */
 
 /* BATTLE vs_field_updateCameraOrbitInput (the L1/R1 handler), once per game frame wherever the
  * game turns its follow camera; locked: CAMERA_INPUT_LOCKED(). */
@@ -99,7 +107,7 @@ int pc_camera_stick_menu_known(const char* name, int length);
 /* Whether context `name` is in camera_stick_menus. */
 int pc_camera_stick_menu_listed(const char* name);
 /* vs_render_buildCameraViewMatrix, each view the game builds: action 1 while an action runs (field mode 2, camera modes
- * 4-11; mode 4). 1 when the view drawn is the stick's free view: position and look-at (VECTOR, 20.12) moved; then the
+ * 4-11; mode 4). 1 when the view drawn is not the game's (the stick's free view, the action camera's): position and look-at (VECTOR, 20.12) moved; then the
  * builder hands the game's own matrix and the one drawn to pc_camera_stick_keep_game_view (NULL, NULL when not). */
 int pc_camera_stick_view(int action, int* position, int* look_at);
 void pc_camera_stick_keep_game_view(const void* game, const void* drawn);

@@ -78,6 +78,10 @@ def lane(g, kill):
             close = v
         if close is not None and field is None and mode == 1:
             field = v
+            # The enemies left standing go out of reach: their own next blow would frame the view again within the window.
+            for i in range(1, 16):
+                if g.value(f"vs_actors_actorRecords[{i}]"):
+                    g.store(f"vs_actors_actorRecords[{i}]->instance.position.vz", 2080)
         if field is not None and v - field >= RETURN:
             break
     rows[-1]["enemy_hp"] = enemy_hp(g)
@@ -101,6 +105,8 @@ def judge(name, rows, start, close, field, kill):
           f"{name}: the return stays between the player's distance {player:.0f} and the action's {at_close:.0f} "
           f"(widest {max(window):.0f}, closest {min(window):.0f}: {max(worst_out, worst_in, 0):.0f} beyond, tolerance {TOLERANCE:.0f}; "
           f"stick zoom {rows[start]['zoom']:.2f})")
+    if not check(all(r["modes"][0] == 1 for r in rows[field:]), f"{name}: no other action began in the window"):
+        return
     end = rows[-1]["distance"]
     check(abs(end - player) <= TOLERANCE, f"{name}: back in the field at the player's distance ({end:.0f} against {player:.0f})")
 

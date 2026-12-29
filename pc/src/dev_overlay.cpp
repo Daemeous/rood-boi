@@ -1670,6 +1670,18 @@ static void camera_stick_panel()
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("How long the view eases back to the game's camera when the field does not take it over\n"
                               "(a cutscene, a menu, the loot after a fight)");
+        ImGui::Combo("Action camera", &pc_action_camera, "Stays put\0Original\0");
+        if (pc_action_camera == PC_ACTION_CAMERA_STAYS) {
+            ImGui::SliderFloat("Margin", &pc_action_camera_margin, 0, 0.3f, "%.2f of the picture");
+            ImGui::SliderFloat("Smallest body", &pc_action_camera_size, 0, 0.4f, "%.2f of the height");
+            ImGui::SliderFloat("Move time", &pc_action_camera_ease, 0, 2, "%.2f s");
+            ImGui::SliderFloat("Room about a body", &pc_action_camera_room, 0, 100, "%.0f units");
+            bool effects = pc_action_camera_effects != 0;
+            if (ImGui::Checkbox("Effects' own shots", &effects))
+                pc_action_camera_effects = effects;
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Ward, Eureka, Mark Trap and Bloody Sin move the camera themselves");
+        }
         ImGui::TreePop();
     }
     if (ImGui::TreeNode("In menus")) {

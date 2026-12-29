@@ -715,6 +715,12 @@ const Entry entries[] = {
     F("camera_stick_idle_reset", pc_camera_stick_idle_reset),
     I("camera_stick_keys", pc_camera_stick_keys),
     F("camera_stick_action_release", pc_camera_stick_action_release), /* seconds: easing back to the game's view */
+    I("action_camera", pc_action_camera), /* 0 stays put, 1 the original's framing (camera_stick.c "the action camera") */
+    F("action_camera_margin", pc_action_camera_margin),
+    F("action_camera_size", pc_action_camera_size),
+    F("action_camera_ease", pc_action_camera_ease),
+    F("action_camera_room", pc_action_camera_room),
+    I("action_camera_effects", pc_action_camera_effects),
     I("cursor_autohide", pc_cursor_autohide), /* 0 off, 1 controller: hidden while the gamepad was the last device */
     I("cursor_motion_px", pc_cursor_motion_px), /* mouse travel (pixels) that brings the cursor back */
     I("cursor_pad_axis", pc_cursor_pad_axis), /* stick travel (of 32767) that counts as the gamepad */

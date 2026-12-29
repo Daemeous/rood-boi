@@ -36,6 +36,9 @@ Checks, per action:
     any drawn surface near the look-at; the field's follow camera never comes nearer than the game's own distance). This
     lane is judged on the held run alone: the room's ambient particles draw random numbers by where the view faces, as they
     do for a turn in the field, so its random index is not the same with the stick as without.
+The lanes above run with the setting action_camera on Original, the game's own framing, which they judge the stick against. The lanes
+of STAYS run again with it on Stays put (action_camera_smoke.py judges that framing): the same checks of the stick, but for the two
+that measure against the game's distance and an untouched view; and the game through the action, every vsync, is the Original's.
 --main BINARY (a build of main) runs each action's no-stick lane there too: every vsync's view matrix, game state (modes,
 camera, actors, random index) and VRAM digest (RPC snapshot hash; its heap, statics and overlay hashes take in host state and
 code, which differ between builds) must equal this build's. --out keeps the logs."""
@@ -116,6 +119,10 @@ def sample(g, hashes=False):
     return row
 
 
+STAYS = ("attack", "item")  # the lanes run with the view staying put too
+CAMERA = "original"  # the setting action_camera of the lanes running
+
+
 def lane(g, confirm, stick, hashes=False):
     """From the mark: the confirming press, then vsync by vsync to AFTER vsyncs back in the field."""
     rows = []
@@ -170,10 +177,11 @@ def judge_held(name, rows, speed):
             want = -speed * (r["vsync"] - rows[last]["vsync"]) / 59.94
             steps.setdefault(r["modes"][1], []).append((turn, want, r["drawn"]))
         last = i
-    off = [(r["vsync"], round(r["distance"]), round(r["game_distance"])) for r in rows
-           if acting(r["modes"]) and r["drawn"] and abs(r["distance"] / r["game_distance"] - 1) > DISTANCE_KEEP]
-    check(not off, f"{name}, held: the view turns at the game's own distance ({len(off)} vsyncs off by more than "
-          f"{DISTANCE_KEEP:.0%}{': vsync, eye, game ' + str(off[:3]) if off else ''})")
+    if CAMERA == "original":  # (staying put, the distance is the framing's, not the game's)
+        off = [(r["vsync"], round(r["distance"]), round(r["game_distance"])) for r in rows
+               if acting(r["modes"]) and r["drawn"] and abs(r["distance"] / r["game_distance"] - 1) > DISTANCE_KEEP]
+        check(not off, f"{name}, held: the view turns at the game's own distance ({len(off)} vsyncs off by more than "
+              f"{DISTANCE_KEEP:.0%}{': vsync, eye, game ' + str(off[:3]) if off else ''})")
     total = sum(len(x) for x in steps.values())
     check(total > 20, f"{name}, held: the orbit stepped through the action ({total} game frames, camera modes {sorted(steps)})")
     for mode, xs in sorted(steps.items()):
@@ -191,7 +199,8 @@ def judge(name, still, moved):
     check(field_a is not None and field_b is not None, f"{name}: the action ran and the field came back")
     if field_a is None or field_b is None:
         return
-    check(all(r["stick"]["action"]["drawn"] == 0 for r in a), f"{name}, no stick: the free view never drawn")
+    if CAMERA == "original":
+        check(all(r["stick"]["action"]["drawn"] == 0 for r in a), f"{name}, no stick: the free view never drawn")
     drawn = [r for r in b if r["stick"]["action"]["drawn"]]
     check(len(drawn) > 10, f"{name}, the stick: the free view drawn ({len(drawn)} vsyncs)")
     n = min(len(a), len(b))
@@ -215,6 +224,10 @@ def judge(name, still, moved):
         return any(abs(((c - yaw) & 0x1FF) - 256) > 254 for c in (0x9C0, 0x840, 0x900))
     turned_rows = [r for r in b[:action] if r["stick"]["action"]["drawn"] and r["stick"]["action"]["yaw"]]
     free_yaw = lambda r: (r["yaw"] + round(r["stick"]["action"]["yaw"] * 4096 / 360)) & 0xFFF
+    if CAMERA != "original":  # the framed view's yaw is its own, not the game's turned: that of the view drawn, looking from the eye
+        def free_yaw(r):
+            forward = struct.unpack_from("<9h", bytes.fromhex(r["view"]), 0)[6:9]
+            return round(math.atan2(-forward[0], -forward[2]) * 4096 / (2 * math.pi)) & 0xFFF
     wrong = [r for r in turned_rows if (r["facing"] & 255) != bits(free_yaw(r)) and not boundary(free_yaw(r))]
     check(turned_rows and not wrong, f"{name}: the cutaway's facing is the free view's yaw ({len(turned_rows)} vsyncs turned, "
           f"{len(wrong)} not)")
@@ -448,12 +461,32 @@ def card_copy(out):
 
 
 def env_of(out):
-    (out / "settings.cfg").write_text("render_thread 2\ninterpolate 0\nui_menus 0\naspect 4:3\n")
+    (out / "settings.cfg").write_text("render_thread 2\ninterpolate 0\nui_menus 0\naspect 4:3\n"
+                                     + ("action_camera 1\n" if CAMERA == "original" else ""))
     for d in ("prefabs", "lighting"):
         (out / d).mkdir(exist_ok=True)
     return {"ROOD_SETTINGS": str(out / "settings.cfg"), "ROOD_AUDIO": "none", "ROOD_WINDOW": "640x480", "ROOD_GI": "0",
             "ROOD_LIGHTS": tempfile.mkdtemp(prefix="lights-", dir=out), "ROOD_PREFABS": str(out / "prefabs"),
             "ROOD_LIGHTING": str(out / "lighting")}
+
+
+def stays_put(name, drive, out, original):
+    """The lane with the view staying put: the stick's checks, and the game's action the same as with Original."""
+    global CAMERA
+    CAMERA = "stays"
+    try:
+        still, moved, turned, held = drive(out / f"{name}-stays")
+        label = f"{name}, stays put"
+        judge(label, still, moved)
+        judge_turned(label, still, turned)
+        judge_held(label, held, still[0][0]["stick"]["speed"])
+        (a, field_a), (b, field_b) = original, still
+        n = min(field_a or 0, field_b or 0)
+        off = [i for i in range(n) if a[i]["game"] != b[i]["game"]]
+        check(n > 0 and field_a == field_b and not off, f"{label}: the game's modes, camera, actors and random index are the Original's every "
+              f"vsync of the action ({n}{'; first differs at ' + str(off[0]) if off else ''})")
+    finally:
+        CAMERA = "original"
 
 
 def main():
@@ -479,6 +512,8 @@ def main():
             judge(name, still, moved)
             judge_turned(name, still, turned)
         judge_held(name, held, still[0][0]["stick"]["speed"])
+        if name in STAYS and not args.main:
+            stays_put(name, drives[name], out, still)
         if args.main:
             rows, _ = main_lane(args.main, name, drives[name], out)
             mine = still[0]

@@ -662,6 +662,7 @@ extern float pc_probe_spacing __attribute__((weak)), pc_probe_hysteresis __attri
 extern void pc_probe_get_stats(pc_probe_stats* out) __attribute__((weak));
 extern int pc_probe_dump(const char* path) __attribute__((weak));
 #include "view.h"
+#include "dev_state.h" /* actor_body */
 extern int pc_widescreen_scene __attribute__((weak)); /* gpu_hw.c: 2D of the 3D view fills 16:9 */
 /* Lighting quality presets (lighting_quality.cpp; absent in unit probes). */
 extern int pc_lighting_set(const char*, const char*) __attribute__((weak));
@@ -1673,7 +1674,7 @@ static const struct rpc_method {
     const char* name;
     void (*host)(int peer, const char* id, const char* params); /* NULL: cut */
 } rpc_methods[] = {
-    CUT("action"), CUT("actor_rim"), CUT("actors"), CUT("anim_trace"), CUT("asset_spans"), CUT("battle_state"), CUT("battle_targets"), CUT("bubbles"),
+    CUT("action"), CUT("actor_body"), CUT("actor_rim"), CUT("actors"), CUT("anim_trace"), CUT("asset_spans"), CUT("battle_state"), CUT("battle_targets"), CUT("bubbles"),
     CUT("button_prompts"), CUT("button_roles"), CUT("camera_eye"), CUT("camera_options"), CUT("camera_stick"), CUT("card"),
     CUT("chest"), CUT("classic"), CUT("combine_preview"), CUT("container"), CUT("cutscene"), CUT("data"), CUT("device_lose"),
     CUT("digest"), CUT("draw_state"), CUT("editor_camera"), CUT("editor_command"), CUT("editor_handles"), CUT("editor_input"),
@@ -2273,6 +2274,9 @@ static void handle_method(int peer, const char* request)
             { "collision", &pc_camera_stick_collision, NULL }, { "r3_reset", &pc_camera_stick_r3, NULL },
             { "idle_reset", NULL, &pc_camera_stick_idle_reset }, { "keys", &pc_camera_stick_keys, NULL },
             { "action_release", NULL, &pc_camera_stick_action_release },
+            { "action_camera", &pc_action_camera, NULL }, { "action_camera_margin", NULL, &pc_action_camera_margin },
+            { "action_camera_size", NULL, &pc_action_camera_size }, { "action_camera_ease", NULL, &pc_action_camera_ease },
+            { "action_camera_room", NULL, &pc_action_camera_room }, { "action_camera_effects", &pc_action_camera_effects, NULL },
         };
         for (size_t i = 0; params && i < sizeof keys / sizeof *keys; i++) {
             const char* v = member(params, keys[i].key);
@@ -2304,6 +2308,23 @@ static void handle_method(int peer, const char* request)
         if (!strcmp(action, "reset"))
             pc_camera_stick_reset();
         pc_camera_stick_json(result, sizeof result);
+        reply(peer, id, result);
+    } else if (!strcmp(method, "actor_body")) {
+        /* Every actor's body as last drawn: its feet (world units, y down) and the middle of each bone's vertices from them. */
+        struct pc_dev_actor list[17];
+        int count = pc_dev_actors ? pc_dev_actors(list, 17) : 0, used = snprintf(result, sizeof result, "{\"bodies\":["), told = 0;
+        for (int i = 0; i < count; i++) {
+            static struct pc_dev_body body;
+            if (!pc_dev_actor_body || !pc_dev_actor_body(list[i].slot, &body) || used + body.points * 40 + 200 > (int)sizeof result)
+                continue;
+            used += snprintf(result + used, sizeof result - (size_t)used, "%s{\"slot\":%d,\"feet\":[%.2f,%.2f,%.2f],\"points\":[", told++ ? "," : "",
+                list[i].slot, list[i].pos[0], list[i].pos[1], list[i].pos[2]);
+            for (int p = 0; p < body.points; p++)
+                used += snprintf(result + used, sizeof result - (size_t)used, "%s[%.1f,%.1f,%.1f]", p ? "," : "", body.point[p][0],
+                    body.point[p][1], body.point[p][2]);
+            used += snprintf(result + used, sizeof result - (size_t)used, "]}");
+        }
+        snprintf(result + used, sizeof result - (size_t)used, "]}");
         reply(peer, id, result);
     } else if (!strcmp(method, "camera_eye")) {
         /* The eye view (camera_stick.c "the eye view"; a plugin's, rood.follow_camera.eye): its settings (any field of

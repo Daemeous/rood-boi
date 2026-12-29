@@ -770,6 +770,12 @@ void build()
     c.push_back(toggle("camera_stick_collision", "Stop before walls", "Zoomed out, the camera stays in front of walls.",
         &pc_camera_stick_collision)
                     .grey(need_zoom));
+    {
+        static const char* const ACTION_CAMERAS[] = {"Stays put", "Original"};
+        c.push_back(choice("action_camera", "Action camera",
+            "Stays put: your view holds, moving only to keep everyone in the picture. Original: the game's zoom.", &pc_action_camera,
+            ACTION_CAMERAS, 2));
+    }
     c.push_back(toggle("camera_stick_r3_reset", "R3 resets the camera",
         "Off: R3 is the game's first-person view.", &pc_camera_stick_r3)
                     .grey(need_stick));

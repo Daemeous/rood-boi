@@ -59,9 +59,11 @@
  * the menus never see the stick (a digital pad: 0x41). Closing the menu
  * leaves the yaw and zoom where the stick put them, as the field does. */
 #include "camera_stick.h"
+#include "action_frame.h"
 #include "game_clock.h" /* game time: pc_clock_seconds_f */
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "scene_capture.h"
@@ -86,6 +88,9 @@ int pc_camera_stick_keys = 1;
 #define MENUS_DEFAULT "command magic arts abilities loot chest shortcut message"
 char pc_camera_stick_menus[256] = MENUS_DEFAULT;
 float pc_camera_stick_action_release = 0.35f;
+int pc_action_camera; /* PC_ACTION_CAMERA_STAYS */
+float pc_action_camera_margin = 0.08f, pc_action_camera_size = 0.17f, pc_action_camera_ease = 0.4f, pc_action_camera_room = 25.0f;
+int pc_action_camera_effects = 1;
 const char* const pc_camera_stick_menus_default = MENUS_DEFAULT;
 
 /* The menu contexts (pc_camera_stick_context): vs_battle_menuState's menus
@@ -159,13 +164,152 @@ static struct {
     int ey_engages, ey_returns, ey_inside, ey_checks, ey_blocked, ey_hidden_draws, ey_turns, ey_facing;
     float ey_mask_depth, ey_offset[3], ey_smooth[3], ey_rest[3], ey_feet[3], ey_last_feet[3], ey_eye[3], ey_target[3], ey_reach, ey_wanted;
     const char* ey_why;
-} s = { .zoom = 1, .zoom_applied = 1, .room_zoom_max = 1.5f, .hit = -1, .act_zoom = 1, .act_hit = -1 };
+    /* The action camera (camera_stick.c "the action camera"): the last view drawn (20.12) and its vsync; the field's distance and
+     * the same without the player's zoom, and its lens; the weight of the framed view over the game's (eased, from/to/progress); the
+     * framed view: its directions (radians), where it moves from and to and where it is, its easing. */
+    int last_position[3], last_look[3], last_valid, fr_on, fr_field_h, fr_still, fr_bodies, fr_own, fr_moved, fr_away;
+    int blow_on; /* an action was committed and its view has not ended */
+    int blow_aimed; /* a bit for each actor a stopped blow of this action was aimed at */
+    int blow_spot[4]; /* where it was stopped (world units), and whether it was */
+    int fr_solves, fr_again, fr_framed, fr_walled, fr_solved, fr_seen;
+    unsigned last_vsync, fr_vsync;
+    float fr_player, fr_base, fr_weight, fr_weight_from, fr_weight_to, fr_weight_progress;
+    float fr_yaw, fr_pitch, fr_turn, fr_from[4], fr_to[4], fr_at[4], fr_progress, fr_arm, fr_far, fr_fit, fr_view_yaw, fr_shake[3];
+    int fr_home[2][3]; /* the game's own view before an effect's script moved it (20.12) */
+    /* The original framing's floor under the player's zoom: how much the view is let out, eased from/to. */
+    float floor_at, floor_from, floor_to, floor_progress;
+    int floor_look[3];
+    unsigned floor_vsync;
+    /* An effect's own shot let out (floor_step): on, the game's camera as the shot began (position, look-at), the stick's zoom from which
+     * his own goes on in it; tight: the framing had to give its margin up. */
+    int shot, shot_home[2][3], fr_tight, fr_script;
+    float shot_zoom;
+} s = { .zoom = 1, .zoom_applied = 1, .room_zoom_max = 1.5f, .hit = -1, .act_zoom = 1, .act_hit = -1, .floor_at = 1, .floor_from = 1, .floor_to = 1, .shot_zoom = 1 };
 
 /* An in-process rewind (state_rewind.c) puts the stick's state back with the game's: its easing (the yaw's rate and carry, the zoom, the
  * spring arm) places the camera each tick, so a lane replayed from a mark eased on from where the last lane left it otherwise. */
-int pc_camera_stick_state_size(void) { return (int)sizeof s; }
-void pc_camera_stick_state_save(void* out) { memcpy(out, &s, sizeof s); }
-void pc_camera_stick_state_load(const void* in) { memcpy(&s, in, sizeof s); }
+/* The game's own view matrix of the last build that drew the free view (the game composes with it: its reads of the view,
+ * the actors' poses), and the matrix drawn then (the free view); NULL otherwise. A rewind puts them
+ * back too: the game reads the target's bones through them before the next build. */
+typedef struct {
+    short m[3][3];
+    short pad;
+    int t[3];
+} view_matrix;
+static struct {
+    view_matrix game, drawn;
+    int valid;
+} views;
+#define game_view views.game
+#define drawn_view views.drawn
+#define game_view_valid views.valid
+_Static_assert(sizeof s + sizeof views <= 1280, "state_rewind.c mark.stick");
+int pc_camera_stick_state_size(void) { return (int)(sizeof s + sizeof views); }
+void pc_camera_stick_state_save(void* out) { memcpy(out, &s, sizeof s), memcpy((char*)out + sizeof s, &views, sizeof views); }
+void pc_camera_stick_state_load(const void* in) { memcpy(&s, in, sizeof s), memcpy(&views, (const char*)in + sizeof s, sizeof views); }
+
+/* The view in a state file (snapshot.c CHUNK_VIEW): what the view drawn goes on from (the stick's orbit, zoom and arm, the action's
+ * framing, the two views above), field by field and bounded, so a file's values are checked before any is taken. A vsync is kept as its
+ * age. Not here: the first-person eye, menus and an event's camera, which find their own way after a load, and what is only told (RPC).
+ * The bounds are what the code can reach, with room to spare: a save checks them too, so no file is written that a load would refuse.
+ * A field added, taken out or given another meaning is another format (snapshot.c VERSION). */
+enum { VIEW_INT, VIEW_FLOAT, VIEW_AGE, VIEW_SHORT };
+#define PLACE 268435456.0 /* 20.12: 65536 world units */
+#define WORLD 131072.0
+#define TURNS 100000.0
+#define ZOOM 0.001, 10000 /* (never 0: distances are divided by it) */
+#define VIEW(kind, field, count, ...) { &field, #field, kind, count, __VA_ARGS__ }
+static const struct {
+    void* at;
+    const char* name;
+    int kind, count;
+    double lo, hi;
+} view_fields[] = {
+    VIEW(VIEW_AGE, s.last_tick, 1, 0, 0), VIEW(VIEW_AGE, s.last_place, 1, 0, 0), VIEW(VIEW_AGE, s.last_input, 1, 0, 0),
+    VIEW(VIEW_AGE, s.act_vsync, 1, 0, 0), VIEW(VIEW_AGE, s.act_last, 1, 0, 0), VIEW(VIEW_AGE, s.act_arm_vsync, 1, 0, 0),
+    VIEW(VIEW_AGE, s.last_vsync, 1, 0, 0), VIEW(VIEW_AGE, s.fr_vsync, 1, 0, 0), VIEW(VIEW_AGE, s.floor_vsync, 1, 0, 0),
+    VIEW(VIEW_INT, s.ticked, 1, 0, 1), VIEW(VIEW_INT, s.placed, 1, 0, 1), VIEW(VIEW_INT, s.offset, 1, 0, 1), VIEW(VIEW_INT, s.locked, 1, 0, 1),
+    VIEW(VIEW_FLOAT, s.rate, 1, -WORLD, WORLD), VIEW(VIEW_FLOAT, s.fraction, 1, -4096, 4096),
+    VIEW(VIEW_FLOAT, s.zoom, 1, ZOOM), VIEW(VIEW_FLOAT, s.zoom_applied, 1, ZOOM), VIEW(VIEW_FLOAT, s.room_zoom_max, 1, ZOOM),
+    VIEW(VIEW_FLOAT, s.arm, 1, 0, WORLD), VIEW(VIEW_INT, s.arm_yaw, 1, -65536, 65536), VIEW(VIEW_INT, s.arm_pitch, 1, -65536, 65536),
+    VIEW(VIEW_INT, s.arm_look, 3, -PLACE, PLACE), VIEW(VIEW_INT, s.arm_dir, 1, 0, 1),
+    VIEW(VIEW_INT, s.stick_yaw, 1, -65536, 65536), VIEW(VIEW_INT, s.stick_yaw_valid, 1, 0, 1),
+    VIEW(VIEW_INT, s.act_seen, 1, 0, 1), VIEW(VIEW_INT, s.act_drawn, 1, 0, 1), VIEW(VIEW_INT, s.act_releasing, 1, 0, 1),
+    VIEW(VIEW_FLOAT, s.act_yaw, 1, -TURNS, TURNS), VIEW(VIEW_FLOAT, s.act_zoom, 1, ZOOM), VIEW(VIEW_FLOAT, s.act_arm, 1, 0, WORLD),
+    VIEW(VIEW_FLOAT, s.act_from_yaw, 1, -TURNS, TURNS), VIEW(VIEW_FLOAT, s.act_from_zoom, 1, 0, 10000),
+    VIEW(VIEW_FLOAT, s.act_to_zoom, 1, 0, 10000), VIEW(VIEW_FLOAT, s.act_progress, 1, 0, 1), VIEW(VIEW_FLOAT, s.act_rate, 1, -WORLD, WORLD),
+    VIEW(VIEW_INT, s.last_position, 3, -PLACE, PLACE), VIEW(VIEW_INT, s.last_look, 3, -PLACE, PLACE), VIEW(VIEW_INT, s.last_valid, 1, 0, 1),
+    VIEW(VIEW_INT, s.fr_on, 1, 0, 1), VIEW(VIEW_INT, s.fr_seen, 1, 0, 1), VIEW(VIEW_INT, s.fr_solved, 1, 0, 1),
+    VIEW(VIEW_INT, s.fr_own, 1, 0, 1), VIEW(VIEW_INT, s.fr_moved, 1, 0, 1), VIEW(VIEW_INT, s.fr_away, 1, 0, 1),
+    VIEW(VIEW_INT, s.fr_tight, 1, 0, 1), VIEW(VIEW_INT, s.fr_script, 1, 0, 1), VIEW(VIEW_INT, s.fr_field_h, 1, 0, 65536),
+    VIEW(VIEW_INT, s.fr_bodies, 1, 0, ACTION_FRAME_BODIES), VIEW(VIEW_INT, s.fr_framed, 1, 0, ACTION_FRAME_BODIES),
+    VIEW(VIEW_INT, s.blow_on, 1, 0, 1), VIEW(VIEW_INT, s.blow_aimed, 1, 0, 0xFFFF), VIEW(VIEW_INT, s.blow_spot, 4, -32768, 32767),
+    VIEW(VIEW_FLOAT, s.fr_player, 1, 0, WORLD), VIEW(VIEW_FLOAT, s.fr_base, 1, 0, WORLD * 100), VIEW(VIEW_FLOAT, s.fr_weight, 1, 0, 1),
+    VIEW(VIEW_FLOAT, s.fr_weight_from, 1, 0, 1), VIEW(VIEW_FLOAT, s.fr_weight_to, 1, 0, 1), VIEW(VIEW_FLOAT, s.fr_weight_progress, 1, 0, 1),
+    VIEW(VIEW_FLOAT, s.fr_yaw, 1, -TURNS, TURNS), VIEW(VIEW_FLOAT, s.fr_pitch, 1, -TURNS, TURNS), VIEW(VIEW_FLOAT, s.fr_turn, 1, -TURNS, TURNS),
+    VIEW(VIEW_FLOAT, s.fr_from, 4, -WORLD, WORLD), VIEW(VIEW_FLOAT, s.fr_to, 4, -WORLD, WORLD), VIEW(VIEW_FLOAT, s.fr_at, 4, -WORLD, WORLD),
+    VIEW(VIEW_FLOAT, s.fr_progress, 1, 0, 1), VIEW(VIEW_FLOAT, s.fr_arm, 1, 0, WORLD),
+    VIEW(VIEW_FLOAT, s.fr_view_yaw, 1, -TURNS, TURNS),
+    VIEW(VIEW_INT, s.fr_home, 6, -PLACE, PLACE),
+    VIEW(VIEW_FLOAT, s.floor_at, 1, ZOOM), VIEW(VIEW_FLOAT, s.floor_from, 1, ZOOM), VIEW(VIEW_FLOAT, s.floor_to, 1, ZOOM),
+    VIEW(VIEW_FLOAT, s.floor_progress, 1, 0, 1), VIEW(VIEW_INT, s.floor_look, 3, -PLACE, PLACE),
+    VIEW(VIEW_INT, s.shot, 1, 0, 1), VIEW(VIEW_INT, s.shot_home, 6, -PLACE, PLACE), VIEW(VIEW_FLOAT, s.shot_zoom, 1, ZOOM),
+    VIEW(VIEW_INT, views.valid, 1, 0, 1), VIEW(VIEW_SHORT, views.game, 10, 0, 0), VIEW(VIEW_INT, views.game.t, 3, -PLACE, PLACE),
+    VIEW(VIEW_SHORT, views.drawn, 10, 0, 0), VIEW(VIEW_INT, views.drawn.t, 3, -PLACE, PLACE),
+};
+#undef VIEW
+#undef ZOOM
+#define VIEW_FIELDS (int)(sizeof view_fields / sizeof *view_fields)
+static int view_bytes(int i) { return view_fields[i].count * (view_fields[i].kind == VIEW_SHORT ? 2 : 4); }
+int pc_camera_stick_file_size(void)
+{
+    int size = 0;
+    for (int i = 0; i < VIEW_FIELDS; i++)
+        size += view_bytes(i);
+    return size;
+}
+void pc_camera_stick_file_save(void* out, unsigned vsync)
+{
+    char* to = out;
+    for (int i = 0; i < VIEW_FIELDS; to += view_bytes(i), i++) {
+        memcpy(to, view_fields[i].at, (size_t)view_bytes(i));
+        if (view_fields[i].kind == VIEW_AGE) {
+            unsigned age = vsync - *(const unsigned*)view_fields[i].at;
+            memcpy(to, &age, sizeof age);
+        }
+    }
+}
+/* Whether every value of a file's view (pc_camera_stick_file_size bytes) is one it can have; `why`: the first that is not. */
+int pc_camera_stick_file_check(const void* in, char* why, int size)
+{
+    const char* from = in;
+    for (int i = 0; i < VIEW_FIELDS; from += view_bytes(i), i++) {
+        for (int k = 0; k < view_fields[i].count && view_fields[i].kind <= VIEW_FLOAT; k++) {
+            int whole;
+            float real;
+            memcpy(&whole, from + k * 4, 4), memcpy(&real, from + k * 4, 4);
+            double value = view_fields[i].kind == VIEW_INT ? whole : (double)real;
+            if (!(value >= view_fields[i].lo && value <= view_fields[i].hi)) { /* (not a number: neither) */
+                snprintf(why, (size_t)size, "%s[%d] is %g, not from %g to %g", view_fields[i].name, k, value, view_fields[i].lo, view_fields[i].hi);
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+/* The checked view of the state now in force, whose vsync is `vsync`. */
+void pc_camera_stick_file_load(const void* in, unsigned vsync)
+{
+    const char* from = in;
+    for (int i = 0; i < VIEW_FIELDS; from += view_bytes(i), i++) {
+        memcpy(view_fields[i].at, from, (size_t)view_bytes(i));
+        if (view_fields[i].kind == VIEW_AGE) {
+            unsigned age;
+            memcpy(&age, from, sizeof age);
+            *(unsigned*)view_fields[i].at = vsync - age;
+        }
+    }
+}
 
 static unsigned now(void) { return pc_vsync_count ? pc_vsync_count() : 0; }
 
@@ -988,6 +1132,23 @@ static void release_begin(float zoom)
 /* The follow camera's zoom, which the action's placements already carry (the view's zoom goes on from it). */
 static float placed_zoom(void) { return s.zoom_applied > 0.05f ? s.zoom_applied : 1; }
 
+/* The player's first zoom in an action: from then on the distance is his, starting from the one the action's framing has. */
+static void player_takes_distance(void)
+{
+    if (s.fr_own)
+        return;
+    s.fr_own = 1;
+    if (s.fr_on && s.fr_player > 1)
+        s.act_zoom = s.fr_at[3] / s.fr_player;
+    else if (!s.shot)
+        s.act_zoom *= s.floor_at;
+    if (s.shot) { /* (the shot goes on from where it is) */
+        s.shot_zoom = s.act_zoom;
+        return;
+    }
+    s.floor_at = s.floor_from = s.floor_to = 1, s.floor_progress = 1;
+}
+
 static void action_step(int action, unsigned t)
 {
     unsigned gap = s.act_seen ? t - s.act_vsync : 1;
@@ -1002,6 +1163,7 @@ static void action_step(int action, unsigned t)
             s.act_rate = 0;
             if (s.act_yaw != 0 || s.act_zoom * placed_zoom() != 1)
                 release_begin(1 / placed_zoom());
+            s.fr_own = 0, s.fr_moved = 1; /* (the framing goes back to the game's distance as far as it can) */
         }
         float v[2];
         read_stick(v);
@@ -1022,7 +1184,10 @@ static void action_step(int action, unsigned t)
             s.act_yaw = remainderf(s.act_yaw + s.act_rate * dt * (2 * PI / 4096.0f), 2 * PI);
             if (pc_camera_stick_zoom && y) {
                 room_limits();
-                float z = s.act_zoom * placed_zoom() * exp2f(y * pc_camera_stick_zoom_speed * dt), lo = zoom_min(), hi = zoom_max();
+                player_takes_distance();
+                /* (from a framing beyond the zoom's range: not further out, and back into it as far as the stick goes) */
+                float was = s.act_zoom * placed_zoom(), z = was * exp2f(y * pc_camera_stick_zoom_speed * dt);
+                float lo = fminf(zoom_min(), was), hi = fmaxf(zoom_max(), was);
                 s.act_zoom = (z < lo ? lo : z > hi ? hi : z) / placed_zoom();
             }
             s.act_steps++;
@@ -1034,7 +1199,7 @@ static void action_step(int action, unsigned t)
     }
     if (s.act_releasing) {
         float time = pc_camera_stick_action_release;
-        s.act_progress = time > 0.001f ? s.act_progress + dt / time : 1;
+        s.act_progress = time > 0.001f ? fminf(1, s.act_progress + dt / time) : 1;
         if (s.act_progress >= 1) {
             s.act_yaw = 0, s.act_zoom = s.act_to_zoom, s.act_releasing = 0;
         } else {
@@ -1135,6 +1300,8 @@ int pc_camera_lens_h(int game_h)
         float h = 120.0f / tanf(fminf(170, eye.fov) * (PI / 180) / 2);
         return (int)lrintf((float)game_h + s.ey_weight * (h - (float)game_h));
     }
+    if (s.fr_weight > 0 && s.fr_field_h > 0) /* the action camera's: the field's lens */
+        return (int)lrintf((float)game_h + s.fr_weight * (float)(s.fr_field_h - game_h));
     return game_h;
 }
 
@@ -1305,20 +1472,41 @@ int pc_camera_eye_json(char* out, int size)
         units_between((float)s.ey_facing, wrap_units(s.ey_yaw)) * (360.0f / 4096), game.h, drawn.h);
 }
 
-int pc_camera_stick_view(int action, int* position, int* look_at)
+/* A camera's arm at the view's zoom: its length, and the pitch that goes with the zoom. */
+static void zoom_arm(double d[3], float zoom)
+{
+    for (int k = 0; k < 3; k++)
+        d[k] *= zoom;
+    if (zoom != 1) { /* the zoom's pitch, as the follow camera's (zoom_values) */
+        double flat = sqrt(d[0] * d[0] + d[2] * d[2]), arm = sqrt(flat * flat + d[1] * d[1]), pitch = atan2(d[1], flat);
+        double low = -896 * (2 * PI / 4096), to = pitch + (zoom_pitch(placed_zoom() * zoom) - zoom_pitch(placed_zoom())) * (2 * PI / 4096);
+        if (flat > 1 && pitch <= 0 && pitch >= low) {
+            to = to < low ? low : to > 0 ? 0 : to;
+            d[0] *= arm * cos(to) / flat, d[2] *= arm * cos(to) / flat, d[1] = arm * sin(to);
+        }
+    }
+}
+/* An effect's own shot with the player's zoom let out: its camera carried by as much as the game's own stands further out than the
+ * zoomed one it began from (the scripts turn to a new look-at from where the camera stands: its arm alone says nothing of the zoom). */
+static int shot_view(int* position)
+{
+    if (!s.shot || s.floor_at == 1)
+        return 0;
+    double home[3], out[3];
+    for (int k = 0; k < 3; k++)
+        out[k] = home[k] = (double)s.shot_home[0][k] - s.shot_home[1][k];
+    zoom_arm(out, s.floor_at);
+    for (int k = 0; k < 3; k++)
+        position[k] += (int)lrint(out[k] - home[k]);
+    return 1;
+}
+/* The game's view with the stick's orbit and zoom over it (the free view), and the original framing's floor under the player's zoom: 1
+ * when moved. */
+static int stick_view(int* position, int* look_at)
 {
     unsigned t = now();
-    event_track(t);
-    if ((eye.engaged || s.ey_w > 0) && (!s.ey_seen || t != s.ey_vsync))
-        eye_step(t);
-    if (s.ey_weight > 0) { /* the eye view replaces the game's camera (an action's too): no free view */
-        s.act_drawn = 0;
-        return eye_view(position, look_at);
-    }
-    if (!s.act_seen || t != s.act_vsync)
-        action_step(action, t);
-    s.act_drawn = 0;
-    if (s.act_yaw == 0 && s.act_zoom == 1) {
+    float zoom = s.shot ? s.act_zoom / s.shot_zoom : s.act_zoom * s.floor_at;
+    if (s.act_yaw == 0 && zoom == 1) {
         s.act_arm = 0;
         return 0;
     }
@@ -1326,18 +1514,11 @@ int pc_camera_stick_view(int action, int* position, int* look_at)
            dz = (double)position[2] - look_at[2];
     /* The yaw sense of vs_battle_syncCameraAnglesFromPosition (atan2 of x over z): the orbit adds act_yaw to it. */
     double c = cos(s.act_yaw), sn = sin(s.act_yaw);
-    double d[3] = { (dx * c + dz * sn) * s.act_zoom, dy * s.act_zoom, (dz * c - dx * sn) * s.act_zoom };
-    if (s.act_zoom != 1) { /* the zoom's pitch, as the follow camera's (zoom_values) */
-        double flat = sqrt(d[0] * d[0] + d[2] * d[2]), arm = sqrt(flat * flat + d[1] * d[1]), pitch = atan2(d[1], flat);
-        double low = -896 * (2 * PI / 4096), to = pitch + (zoom_pitch(placed_zoom() * s.act_zoom) - zoom_pitch(placed_zoom())) * (2 * PI / 4096);
-        if (flat > 1 && pitch <= 0 && pitch >= low) {
-            to = to < low ? low : to > 0 ? 0 : to;
-            d[0] *= arm * cos(to) / flat, d[2] *= arm * cos(to) / flat, d[1] = arm * sin(to);
-        }
-    }
+    double d[3] = { dx * c + dz * sn, dy, dz * c - dx * sn };
+    zoom_arm(d, zoom);
     double length = sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) / 4096;
     /* The game's own distance: what the placement had before the follow camera's zoom in. */
-    double base = length / s.act_zoom / (placed_zoom() < 1 ? placed_zoom() : 1);
+    double base = length / zoom / (placed_zoom() < 1 ? placed_zoom() : 1);
     double placed = length;
     s.act_hit = -1;
     /* As the follow camera's arm (zoom_values): only the part zoomed out beyond the game's own distance stops before a
@@ -1364,19 +1545,494 @@ int pc_camera_stick_view(int action, int* position, int* look_at)
     double scale = length > 0 ? placed / length : 1;
     for (int k = 0; k < 3; k++)
         position[k] = look_at[k] + (int)lrint(d[k] * scale);
-    s.act_drawn = 1;
     return 1;
 }
 
-/* The game's own view matrix of the last build that drew the free view (the game composes with it: its reads of the view,
- * the actors' poses), and the matrix drawn then (the free view); NULL otherwise. */
+/* ---- the action camera ----
+ * What the view does while an action runs (setting action_camera). The game's own framing of an action widens its lens, goes to a set
+ * distance and to the middle between the one acting and his target; the player's zoom then multiplies on top, which can put a head or a
+ * whole body out of the picture.
+ *
+ * Stays put (the default): the view stays the player's and moves only as far as it must so the one acting and everyone acted on are
+ * whole in the picture (action_frame.h): his yaw, his pitch, the field's lens; the distance kept unless they do not fit (back) or a
+ * standing body would be under action_camera_size of the picture's height (in), at that distance the smallest shift of the look-at.
+ * Framed already: nothing moves. It is solved when the action begins, from the view last drawn, eased in over action_camera_ease and then
+ * stands still in the world; solved again (eased alike) only when a drawn body would leave the picture or a chained action brings in
+ * someone who is not in it. The bodies are the ones drawn, feet to head, with action_camera_room about them for what they do. The
+ * stick turns it as in the field; from the player's first zoom the distance is his for that action. A wall stops it as it stops the
+ * follow camera (never nearer than the game's own distance). When the action ends it eases to the follow camera's view, the
+ * player's zoom untouched.
+ *
+ * Only the drawn view: the game's camera, lens and timing run as they do. An effect that shakes the game's camera shakes this
+ * one alike; one whose script moves the camera (Ward, Eureka, Mark Trap, Bloody Sin) shows its own shot, eased in and out, at the
+ * distance it was made for: the player's zoom in is let out for it.
+ *
+ * Original: the game's framing, its lens and moves. Only the player's zoom in is let out for that action until both are in the
+ * picture, at most to the game's own distance (floor_step). */
+extern double pc_view_aspect(void) __attribute__((weak));
+extern unsigned vs_effects_cameraInterpolationMode __attribute__((weak));
+extern char vs_effects_enabledShakeChannels __attribute__((weak));
+/* BATTLE vs_effects_effectCamera, the effects' camera (5BF94.h D_800F54D8_t; all ints): what vs_effects_applyEffectCamera places the game's
+ * camera from, its shakes the offsets along the view's axes (20.12). */
 typedef struct {
-    short m[3][3];
-    short pad;
-    int t[3];
-} view_matrix;
-static view_matrix game_view, drawn_view;
-static int game_view_valid;
+    int position[4], look_at[4];
+    int shake_lateral, shake_vertical, shake_depth, shake_roll;
+    int roll, near_clip, projection, far_clip;
+} effect_camera;
+extern effect_camera vs_effects_effectCamera __attribute__((weak));
+
+static int game_lens(void)
+{
+    return vs_gte_screen_game ? (int)((unsigned)vs_gte_screen_game().h & 0xffff) : 0x200;
+}
+static float half_width(void) { return 120.0f * (pc_view_aspect ? (float)pc_view_aspect() : 4.0f / 3); }
+#define HALF_HEIGHT 112.0f /* the picture's visible lines */
+#define FAR_RANGE (GAME_FAR * zoom_max()) /* the furthest the player can have the view */
+static float ease01(float x) { return x >= 1 ? 1 : x <= 0 ? 0 : 0.5f - 0.5f * cosf(x * PI); }
+
+/* A blow a block, a step or someone else stops is the game's at what it hits from then on (vs_battle_resolveActionTargets): whom it was aimed
+ * at stays in the picture, and so does the spot. */
+void pc_camera_blow_begins(void) { s.blow_on = 1, s.blow_aimed = 0, s.blow_spot[3] = 0; }
+/* The action's view is over. The game's recovery (camera mode 11) also follows a targeting put away and a chest closed, where no action
+ * began and its queue still has the last one's: nobody is framed for that, and the view stays. */
+static void blow_ends(void) { s.blow_on = 0, s.blow_aimed = 0, s.blow_spot[3] = 0; }
+void pc_camera_blow_stopped(int actor, const short* spot)
+{
+    if (actor >= 0 && actor < 16)
+        s.blow_aimed |= 1 << actor;
+    s.blow_spot[3] = spot != NULL;
+    for (int k = 0; spot && k < 3; k++)
+        s.blow_spot[k] = spot[k];
+}
+
+/* Whom the running action concerns: Ashley first when he is among them, then the main other (the one acting on him, the one his stopped
+ * blow was aimed at, or his first target), then the rest. */
+static int action_slots(int* out)
+{
+    struct pc_dev_action act;
+    int n = 0, targets[ACTION_FRAME_BODIES];
+    if (!pc_dev_battle_action || !pc_dev_battle_action(&act)) {
+        out[n++] = 0; /* an effect of its own: Ashley */
+        return n;
+    }
+    if (!s.blow_on)
+        return 0;
+    int count = pc_dev_battle_targets ? pc_dev_battle_targets(targets, ACTION_FRAME_BODIES) : 0;
+    int ashley = act.actor == 0 || (s.blow_aimed & 1);
+    for (int i = 0; i < count; i++)
+        ashley |= targets[i] == 0;
+    if (ashley)
+        out[n++] = 0;
+    if (act.actor > 0)
+        out[n++] = act.actor;
+    for (int i = 1; i < 16 && n < ACTION_FRAME_BODIES; i++)
+        if ((s.blow_aimed >> i & 1) && i != act.actor)
+            out[n++] = i;
+    for (int i = 0; i < count && n < ACTION_FRAME_BODIES; i++) {
+        int known = 0;
+        for (int k = 0; k < n; k++)
+            known |= out[k] == targets[i];
+        if (!known)
+            out[n++] = targets[i];
+    }
+    return n;
+}
+
+#define BONE_ROUND 8.0f /* world units about a bone's middle that are body too */
+typedef struct {
+    int slot;
+    float feet[3], height;
+    struct pc_dev_body body;
+} drawn_body;
+static int drawn_bodies(const int* slots, int count, drawn_body* out)
+{
+    struct pc_dev_actor actors[17];
+    int n = pc_dev_actors ? pc_dev_actors(actors, 17) : 0, found = 0;
+    for (int i = 0; i < count; i++)
+        for (int k = 0; k < n; k++)
+            if (actors[k].slot == slots[i] && pc_dev_actor_body && pc_dev_actor_body(slots[i], &out[found].body)) {
+                out[found].slot = slots[i];
+                out[found].height = actors[k].height;
+                memcpy(out[found].feet, actors[k].pos, sizeof out[found].feet);
+                found++;
+                break;
+            }
+    return found;
+}
+/* The bodies the running action concerns as they are drawn now, and last the spot a stopped blow hits. */
+static int action_bodies(drawn_body* out)
+{
+    int slots[ACTION_FRAME_BODIES], count = drawn_bodies(slots, action_slots(slots), out);
+    struct pc_dev_action act;
+    if (count > 0 && count < ACTION_FRAME_BODIES && s.blow_spot[3] && pc_dev_battle_action && pc_dev_battle_action(&act)) {
+        drawn_body* spot = &out[count++];
+        spot->slot = -1, spot->height = 0, spot->body.points = 1;
+        for (int k = 0; k < 3; k++)
+            spot->feet[k] = (float)s.blow_spot[k], spot->body.point[0][k] = 0;
+    }
+    return count;
+}
+static action_frame_box body_box(const drawn_body* b, float room)
+{
+    action_frame_box box = { { 1e9f, 1e9f, 1e9f }, { -1e9f, 0, -1e9f } };
+    for (int i = 0; i < b->body.points; i++)
+        for (int k = 0; k < 3; k++) {
+            box.lo[k] = fminf(box.lo[k], b->body.point[i][k] - BONE_ROUND);
+            box.hi[k] = fmaxf(box.hi[k], b->body.point[i][k] + BONE_ROUND);
+        }
+    box.lo[1] = fminf(box.lo[1], room - b->height); /* one lying down gets up when he is struck */
+    for (int k = 0; k < 3; k++) {
+        box.lo[k] += b->feet[k] - room;
+        box.hi[k] += b->feet[k] + (k == 1 ? 0 : room); /* (the floor holds) */
+    }
+    return box;
+}
+
+static void frame_drop(void)
+{
+    s.fr_on = 0, s.fr_weight = s.fr_weight_from = s.fr_weight_to = 0, s.fr_weight_progress = 1, s.last_valid = 0, s.fr_away = 0, s.shot = 0;
+}
+static void weight_to(float to)
+{
+    if (s.fr_weight_to == to)
+        return;
+    s.fr_weight_from = s.fr_weight, s.fr_weight_to = to, s.fr_weight_progress = 0;
+}
+
+/* The framed view solved for the bodies as they are, from where it is (or heads for): `begin` for an action's first. */
+static void frame_solve(const drawn_body* bodies, int count, int begin)
+{
+    action_frame_box boxes[ACTION_FRAME_BODIES];
+    float stand = 0;
+    for (int i = 0; i < count; i++) {
+        boxes[i] = body_box(&bodies[i], pc_action_camera_room);
+        if (i == 0)
+            stand = boxes[i].hi[1] - boxes[i].lo[1] - pc_action_camera_room;
+    }
+    float yaw = s.fr_yaw + s.act_yaw - s.fr_turn, h = (float)s.fr_field_h;
+    float margin = fmaxf(0, fminf(0.4f, pc_action_camera_margin));
+    action_frame_lens lens = action_frame_axes(yaw, s.fr_pitch, h, half_width(), HALF_HEIGHT, margin);
+    float far = pc_action_camera_size > 0.001f && stand > 0 ? stand * h / (pc_action_camera_size * 2 * HALF_HEIGHT) : 1e9f;
+    float distance = s.fr_own ? s.fr_player * s.act_zoom : s.fr_moved ? s.fr_player / placed_zoom() : s.fr_to[3];
+    float range = fmaxf(FAR_RANGE, distance), most = range;
+    if (s.fr_own)
+        far = 1e9f, most = distance;
+    action_frame_view v;
+    s.fr_walled = 0;
+    for (int tries = 0; tries < 4; tries++) {
+        v = action_frame_solve(&lens, s.fr_to, distance, far, most, range, boxes, count);
+        if (s.fr_own)
+            v.distance = distance;
+        if (!pc_camera_stick_collision || v.distance <= s.fr_base + 1)
+            break;
+        /* The follow camera's arm: past the game's own distance it stops before a surface. */
+        const float gap = 64;
+        float dir[3] = { -lens.away[0], -lens.away[1], -lens.away[2] };
+        float hit = free_arm_hit(v.look, dir, s.fr_base, v.distance + gap);
+        float limit = hit > 0 ? fmaxf(s.fr_base, hit - gap) : v.distance;
+        if (limit >= v.distance - 0.5f)
+            break;
+        most = limit, s.fr_walled = 1;
+        if (s.fr_own)
+            break; /* (the arm drawn stops it: frame_view) */
+    }
+    /* Not everyone fits (a wall behind the camera): without the margin more of them may. */
+    s.fr_tight = v.framed < count && margin > 0;
+    if (s.fr_tight) {
+        lens = action_frame_axes(yaw, s.fr_pitch, h, half_width(), HALF_HEIGHT, 0);
+        v = action_frame_solve(&lens, s.fr_to, distance, far, most, range, boxes, count);
+        if (s.fr_own)
+            v.distance = distance;
+    }
+    float to[4] = { v.look[0], v.look[1], v.look[2], v.distance }, change = 0;
+    for (int k = 0; k < 4; k++)
+        change = fmaxf(change, fabsf(to[k] - s.fr_to[k]));
+    s.fr_far = far, s.fr_fit = v.fit, s.fr_framed = v.framed, s.fr_bodies = count;
+    s.fr_solves++;
+    s.fr_moved = 0;
+    if (begin)
+        s.fr_still = change < 0.01f;
+    if (change < (begin ? 0.01f : 4)) /* nothing better than where it is */
+        return;
+    if (!begin)
+        s.fr_again++;
+    memcpy(s.fr_from, s.fr_at, sizeof s.fr_from);
+    memcpy(s.fr_to, to, sizeof s.fr_to);
+    s.fr_progress = 0;
+}
+
+/* Whether a body drawn now is out of the picture the framing heads for (half the margin is the slack). Someone it could not hold when it
+ * was solved is no reason to solve it again: only those it holds, or someone new. */
+static int frame_lost(const drawn_body* bodies, int count)
+{
+    if (count > s.fr_bodies)
+        return 1;
+    if (s.fr_framed > 0 && s.fr_framed < count)
+        count = s.fr_framed;
+    float margin = s.fr_tight ? 0 : fmaxf(0, fminf(0.4f, pc_action_camera_margin)) / 2;
+    action_frame_lens lens = action_frame_axes(s.fr_yaw + s.act_yaw - s.fr_turn, s.fr_pitch, (float)s.fr_field_h, half_width(), HALF_HEIGHT, margin);
+    action_frame_reach r = action_frame_none();
+    for (int i = 0; i < count; i++) {
+        for (int p = 0; p < bodies[i].body.points; p++) {
+            float at[3];
+            for (int k = 0; k < 3; k++)
+                at[k] = bodies[i].feet[k] + bodies[i].body.point[p][k];
+            action_frame_add(&r, &lens, s.fr_to, at);
+        }
+        action_frame_add(&r, &lens, s.fr_to, bodies[i].feet);
+    }
+    return action_frame_need(&r) > s.fr_to[3];
+}
+
+/* An effect's script has the game's camera: from its first move until that camera is back where it was. */
+static int scripted_shot(int action, int game[2][3])
+{
+    int moving = &vs_effects_cameraInterpolationMode && vs_effects_cameraInterpolationMode != 0;
+    int own[2][3];
+    memcpy(own, game, sizeof own);
+    if (&vs_effects_effectCamera && &vs_effects_enabledShakeChannels && vs_effects_enabledShakeChannels) { /* (without the shake) */
+        memcpy(own[0], vs_effects_effectCamera.position, sizeof own[0]);
+        memcpy(own[1], vs_effects_effectCamera.look_at, sizeof own[1]);
+    }
+    if (!action) {
+        s.fr_away = 0;
+    } else if (moving) {
+        s.fr_away = 1;
+    } else if (s.fr_away) {
+        float gap = 0;
+        for (int p = 0; p < 2; p++)
+            for (int k = 0; k < 3; k++)
+                gap = fmaxf(gap, fabsf((float)own[p][k] - (float)s.fr_home[p][k]) / 4096);
+        s.fr_away = gap > 32;
+    }
+    if (!s.fr_away)
+        memcpy(s.fr_home, own, sizeof s.fr_home);
+    return s.fr_away && pc_action_camera_effects;
+}
+static int shot_shown(void) { return s.fr_away && (pc_action_camera_effects || pc_action_camera == PC_ACTION_CAMERA_ORIGINAL); }
+
+static void frame_step(int action, unsigned t, int game[2][3], const int* position, const int* look_at)
+{
+    unsigned gap = s.fr_seen ? t - s.fr_vsync : 1;
+    s.fr_seen = 1, s.fr_vsync = t;
+    float dt = pc_clock_seconds_f((float)(gap < 1 ? 1 : gap > 8 ? 2 : gap));
+    float share = pc_action_camera_ease > 0.001f ? dt / pc_action_camera_ease : 1;
+    int scripted = s.fr_script;
+    int wanted = action && pc_action_camera == PC_ACTION_CAMERA_STAYS;
+    if (!action) { /* the player's view, for the next action */
+        double d = 0;
+        for (int k = 0; k < 3; k++)
+            d += ((double)game[0][k] - game[1][k]) * ((double)game[0][k] - game[1][k]);
+        s.fr_player = (float)(sqrt(d) / 4096);
+        s.fr_base = s.fr_player / placed_zoom();
+        s.fr_field_h = game_lens();
+        s.fr_own = 0;
+    }
+    if (event_owned() || first_person()) { /* their own views, at once */
+        frame_drop();
+        return;
+    }
+    if (wanted && !s.fr_on) { /* an action begins: from the view last drawn */
+        int fresh = s.last_valid && t - s.last_vsync <= 8;
+        const int *p = fresh ? s.last_position : position, *l = fresh ? s.last_look : look_at;
+        double d[3];
+        for (int k = 0; k < 3; k++)
+            d[k] = ((double)p[k] - l[k]) / 4096, s.fr_to[k] = (float)(l[k] / 4096.0);
+        s.fr_to[3] = (float)sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        s.fr_yaw = (float)atan2(d[0], d[2]), s.fr_pitch = (float)atan2(d[1], sqrt(d[0] * d[0] + d[2] * d[2]));
+        s.fr_turn = s.act_yaw;
+        if (s.fr_player <= 1)
+            s.fr_player = s.fr_to[3], s.fr_base = s.fr_to[3] / placed_zoom();
+        if (s.fr_field_h <= 0)
+            s.fr_field_h = 0x200;
+        memcpy(s.fr_at, s.fr_to, sizeof s.fr_at);
+        memcpy(s.fr_from, s.fr_to, sizeof s.fr_from);
+        s.fr_progress = 1, s.fr_arm = 0, s.fr_moved = 0, s.fr_solved = 0, s.fr_solves = s.fr_again = 0, s.fr_still = 1, s.fr_bodies = s.fr_framed = 0;
+        s.fr_on = 1;
+        s.fr_weight = s.fr_weight_from = s.fr_weight_to = 1, s.fr_weight_progress = 1;
+    }
+    if (s.fr_on)
+        weight_to(wanted && !scripted ? 1 : 0);
+    if (wanted) {
+        static drawn_body bodies[ACTION_FRAME_BODIES];
+        int count = action_bodies(bodies), first = !s.fr_solved;
+        if (count > 0) {
+            /* (a chained action keeps the framing unless someone new is not in it) */
+            if (first || s.fr_moved || (!scripted && frame_lost(bodies, count)))
+                frame_solve(bodies, count, first);
+            s.fr_solved = 1;
+        }
+    }
+    if (s.fr_progress < 1) {
+        s.fr_progress = fminf(1, s.fr_progress + share);
+        float k = ease01(s.fr_progress);
+        for (int i = 0; i < 4; i++)
+            s.fr_at[i] = s.fr_progress >= 1 ? s.fr_to[i] : s.fr_from[i] + (s.fr_to[i] - s.fr_from[i]) * k;
+    }
+    if (wanted && s.fr_own) /* the stick's zoom: his distance, at once */
+        s.fr_at[3] = s.fr_from[3] = s.fr_to[3] = s.fr_player * s.act_zoom;
+    if (s.fr_weight_progress < 1) {
+        s.fr_weight_progress = fminf(1, s.fr_weight_progress + share);
+        s.fr_weight = s.fr_weight_progress >= 1 ? s.fr_weight_to
+                                                : s.fr_weight_from + (s.fr_weight_to - s.fr_weight_from) * ease01(s.fr_weight_progress);
+    }
+    if (s.fr_weight <= 0 && !wanted)
+        s.fr_on = 0;
+}
+
+/* The framed view over the one given (the game's, with the stick's orbit): 1 when drawn. */
+static int frame_view(int action, unsigned t, int game[2][3], int* position, int* look_at)
+{
+    int step = !s.fr_seen || t != s.fr_vsync;
+    if (step)
+        frame_step(action, t, game, position, look_at);
+    if (!s.fr_on || s.fr_weight <= 0)
+        return 0;
+    float yaw = s.fr_yaw + s.act_yaw - s.fr_turn, pitch = s.fr_pitch;
+    if (!action) /* (the follow camera has taken the turn over, or eases it back: the view held keeps its own) */
+        yaw = s.fr_yaw;
+    else if (step && s.fr_weight_to >= 1)
+        s.fr_yaw = remainderf(yaw, 2 * PI), s.fr_turn = s.act_yaw;
+    double dir[3] = { sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch) };
+    float distance = s.fr_at[3];
+    /* Turned or zoomed by the stick, the arm stops before a surface as the follow camera's (stick_view). */
+    if (pc_camera_stick_collision && distance > s.fr_base + 1 && (s.fr_own || s.act_yaw != 0)) {
+        const float gap = 64;
+        float unit[3] = { (float)dir[0], (float)dir[1], (float)dir[2] };
+        float hit = free_arm_hit(s.fr_at, unit, s.fr_base, distance + gap);
+        float limit = hit > 0 ? fminf(distance, fmaxf(s.fr_base, hit - gap)) : distance;
+        if (s.fr_arm <= 0 || limit < s.fr_arm)
+            s.fr_arm = limit;
+        else if (step)
+            s.fr_arm = fminf(limit, s.fr_arm + 1500 / (float)pc_clock_field_rate());
+        distance = fminf(distance, s.fr_arm);
+    } else {
+        s.fr_arm = 0;
+    }
+    /* The effects' shake, along this view's own axes (vs_effects_applyEffectCamera's offsets). */
+    double shake[3] = { 0, 0, 0 };
+    if (&vs_effects_effectCamera && &vs_effects_enabledShakeChannels && vs_effects_enabledShakeChannels) {
+        const effect_camera* e = &vs_effects_effectCamera;
+        double flat = -sin(pitch) * e->shake_vertical - cos(pitch) * e->shake_depth;
+        shake[0] = cos(yaw) * e->shake_lateral + sin(yaw) * flat;
+        shake[1] = cos(pitch) * e->shake_vertical - sin(pitch) * e->shake_depth;
+        shake[2] = -sin(yaw) * e->shake_lateral + cos(yaw) * flat;
+    }
+    double w = s.fr_weight, look[3], arm[3];
+    for (int k = 0; k < 3; k++) {
+        s.fr_shake[k] = (float)(shake[k] / 4096);
+        look[k] = look_at[k] + w * (s.fr_at[k] * 4096.0 + shake[k] - look_at[k]);
+    }
+    if (w >= 1) {
+        for (int k = 0; k < 3; k++)
+            arm[k] = dir[k] * distance * 4096;
+    } else { /* between the two: their directions and distances, not a line that cuts across */
+        double g[3] = { (double)position[0] - look_at[0], (double)position[1] - look_at[1], (double)position[2] - look_at[2] };
+        double flat = sqrt(g[0] * g[0] + g[2] * g[2]), length = sqrt(flat * flat + g[1] * g[1]);
+        double gy = atan2(g[0], g[2]), gp = atan2(g[1], flat);
+        double y = gy + w * remainder(yaw - gy, 2 * PI), p = gp + w * (pitch - gp), d = length + w * (distance * 4096.0 - length);
+        arm[0] = sin(y) * cos(p) * d, arm[1] = sin(p) * d, arm[2] = cos(y) * cos(p) * d;
+    }
+    for (int k = 0; k < 3; k++) {
+        look_at[k] = (int)lrint(look[k]);
+        position[k] = (int)lrint(look[k] + arm[k]);
+    }
+    double gx = (double)game[0][0] - game[1][0], gz = (double)game[0][2] - game[1][2];
+    s.fr_view_yaw = (float)remainder(atan2(arm[0], arm[2]) - atan2(gx, gz), 2 * PI); /* from the game's own view */
+    return 1;
+}
+
+/* The original framing's floor: how far the player's zoom in is let out so both are in the picture under the game's lens
+ * and look-at, at most to the game's own distance. */
+static void floor_step(int action, unsigned t, const int* position, const int* look_at)
+{
+    unsigned gap = t - s.floor_vsync;
+    s.floor_vsync = t;
+    float dt = pc_clock_seconds_f((float)(gap < 1 ? 1 : gap > 8 ? 2 : gap)), most = placed_zoom() < 1 ? 1 / placed_zoom() : 1, to = 1;
+    int moved = 0;
+    for (int k = 0; k < 3; k++) {
+        moved |= abs(look_at[k] - s.floor_look[k]) > 4 * 4096;
+        s.floor_look[k] = look_at[k];
+    }
+    int shown = action && shot_shown();
+    if (shown && !s.shot && !s.fr_own) {
+        s.shot = 1, s.shot_zoom = 1;
+        memcpy(s.shot_home, s.fr_home, sizeof s.shot_home);
+    } else if (s.shot && !shown && s.floor_at == 1) {
+        s.shot = 0;
+    }
+    if (shown && s.shot) {
+        to = most; /* the effect's own shot moves all the while: from the game's own distance, as it was made */
+    } else if (action && pc_action_camera == PC_ACTION_CAMERA_ORIGINAL && !s.fr_own && s.act_zoom == 1 && most > 1) {
+        to = fminf(s.floor_to, most);
+        static drawn_body bodies[ACTION_FRAME_BODIES];
+        int count = moved ? 0 : action_bodies(bodies); /* (once the game's look-at is there) */
+        if (count > 0) {
+            double d[3], length;
+            float look[3];
+            for (int k = 0; k < 3; k++)
+                d[k] = ((double)position[k] - look_at[k]) / 4096, look[k] = (float)(look_at[k] / 4096.0);
+            length = sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+            int h = game_lens(); /* (once it widens it goes on to 0x300: handle_combat_camera_zoom.zig) */
+            action_frame_lens lens = action_frame_axes((float)atan2(d[0], d[2]) + s.act_yaw, (float)atan2(d[1], sqrt(d[0] * d[0] + d[2] * d[2])),
+                (float)(h > s.fr_field_h ? (h > 0x300 ? h : 0x300) : h), half_width(), HALF_HEIGHT, 0);
+            action_frame_reach r = action_frame_none();
+            for (int i = 0; i < count; i++) {
+                action_frame_box box = body_box(&bodies[i], pc_action_camera_room);
+                action_frame_add_box(&r, &lens, look, &box);
+            }
+            if (length > 1)
+                to = fminf(most, fmaxf(to, action_frame_need(&r) / (float)length));
+        }
+    }
+    if (s.shot && !shown && action && s.fr_on && s.fr_weight < 1)
+        to = s.floor_to; /* the framed view eases back over the shot: let out until it covers it */
+    if (to != s.floor_to)
+        s.floor_from = s.floor_at, s.floor_to = to, s.floor_progress = 0;
+    if (s.fr_on && s.fr_weight >= 1) /* not in sight: at once, and the framed view's easing is the only one */
+        s.floor_at = s.floor_from = s.floor_to, s.floor_progress = 1;
+    if (s.floor_progress < 1) {
+        s.floor_progress = pc_action_camera_ease > 0.001f ? fminf(1, s.floor_progress + dt / pc_action_camera_ease) : 1;
+        s.floor_at = s.floor_progress >= 1 ? s.floor_to : s.floor_from + (s.floor_to - s.floor_from) * ease01(s.floor_progress);
+    }
+}
+
+int pc_camera_stick_view(int action, int* position, int* look_at)
+{
+    unsigned t = now();
+    if (!action)
+        blow_ends();
+    event_track(t);
+    if ((eye.engaged || s.ey_w > 0) && (!s.ey_seen || t != s.ey_vsync))
+        eye_step(t);
+    if (s.ey_weight > 0) { /* the eye view replaces the game's camera (an action's too): no free view */
+        s.act_drawn = 0;
+        frame_drop();
+        return eye_view(position, look_at);
+    }
+    int step = !s.act_seen || t != s.act_vsync;
+    if (step)
+        action_step(action, t);
+    int game[2][3];
+    memcpy(game[0], position, sizeof game[0]);
+    memcpy(game[1], look_at, sizeof game[1]);
+    if (step) {
+        s.fr_script = scripted_shot(action, game);
+        floor_step(action, t, position, look_at);
+    }
+    int carried = shot_view(position);
+    s.act_drawn = stick_view(position, look_at) | carried;
+    s.fr_view_yaw = s.act_yaw;
+    if (carried)
+        s.fr_view_yaw = (float)remainder(atan2((double)position[0] - look_at[0], (double)position[2] - look_at[2])
+            - atan2((double)game[0][0] - game[1][0], (double)game[0][2] - game[1][2]), 2 * PI);
+    s.act_drawn |= frame_view(action, t, game, position, look_at);
+    memcpy(s.last_position, position, sizeof s.last_position);
+    memcpy(s.last_look, look_at, sizeof s.last_look);
+    s.last_vsync = t, s.last_valid = 1;
+    return s.act_drawn;
+}
+
 void pc_camera_stick_keep_game_view(const void* game, const void* drawn)
 {
     game_view_valid = game != NULL && drawn != NULL;
@@ -1433,7 +2089,7 @@ int pc_camera_stick_to_drawn(const void* in, void* out, const void* current)
     *b = o;
     return 1;
 }
-int pc_camera_stick_view_yaw(void) { return game_view_valid ? (int)lrintf(s.act_yaw * (4096.0f / (2 * PI))) : 0; }
+int pc_camera_stick_view_yaw(void) { return game_view_valid ? (int)lrintf(s.fr_view_yaw * (4096.0f / (2 * PI))) : 0; }
 
 int pc_camera_stick_json(char* out, int size)
 {
@@ -1452,7 +2108,12 @@ int pc_camera_stick_json(char* out, int size)
         "\"action_release\":%g,"
         "\"event\":{\"owned\":%d,\"steps\":%d},"
         "\"action\":{\"yaw\":%g,\"zoom\":%g,\"drawn\":%d,\"releasing\":%d,\"arm\":%g,\"hit\":%g,\"handovers\":%d,"
-        "\"releases\":%d,\"steps\":%d,\"vsyncs_since_action\":%u}}",
+        "\"releases\":%d,\"steps\":%d,\"vsyncs_since_action\":%u,\"floor\":%g,"
+        "\"frame\":{\"on\":%d,\"weight\":%g,\"look\":[%g,%g,%g],\"distance\":%g,\"to\":[%g,%g,%g,%g],\"progress\":%g,\"player\":%g,"
+        "\"base\":%g,\"far\":%g,\"fit\":%g,\"bodies\":%d,\"framed\":%d,\"solves\":%d,\"again\":%d,\"still\":%d,\"own\":%d,"
+        "\"walled\":%d,\"away\":%d,\"shake\":[%g,%g,%g],\"lens\":%d}},"
+        "\"action_camera\":%d,\"action_camera_margin\":%g,\"action_camera_size\":%g,\"action_camera_ease\":%g,"
+        "\"action_camera_room\":%g,\"action_camera_effects\":%d}",
         pc_camera_stick, pc_camera_stick_speed, pc_camera_stick_deadzone, pc_camera_stick_curve,
         pc_camera_stick_invert_x, pc_camera_stick_invert_y, pc_camera_stick_zoom, pc_camera_stick_zoom_speed,
         pc_camera_stick_zoom_min, pc_camera_stick_zoom_max, pc_camera_stick_zoom_pitch, pc_camera_stick_collision,
@@ -1464,5 +2125,9 @@ int pc_camera_stick_json(char* out, int size)
         s.menu_context ? s.menu_context : "null", s.menu_context ? "\"" : "", s.menu_allowed, s.menu_ticks,
         s.menu_places, s.menu_ticks ? t - s.menu_vsync : 0, pc_camera_stick_action_release,
         event_owned(), s.ev_steps, s.act_yaw * (180 / PI), s.act_zoom, s.act_drawn, s.act_releasing, s.act_arm, s.act_hit, s.act_handovers,
-        s.act_releases, s.act_steps, s.act_last ? t - s.act_last : 0);
+        s.act_releases, s.act_steps, s.act_last ? t - s.act_last : 0, s.floor_at, s.fr_on, s.fr_weight, s.fr_at[0], s.fr_at[1], s.fr_at[2],
+        s.fr_at[3], s.fr_to[0], s.fr_to[1], s.fr_to[2], s.fr_to[3], s.fr_progress, s.fr_player, s.fr_base, s.fr_far, s.fr_fit, s.fr_bodies, s.fr_framed,
+        s.fr_solves, s.fr_again, s.fr_still, s.fr_own, s.fr_walled, s.fr_away, s.fr_shake[0], s.fr_shake[1], s.fr_shake[2],
+        pc_camera_lens_h(game_lens()), pc_action_camera, pc_action_camera_margin, pc_action_camera_size, pc_action_camera_ease,
+        pc_action_camera_room, pc_action_camera_effects);
 }
