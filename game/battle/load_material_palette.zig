@@ -2,12 +2,13 @@
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_30DB0");
+const weapon_records = @import("weapon_records.zig");
 const c = @import("c_30DB0");
 
 /// orig: _loadMaterialPalette (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c)
 /// Sets a weapon model's material and copies its palette into the model's CLUT slot.
 pub fn loadMaterialPalette(index: c_int, material: c_int) callconv(.c) void {
-    const model = psx.at(v.g.vs_battle_wepModels(), index).*.?;
+    const model = weapon_records.at(v.g.vs_battle_wepModels(), index).?;
 
     var offset: c_int = 32;
     psx.setBits(model, "material", psx.conv(u4, material));

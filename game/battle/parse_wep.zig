@@ -22,6 +22,8 @@ pub fn parseWep(object: *v.vs_battle_objectData) callconv(.c) c_int {
     const memcpy = @extern(Memcpy, .{ .name = "memcpy" });
     const memset = @extern(Memset, .{ .name = "memset" });
     const models = v.g.vs_battle_wepModels();
+    // ROOD_PC: a weapon's load into a record past the table (an actor past slot 9: weapon_records.zig) would write the next block's words
+    if (c.pc_table_index_ok("vs_battle_wepModels", object.index, models.len, "a weapon model's record (an actor slot's two)", @intCast(@as(u8, @bitCast(object.index))), 0) == 0) return -2;
     var model = psx.at(models, object.index).*;
     const payload = object_payload.of(object);
 

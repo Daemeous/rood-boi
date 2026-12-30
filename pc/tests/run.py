@@ -926,6 +926,9 @@ def suites(args, mode="egl"):
         *([Suite("image_digest_smoke", [PY, str(TESTS / "image_digest_smoke.py"), "--card", str(args.save)], 600,
                  note="the texture memory's digest by name takes the placed images at each hash: equal states agree whenever the first hash ran; a freed image's word is in a digest")]
           if args.save.exists() else []),
+        *([Suite("weapon_records_smoke", [PY, str(TESTS / "weapon_records_smoke.py"), "--card", str(args.save)], 600,
+                 note="an actor past slot 9 has no weapon records: a two-part enemy's second part in 12 or 13 leaves records 0-3 as they were")]
+          if args.save.exists() else []),
         *([Suite("texture_slots_smoke", [PY, str(TESTS / "texture_slots_smoke.py"), "--card", str(args.save)], 600,
                  note="T5 A7-3: a 2-slot texture never goes over a held 1-slot one, and the slot-20 fallback stays while an actor shares it; every enemy parsed with its own texels"),
            Suite("texture_slots_effects_smoke", [PY, str(TESTS / "texture_slots_smoke.py"), "--card", str(args.save), "--cases", "parks,moves,effects-free,effects-full"], 900,

@@ -35,6 +35,7 @@ extern void pc_action_start_actor(int actor, int action, int entry); /* 146C.c: 
 extern int pc_action_actor_entry(int actor, int action, int* carried); /* 146C.c: the entry of the actor's ability table it starts from */
 extern void* vs_battle_actors[16];
 extern void* vs_battle_wepModels[20]; /* two slots per actor, the first its weapon's model */
+#include "weapon_records.h" /* (an actor past slot 9 has none) */
 
 /* dev_rpc.c */
 extern int pc_action_host_armed(void);
@@ -70,7 +71,7 @@ const char* pc_action_actor_refusal(int actor, int action, int* carried)
         return "no actor in that slot";
     if (pc_action_actor_entry(actor, action, carried) < 0)
         return "the actor carries no such ability and has no entry without its own sequence to start it from";
-    if (!*carried && pc_action_kind(action) >> 4 == BREAK_ART_TYPE && !vs_battle_wepModels[actor * 2])
+    if (!*carried && pc_action_kind(action) >> 4 == BREAK_ART_TYPE && !PC_WEAPON_RECORD(actor * 2))
         return "a break art for an actor with no weapon model: its trail follows the weapon's bones";
     return NULL;
 }

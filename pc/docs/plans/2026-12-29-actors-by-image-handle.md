@@ -69,6 +69,15 @@ in the space (pinned).
   written both in the space (as now) and to a host twin, and lists resolve the slots to the twin. Pool: measured with a full fight
   plus effect 272, and `fills_refused` must stay 0. Check: golden frames, the fight lane and `build_compare --present` at 0 differing
   frames, `tex_resources_smoke` `tex_unresolved` 0, `material_migration_check` keys equal.
+  - Found on the way, fixed before S2 (the original's mistake): an actor's two weapon model records are
+    `vs_battle_wepModels[slot * 2]` and the next, a table of 20 for actors 0-9. An actor in slots 10-16 read past it, on the PS1 into
+    `vs_content_lastAssetRequestType` and `vs_field_gimmickInstances`, here into `vs_actors_sharedSequenceData` and the actor records,
+    and set its weapon flags there: a two-part enemy's second part in slot 13 set the weapons' "shown" bit in records 2 and 3 (record
+    3's texture slot count one more, which its release took as one slot too many), one in slot 12 in Ashley's records 0 and 1. The
+    disc's rooms never put an actor with a record past slot 9 (enemies 2-9, second parts at most 9, script actors 2-9, and the room
+    objects in 10-15 are gimmicks with no actor record); the training spawn could. Every index into the table goes through
+    `game/battle/weapon_records.zig` (C: `pc/src/weapon_records.h`), none past it; a weapon's load into a record past it faults by
+    name (`parse_wep.zig`), and the training spawn takes an armed enemy in slots 1-9 only (`weapon_records_smoke.py`).
 - **S3 Rays and readers by image.** BVH and `ray_res` image entries, the emissive index sets, and inspect picks. Check: PTGI paired
   frames within the old path's own noise; `tex_resources_smoke` with GI on; the emissive suites.
 - **S4 Moves into the twin.** Moves and the patch write the twin (host copies), and the atlas motion uses image boxes. Check: the

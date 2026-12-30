@@ -3,6 +3,7 @@
 const fixed_angle = @import("common").fixed_angle;
 const psx = @import("common").psx;
 const v = @import("views_40564");
+const weapon_records = @import("weapon_records.zig");
 const c = @import("c_40564");
 
 /// An object's stats block (a.unk5EC) up to the one field read here: how far its fade-out slide goes.
@@ -201,7 +202,7 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
                 if ((psx.bitsAt(u32, &a._bits_unk8_0, 0).* & 0x80) != 0) {
                     var_s0 = 0;
                     while (true) {
-                        weapon0 = psx.at(v.g.vs_battle_wepModels(), @as(c_int, a.slot) *% 2 +% var_s0).*;
+                        weapon0 = weapon_records.of(v.g.vs_battle_wepModels(), a.slot, var_s0);
                         if (weapon0) |w| {
                             reference = &w.workingPalette;
                             var_s3 |= c.vs_actors_applyPaletteTransition(&w.uploadPalette, @as(c_int, w.nClutColors), var_s4, var_s2, reference);
@@ -216,7 +217,7 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
                     var_s0 = 0;
                     if ((psx.bitsAt(u32, &a._bits_unk8_0, 0).* & 0x80) != 0) {
                         while (true) {
-                            weapon0 = psx.at(v.g.vs_battle_wepModels(), @as(c_int, a.slot) *% 2 +% var_s0).*;
+                            weapon0 = weapon_records.of(v.g.vs_battle_wepModels(), a.slot, var_s0);
                             if (weapon0) |w| {
                                 reference = &w.workingPalette;
                                 _ = c.vs_actors_applyPaletteTransition(&w.uploadPalette, @as(c_int, w.nClutColors), var_s4, 2, reference);
@@ -238,7 +239,7 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
                     var_s0 = 0;
                     var clutOffset: c_int = 0xA0;
                     while (true) {
-                        weapon0 = psx.at(v.g.vs_battle_wepModels(), @as(c_int, a.slot) *% 2 +% var_s0).*;
+                        weapon0 = weapon_records.of(v.g.vs_battle_wepModels(), a.slot, var_s0);
                         if (weapon0) |w| {
                             psx.setBits(w, "ownerMotionState", psx.getBits(a, "unk9_0"));
                             c.vs_main_loadClut(&w.uploadPalette, @as(c_uint, a.slot) +% 4, psx.conv(c_uint, clutOffset), @as(c_uint, w.nClutColors));
@@ -271,7 +272,7 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
                     var_s0 = 0;
                     if ((temp_v1_3 & 0x80) != 0) {
                         while (true) {
-                            weapon0 = psx.at(v.g.vs_battle_wepModels(), @as(c_int, a.slot) *% 2 +% var_s0).*;
+                            weapon0 = weapon_records.of(v.g.vs_battle_wepModels(), a.slot, var_s0);
                             if (weapon0) |w| {
                                 psx.setBits(w, "ownerMotionState", psx.getBits(a, "unk9_0"));
                             }

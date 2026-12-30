@@ -1,6 +1,7 @@
 //! Weapon draw and sheathe for a battle entity (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c).
 const psx = @import("common").psx;
 const v = @import("views_30DB0");
+const weapon_records = @import("weapon_records.zig");
 const c = @import("c_30DB0");
 
 /// orig: vs_actors_setActorWeaponDrawn (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c)
@@ -12,7 +13,7 @@ pub fn vs_actors_setActorWeaponDrawn(arg0: c_int, arg1: c_int, arg2: c_int) call
         psx.setBits(&entity.instance, "weaponDrawn", psx.conv(u1, arg1));
         var i: c_int = 0;
         while (i < 2) : (i += 1) {
-            const model = psx.at(v.g.vs_battle_wepModels(), arg0 *% 2 +% i).* orelse continue;
+            const model = weapon_records.of(v.g.vs_battle_wepModels(), arg0, i) orelse continue;
             if (arg1 != 0) {
                 model.scale = 0x40;
                 model.scaleTarget = 0x40;

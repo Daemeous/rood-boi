@@ -2,6 +2,7 @@
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_30DB0");
+const weapon_records = @import("weapon_records.zig");
 
 /// orig: vs_actors_actorStateFlags (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c)
 /// Packs the state flags of actor `actorId` into vs_actors_stateFlagsScratch and returns them; a slot with no actor record uses its slot record.
@@ -29,11 +30,10 @@ pub fn vs_actors_actorStateFlags(actorId: c_int) callconv(.c) c_uint {
         if (psx.getBits(a, "attachedChildCount") != 0) out.* |= 0x200;
         if (a.instance.attachParent != 0xFF) out.* |= 0x400;
 
-        // Weapon model slots: the C indexes past the 20-entry array for large unkF; psx.at keeps that.
-        const wepIndex: c_int = @as(c_int, a.instance.slot) *% 2;
-        const wep0 = psx.at(v.g.vs_battle_wepModels(), wepIndex).*;
+        // Weapon model slots: the C read past the 20-entry array for a slot past 9 (weapon_records.zig: none there).
+        const wep0 = weapon_records.of(v.g.vs_battle_wepModels(), a.instance.slot, 0);
         if (wep0 != null and psx.getBits(wep0.?, "shown") != 0) out.* |= 0x800;
-        const wep1 = psx.at(v.g.vs_battle_wepModels(), wepIndex +% 1).*;
+        const wep1 = weapon_records.of(v.g.vs_battle_wepModels(), a.instance.slot, 1);
         if (wep1 != null and psx.getBits(wep1.?, "shown") != 0) out.* |= 0x1000;
 
         // Guest word at &commonEntryCount - 2 ints, i.e. byte offset 0x5AC.

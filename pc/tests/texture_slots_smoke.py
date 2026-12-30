@@ -162,9 +162,13 @@ def main():
             reply = game.call("texmem", x=e["x"], y=e["y"], w=e["w"], h=e["h"])
             return reply.get("words") or reply.get("hex")
 
+        armed = set()  # (the armed entries: from the table, below)
+
         def spawn(entry):
-            # (the RPC's own choice is slots 2-9; the room's benched enemies may hold them: then the first free of 10-15)
-            free = [s for s in range(2, 16) if not val(f"vs_battle_actors[{s}]") and not val(f"vs_actors_actorRecords[{s}]")]
+            # (an armed enemy in 2-9, the slots with weapon records (game/battle/weapon_records.zig); another in the first free of 10-15,
+            # leaving 2-9 to the armed, else of 2-9)
+            slots = range(2, 10) if entry in armed else [*range(10, 16), *range(2, 10)]
+            free = [s for s in slots if not val(f"vs_battle_actors[{s}]") and not val(f"vs_actors_actorRecords[{s}]")]
             if not free:
                 return None
             game.call("spawn_enemy", entry=entry, passive=True, slot=free[0])
@@ -952,6 +956,7 @@ def main():
 
         check(warp(game, *ROOM), f"the scene: zone {ROOM[0]} room {ROOM[1]}, no enemies")
         table = game.call("spawn_enemy", action="table")["table"]
+        armed.update(e["entry"] for e in table if e.get("armed"))
         counts = texture_slot_counts(table)
         names = {e["entry"]: e["name"] for e in table}
         one = [e for e, n in counts.items() if n == 1]

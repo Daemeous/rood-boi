@@ -4,6 +4,7 @@ const psx = @import("common").psx;
 const pad = @import("common").pad;
 const gte = @import("common").gte;
 const v = @import("views_38C1C");
+const weapon_records = @import("weapon_records.zig");
 const c = @import("c_38C1C");
 
 const WeaponBoneTransforms = extern struct {
@@ -25,7 +26,7 @@ pub fn boneViewMatrix(actorId: c_int, bone: c_int, _: ?*v.MATRIX) callconv(.c) ?
 
     if (actor) |a| {
         if ((bone & 0xF0) == 0x40) {
-            const weapon = psx.at(v.g.vs_battle_wepModels(), actorId *% 2).* orelse return null;
+            const weapon = weapon_records.of(v.g.vs_battle_wepModels(), actorId, 0) orelse return null;
             const transforms: *align(1) const WeaponBoneTransforms = @ptrCast(weapon);
             scratch.matrix = psx.at(&transforms.boneWorldMatrices, bone -% 63).*;
         } else if (bone == 255) {

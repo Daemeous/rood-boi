@@ -313,8 +313,8 @@ int pc_enemy_spawn_json(int with_table, char* out, int size)
                 t->zud, t->zone, t->record, t->kind, t->two_part, t->spawns, t->kill_flags[0], t->kill_flags[1]);
             if (t->ok)
                 n += snprintf(out + n, size - n,
-                    ",\"subtype\":%d,\"hp\":%d,\"mp\":%d,\"str\":%d,\"int\":%d,\"agl\":%d,\"class\":%d,\"limb_hp\":[%d,%d,%d,%d,%d,%d]",
-                    d->subType, d->hp, d->mp, d->strength, d->intelligence, d->agility, d->enemyClass, d->limbs[0].hp,
+                    ",\"armed\":%s,\"subtype\":%d,\"hp\":%d,\"mp\":%d,\"str\":%d,\"int\":%d,\"agl\":%d,\"class\":%d,\"limb_hp\":[%d,%d,%d,%d,%d,%d]",
+                    d->weapon.blade.wepId || d->shield.base.wepId ? "true" : "false", d->subType, d->hp, d->mp, d->strength, d->intelligence, d->agility, d->enemyClass, d->limbs[0].hp,
                     d->limbs[1].hp, d->limbs[2].hp, d->limbs[3].hp, d->limbs[4].hp, d->limbs[5].hp);
             else {
                 n += snprintf(out + n, size - n, ",\"why\":");
@@ -345,9 +345,14 @@ int pc_enemy_spawn_request(int entry, const int cell[2], const int place[2], int
     if (!vs_battle_actors[0] || !ashley || _zoneContext.tileColumns <= 0)
         return snprintf(why, size, "no room with Ashley in it"), 0;
     int two = table[entry].two_part;
+    const vs_battle_charInitData* armed = (const vs_battle_charInitData*)table[entry].data;
     if (slot) {
         if (slot < 1 || slot > (two ? 11 : 15) || !slot_free(slot) || (two && !slot_free(slot + 4)))
             return snprintf(why, size, "slot %d is not free%s", slot, two ? " (with slot + 4: a two-part enemy)" : ""), 0;
+        /* (the weapon model records are two for each of actors 0-9: game/battle/weapon_records.zig) */
+        if (slot >= 10 && !two && (armed->weapon.blade.wepId || armed->shield.base.wepId))
+            return snprintf(why, size, "%s carries a weapon or shield, and only slots 1 to 9 can hold one: pick a slot from 1 to 9",
+                       table[entry].name), 0;
     } else {
         for (int j = 2; j < 10 && !slot; j++)
             if (slot_free(j) && (!two || slot_free(j + 4)))

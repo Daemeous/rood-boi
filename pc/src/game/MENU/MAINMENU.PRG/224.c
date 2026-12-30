@@ -6,6 +6,7 @@
 #include "pc/src/game/BATTLE/BATTLE.PRG/44F14.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/4A0A8.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
+#include "pc/src/weapon_records.h"
 
 void vs_menu_frameworkLoadActorPreview(int arg0)
 {
@@ -57,8 +58,7 @@ void vs_menu_frameworkCloneActorPreview(int arg0)
     }
 
     for (i = 0; i < 2; ++i) {
-        vs_battle_wepModels_t* temp_s0 =
-            vs_battle_wepModels[(temp_s2->instance.slot * 2) + i];
+        vs_battle_wepModels_t* temp_s0 = PC_WEAPON_RECORD((temp_s2->instance.slot * 2) + i); /* (none past slot 9) */
         if (temp_s0 != 0) {
             temp_v0 = VS_HEAP_NEW(vs_battle_wepModels_t);
             sp10.dataType = 4;

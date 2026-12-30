@@ -2,6 +2,7 @@
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_30DB0");
+const weapon_records = @import("weapon_records.zig");
 const c = @import("c_30DB0");
 
 /// orig: vs_actors_setActorDisplayFlags (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c)
@@ -23,13 +24,13 @@ pub fn vs_actors_setActorDisplayFlags(actorId: c_int, arg1: c_int) callconv(.c) 
         psx.setBits(&t.instance, "freeze", psx.conv(u1, arg1 >> 2));
         psx.setBits(&t.instance, "soundEnabled", psx.conv(u1, arg1 >> 6));
 
-        const model0 = psx.at(v.g.vs_battle_wepModels(), actorId *% 2).*;
+        const model0 = weapon_records.of(v.g.vs_battle_wepModels(), actorId, 0);
         const new_var0: c_int = (arg1 >> 11) & 1;
         if (model0) |m| {
             psx.setBits(m, "shown", psx.conv(u1, new_var0));
         }
 
-        const model1 = psx.at(v.g.vs_battle_wepModels(), actorId *% 2 +% 1).*;
+        const model1 = weapon_records.of(v.g.vs_battle_wepModels(), actorId, 1);
         const new_var1: c_int = (arg1 >> 12) & 1;
         if (model1) |m| {
             psx.setBits(m, "shown", psx.conv(u1, new_var1));

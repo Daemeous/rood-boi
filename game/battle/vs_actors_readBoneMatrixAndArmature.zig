@@ -1,6 +1,7 @@
 //! Matrix and armature lookup for an actor part (pc/src/game/BATTLE/BATTLE.PRG/38C1C.c).
 const psx = @import("common").psx;
 const v = @import("views_38C1C");
+const weapon_records = @import("weapon_records.zig");
 const c = @import("c_38C1C");
 
 /// orig: vs_actors_readBoneMatrixAndArmature (pc/src/game/BATTLE/BATTLE.PRG/38C1C.c)
@@ -25,7 +26,7 @@ pub fn vs_actors_readBoneMatrixAndArmature(actorSlot: c_int, armatureIndex: c_in
     if (armatureIndex == 0xFF) {
         outArmature.* = 0;
     } else if ((armatureIndex & 0xF0) == 0x40) {
-        const model = psx.at(v.g.vs_battle_wepModels(), actorSlot *% 2).*;
+        const model = weapon_records.of(v.g.vs_battle_wepModels(), actorSlot, 0);
         if (model == null) return 0;
         const offsets: *v.vs_actors_ShpModel = @ptrCast(psx.get(model.?.offsets).?);
         outArmature.* = psx.at(&offsets.armatures, armatureIndex -% 0x3F).length;

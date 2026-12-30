@@ -2,6 +2,7 @@
 const psx = @import("common").psx;
 const gte = @import("common").gte;
 const v = @import("views_38C1C");
+const weapon_records = @import("weapon_records.zig");
 const c = @import("c_38C1C");
 
 /// orig: vs_actors_computeBoneEndpoint (pc/src/game/BATTLE/BATTLE.PRG/38C1C.c)
@@ -32,7 +33,7 @@ pub fn boneViewPoint(actorId: c_int, bone_in: c_int, result: [*c]c_ushort, endpo
     local.vy = 0;
     local.vz = 0;
     if ((bone & 0xF0) == 0x40) {
-        const weaponPtr = psx.at(v.g.vs_battle_wepModels(), actorId *% 2).*;
+        const weaponPtr = weapon_records.of(v.g.vs_battle_wepModels(), actorId, 0);
         bone = bone -% 0x3F;
         const weapon = weaponPtr orelse return -1;
         model = @ptrCast(weapon.offsets); // the weapon's header (null: none)

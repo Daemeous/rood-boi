@@ -1,14 +1,14 @@
 //! Releases weapon model slot `index`: its offsets block (unless another model shares it), its texture references, and the slot itself (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c).
 const psx = @import("common").psx;
 const v = @import("views_30DB0");
+const weapon_records = @import("weapon_records.zig");
 const c = @import("c_30DB0");
 const model_images = @import("model_images.zig");
 
 /// orig: vs_content_releaseWeaponModel (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c)
 /// Releases weapon model slot `index`; returns -1 if the slot is empty.
 pub fn vs_content_releaseWeaponModel(index: c_int) callconv(.c) c_int {
-    const slot = psx.at(v.g.vs_battle_wepModels(), index);
-    const model = slot.* orelse return -1;
+    const model = weapon_records.at(v.g.vs_battle_wepModels(), index) orelse return -1;
     if (model.nBones == 0) return -1;
 
     if (psx.getBits(model, "actorId") != 0) {
