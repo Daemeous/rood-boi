@@ -18,9 +18,20 @@ const MenuHeap = extern struct {
     }
 };
 
+// The snapshot's view of the menu's block (vs_battle_menuItems, the block's first item): its items and each one's
+// subText, a vs_battle_limbNames text (MAINMENU's body-part rows) in the battle's data, a place.
+export const pc_snapshot_menu_items_layout: extern struct { count: usize, size: usize, sub_text: usize } = .{
+    .count = @typeInfo(@FieldType(MenuHeap, "menuItems")).array.len,
+    .size = @sizeOf(v.vs_battle_menuItem_t),
+    .sub_text = @offsetOf(v.vs_battle_menuItem_t, "subText"),
+};
+
 /// orig: vs_menu_frameworkOpenGameMenu (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// Opens the battle menu into `menuState` when the menu is idle; otherwise plays the invalid sound.
 pub fn vs_menu_frameworkOpenGameMenu(menuState: c_int, arg1: c_int) callconv(.c) c_int {
+    comptime {
+        _ = &pc_snapshot_menu_items_layout;
+    }
     if (v.g.vs_battle_menuState().currentMenu == 0x3F) {
         v.g.vs_battle_shortcutInvoked().* = 0;
         const openedWithoutMainMenu = v.g.vs_menu_frameworkStateOpened_without_main_menu();

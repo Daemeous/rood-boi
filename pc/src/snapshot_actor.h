@@ -18,6 +18,7 @@ typedef struct {
     size_t animation[SNAPSHOT_ACTOR_ANIMATION_LINKS];
     size_t allegiance;
     size_t second_part; /* in a two-part enemy's block (kind two_part_actor): its second part's object, a model */
+    size_t object_region; /* the room an object takes in a block of objects (VS_OBJECT_REGION) */
 } snapshot_actor_layout;
 
 typedef struct {

@@ -355,6 +355,10 @@ def suites(args, mode="egl"):
               note="64-bit: a state saved while a static holds a heap block for a few vsyncs (the move into and out of first "
                    "person, a chest's loot, the loot menu after a fight in classic and modern UI, a training spawn, an "
                    "orbiting boss) resumes with the heap elsewhere, equal to the uninterrupted game"),
+        Suite("snapshot_heap_kinds_smoke", [PY, str(TESTS / "snapshot_heap_kinds_smoke.py")], 300,
+              note="64-bit: a save refuses a raw address in Ashley's actor block (a pointers kind), naming the kind and "
+                   "the word, and saves again once it is put back; a load refuses a state with a block of a retired kind "
+                   "and the game plays on (the walk's other cases: ctest heap_kinds_walk_probe)"),
         Suite("snapshot_two_part_smoke", [PY, str(TESTS / "snapshot_two_part_smoke.py")], 900,
               note="64-bit: a state saved in a fight with a two-part enemy (a Ghost's, a Wraith's, the Ghost's attack and its "
                    "death, The Paling's pair) resumes with the heap elsewhere and plays on equal to the uninterrupted game, both "
@@ -2030,7 +2034,7 @@ CHECKPOINT_SUITES = {
     "light_actors_smoke", "fixture_lighting_smoke", "sky_smoke", "game_sky_smoke", "sky_native_smoke", "weather_native_smoke", "prims_native_smoke", "effects_world_smoke", "effects_world_attached_smoke", "effects_stage_native_smoke", "effects_particles_native_smoke", "actor_action_smoke", "effects_native_census_smoke", "weather_box_smoke", "bubbles_native_smoke", "glow_stability_smoke", "lighting_presets_smoke",
     "gi_lag_smoke", "texture_animation_smoke", "save_menu_smoke", "screen_owner_smoke", "scanline_sides_smoke", "ui_text_snap_smoke", "menu_open_scale_smoke", "menu_open_slide_smoke", "camera_stick_close_smoke", "camera_stick_sphere_smoke", "camera_stick_action_smoke", "action_camera_smoke", "outside_map_smoke", "camera_return_smoke", "fps_camera_smoke", "file_flash_smoke", "effect_opcode_smoke", "narrowed_2d_smoke", "range_disk_smoke", "weapon_slots_smoke", "ui_menus_smoke",
     "end_screen_font_smoke", "end_screen_close_smoke", "ui_lines_smoke", "wire_sphere_smoke", "menu_tint_classic_smoke", "ui_text_smoke", "ui_text_columns_smoke", "ui_text_info_align_smoke", "ui_text_pictograph_smoke", "ui_text_body_colour_smoke", "ui_text_stroke_match_smoke", "menu_list_end_fade_smoke", "menu_row_align_smoke", "info_box_smoke", "menu_edges_smoke", "menu_edges_screens_smoke", "menu_edges_tour_smoke", "button_prompts_smoke", "button_roles_symbols_smoke", "coplanar_order_smoke", "actor_room_order_smoke", "atmosphere_smoke", "baked_lighting_defaults_smoke",
-    "void_fog_smoke", "snapshot_census_smoke", "snapshot_route_census_smoke", "snapshot_heap_restart_smoke", "snapshot_stale_links_smoke", "snapshot_two_part_smoke", "snapshot_warp_smoke",
+    "void_fog_smoke", "snapshot_census_smoke", "snapshot_route_census_smoke", "snapshot_heap_restart_smoke", "snapshot_stale_links_smoke", "snapshot_two_part_smoke", "snapshot_heap_kinds_smoke", "snapshot_warp_smoke",
     "fog_sim_smoke", "fog_volume_smoke", "particles_smoke", "save_point_glow_smoke", "emissive_smoke", "emissive_colour_map_smoke", "ui_ashley_smoke", "ui_ashley_stability_smoke",
     "ui_equip_smoke",
     "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "quick_sort_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "save_safe_smoke", "save_anywhere_smoke", "room_state_smoke", "post_smoke", "tonemap_ratio_smoke", "dof_smoke", "dof_subject_smoke", "dof_face_smoke", "dof_range_smoke", "dof_handover_smoke", "occlusion_smoke", "occlusion_soft_smoke", "see_through_walls_smoke", "see_player_smoke", "wall_pieces_smoke", "walls_classic_smoke",

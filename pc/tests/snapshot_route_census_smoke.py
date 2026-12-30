@@ -17,8 +17,9 @@ and stack where the system places them (as every boot: a value near one is nothi
   backed out with no save;
 - title_load: boots to the title and takes it at every vsync through Continue, the title's file menu and the load
   into the game;
-- sphere: Circle twice in the save room (the battle mode, then the targeting sphere: vs_battle_targetSphere's block and
-  its target rows) and takes it at every vsync while the sphere opens and runs;
+- sphere: a Bat spawned in the save room and come close to Ashley, then Circle twice (the battle mode, then the
+  targeting sphere: vs_battle_targetSphere's block, its target rows and its labels, which name the Bat's parts) and
+  takes it at every vsync while the sphere opens and runs;
 - intro_movie: boots into the intro movie and takes it every N vsyncs to its end and the title;
 - ending: asks for the ending from the save room (RPC ending) and takes it every N vsyncs through the credits, Start, the
   MISSION COMPLETE screen and back to the title;
@@ -26,8 +27,9 @@ and stack where the system places them (as every boot: a value near one is nothi
 - door_load: with load_screen always (the original NOW LOADING picture and waits), a door into another zone (RPC
   room_goto, not held), every N vsyncs until the new room plays;
 - casts: the casters' room (skip_charging_smoke's) with its enemies, whose shapes and weapons load through the object
-  queue (SHP, WEP), then Lightning Bolt and Explosion (RPC action: their effect packages) and an ETM through the queue
-  (etm_load_fail_smoke's way: only the event scripts load one), every N vsyncs;
+  queue (SHP, WEP), then Lightning Bolt, Explosion, Radial Surge and Gaea Strike (RPC action: their effect packages, the
+  trails' and the untextured particles' states) and an ETM through the queue (etm_load_fail_smoke's way: only the
+  event scripts load one), every N vsyncs;
 - map: the map (MENU5: its background and ARM files) with ui_map_smoke's areas, another area's map loaded from its list,
   at every vsync;
 - loot: the loot menu (RPC loot, snapshot_held_words_smoke's drops: MENUB's inventory work block and the item text),
@@ -35,6 +37,10 @@ and stack where the system places them (as every boot: a value near one is nothi
 - bestiary: Score's Encyclopaedia with card_fixtures' maxed score, a foe's page (MENU9: MON.BIN), at every vsync;
 - manual: the Quick Manual, a topic's page (MENUE: its help text and pictures), at every vsync;
 - workshop: Setup in a workshop (classic_parity's: MENUC's commands and the item text), at every vsync;
+- bestiary_pair: the Encyclopaedia's page of a foe drawn with two models (MENU9: both in one model_objects block,
+  snapshot_two_part_smoke's), at every vsync;
+- status: Status on Ashley (MENU4: the battle menu's items, whose body-part rows name their parts by a vs_battle_limbNames
+  text), into its equipment list, at every vsync;
 - two_part: a two-part enemy's fight (its block of kind two_part_actor: its actor, its model and its second part's,
   snapshot_two_part_smoke's): a Ghost and a Wraith spawned in the save room (RPC spawn_enemy) through their fights and the
   Ghost's death, then The Paling's pair in zone 27 room 1, every N vsyncs.
@@ -74,6 +80,9 @@ from snapshot_pointer_lint import heap_kinds_table  # noqa: E402
 import skip_charging_smoke as casting  # noqa: E402
 import etm_load_fail_smoke as etm  # noqa: E402
 import snapshot_two_part_smoke as two  # noqa: E402
+
+GAEA_STRIKE, RADIAL_SURGE = 118, 126  # (warlock spells, snapshot_cast_windows_smoke's)
+SPELLS = (LIGHTNING_BOLT, EXPLOSION, RADIAL_SURGE, GAEA_STRIKE)
 
 
 
@@ -204,6 +213,7 @@ def sphere(card, tally, log):
     game = checkpoints.launch_at("save_room", card=card, fast=True, log=log)
     try:
         game.run(60)
+        two.foe_near(game, two.BAT)  # (a foe: the sphere's labels name its parts, places in the battle's data)
         game.call("input", buttons=["circle"], vsyncs=3)
         game.run(100)
         censused(game, tally, "the target sphere")
@@ -277,8 +287,9 @@ def door_load(card, tally, every, log):
 
 def casts(card, tally, every, log):
     """snapshot_census_smoke's uses, a census every `every` vsyncs: the warp with the enemies, then (resumed from a state
-    there, as charge_skip_soak plays) a cast through the menus (the RPC replays its kind), Lightning Bolt, Explosion and
-    an ETM through the object queue."""
+    there, as charge_skip_soak plays) a cast through the menus (the RPC replays its kind), Lightning Bolt, Explosion,
+    Radial Surge (PLG073: its trails' states, func_800FA76C_arg3), Gaea Strike (PLG065: its untextured particles' states,
+    vs_effects_ParticleState) and an ETM through the object queue."""
     import charge_skip_soak as soak
     with tempfile.TemporaryDirectory(prefix="census-casts-", dir=ROOT / "pc/build") as directory:
         work = pathlib.Path(directory)
@@ -317,7 +328,7 @@ def casts(card, tally, every, log):
         try:
             r.prepare()
             g.call("skip_charging", mode="skip", who="all", name=casting.NAME_SECONDS)
-            for spell in (LIGHTNING_BOLT, EXPLOSION):
+            for spell in SPELLS:
                 g.store(f"vs_main_actions[{spell}].unlocked", 1)
             g.run(4)
             g.call("action", capture=True)
@@ -326,7 +337,7 @@ def casts(card, tally, every, log):
             r.act("capture")
             g.call("action", capture=False)
             settled("a Solid Shock through the menus")
-            for spell in (LIGHTNING_BOLT, EXPLOSION):
+            for spell in SPELLS:
                 r.refill()
                 began = g.call("action")["started"]
                 reply = g.call("action", id=spell)
@@ -444,6 +455,31 @@ def workshop(card, tally, log):
         game.close()
 
 
+def bestiary_pair(card, tally, log):
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log)
+    try:
+        censused(game, tally, "the bestiary's page of a foe drawn with two models")
+        two.bestiary_pair(game)
+        game.press("down", vsyncs=3, settle=40)  # (the next foe: the other of the pair)
+        game.run(30)
+        cp.menu_close(game)
+        tally.fields(game, "bestiary_pair")
+    finally:
+        game.close()
+
+
+def status(card, tally, log):
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log)
+    try:
+        censused(game, tally, "Status on Ashley (its equipment list: the armour's body-part rows)")
+        cp.status_into(game, "circle", cp.STATUS_EQUIPMENT)
+        game.run(30)
+        cp.menu_close(game)
+        tally.fields(game, "status")
+    finally:
+        game.close()
+
+
 def two_part(card, tally, every, log):
     game = checkpoints.launch_at("save_room", card=card, fast=True, log=log)
     try:
@@ -474,7 +510,7 @@ def main():
     parser.add_argument("--every", type=int, default=10, help="vsyncs between two of the route's censuses")
     parser.add_argument("--burners", type=int, default=0)
     parser.add_argument("--only", default="route,game_over,file_menu,title_load,sphere,intro_movie,ending,soft_reset,door_load,"
-                                           "casts,map,loot,bestiary,manual,workshop,two_part")
+                                           "casts,map,loot,bestiary,manual,workshop,bestiary_pair,status,two_part")
     parser.add_argument("--limit", type=int, default=400, help="words listed per census")
     args = parser.parse_args()
     if not args.card.exists():
@@ -516,7 +552,8 @@ def main():
                 casts(card, tally, args.every, rood_rpc.OUT / "casts_census.log")
             if "map" in legs:
                 map_menu(card, tally, rood_rpc.OUT / "map_census.log")
-            for leg, run_leg in (("loot", loot_menu), ("bestiary", bestiary), ("manual", manual), ("workshop", workshop)):
+            for leg, run_leg in (("loot", loot_menu), ("bestiary", bestiary), ("manual", manual), ("workshop", workshop),
+                                 ("bestiary_pair", bestiary_pair), ("status", status)):
                 if leg in legs:
                     run_leg(card, tally, rood_rpc.OUT / f"{leg}_census.log")
             if "two_part" in legs:

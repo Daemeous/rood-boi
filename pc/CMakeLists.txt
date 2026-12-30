@@ -362,6 +362,11 @@ add_executable(save_safe_probe tests/save_safe_probe.c src/save_safe_rules.c)
 target_include_directories(save_safe_probe PRIVATE src)
 target_compile_options(save_safe_probe PRIVATE -Wall -Wextra -Werror)
 add_test(NAME save_safe_probe COMMAND save_safe_probe)
+# The heap's walk by kind (heap_kinds_walk.c): a save's and a load's refusals on made-up heap images.
+add_executable(heap_kinds_walk_probe tests/heap_kinds_walk_probe.c src/heap_kinds_walk.c)
+target_include_directories(heap_kinds_walk_probe PRIVATE src)
+target_compile_options(heap_kinds_walk_probe PRIVATE -Wall -Wextra -Werror -UNDEBUG)
+add_test(NAME heap_kinds_walk_probe COMMAND heap_kinds_walk_probe)
 # The native Score screen (MENU9): its list cursors, its numbers and the Bestiary's MON.BIN parse.
 foreach(probe score_nav score_format mon_parse vs_encode options_nav)
     add_executable(${probe}_probe tests/${probe}_probe.c src/ui/${probe}.c)

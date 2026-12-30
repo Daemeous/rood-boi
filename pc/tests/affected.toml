@@ -220,7 +220,7 @@ paths = ["pc/tools/snapshot_layout.py", "pc/src/snapshot.*", "pc/src/snapshot_*.
          "pc/src/field_continuation.h", "pc/src/savestate_*",
          "pc/src/game_heap.h", "pc/src/game_cd_queue.h", "pc/tests/snapshot_allocator_relocation.c"]
 suites = ["snapshot_equivalence", "snapshot_census_smoke", "snapshot_route_census_smoke", "snapshot_stale_slots_smoke", "snapshot_heap_restart_smoke", "snapshot_stale_links_smoke", "snapshot_resume_smoke",
-          "snapshot_cast_windows_smoke", "snapshot_held_words_smoke", "snapshot_two_part_smoke", "snapshot_warp_smoke", "snapshot_field_wait_smoke",
+          "snapshot_cast_windows_smoke", "snapshot_held_words_smoke", "snapshot_two_part_smoke", "snapshot_heap_kinds_smoke", "snapshot_warp_smoke", "snapshot_field_wait_smoke",
           "engine_saved_state_test", "engine_reload_smoke", "engine_rewind_smoke", "ownership_smoke", "picture_state_smoke"]
 
 # ---- the renderer every frame goes through ----
@@ -650,7 +650,13 @@ suites = ["snapshot_held_words_smoke"]
 
 # ---- a two-part enemy's block: its spawn and its actor codec ----
 [[rule]]
-paths = ["game/battle/vs_actors_spawnRoomEnemy.zig", "game/battle/vs_actors_registerLoadedActor.zig", "pc/tests/snapshot_two_part_smoke.py"]
+paths = ["pc/tests/snapshot_heap_kinds_smoke.py", "pc/src/game_heap_kinds.h", "pc/src/heap_kinds_walk.c", "pc/src/heap_kinds_walk.h",
+         "pc/tests/heap_kinds_walk_probe.c"]
+suites = ["snapshot_heap_kinds_smoke", "ctest"]
+
+[[rule]]
+paths = ["game/battle/vs_actors_spawnRoomEnemy.zig", "game/battle/vs_actors_registerLoadedActor.zig", "pc/tests/snapshot_two_part_smoke.py",
+         "pc/src/game/MENU/MENU9.PRG/592C.c"]
 suites = ["snapshot_two_part_smoke"]
 
 # ---- the saved statics' pointer words (the build checks them too) ----

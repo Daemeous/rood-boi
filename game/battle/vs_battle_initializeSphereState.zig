@@ -3,11 +3,23 @@ const psx = @import("common").psx;
 const v = @import("views_573B8");
 const c = @import("c_573B8");
 
-// The snapshot follows vs_battle_targetSphere through the same typed view as the game: the block's size and its two
-// pointers to the target rows (targetList0, the candidates; targetList1, the triggers), places in the heap or the statics.
-export const pc_snapshot_target_sphere_layout: extern struct { size: usize, lists: [2]usize } = .{
+// The snapshot follows vs_battle_targetSphere through the same typed view as the game: the block's size, its two
+// pointers to the target rows (targetList0, the candidates; targetList1, the triggers), places in the heap or the statics,
+// and its labels' limb names (vs_battle_initTargetSelectionRow: a vs_battle_limbNames text, in the battle's data), places.
+export const pc_snapshot_target_sphere_layout: extern struct {
+    size: usize,
+    lists: [2]usize,
+    labels: usize,
+    label_size: usize,
+    label_count: usize,
+    limb_name: usize,
+} = .{
     .size = @sizeOf(v.D_800EB9B8_t),
     .lists = .{ @offsetOf(v.D_800EB9B8_t, "targetList0"), @offsetOf(v.D_800EB9B8_t, "targetList1") },
+    .labels = @offsetOf(v.D_800EB9B8_t, "labels"),
+    .label_size = @sizeOf(v.D_800EB9B8_unk990),
+    .label_count = @typeInfo(@FieldType(v.D_800EB9B8_t, "labels")).array.len,
+    .limb_name = @offsetOf(v.D_800EB9B8_unk990, "limbName"),
 };
 
 /// orig: vs_battle_initializeSphereState (pc/src/game/BATTLE/BATTLE.PRG/573B8.c)

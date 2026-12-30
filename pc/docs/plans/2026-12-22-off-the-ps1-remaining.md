@@ -398,6 +398,31 @@ bytes but these, still unproven: opmcimg_file (MENU7's card picture), rpc_hold (
 studio_file (the model studio), text_image (a battle text box drawn to an image) and tiled_background_file. S3 sends
 the kinds that hold pointers through their codecs, matched by kind.
 
+**S3 (format 60).** A save walks the heap by kind once the codecs are done. It refuses when a live block is of no
+kind or of an id no kind has, or when an 8-aligned word of a block of a pointers kind still holds an address into a
+saved region (the heap, the port's region, the statics, an overlay's data), the game stack or the image, and it names
+the kind, the word and the range. All of them load where the system places them (the image is position-independent),
+so a raw word into any of them reads the saving process's copy after a resume elsewhere. Only 8-aligned words count:
+the port's pointers sit there, and two 4-byte fields read across that boundary can look like an address (a battle
+actor's blade range and types, in zone 48 room 10, did). The walk itself is heap_kinds_walk.c, proved on made-up heaps
+by the ctest heap_kinds_walk_probe. A load refuses a block the free list does not hold whose kind is none or unknown.
+- The target sphere's labels (D_800EB9B8_t labels[24].limbName) and the battle menu's items (MenuHeap
+  menuItems[40].subText, the body-part rows of Status's equipment list) point at vs_battle_limbNames texts, in
+  BATTLE.PRG's data. Both were raw: a state saved with the target sphere naming a part, resumed elsewhere, crashed the
+  game on its first frame (SIGSEGV). Both are places now. The census's sphere leg had no foe in reach, so its labels
+  named nothing; it spawns a Bat, which comes to Ashley. Its status leg goes into the equipment list. The kinds that
+  had no block seen:
+- two_part_actor: a two-part enemy's fight. Its second part's model was missing from the actor codec (format 59).
+- func_800FA76C_arg3 and vs_effects_ParticleState: Radial Surge's trails (PLG073) and Gaea Strike's untextured
+  particles (PLG065), cast in the census's casts leg. Both are encoded, with no raw word.
+- menu_text_rows: never live outside the call that makes it. Each of its eight sites frees the block before the same
+  case returns: items2.h `_itemNavigation` (init, and the status command's rebuild), and MENUC's `_assembleBladeMenu`,
+  `_assembleGripMenu`, `_attachGem`, `_selectBlade`, `_selectShields` and `_initUiArmor` (case 0, freed before its
+  `break`). No frame boundary falls between the allocation and the free, so no census or save can see one.
+- The bestiary's page of a foe drawn with two models (MENU9, list rows 10 and 11) holds both models in one
+  model_objects block. A save there was refused because the companion's root points inside the block. It now saves
+  that model too.
+
 **Failing, parked (2026-12-29): the aseprite suite.** The materials tooling is parked, and its suite fails two checks.
 First, the swatches are not all distinct colours: game_iron (102, 111, 153) and actor_plate_cast (69, 90, 100) are
 near-gray, and actor_plate_polished and game_hagane differ by 26 where the check asks for more than 40. These presets

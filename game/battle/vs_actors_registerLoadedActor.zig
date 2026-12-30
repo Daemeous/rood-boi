@@ -21,6 +21,7 @@ export const pc_snapshot_actor_layout: extern struct {
     animation: [9]usize,
     allegiance: usize,
     second_part: usize,
+    object_region: usize,
 } = .{
     .bytes = @sizeOf(Actor),
     .next = @offsetOf(Actor, "next"),
@@ -32,6 +33,7 @@ export const pc_snapshot_actor_layout: extern struct {
     },
     .allegiance = @offsetOf(Actor, "allegiance"),
     .second_part = @offsetOf(v.vs_battle_actor_dat, "modelSlots"), // (vs_actors_spawnRoomEnemy: records_at)
+    .object_region = common.object.region(Model),
     .shape = @offsetOf(v.vs_actors_ModelInstance, "model"),
     .shape_bytes = @sizeOf(v.vs_actors_ShpModel),
     .animation = .{

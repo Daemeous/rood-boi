@@ -593,6 +593,7 @@ extern void* pc_field_phase_jump(unsigned*) __attribute__((weak));
 #include "event_scripts.h"
 #include "snapshot_catalog.h"
 #include "snapshot_actor.h"
+#include "heap_kinds_walk.h"
 #include "snapshot_equipment.h"
 #include "snapshot_region_ref.h"
 #include "snapshot_navigation.h"
@@ -634,15 +635,20 @@ extern void* vs_actors_primarySequenceBuffer __attribute__((weak));
 
 struct snapshot_menu_item;
 extern struct snapshot_menu_item* vs_battle_menuItems __attribute__((weak));
+/* The menu's block (vs_menu_frameworkOpenGameMenu.zig): its items' subText words are places. */
+extern const struct {
+    size_t count, size, sub_text;
+} pc_snapshot_menu_items_layout __attribute__((weak));
 /* The battle's GIM image set (load_gim.zig): three records in one heap block; the first holds the image's buffer. */
 extern void* vs_render_gimLayers __attribute__((weak));
 extern const struct {
     size_t size, data;
 } pc_snapshot_gim_layout __attribute__((weak));
-/* The battle's target sphere (vs_battle_initializeSphereState.zig): one heap block; its two target row lists are places. */
+/* The battle's target sphere (vs_battle_initializeSphereState.zig): one heap block; its two target row lists and its
+ * labels' limb names are places. */
 extern void* vs_battle_targetSphere __attribute__((weak));
 extern const struct {
-    size_t size, lists[2];
+    size_t size, lists[2], labels, label_size, label_count, limb_name;
 } pc_snapshot_target_sphere_layout __attribute__((weak));
 extern char* vs_battle_stringBuf __attribute__((weak));
 extern int* vs_battle_rowTypeBuf __attribute__((weak));
@@ -1579,6 +1585,37 @@ static int heap_payload_copy(char* field, size_t units, uintptr_t* id)
     return scrub && scrub_take(field, 1);
 }
 
+/* The live heap block (its payload id) holding the address `pointer` inside its payload, and the address's offset
+ * in that payload; 0 when no live block holds it. */
+static uintptr_t heap_block_of(const char* arena, size_t units, uintptr_t pointer, size_t* inside)
+{
+    if (pointer <= ROOD_HEAP_BASE)
+        return 0;
+    const size_t at = pointer - ROOD_HEAP_BASE;
+    for (size_t index = 0; index < units;) {
+        unsigned size, kind;
+        memcpy(&size, arena + index * VS_HEAP_UNIT + offsetof(vs_main_HeapHeader, blockSz), sizeof size);
+        memcpy(&kind, arena + index * VS_HEAP_UNIT + offsetof(vs_main_HeapHeader, kind), sizeof kind);
+        if (!size || size > units - index)
+            return 0;
+        if (at < (index + size) * VS_HEAP_UNIT) {
+            if (!kind || at < (index + 1) * VS_HEAP_UNIT)
+                return 0;
+            *inside = at - (index + 1) * VS_HEAP_UNIT;
+            return index + 1;
+        }
+        index += size;
+    }
+    return 0;
+}
+
+static unsigned heap_block_kind(const char* arena, uintptr_t id)
+{
+    unsigned kind;
+    memcpy(&kind, arena + (id - 1) * VS_HEAP_UNIT + offsetof(vs_main_HeapHeader, kind), sizeof kind);
+    return kind;
+}
+
 static int actor_model_roots(char** fields, named_link_context* links, int resume_kind)
 {
     char* roots = fields[LINK_MODEL_ROOTS];
@@ -1592,15 +1629,24 @@ static int actor_model_roots(char** fields, named_link_context* links, int resum
         char* arena = fields[LINK_HEAP];
         const char* free_root = fields[LINK_HEAP_HEAD];
         const size_t units = snapshot_heap_capacity() / VS_HEAP_UNIT - 1;
-        /* The menu loader allocates its actor and companion outside the battle roster. */
+        /* The menu loader allocates its actor and companion outside the battle roster. The bestiary's page of a foe
+         * drawn with a second model (MENU9 vs_menu9_loadZudFile, a variant) puts both in one model_objects block: the
+         * companion (slot 16) is the block's second object region, inside it. */
         const unsigned slots[] = { 1, 16 };
         for (size_t i = 0; i < sizeof slots / sizeof *slots; ++i) {
+            char* root = roots + slots[i] * sizeof(uintptr_t);
             uintptr_t id;
-            if (!heap_payload_copy(roots + slots[i] * sizeof(uintptr_t), units, &id))
-                return 0;
-            if (id && !snapshot_actor_model_data(arena, free_root, units, ROOD_HEAP_BASE,
-                    arena + id * VS_HEAP_UNIT, snapshot_heap_payload_size(arena, free_root, units, id),
-                    pc_snapshot_actor_layout, 1, links->encode))
+            size_t inside = 0;
+            if (!heap_payload_copy(root, units, &id)) {
+                uintptr_t pointer;
+                memcpy(&pointer, root, sizeof pointer);
+                if (slots[i] != 16 || !(id = heap_block_of(arena, units, pointer, &inside)) ||
+                    inside != pc_snapshot_actor_layout.object_region || heap_block_kind(arena, id) != VS_HEAP_KIND_model_objects)
+                    return 0;
+            }
+            const size_t bytes = id ? snapshot_heap_payload_size(arena, free_root, units, id) : 0;
+            if (id && (bytes < inside || !snapshot_actor_model_data(arena, free_root, units, ROOD_HEAP_BASE,
+                    arena + id * VS_HEAP_UNIT + inside, bytes - inside, pc_snapshot_actor_layout, 1, links->encode)))
                 return 0;
         }
     }
@@ -1648,8 +1694,38 @@ static int target_sphere_links(char** fields, named_link_context* links)
         for (int i = 0; i < 2; i++)
             if (!named_memory_link(links, block + pc_snapshot_target_sphere_layout.lists[i]))
                 return 0;
+        /* Each label's limb name: a vs_battle_limbNames text (or one past its first byte), in the battle's data, which
+         * loads where the system places it; a label never written since the block was cleared holds none. */
+        for (size_t i = 0; i < pc_snapshot_target_sphere_layout.label_count; i++)
+            if (!named_memory_link(links, block + pc_snapshot_target_sphere_layout.labels
+                    + i * pc_snapshot_target_sphere_layout.label_size + pc_snapshot_target_sphere_layout.limb_name))
+                return 0;
     }
     return !links->encode || named_memory_link(links, root);
+}
+
+/* The menu's items' subTexts (MAINMENU's body-part rows point theirs at a vs_battle_limbNames text, in the battle's
+ * data; the other rows hold none), each a place, in the block vs_battle_menuItems (`root`) heads. Read through the
+ * root as it is now: while encoding, before the root is (the loop over the menu's links), while decoding after. */
+static int menu_item_texts(char** fields, named_link_context* links)
+{
+    char* root = fields[LINK_MENU_ITEMS];
+    if (!root || !&pc_snapshot_menu_items_layout || !fields[LINK_HEAP] || !fields[LINK_HEAP_HEAD])
+        return 1;
+    const size_t units = snapshot_heap_capacity() / VS_HEAP_UNIT - 1;
+    uintptr_t id;
+    if (!heap_payload_copy(root, units, &id))
+        return 0;
+    if (!id)
+        return 1;
+    char* block = fields[LINK_HEAP] + id * VS_HEAP_UNIT;
+    if (snapshot_heap_payload_size(fields[LINK_HEAP], fields[LINK_HEAP_HEAD], units, id)
+        < pc_snapshot_menu_items_layout.count * pc_snapshot_menu_items_layout.size)
+        return 0;
+    for (size_t i = 0; i < pc_snapshot_menu_items_layout.count; i++)
+        if (!named_memory_link(links, block + i * pc_snapshot_menu_items_layout.size + pc_snapshot_menu_items_layout.sub_text))
+            return 0;
+    return 1;
 }
 
 /* The region holding [field, field + bytes) and the field's offset in it; -1 if none does. */
@@ -1768,6 +1844,8 @@ static const char* memory_links(char** images, const link_location* locations,
             !named_pointer_array(fields[LINK_GIMMICK_MODELS], SNAPSHOT_ACTOR_SLOTS, &links))
             REFUSE("invalid room prop model roster link");
 
+        if (links.encode && !menu_item_texts(fields, &links))
+            REFUSE("invalid game menu item text link");
         for (int field = LINK_MENU_ITEMS; field <= LINK_STATUS_MODIFIER_TARGET; field++) {
             if (fields[field] && !named_pointer_array(fields[field], 1, &links)) {
                 static _Thread_local char refusal[120];
@@ -1776,6 +1854,8 @@ static const char* memory_links(char** images, const link_location* locations,
                 REFUSE(refusal);
             }
         }
+        if (!links.encode && !menu_item_texts(fields, &links))
+            REFUSE("invalid game menu item text link");
 
         if (&pc_snapshot_sound_file_layout) {
             const char* object = NULL;
@@ -2009,7 +2089,7 @@ static uint64_t layout_key(void) { return &pc_snapshot_layout_key ? pc_snapshot_
  * statics' layout moved with it, which the layout key also says), and a state is valid for one build of the game's code anyway. */
 #define OLD_FORMAT "save state format changed: make a new state"
 #define MAGIC "ROODSNAP"
-#define VERSION 59 /* A two-part enemy's second part (its object in its actor's block, kind two_part_actor: snapshot_actor.h) holds places, its model's shape, sequences and pose scripts: a state from before holds them raw and is refused. (58: The effect file's read and the pads' vibration patterns are places while effects are idle too (idle_dead lists the links only an active pool holds), and the queued music sequence (vs_audio_seqPendingMusicData) is a place: a state from before holds them raw and is refused. (57: An ETM (the actors' texture moves' source) is a placed image, parked under a claim of its page with its texels kept in the image table's statics (boot_sdk.c pc_image_parked, pc_image_strips: three more records and twelve more strips): a state from before has another layout and is refused. (56: A chunk holds no address (its region is named), and the image and the arenas load where the system places them (T17-S3): a state from before is refused. 55: A model's texture whose place a claimer takes with no lent page free is parked, its texels kept in the image table's statics (boot_sdk.c pc_image_parked, pc_image_strips) and put back when the place is clear, and the claims whose claimer is not placed yet hold their places (pc_image_claims): a state from before has another layout and is refused. 53: The game's const tables are no state (they left the saved statics), and the words into the image and its statics are places (the menus' lists and tables, the sound driver's, the credits' elements, the effect packages while idle, the LP64 imports' pointer words): a state from before is refused. (52: More words held for a few vsyncs are places: the loot menus' blocks (MENUB's lists, the modern Loot screen's copy) and a chest's loot, the first-person move, an orbiting boss's state, a room object waiting for its slot, the interaction's trigger record, the queued gimmick animations, the credits' decode input and a training spawn's ZUD and actors: a state from before holds them raw and is refused. (51: The view drawn during an action is in the file (CHUNK_VIEW): a state from before has none, and an action resumed from it would be framed anew. 50: The target sphere's block and its target rows, the ending's credits blocks and results picture, the battle's object data slots and a room's pending spawn are places: a state from before holds them raw and is refused. 49: No state resumes on its saved game stack (C9, D4): the header keeps the floating-point control only, and a file holds no stack image. 48: The spawn job keeps the actor an RPC removal asked for (enemy_spawn.c), and the models' and weapons' textures are placed images whose slot follows them under a shared image: a state from before is refused. 47: The sound stream's chunk and loop are named places (sound_stream.c), not addresses: a state from before holds them raw and is refused. 46: The disc reads' polls are gone: the story scene's sound-wait counters (story_boot.c) went with them, so a state from before has another layout and is refused. 45: The zone's room and enemy tables are spans of files (main.h vs_main_FileSpan, 8 bytes each), not 12-byte copies: a state from before holds the old tables and is refused. 44: No overlay file is read: the program loads, the menus and the effect files open their modules, and the main menu's background has its own buffer; a state from before holds the loaders' reads and is refused. 43: The game holds its disc reads as handles (game_cd_queue.h vs_main_DiscRead: slot and generation), and the read pool keeps no destination: a state from before holds slot pointers and is refused. 42: The images the game loads into pages it shares over time (the help, the end screens, the card sheet, the GIM pictures) are placed images with a retirement count, not homes: a save state from before is refused (its screens' images would be missing). 41: The game camera of the moment is kept (CHUNK_CAMERA): a state from before it is refused, as it would load the Map without its afterimage's frames. 40: The images the host places (boot_sdk.c pc_image_live, T5 S4) are game state: a save state from before them is refused, not loaded without them. 39: The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. 38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.)))) */
+#define VERSION 60 /* A save walks the heap by kind: a block of no kind or of an unknown one refuses the save, and so does an address left raw in a block of a pointers kind (no codec encoded it), naming the kind; a loaded state with such a block is refused too. A bestiary page of a foe drawn with two models (both in one model_objects block) saves its companion's model. A state from before may hold one of those raw and is refused. (59: A two-part enemy's second part (its object in its actor's block, kind two_part_actor: snapshot_actor.h) holds places, its model's shape, sequences and pose scripts: a state from before holds them raw and is refused. (58: The effect file's read and the pads' vibration patterns are places while effects are idle too (idle_dead lists the links only an active pool holds), and the queued music sequence (vs_audio_seqPendingMusicData) is a place: a state from before holds them raw and is refused. (57: An ETM (the actors' texture moves' source) is a placed image, parked under a claim of its page with its texels kept in the image table's statics (boot_sdk.c pc_image_parked, pc_image_strips: three more records and twelve more strips): a state from before has another layout and is refused. (56: A chunk holds no address (its region is named), and the image and the arenas load where the system places them (T17-S3): a state from before is refused. 55: A model's texture whose place a claimer takes with no lent page free is parked, its texels kept in the image table's statics (boot_sdk.c pc_image_parked, pc_image_strips) and put back when the place is clear, and the claims whose claimer is not placed yet hold their places (pc_image_claims): a state from before has another layout and is refused. 53: The game's const tables are no state (they left the saved statics), and the words into the image and its statics are places (the menus' lists and tables, the sound driver's, the credits' elements, the effect packages while idle, the LP64 imports' pointer words): a state from before is refused. (52: More words held for a few vsyncs are places: the loot menus' blocks (MENUB's lists, the modern Loot screen's copy) and a chest's loot, the first-person move, an orbiting boss's state, a room object waiting for its slot, the interaction's trigger record, the queued gimmick animations, the credits' decode input and a training spawn's ZUD and actors: a state from before holds them raw and is refused. (51: The view drawn during an action is in the file (CHUNK_VIEW): a state from before has none, and an action resumed from it would be framed anew. 50: The target sphere's block and its target rows, the ending's credits blocks and results picture, the battle's object data slots and a room's pending spawn are places: a state from before holds them raw and is refused. 49: No state resumes on its saved game stack (C9, D4): the header keeps the floating-point control only, and a file holds no stack image. 48: The spawn job keeps the actor an RPC removal asked for (enemy_spawn.c), and the models' and weapons' textures are placed images whose slot follows them under a shared image: a state from before is refused. 47: The sound stream's chunk and loop are named places (sound_stream.c), not addresses: a state from before holds them raw and is refused. 46: The disc reads' polls are gone: the story scene's sound-wait counters (story_boot.c) went with them, so a state from before has another layout and is refused. 45: The zone's room and enemy tables are spans of files (main.h vs_main_FileSpan, 8 bytes each), not 12-byte copies: a state from before holds the old tables and is refused. 44: No overlay file is read: the program loads, the menus and the effect files open their modules, and the main menu's background has its own buffer; a state from before holds the loaders' reads and is refused. 43: The game holds its disc reads as handles (game_cd_queue.h vs_main_DiscRead: slot and generation), and the read pool keeps no destination: a state from before holds slot pointers and is refused. 42: The images the game loads into pages it shares over time (the help, the end screens, the card sheet, the GIM pictures) are placed images with a retirement count, not homes: a save state from before is refused (its screens' images would be missing). 41: The game camera of the moment is kept (CHUNK_CAMERA): a state from before it is refused, as it would load the Map without its afterimage's frames. 40: The images the host places (boot_sdk.c pc_image_live, T5 S4) are game state: a save state from before them is refused, not loaded without them. 39: The heap is saved by its used extent: up to the header of the free block that ends it, the rest of its capacity zero on a resume. 38: The game's frame buffers name their frames (main.h vs_main_Frame: frame ids and a size, not rectangles). 37: no picture of the target; 36: the header records the heap's capacity.))))) */
 
 /* The name and section belong to the game's region, independent of its
  * address and position in the linker or overlay table. Ids start at 2
@@ -2269,10 +2349,67 @@ static size_t heap_used_extent(size_t range_size)
     return (index + 1) * VS_HEAP_UNIT;
 }
 
+/* A save's heap by kind (the encoded image `heap` of `extent` bytes, the codecs done: heap_kinds_walk.c): every live
+ * block has a kind of the table, and no block of a pointers kind holds an address into a saved region, the game stack
+ * or the image (no codec encoded it). Each of those loads where the system places it (the image is position-independent,
+ * the overlays' data is where its module loaded), so a resume elsewhere would read the saving process's address. The
+ * free blocks are heapA's list (live: the image's links are encoded by now). NULL when the heap may be saved. */
+static const char* heap_kinds_saved(const char* heap, size_t extent, const range* r, int n)
+{
+    static char why[200];
+    if (!&heapA || !heap)
+        return NULL;
+    const uintptr_t base = ROOD_HEAP_BASE;
+    const size_t units = extent / VS_HEAP_UNIT;
+    unsigned char* is_free = calloc(units / 8 + 1, 1);
+    if (!is_free)
+        return "no memory for the heap's walk by kind";
+    size_t blocks = 0;
+    for (const vs_main_HeapHeader* h = heapA.next; h && h != &heapA && blocks++ < units; h = h->next) {
+        const uintptr_t at = ((uintptr_t)h - base) / VS_HEAP_UNIT;
+        if ((uintptr_t)h >= base && at < units)
+            is_free[at / 8] |= (unsigned char)(1u << (at % 8));
+    }
+    heap_walk_range targets[MAX_RANGES + 2];
+    char names[MAX_RANGES][48];
+    int count = 0;
+    size_t image_size, size;
+    const char* image = image_range(&image_size);
+    const int moves = heap_walk_image_moves(image); /* (a range in an image that does not move is left out) */
+    for (int i = 0; i < n && i < MAX_RANGES; i++) {
+        if (!moves && r[i].start >= image && r[i].start + r[i].size <= image + image_size)
+            continue;
+        snprintf(names[i], sizeof names[i], "%s%s", r[i].name, r[i].section);
+        targets[count++] = (heap_walk_range) { r[i].start, r[i].size, names[i] };
+    }
+    char* stack = pc_game_stack(&size);
+    if (stack)
+        targets[count++] = (heap_walk_range) { stack, size, "stack" };
+    if (moves)
+        targets[count++] = (heap_walk_range) { image, image_size, "image" };
+    const char* result = heap_kinds_walk_saved(heap, extent, is_free, targets, count, why, sizeof why);
+    free(is_free);
+    return result;
+}
+
+/* A loaded state's heap by kind (its image as the file holds it, the links still encoded): heap_kinds_walk.c. */
+static const char* heap_kinds_loaded(const char* heap, size_t extent, const char* free_root)
+{
+    static char why[120];
+    return heap_kinds_walk_loaded(heap, extent, free_root, why, sizeof why);
+}
+
 static int write_memory(FILE* f, const range* r, const uint32_t* ids, int n, int resume_kind)
 {
     char* images[MAX_RANGES];
     int ok = encoded_images(r, ids, n, resume_kind, images);
+    for (int i = 0; i < n && ok; i++)
+        if (!strcmp(r[i].name, "heap")) {
+            const char* why = heap_kinds_saved(images[i], heap_used_extent(r[i].size), r, n);
+            if (why)
+                fprintf(stderr, "[snapshot] %s\n", why);
+            ok = !why;
+        }
     for (int i = 0; i < n && ok; i++)
         ok = write_chunk(f, CHUNK_MEMORY, ids[i], images[i] ? images[i] : r[i].start, strcmp(r[i].name, "heap") ? r[i].size : heap_used_extent(r[i].size));
     for (int i = 0; i < n; i++)
@@ -2749,6 +2886,10 @@ static const char* prepare(const char* path, prepared* p)
             if (root.prev != heap_end)
                 why = "the heap's used extent does not end at its last free block";
         }
+        const link_location heap = locations[LINK_HEAP], head = locations[LINK_HEAP_HEAD];
+        if (!why && heap.region >= 0 && head.region >= 0 && images[heap.region])
+            why = heap_kinds_loaded(images[heap.region] + heap.offset, r[heap.region].size - heap.offset,
+                images[head.region] + head.offset);
         if (!why)
             why = memory_links(images, locations, r, ids, n, 0, hp->reserved);
     }
