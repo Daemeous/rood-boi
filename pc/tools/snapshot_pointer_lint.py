@@ -25,8 +25,11 @@ Two more checks find what the census sees only in a scene that holds it:
   - address_stores: an address stored as a number (`(uintptr_t)p`, `@intFromPtr(p)`) into a saved static, which the
     layout types as an integer and the pointer pass never sees, must be a codec's or registered word, or cleared after its
     call; through a parameter, the field's words are checked in every saved static of that type.
-And one of the heap (heap_kind_sites): every allocation says what its block holds (pc/src/game_heap_kinds.h), so no
-source calls the kindless vs_main_allocHeap / vs_main_allocHeapR, and every kind has a site."""
+And one of the heap (heap_kind_sites): every allocation says what its block holds (pc/src/game_heap_kinds.h), so nothing
+calls the original's kindless vs_main_allocHeap / vs_main_allocHeapR (gone: no source, plug-in or table links them),
+every kind has a site of its own way (a type's by VS_HEAP_NEW, a kind of bytes by VS_HEAP_BYTES), and a type's holds
+(plain or pointers) is its layout's, every member walked. A kind of bytes' plain is tested in play (the heap census's
+scan, pc/tests/snapshot_route_census_smoke.py), not here."""
 import argparse
 import pathlib
 import re
@@ -326,27 +329,66 @@ def load_reasons():
 
 KIND_TABLE = ROOT / "pc/src/game_heap_kinds.h"
 UNTYPED_ALLOC = re.compile(r"\bvs_main_allocHeapR?\s*\(")
-KIND_USE = re.compile(r"\bVS_HEAP_(?:NEW|ARRAY|SIZED|BYTES)(?:_R)?\(\s*(\w+)|\bheap\.(?:new|array|sized)R?\(c, (?:[\w]+\.)*(\w+)"
-                      r"|\bheap\.bytesR?\(c, \"(\w+)\"")
+TYPE_USE = re.compile(r"\bVS_HEAP_(?:NEW|ARRAY|SIZED)(?:_R)?\(\s*(\w+)|\bheap\.(?:new|array|sized)R?\(c, (?:\w+\.)*(\w+)")
+BYTES_USE = re.compile(r"\bVS_HEAP_BYTES(?:_R)?\(\s*(\w+)|\bheap\.bytesR?\(c, \"(\w+)\"")
 COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 
 
-def heap_kind_sites():
-    """A call of the kindless allocation (outside its definition, main.c) and a kind no site allocates."""
-    problems, used = [], set()
+def holds_pointers(table, tid, depth=0):
+    """Whether a value of type `tid` has a pointer in it: every member walked, nested, and an array's element whatever its
+    count (a heap block's trailing tracks[0] or [] is the most of what it holds)."""
+    t = table.types.get(tid)
+    if t is None or depth > 32:
+        return False
+    if t["kind"] in "pP":
+        return True
+    if t["kind"] == "a":
+        return holds_pointers(table, int(t["extra"].split()[0]), depth + 1)
+    return t["kind"] in "su" and any(not bits and holds_pointers(table, ft, depth + 1)
+                                     for _, _, ft, bits, _ in t["fields"])
+
+
+def heap_kinds_table():
+    """{name: (id, holds, "type" or "bytes")} (pc/src/game_heap_kinds.h)."""
+    text, out = KIND_TABLE.read_text(), {}
+    for group, what in (("VS_HEAP_TYPE_KINDS", "type"), ("VS_HEAP_BYTE_KINDS", "bytes")):
+        block = re.search(rf"#define {group}\(X\)(.*?)\n\n", text, re.S).group(1)
+        for name, kid, holds in re.findall(r"X\((\w+), (\d+), (\w+),", block):
+            out[name] = (int(kid), holds, what)
+    return out
+
+
+def heap_kind_sites(table):
+    """A call of the allocation that has no kind; a kind no site allocates, or one allocated the other way (a type's
+    kind by VS_HEAP_BYTES, a kind of bytes by VS_HEAP_NEW); a holds that is not plain or pointers; and a type's holds
+    that is not its layout's (the layout table's hkind types, every member walked: one pointer word is pointers)."""
+    kinds = heap_kinds_table()
+    problems, used = [], {"type": set(), "bytes": set()}
     for path, text in source_files():
         code = COMMENT.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
         for m in UNTYPED_ALLOC.finditer(code):
-            line = code[code.rfind("\n", 0, m.start()) + 1:code.find("\n", m.end())]
-            if re.match(r"\s*(?:extern\s+)?void\s*\*\s*vs_main_allocHeapR?\s*\(\s*(?:u_int|unsigned)", line):
-                continue  # (a declaration, or the definition)
             problems.append(f"{path.relative_to(ROOT)}:{code.count(chr(10), 0, m.start()) + 1}: a heap block of no kind "
                             f"(VS_HEAP_NEW / VS_HEAP_BYTES, game/common/heap.zig; pc/src/game_heap_kinds.h)")
-        if path != KIND_TABLE and path.name != "heap.zig":
-            used.update(next(g for g in m.groups() if g) for m in KIND_USE.finditer(code))
-    entries = re.findall(r"^\s*X\((\w+), (\d+),", KIND_TABLE.read_text(), re.M)
-    problems += [f"{KIND_TABLE.relative_to(ROOT)}: {name} has no allocation (remove it: its id is not used again)"
-                 for name, _ in entries if name not in used]
+        if path != KIND_TABLE and path.name not in ("heap.zig", "game_heap.h"):
+            used["type"].update(next(g for g in m.groups() if g) for m in TYPE_USE.finditer(code))
+            used["bytes"].update(next(g for g in m.groups() if g) for m in BYTES_USE.finditer(code))
+    where = KIND_TABLE.relative_to(ROOT)
+    for name, (_, holds, what) in sorted(kinds.items()):
+        other = "bytes" if what == "type" else "type"
+        if name not in used[what]:
+            problems.append(f"{where}: {name} has no allocation as a {what} (remove it: its id is not used again)")
+        if name in used[other]:
+            problems.append(f"{where}: {name} is a {what} kind allocated as a {other} kind")
+        if holds not in ("plain", "pointers"):
+            problems.append(f"{where}: {name} holds {holds}: plain or pointers")
+        if what == "type":
+            ids = table.heap_kinds.get(name)
+            if not ids:
+                problems.append(f"{where}: {name}: no type of that name in the layout table (the build's DWARF)")
+                continue
+            layout = "pointers" if any(holds_pointers(table, tid) for tid in ids) else "plain"
+            if holds != layout:
+                problems.append(f"{where}: {name} holds {holds}, and its layout holds {layout}")
     return problems
 
 
@@ -390,7 +432,7 @@ def check(binary):
     saved_names = {plain(name) for name, sym in table.syms.items()
                    if sym["kind"] == "d" and any(s <= sym["address"] < e for s, e in saved)}
     problems += kind_links()
-    problems += heap_kind_sites()
+    problems += heap_kind_sites(table)
     stores, fields = address_stores(saved_names, codecs, source_registered_places())
     problems += [f"{path}:{line}: {static} holds an address as a number ({store}): a codec's or registered word, or "
                  f"cleared after its call in the same function"

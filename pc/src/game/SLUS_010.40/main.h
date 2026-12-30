@@ -516,8 +516,6 @@ void vs_input_playVibrationPreset(int);
 int vs_main_processPadState(void);
 void vs_main_freeHeapR(void*);
 void vs_main_freeHeap(void*);
-void* vs_main_allocHeapR(u_int);
-void* vs_main_allocHeap(u_int);
 int vs_main_cdSlotDispatched(vs_main_DiscRead);
 void vs_main_cdSlotDispatch(vs_main_DiscRead);
 vs_main_FileSpan vs_main_spanOfSector(u_int sector, int size); /* the file an actor record's sector is in, and the sector in it */

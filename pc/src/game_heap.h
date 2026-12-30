@@ -20,6 +20,8 @@ void* vs_main_allocHeapKind(unsigned int size, unsigned int kind);
 void* vs_main_allocHeapKindR(unsigned int size, unsigned int kind);
 /* A kind's name (none: 0, an id no entry has: NULL). */
 const char* vs_main_heapKindName(unsigned int kind);
+/* What a kind's blocks hold: VS_HEAP_HOLDS_plain or _pointers (0: none, or an id no entry has). */
+unsigned int vs_main_heapKindHolds(unsigned int kind);
 
 /* A block holding one T (or n), its kind T's own entry: a type with no entry fails the build. The result is a T*, so a
  * site that keeps it as another type does not build either (-Werror=incompatible-pointer-types). */

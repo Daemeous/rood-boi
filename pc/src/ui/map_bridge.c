@@ -46,10 +46,10 @@ int pc_ui_text_decode(const unsigned char* text, int max_bytes, char* out, int o
 unsigned pc_ui_map_buttons(unsigned pad); /* menu_bridge.c: PAD_* bits to PC_UI_* */
 int pc_ui_shell_step_tab(int dir);        /* ui_shell.cpp */
 
-extern vs_main_HeapHeader heapA; /* main.c: the game heap's free list (vs_main_allocHeap) */
+extern vs_main_HeapHeader heapA; /* main.c: the game heap's free list (vs_main_allocHeapKind) */
 
 /* The game heap's largest free block in bytes (walking the free list as
- * vs_main_allocHeap does; ashley_bridge.c heap_largest): ui_menu's
+ * vs_main_allocHeapKind does; ashley_bridge.c heap_largest): ui_menu's
  * "map_heap_free", so a test sees the map screen give back what it took. */
 int pc_ui_map_heap_free(void)
 {

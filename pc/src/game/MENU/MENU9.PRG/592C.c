@@ -287,8 +287,8 @@ int vs_menu9_zudCount(void) { return (int)(sizeof _zudSizes / sizeof _zudSizes[0
  * pc/src/enemy_spawn.c). -1 for an id outside the list. */
 int vs_menu9_zudAsset(int id) { return id >= 0 && id < vs_menu9_zudCount() ? _zudAssets[id] : -1; }
 
-/* The bytes vs_menu9_loadZudFile(id) takes from the game heap: the file (vs_main_allocHeapR) and
- * the model buffer (vs_main_allocHeap), as two allocations. */
+/* The bytes vs_menu9_loadZudFile(id) takes from the game heap: the file (vs_main_allocHeapKindR) and
+ * the model buffer (vs_main_allocHeapKind), as two allocations. */
 int vs_menu9_zudHeapBytes(int id, int* file, int* buffer)
 {
     if (id < 0 || id >= vs_menu9_zudCount())

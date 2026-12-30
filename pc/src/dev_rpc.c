@@ -1510,7 +1510,9 @@ static void methods_method(int peer, const char* id, const char* params);
  * without freeing (after a rewind or a load, which put the heap back to before the holds).
  * {action: "kinds"}: the blocks by kind (game_heap_kinds.h): how many each kind has, the handed-out blocks of no kind (a
  * state from before the kinds holds only those) with the first 16 listed, and two that are never right: a free block
- * with a kind and a kind no entry has. Only this walk reads the kinds: play does not. */
+ * with a kind and a kind no entry has. Only this walk reads the kinds: play does not. With scan: true, the blocks of the
+ * kinds that hold plain words, now and as the frees saw them (ROOD_HEAP_KIND_SCAN), looked at for an address (snapshot.c
+ * pc_snapshot_heap_kind_scan): by kind, how many blocks, and the first address of a kind that has one. */
 #include "game_heap.h"
 /* (weak: the studio links the RPC without the game) */
 extern vs_main_HeapHeader heapA __attribute__((weak));
@@ -1518,10 +1520,11 @@ extern unsigned int vs_main_heapCapacity __attribute__((weak));
 extern void* vs_main_allocHeapKind(unsigned int, unsigned int) __attribute__((weak));
 extern void vs_main_freeHeap(void*) __attribute__((weak));
 extern const char* vs_main_heapKindName(unsigned int) __attribute__((weak));
+extern int pc_snapshot_heap_kind_scan(char* out, int size) __attribute__((weak));
 extern unsigned rood_heap_grows, rood_heap_refusals; /* boot_runtime.c */
 static void* heap_held[4096] __attribute__((section(".data.rood_host")));
 static int heap_held_count __attribute__((section(".data.rood_host")));
-static void heap_kinds(char* out, size_t size)
+static void heap_kinds(char* out, size_t size, int scan)
 {
     enum { KINDS = 1024 };
     static unsigned counts[KINDS] __attribute__((section(".data.rood_host")));
@@ -1562,7 +1565,12 @@ static void heap_kinds(char* out, size_t size)
             used += snprintf(out + used, size - (size_t)used, "%s\"%s\":%u", first ? "" : ",", vs_main_heapKindName(k), counts[k]);
             first = 0;
         }
-    snprintf(out + used, size - (size_t)used, "}}");
+    used += snprintf(out + used, size - (size_t)used, "}");
+    if (scan && pc_snapshot_heap_kind_scan && used < (int)size - 100) {
+        used += snprintf(out + used, size - (size_t)used, ",\"scan\":");
+        used += pc_snapshot_heap_kind_scan(out + used, (int)(size - (size_t)used) - 2);
+    }
+    snprintf(out + used, size - (size_t)used, "}");
 }
 
 static void heap_method(int peer, const char* id, const char* params, char* result, size_t size)
@@ -1603,7 +1611,10 @@ static void heap_method(int peer, const char* id, const char* params, char* resu
     } else if (!strcmp(action, "forget")) {
         heap_held_count = 0;
     } else if (!strcmp(action, "kinds")) {
-        heap_kinds(result, size);
+        int scan = 0;
+        if (params)
+            bool_value(member(params, "scan"), &scan);
+        heap_kinds(result, size, scan);
         reply(peer, id, result);
         return;
     } else if (action[0]) {

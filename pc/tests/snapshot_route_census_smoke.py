@@ -24,13 +24,22 @@ and stack where the system places them (as every boot: a value near one is nothi
   MISSION COMPLETE screen and back to the title;
 - soft_reset: L1+L2+R1+R2+Start+Select in the save room, then every N vsyncs to the title;
 - door_load: with load_screen always (the original NOW LOADING picture and waits), a door into another zone (RPC
-  room_goto, not held), every N vsyncs until the new room plays.
+  room_goto, not held), every N vsyncs until the new room plays;
+- casts: the casters' room (skip_charging_smoke's) with its enemies, whose shapes and weapons load through the object
+  queue (SHP, WEP), then Lightning Bolt and Explosion (RPC action: their effect packages) and an ETM through the queue
+  (etm_load_fail_smoke's way: only the event scripts load one), every N vsyncs;
+- map: the map (MENU5: its background and ARM files) with ui_map_smoke's areas, another area's map loaded from its list,
+  at every vsync.
 
 A census that lists a word, or refuses the state (a link that does not encode: the refusal names it), fails. So does
 a leg with a field outside the field wait (RPC snapshot kind's count: no state is taken there, C9 and D4).
 Each census also walks the heap by kind (RPC heap kinds, with ROOD_HEAP_CHECK on): a handed-out block of no kind (every
 leg boots, so every block is this build's), a free block with a kind or a kind no entry has fails; the kinds seen
-along the way are listed at the end.
+along the way are listed at the end. And it tests what the kinds say their blocks hold (pc/src/game_heap_kinds.h): with
+scan (RPC heap kinds scan, and ROOD_HEAP_KIND_SCAN on, every block as it is freed, so a file a call reads and frees again
+is seen too), a block of a plain kind with an 8-byte word that is an address in a saved region, the game stack or the
+image fails, naming the kind (it goes to pointers; no kind is excused). The plain kinds no block of was seen are listed
+as unproven (a type's plain is the pointer lint's, from its layout).
 --burners loads the machine with CPU burners, varying where the host's threads are when the game steps.
 """
 import argparse
@@ -50,9 +59,12 @@ from rood_rpc import save_copy  # noqa: E402
 from test_saves import default_save  # noqa: E402
 import snapshot_diff  # noqa: E402
 from determinism_smoke import ROOMS  # noqa: E402
-from snapshot_census_smoke import census  # noqa: E402
+from snapshot_census_smoke import census, LIGHTNING_BOLT, EXPLOSION  # noqa: E402
 from menu_nav import DATA_COMMAND, top_command  # noqa: E402
 from ui_ashley_smoke import continue_game  # noqa: E402
+from snapshot_pointer_lint import heap_kinds_table  # noqa: E402
+import skip_charging_smoke as casting  # noqa: E402
+import etm_load_fail_smoke as etm  # noqa: E402
 
 
 
@@ -61,6 +73,7 @@ class Tally:
         self.symbols, self.limit, self.taken, self.bad = symbols, limit, 0, 0
         self.kinds, self.heap_bad = {}, 0  # (the most blocks of each kind at one census; the heap walks that failed)
         self.stack = {}  # leg: the fields outside the field wait since boot (RPC snapshot kind's count)
+        self.scanned, self.hits = {}, {}  # plain kind: blocks scanned (live at a census, or freed); the first address found
 
     def fields(self, game, leg):
         self.stack[leg] = game.call("snapshot", action="kind")["fields"]["stack"]
@@ -72,7 +85,12 @@ class Tally:
         if count:
             self.bad += count
             print("\n".join(lines), flush=True)
-        heap = game.call("heap", action="kinds")
+        heap = game.call("heap", action="kinds", scan=True)
+        for kind, s in heap["scan"].items():
+            self.scanned[kind] = self.scanned.get(kind, 0) + s["live"] + s["freed"]
+            if s["hits"] and kind not in self.hits:
+                self.hits[kind] = f"{label}: {s['hits']} address(es), the first {s['first']:#x} (into {s['to']}) at byte {s['first_at']}"
+                print(f"FAIL: a {kind} block holds an address: {self.hits[kind]}", flush=True)
         for kind, blocks in heap["by_kind"].items():
             self.kinds[kind] = max(self.kinds.get(kind, 0), blocks)
         if heap["untyped"] or heap["free_with_kind"] or heap["unknown"] or not heap["whole"]:
@@ -248,12 +266,105 @@ def door_load(card, tally, every, log):
         game.close()
 
 
+def casts(card, tally, every, log):
+    """snapshot_census_smoke's uses, a census every `every` vsyncs: the warp with the enemies, then (resumed from a state
+    there, as charge_skip_soak plays) a cast through the menus (the RPC replays its kind), Lightning Bolt, Explosion and
+    an ETM through the object queue."""
+    import charge_skip_soak as soak
+    with tempfile.TemporaryDirectory(prefix="census-casts-", dir=ROOT / "pc/build") as directory:
+        work = pathlib.Path(directory)
+        settings = work / "settings.txt"
+        settings.write_text("ui_menus 0\nwidescreen 0\ninterpolate 0\ncamera_stick 0\n")
+        env = {"ROOD_SETTINGS": str(settings), "ROOD_GI": "0", "ROOD_AUDIO": "none", "ROOD_OUT": str(work),
+               "ROOD_LIGHTS": str(work / "lights"), "ROOD_PREFABS": str(work / "prefabs"), "ROOD_WINDOW": "960x720"}
+        room = work / "room.snap"
+        game = checkpoints.launch_at("save_room", card=str(card), fast=True, log=log, extra_env=env)
+
+        def span(g, vsyncs, label):
+            for _ in range(max(1, vsyncs // every)):
+                g.run(every)
+                tally.take(g, f"{label}, vsync {g.status()['vsync']}")
+        try:
+            game.call("room_goto", zone=casting.ROOM[0], room=casting.ROOM[1], enemies=True, scripts=False)
+            for _ in range(1600 // every):
+                span(game, every, f"warp to {casting.ROOM[0]}-{casting.ROOM[1]} with its enemies")
+                if game.call("room_goto", action="status")["phase"] in (0, 4):
+                    break
+            span(game, casting.APPROACH, "the enemies come")
+            game.call("snapshot", action="save", path=str(room))
+        finally:
+            game.close()
+        r = soak.Soak("casts", room, card, env, work, None, fast=True)
+        g = r.g
+
+        def settled(what):
+            for _ in range(soak.WATCHDOG // every):
+                span(g, every, what)
+                if r.mode_now()[0] == 1:
+                    break
+            else:
+                raise AssertionError(f"{what}: the action did not end")
+            span(g, checkpoints.FRAMES, f"after {what}")
+        try:
+            r.prepare()
+            g.call("skip_charging", mode="skip", who="all", name=casting.NAME_SECONDS)
+            for spell in (LIGHTNING_BOLT, EXPLOSION):
+                g.store(f"vs_main_actions[{spell}].unlocked", 1)
+            g.run(4)
+            g.call("action", capture=True)
+            r.refill()
+            r.spell_menu()
+            r.act("capture")
+            g.call("action", capture=False)
+            settled("a Solid Shock through the menus")
+            for spell in (LIGHTNING_BOLT, EXPLOSION):
+                r.refill()
+                began = g.call("action")["started"]
+                reply = g.call("action", id=spell)
+                assert reply["accepted"], f"spell {spell}: refused ({reply.get('why')})"
+                for _ in range(60):
+                    g.run(2)
+                    if g.call("action")["started"] > began:
+                        break
+                else:
+                    raise AssertionError(f"spell {spell}: did not start")
+                settled(f"spell {spell}")
+            sizes = g.data("_etmFileSectorSizes", 64)
+            model = next(i for i, s in enumerate(sizes) if s)
+            flags = g.data("vs_render_legacyTexturePageReservations", 0x20)
+            pages = g.data("vs_actors_sequenceTexturePagesOneBased", etm.OBJECTS)
+            page = next(p for p in etm.PAGES if not flags[p])
+            obj = max(i for i in (1, 2, 3) if not pages[i])
+            etm.queue(g, model, obj, page)
+            span(g, 60, f"an ETM ({model}) through the object queue")
+            tally.fields(g, "casts")
+        finally:
+            r.close()
+
+
+def map_menu(card, tally, log):
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log)
+    try:
+        cp.map_fixture(game)
+        censused(game, tally, "the map")
+        cp.map_list(game)
+        for _ in range(4):
+            game.press("down", vsyncs=3, settle=8)
+        game.press("circle", vsyncs=3, settle=90)  # another area's map
+        for _ in range(4):
+            game.press("triangle", vsyncs=3, settle=30)
+        tally.fields(game, "map")
+    finally:
+        game.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", type=pathlib.Path, default=default_save())
     parser.add_argument("--every", type=int, default=10, help="vsyncs between two of the route's censuses")
     parser.add_argument("--burners", type=int, default=0)
-    parser.add_argument("--only", default="route,game_over,file_menu,title_load,sphere,intro_movie,ending,soft_reset,door_load")
+    parser.add_argument("--only", default="route,game_over,file_menu,title_load,sphere,intro_movie,ending,soft_reset,door_load,"
+                                           "casts,map")
     parser.add_argument("--limit", type=int, default=400, help="words listed per census")
     args = parser.parse_args()
     if not args.card.exists():
@@ -262,6 +373,7 @@ def main():
     os.environ["ROOD_TEST_SNAPSHOTS"] = "0"  # boot: a resumed state's stale words would hold the old addresses
     os.environ.pop("ROOD_SETTINGS", None)
     os.environ["ROOD_HEAP_CHECK"] = "1"  # (a free block with a kind stops the game where it happens)
+    os.environ["ROOD_HEAP_KIND_SCAN"] = "1"  # (every block of a plain kind is looked at as it is freed)
     rood_rpc.OUT.mkdir(parents=True, exist_ok=True)
     tally = Tally(snapshot_diff.Symbols(rood_rpc.BINARY), args.limit)
     legs = args.only.split(",")
@@ -290,6 +402,10 @@ def main():
             if "door_load" in legs and not door_load(card, tally, args.every, rood_rpc.OUT / "door_load_census.log"):
                 print("FAIL: the door did not arrive in the other zone's room")
                 arrived = False
+            if "casts" in legs:
+                casts(card, tally, args.every, rood_rpc.OUT / "casts_census.log")
+            if "map" in legs:
+                map_menu(card, tally, rood_rpc.OUT / "map_census.log")
     finally:
         for b in burners:
             b.kill()
@@ -301,7 +417,14 @@ def main():
           + ", ".join(f"{k} {v}" for k, v in tally.stack.items()))
     print("heap kinds seen (the most blocks at one census): "
           + ", ".join(f"{k} {v}" for k, v in sorted(tally.kinds.items())), flush=True)
-    failed = tally.bad or not arrived or outside or tally.heap_bad
+    kinds = heap_kinds_table()  # (a type's plain is its layout's, the pointer lint's: a kind of bytes' is only this test's)
+    plain = sorted(k for k, (_, holds, what) in kinds.items() if holds == "plain")
+    print("plain kinds tested (blocks scanned): " + ", ".join(f"{k} {tally.scanned[k]}" for k in plain if tally.scanned.get(k)))
+    print("unproven kinds of bytes (no block seen): "
+          + (", ".join(k for k in plain if kinds[k][2] == "bytes" and not tally.scanned.get(k)) or "none"))
+    for kind, where in sorted(tally.hits.items()):
+        print(f"FAIL: {kind} holds addresses (move it to pointers): {where}")
+    failed = tally.bad or not arrived or outside or tally.heap_bad or tally.hits
     print("FAIL" if failed else "PASS", f"({tally.bad} raw pointers or refusals in {tally.taken} censuses, "
           f"{tally.heap_bad} heap walks by kind failed)")
     return 1 if failed else 0

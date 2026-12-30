@@ -96,7 +96,7 @@ C_PATTERNS = [
     ("C byte offset", re.compile(r"\((?:u_|unsigned )?(?:char|int|short|long|void|u_char|u_short|u_int|u_long|u8|u16|u32|s8)\s*\*\)"
                                  r"[^;\n]*[+-]\s*(?:PSX_OFFSET\()?0x[0-9a-fA-F]+")),
     ("C psx_load/store offset", re.compile(r"\bpsx_(?:load|store|slot_get|slot_set)\([^;\n]*0x[0-9a-fA-F]+")),
-    ("C hex size", re.compile(r"\b(?:vs_main_)?(?:memcpy|bzero|memset|allocHeap|Memcpy)\s*\([^;\n]*0x[0-9a-fA-F]{2,}")),
+    ("C hex size", re.compile(r"\b(?:vs_main_)?(?:memcpy|bzero|memset|allocHeapKindR?|VS_HEAP_\w+|heap\.\w+|Memcpy)\s*\([^;\n]*0x[0-9a-fA-F]{2,}")),
     # A copy, swap, clear or allocation sized by a literal (0x80, 0x2200, 272) is a struct's old size: sizeof it.
     ("C copy size", re.compile(r"\b\w*(?:mem(?:cpy|swp|move|set|cmp)|bzero|copy|swap|clear|fill|alloc)\w*\s*\([^;\n]*,\s*(?:0x[0-9a-fA-F]{2,}|[1-9]\d{2,})\s*\)", re.I)),
     # A struct member indexed past what is probably its declared length reaches the fields after it (unk14[16]).

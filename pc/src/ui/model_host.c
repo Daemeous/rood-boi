@@ -22,7 +22,7 @@
 
 extern int vs_field_isFieldRenderingEnabled; /* BATTLE 146C.c: the world runs (vs_field_setFieldRenderingEnabled) */
 extern MATRIX vs_render_cameraBasisMatrix; /* vs_render_buildCameraViewMatrix writes the view's rotation here too */
-extern vs_main_HeapHeader heapA; /* main.c: the game heap's free list (vs_main_allocHeap) */
+extern vs_main_HeapHeader heapA; /* main.c: the game heap's free list (vs_main_allocHeapKind) */
 extern unsigned pc_vsync_count(void) __attribute__((weak));
 extern int pc_window_stick(float out[2]) __attribute__((weak)); /* gamepad right stick and keys */
 extern int pc_rpc_stick(float out[2]) __attribute__((weak));    /* RPC input {right_stick} */
@@ -279,11 +279,11 @@ void pc_ui_model_host_draw(pc_ui_model_host* h)
 
 /* ---- the game heap ---- */
 
-/* What vs_main_allocHeap takes for size bytes: heap units plus its header. */
+/* What vs_main_allocHeapKind takes for size bytes: heap units plus its header. */
 unsigned pc_ui_model_host_heap_units(unsigned size) { return (size + VS_HEAP_UNIT - 1) / VS_HEAP_UNIT + 1; }
 
 /* The largest free block in heap units, walking the free list as
- * vs_main_allocHeap does (circular through heapA, whose own size is 0). */
+ * vs_main_allocHeapKind does (circular through heapA, whose own size is 0). */
 unsigned pc_ui_model_host_heap_largest(void)
 {
     vs_main_HeapHeader* h = heapA.next;

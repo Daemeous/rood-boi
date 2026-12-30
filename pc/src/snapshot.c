@@ -3073,4 +3073,110 @@ int pc_snapshot_census(char* out, int size, int before, int limit, int pinned)
         }
     return used + snprintf(out + used, (size_t)(size - used), "}}");
 }
+
+/* The heap census by kind's test of a claim (game_heap_kinds.h): a block whose kind holds plain words has none that is an
+ * address in a saved region, the game stack or the image, as the census above finds them (each 4-aligned 8-byte word).
+ * Seen two ways: every live block when RPC heap {action: "kinds", scan: true} asks, and, with ROOD_HEAP_KIND_SCAN on
+ * (main.c), every block as it is freed, so a block a call takes and frees again is tested too. What the frees saw is
+ * kept here (the host's: no state) until the next scan reports it. */
+extern const char* vs_main_heapKindName(unsigned int) __attribute__((weak));
+extern unsigned int vs_main_heapKindHolds(unsigned int) __attribute__((weak));
+enum { SCAN_KINDS = 1024 };
+typedef struct {
+    unsigned blocks, hits;
+    unsigned long long bytes;
+    size_t first_at;     /* the first address's offset in its block */
+    uintptr_t first;     /* and its value */
+    const char* region;  /* where it points */
+} kind_scan;
+static kind_scan freed_scans[SCAN_KINDS];
+
+typedef struct {
+    range r[MAX_RANGES + 2];
+    int n;
+} scan_targets;
+
+static void targets_now(scan_targets* t)
+{
+    t->n = ranges(t->r);
+    size_t size;
+    char* stack = pc_game_stack(&size);
+    if (stack)
+        t->r[t->n++] = (range) { stack, size, "stack", "" };
+    char* image = image_range(&size);
+    t->r[t->n++] = (range) { image, size, "image", "" };
+}
+
+static void scan_block(const scan_targets* t, const char* block, size_t bytes, kind_scan* s)
+{
+    s->blocks++;
+    s->bytes += bytes;
+    const size_t skip = (4 - ((uintptr_t)block & 3)) & 3;
+    for (size_t at = skip; at + 8 <= bytes; at += 4) {
+        uintptr_t word;
+        memcpy(&word, block + at, sizeof word);
+        if (!word)
+            continue;
+        for (int i = 0; i < t->n; i++)
+            if (word >= (uintptr_t)t->r[i].start && word - (uintptr_t)t->r[i].start < t->r[i].size) {
+                if (!s->hits++)
+                    s->first_at = at, s->first = word, s->region = t->r[i].name;
+                break;
+            }
+    }
+}
+
+static int plain_kind(unsigned kind)
+{
+    return kind && kind < SCAN_KINDS && vs_main_heapKindHolds && vs_main_heapKindHolds(kind) == VS_HEAP_HOLDS_plain;
+}
+
+void pc_snapshot_heap_block_freed(const void* block, unsigned bytes, unsigned kind)
+{
+    if (!plain_kind(kind))
+        return;
+    scan_targets t;
+    targets_now(&t);
+    scan_block(&t, block, bytes, &freed_scans[kind]);
+}
+
+/* {"scan":{kind:{"holds", "live", "freed", "bytes", "hits", "first"...}}}: the plain kinds' blocks now, and those the frees
+ * saw since the last scan (then forgotten). */
+int pc_snapshot_heap_kind_scan(char* out, int size)
+{
+    static kind_scan live[SCAN_KINDS];
+    memset(live, 0, sizeof live);
+    scan_targets t;
+    targets_now(&t);
+    if (&heapA && &vs_main_heapCapacity) {
+        const vs_main_HeapHeader* at = (const vs_main_HeapHeader*)(uintptr_t)ROOD_HEAP_BASE;
+        const vs_main_HeapHeader* const end = at + snapshot_heap_capacity() / VS_HEAP_UNIT - 1;
+        const vs_main_HeapHeader* next_free = heapA.next;
+        while (at < end && at->blockSz && at->blockSz <= (size_t)(end - at)) {
+            if (at == next_free)
+                next_free = next_free->next;
+            else if (plain_kind(at->kind))
+                scan_block(&t, (const char*)(at + 1), (size_t)(at->blockSz - 1) * VS_HEAP_UNIT, &live[at->kind]);
+            at += at->blockSz;
+        }
+    }
+    int used = snprintf(out, (size_t)size, "{");
+    for (unsigned k = 1, first = 1; k < SCAN_KINDS && used < size - 300; k++) {
+        const kind_scan* l = &live[k];
+        const kind_scan* f = &freed_scans[k];
+        if (!l->blocks && !f->blocks)
+            continue;
+        const kind_scan* hit = l->hits ? l : f;
+        used += snprintf(out + used, (size_t)(size - used),
+            "%s\"%s\":{\"live\":%u,\"freed\":%u,\"bytes\":%llu,\"hits\":%u", first ? "" : ",", vs_main_heapKindName(k),
+            l->blocks, f->blocks, l->bytes + f->bytes, l->hits + f->hits);
+        if (hit->hits)
+            used += snprintf(out + used, (size_t)(size - used), ",\"first_at\":%zu,\"first\":%llu,\"to\":\"%s\"", hit->first_at,
+                (unsigned long long)hit->first, hit->region);
+        used += snprintf(out + used, (size_t)(size - used), "}");
+        first = 0;
+    }
+    memset(freed_scans, 0, sizeof freed_scans);
+    return used + snprintf(out + used, (size_t)(size - used), "}");
+}
 #endif

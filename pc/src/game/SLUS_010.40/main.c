@@ -9178,6 +9178,21 @@ static void heap_check_stop(const char* what, const void* block, const void* cal
     pc_unimplemented(text);
 }
 
+/* ROOD_HEAP_KIND_SCAN=1 (a developer setting, for the heap census's tests): every free first shows the block to the
+ * census (snapshot.c pc_snapshot_heap_block_freed), which looks for an address in a block whose kind holds none, so a
+ * block a call takes and frees again is tested too. */
+static void heap_scan_free(vs_main_HeapHeader* target)
+{
+    static int enabled __attribute__((section(".data.rood_host"))) = -1;
+    if (enabled < 0) {
+        const char* v = getenv("ROOD_HEAP_KIND_SCAN");
+        enabled = v && *v && *v != '0';
+    }
+    extern void pc_snapshot_heap_block_freed(const void* block, unsigned bytes, unsigned kind) __attribute__((weak));
+    if (enabled && pc_snapshot_heap_block_freed)
+        pc_snapshot_heap_block_freed(target + 1, (target->blockSz - 1) * VS_HEAP_UNIT, target->kind);
+}
+
 static void heap_check_free(vs_main_HeapHeader* target, const void* caller)
 {
     static int enabled __attribute__((section(".data.rood_host"))) = -1;
@@ -9211,6 +9226,7 @@ void vs_main_freeHeapR(void* block)
     heap_check_free((vs_main_HeapHeader*)block - 1, __builtin_return_address(0));
     vs_main_HeapHeader* var_a1 = heapA.prev;
     vs_main_HeapHeader* target = (vs_main_HeapHeader*)block - 1;
+    heap_scan_free(target);
     target->kind = VS_HEAP_KIND_none; /* (a free block holds nothing) */
 
     for (; var_a1 >= target || target >= var_a1->next;
@@ -9245,6 +9261,7 @@ void vs_main_freeHeap(void* block)
     heap_check_free((vs_main_HeapHeader*)block - 1, __builtin_return_address(0));
     vs_main_HeapHeader* var_a1 = heapA.next;
     vs_main_HeapHeader* target = (vs_main_HeapHeader*)block - 1;
+    heap_scan_free(target);
     target->kind = VS_HEAP_KIND_none; /* (a free block holds nothing) */
 
     for (; var_a1 >= target || target >= var_a1->next;
@@ -9381,22 +9398,23 @@ void* vs_main_allocHeapKind(u_int size, u_int kind)
     }
 }
 
-/* The original's two functions (their PS1 names, pc/names/symbols_ps1.tsv): a block of no kind, which the heap census
- * reports. No source calls them (the pointer lint holds every site to a kind): a caller built without the kinds does. */
-void* vs_main_allocHeapR(u_int size) { return vs_main_allocHeapKindR(size, VS_HEAP_KIND_none); }
-void* vs_main_allocHeap(u_int size) { return vs_main_allocHeapKind(size, VS_HEAP_KIND_none); }
-
-/* The kinds' names, by id (game_heap_kinds.h). Two entries with one id are two equal case labels: the build stops. */
+/* The kinds' names and what their blocks hold, by id (game_heap_kinds.h). Two entries with one id are two equal case
+ * labels: the build stops. */
 static const char* const heap_kind_names[] = {
-#define HEAP_KIND_NAME(name, id, holds) [id] = #name,
+#define HEAP_KIND_NAME(name, id, holds, what) [id] = #name,
     VS_HEAP_KINDS(HEAP_KIND_NAME)
 #undef HEAP_KIND_NAME
+};
+static const unsigned char heap_kind_holds[] = {
+#define HEAP_KIND_HOLDS(name, id, holds, what) [id] = VS_HEAP_HOLDS_##holds,
+    VS_HEAP_KINDS(HEAP_KIND_HOLDS)
+#undef HEAP_KIND_HOLDS
 };
 static inline void heap_kind_ids_unique(u_int kind)
 {
     switch (kind) {
     case VS_HEAP_KIND_none:
-#define HEAP_KIND_CASE(name, id, holds) case id:
+#define HEAP_KIND_CASE(name, id, holds, what) case id:
         VS_HEAP_KINDS(HEAP_KIND_CASE)
 #undef HEAP_KIND_CASE
         break;
@@ -9407,6 +9425,10 @@ const char* vs_main_heapKindName(u_int kind)
     if (kind == VS_HEAP_KIND_none)
         return "none";
     return kind < sizeof heap_kind_names / sizeof *heap_kind_names ? heap_kind_names[kind] : NULL;
+}
+u_int vs_main_heapKindHolds(u_int kind)
+{
+    return kind < sizeof heap_kind_holds / sizeof *heap_kind_holds ? heap_kind_holds[kind] : 0;
 }
 
 /* The heap starts over at the original's capacity: everything in it is given up (the boot, a soft reset, INITBTL's

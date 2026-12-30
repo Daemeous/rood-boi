@@ -26,6 +26,8 @@ Sidecar format (tab separated, one record per line):
     fld    <type id> <name> <byte offset> <type id> <bit size> <bit offset>   (bit size 0: not a bit field; the bit
                                                   offset counts from the start of the struct; name - is anonymous)
     sym    <name> <address> <size> <type id or -> <d data, f function>
+    hkind  <name> <type id>                       a heap kind's type (pc/src/game_heap_kinds.h VS_HEAP_TYPE_KINDS): each
+                                                  type of that name the DWARF has (C's and Zig's views of it)
     alias  <old> <new>                            symbol names (pc/names/symbols.tsv)
     falias <struct name> <old> <new>              member names (pc/names/fields.tsv)
 """
@@ -355,6 +357,7 @@ class Table:
         self.syms = {}
         self.aliases = {}   # old symbol name -> new, and back
         self.faliases = {}  # struct name -> {old: new, new: old}
+        self.heap_kinds = {}  # a heap kind's type name -> the ids of the types of that name
         self.build = ""
         self.base = 0  # the lowest PT_LOAD address as linked (the symbols' addresses are as linked too)
 
@@ -368,7 +371,9 @@ class Table:
         table = cls()
         table.build = f"{len(data)} {pathlib.Path(path).name}"
         table.base = elf_load_base(data)
-        _Builder(table, dwarf).add_symbols(elf_symbols(data, sections, raw))
+        builder = _Builder(table, dwarf)
+        builder.add_symbols(elf_symbols(data, sections, raw))
+        builder.add_heap_kinds(heap_kind_types())
         table.load_names()
         return table
 
@@ -390,7 +395,7 @@ class Table:
     # ---- the sidecar
     def reachable(self):
         """The ids of the types the symbols reach (the rest are what the builder made on the way)."""
-        todo = [s["type"] for s in self.syms.values() if s["type"]]
+        todo = [s["type"] for s in self.syms.values() if s["type"]] + [i for ids in self.heap_kinds.values() for i in ids]
         seen = set()
         while todo:
             tid = todo.pop()
@@ -418,6 +423,8 @@ class Table:
             s = self.syms[name]
             ty = s["type"] if s["type"] is not None else "-"
             lines.append(f"sym\t{name}\t{s['address']:x}\t{s['size']}\t{ty}\t{s['kind']}")
+        for name, ids in sorted(self.heap_kinds.items()):
+            lines += [f"hkind\t{name}\t{tid}" for tid in sorted(ids)]
         for old, new in sorted(self.aliases.items()):
             lines.append(f"alias\t{old}\t{new}")
         for struct_name, both in sorted(self.faliases.items()):
@@ -445,6 +452,8 @@ class Table:
             elif c[0] == "sym":
                 table.syms[c[1]] = {"address": int(c[2], 16), "size": int(c[3]),
                                     "type": None if c[4] == "-" else int(c[4]), "kind": c[5]}
+            elif c[0] == "hkind":
+                table.heap_kinds.setdefault(c[1], set()).add(int(c[2]))
             elif c[0] == "alias":
                 table.aliases[c[1]] = c[2]
             elif c[0] == "falias":
@@ -684,6 +693,13 @@ class NameIndex:
         return f"+{offset:#x}" if offset else ""
 
 
+def heap_kind_types():
+    """The names of the types heap blocks hold (pc/src/game_heap_kinds.h VS_HEAP_TYPE_KINDS)."""
+    text = (ROOT / "pc/src/game_heap_kinds.h").read_text()
+    block = re.search(r"#define VS_HEAP_TYPE_KINDS\(X\)(.*?)\n\n", text, re.S)
+    return set(re.findall(r"X\((\w+),", block.group(1))) if block else set()
+
+
 class _Builder:
     def __init__(self, table, dwarf):
         self.t, self.d = table, dwarf
@@ -899,6 +915,24 @@ class _Builder:
             if k > score:
                 best, score = candidate, k
         return best
+
+    def add_heap_kinds(self, names):
+        """Every complete type named for a heap kind: a C typedef or struct of the name, or a Zig type whose name ends in
+        it (views_146C.vs_battle_actor_dat, vs_field_createRoomEffectObjects.RoomEffectObject)."""
+        for off, (tag, attrs, _) in self.d.dies.items():
+            if tag not in ("typedef", "struct", "union") or attrs.get("declaration"):
+                continue
+            name = self.name_of(attrs)
+            if not name or name[0] in "?*[":
+                continue
+            base = name.rsplit(".", 1)[-1]
+            if base not in names or (tag != "typedef" and not attrs.get("byte_size")):
+                continue
+            tid = self.tid(off)
+            if self.t.types[tid]["kind"] in "su" and self.t.types[tid]["size"]:
+                self.t.heap_kinds.setdefault(base, set()).add(tid)
+            elif tag == "typedef" and self.t.types[tid]["kind"] not in "v":
+                self.t.heap_kinds.setdefault(base, set()).add(tid)
 
     def add_symbols(self, symbols):
         t = self.t
