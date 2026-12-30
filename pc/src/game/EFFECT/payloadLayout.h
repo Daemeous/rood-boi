@@ -1,6 +1,6 @@
 /* An effect renderer's payload (the heap block its node's `state` holds) as a save state names it: its size and the
  * fields that hold pointers. One line beside a renderer, at file scope, by the payload's shape:
- *     PC_EFFECT_PAYLOAD_TEXTURED(vs_effect_solidShock_0, vs_tiledRingState);
+ *     PC_EFFECT_PAYLOAD_TEXTURED(<renderer>, vs_tiledRingState);   (Solid Shock's first renderer, PLG044)
  * defines `<renderer>_payload`, which build_boot.py puts in pc_plg_entry_payloads beside the renderer's entry in the
  * plug-in catalog (pc_plg_entry_points): snapshot_effect_layout.c names a payload only for a renderer of the catalog
  * with such a line. Each shape is tied to its struct when it is compiled, so a struct that changes fails the build. */

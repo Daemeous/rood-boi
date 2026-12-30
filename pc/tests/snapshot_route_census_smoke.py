@@ -29,7 +29,12 @@ and stack where the system places them (as every boot: a value near one is nothi
   queue (SHP, WEP), then Lightning Bolt and Explosion (RPC action: their effect packages) and an ETM through the queue
   (etm_load_fail_smoke's way: only the event scripts load one), every N vsyncs;
 - map: the map (MENU5: its background and ARM files) with ui_map_smoke's areas, another area's map loaded from its list,
-  at every vsync.
+  at every vsync;
+- loot: the loot menu (RPC loot, snapshot_held_words_smoke's drops: MENUB's inventory work block and the item text),
+  an item taken, at every vsync;
+- bestiary: Score's Encyclopaedia with card_fixtures' maxed score, a foe's page (MENU9: MON.BIN), at every vsync;
+- manual: the Quick Manual, a topic's page (MENUE: its help text and pictures), at every vsync;
+- workshop: Setup in a workshop (classic_parity's: MENUC's commands and the item text), at every vsync.
 
 A census that lists a word, or refuses the state (a link that does not encode: the refusal names it), fails. So does
 a leg with a field outside the field wait (RPC snapshot kind's count: no state is taken there, C9 and D4).
@@ -358,13 +363,90 @@ def map_menu(card, tally, log):
         game.close()
 
 
+def loot_menu(card, tally, log):
+    import snapshot_held_words_smoke as held
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log)
+    try:
+        game.run(30)
+        censused(game, tally, "the loot menu")
+        held.loot(game)
+        for _ in range(4):
+            game.press("triangle", vsyncs=3, settle=30)
+        tally.fields(game, "loot")
+    finally:
+        game.close()
+
+
+def bestiary(card, tally, log):
+    from card_fixtures import score_fixture
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log)
+    try:
+        f = score_fixture("maxed")
+        for off, data in f["scoredata"].items():
+            game.store_data("vs_main_scoredata", data, offset=off)
+        for off, data in f["state"].items():
+            game.store_data("vs_main_stateFlags", data, offset=off)
+        game.store("vs_main_settings.cursorMemory", 0)
+        censused(game, tally, "the bestiary")
+        cp.score_open(game)
+        encyclopaedia = len(cp.SCORE_SECTIONS) - 1
+        for _ in range(8):
+            if any(i == cp.SCORE_ROWS + encyclopaedia and sel for i, _, sel in cp.live_rows(game)):
+                break
+            game.press("down", vsyncs=3, settle=6)
+        cp.press_until(game, "circle", lambda: cp.score_state(game) != cp.SCORE_TOP)
+        cp.menu_wait(game, "the Encyclopaedia", lambda: cp.score_state(game) == cp.SCORE_SECTIONS[encyclopaedia])
+        game.press("down", vsyncs=3, settle=6)
+        game.press("circle", vsyncs=3, settle=10)
+        cp.menu_wait(game, "a foe's page", lambda: cp.score_state(game) == 20)
+        game.run(30)
+        game.press("right", vsyncs=3, settle=20)  # (the next foe)
+        cp.menu_close(game)
+        tally.fields(game, "bestiary")
+    finally:
+        game.close()
+
+
+def manual(card, tally, log):
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log)
+    try:
+        game.store("vs_main_settings.cursorMemory", 0)
+        censused(game, tally, "the quick manual")
+        cp.manual_open(game)
+        game.press("circle", vsyncs=3, settle=10)  # (topic 0)
+        cp.manual_wait(game, cp.MANUAL_PAGE)
+        game.run(20)
+        game.press("circle", vsyncs=3, settle=10)
+        cp.manual_wait(game, cp.MANUAL_LIST)
+        game.press("down", vsyncs=3, settle=4)
+        game.press("circle", vsyncs=3, settle=10)  # (topic 1: another file)
+        cp.manual_wait(game, cp.MANUAL_PAGE)
+        game.run(20)
+        cp.menu_close(game)
+        tally.fields(game, "manual")
+    finally:
+        game.close()
+
+
+def workshop(card, tally, log):
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log)
+    try:
+        censused(game, tally, "the workshop's setup")
+        cp.workshop_setup_open(game)  # (the warp to the workshop, its bag, Setup)
+        game.run(30)
+        cp.menu_close(game)
+        tally.fields(game, "workshop")
+    finally:
+        game.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", type=pathlib.Path, default=default_save())
     parser.add_argument("--every", type=int, default=10, help="vsyncs between two of the route's censuses")
     parser.add_argument("--burners", type=int, default=0)
     parser.add_argument("--only", default="route,game_over,file_menu,title_load,sphere,intro_movie,ending,soft_reset,door_load,"
-                                           "casts,map")
+                                           "casts,map,loot,bestiary,manual,workshop")
     parser.add_argument("--limit", type=int, default=400, help="words listed per census")
     args = parser.parse_args()
     if not args.card.exists():
@@ -406,6 +488,9 @@ def main():
                 casts(card, tally, args.every, rood_rpc.OUT / "casts_census.log")
             if "map" in legs:
                 map_menu(card, tally, rood_rpc.OUT / "map_census.log")
+            for leg, run_leg in (("loot", loot_menu), ("bestiary", bestiary), ("manual", manual), ("workshop", workshop)):
+                if leg in legs:
+                    run_leg(card, tally, rood_rpc.OUT / f"{leg}_census.log")
     finally:
         for b in burners:
             b.kill()

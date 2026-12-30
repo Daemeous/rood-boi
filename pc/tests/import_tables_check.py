@@ -33,8 +33,10 @@ def check_build(tables, build):
         r'^    \{ "([^"]+)", (\d+), "([0-9a-f]{64})" \},$', identities, re.M)}
     assert emitted == tables.files, "generated startup identities differ from import_files.tsv"
     source = (build / "native_imports.c").read_text()
-    defined = {name: int(count) * (8 if ctype == "long long" else 1)
-               for ctype, name, count in re.findall(r'unsigned (long long|char) (\w+)\[(\d+)\];', source)}
+    # (a pointer region is an array of void*, 9922f662d: its words are places a save state names; plain is bytes)
+    defined = {name: int(count) * (8 if ctype == "void*" else 1)
+               for ctype, name, count in re.findall(r'^__attribute__\(\(used, aligned\(8\)[^;]*\)\) (void\*|unsigned char) (\w+)\[(\d+)\];$',
+                                                    source, re.M)}
     assert set(defined) == tables.regions.keys(), "generated native regions differ from import_regions.tsv"
     manifest = dict((region, (int(n), int(is_ptr), path, int(offset), int(size), int(pad)))
                     for region, n, is_ptr, path, offset, size, pad in re.findall(

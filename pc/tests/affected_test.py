@@ -156,6 +156,7 @@ class SelectTest(unittest.TestCase):
         "heap_growth_smoke": "_growHeap and vs_main_initHeap",
         "ui_ashley_smoke": "the model viewers' heap check reads vs_main_heapCapacity and main.c's growth",
         "ui_bestiary_viewer_smoke": "the model viewers' heap check reads vs_main_heapCapacity and main.c's growth",
+        "name_table_check": "every source file: a scoped name outside its owner, a placeholder member named since",
         "load_screen_smoke": "the load picture and the vblank waits not slept (pc_room_load_begin)",
         "room_load_smoke": "the load picture and the vblank waits not slept (pc_room_load_begin)",
         "quit_smoke": "the quit to title hook in processPadState",

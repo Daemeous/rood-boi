@@ -79,7 +79,7 @@ def read_generated(path):
     for line in path.read_text(encoding="utf-8").splitlines():
         if not line or line.startswith("/* ") or re.fullmatch(r"extern char \w+\[\];", line):
             continue
-        declaration = re.fullmatch(r"void\* (\w+)\[\] = \{ (.*) \};", line)
+        declaration = re.fullmatch(r"void\* const (\w+)\[\] = \{ (.*) \};", line)  # (const: read-only data, 9cbeaf5ff)
         if not declaration:
             raise ValueError(f"invalid generated function table declaration: {line}")
         name, words = declaration.groups()

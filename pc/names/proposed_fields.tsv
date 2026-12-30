@@ -714,7 +714,6 @@ vs_field_RoomTint	unk3	reserved03	char	medium	VS-NativePort:T00231.003	pc/src/ga
 vs_field_TextureFrameEffect	unk4	reserved04	char[3]	low	VS-NativePort:T00447.001	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
 vs_field_TextureScrollEffect	unk13	reserved13	char	low	VS-NativePort:T00449.014	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
 vs_field_TextureScrollEffect	unk4	reserved04	char[3]	low	VS-NativePort:T00449.001	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
-vs_main_HeapHeader	unkC	reservedC	int	low	VS-NativePort:T00692.003	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 vs_main_flags_t	unk106	reserved106	char[22]	medium	VS-NativePort:T00695.080	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 vs_main_flags_t	unk11E	reserved11e	char[23]	medium	VS-NativePort:T00695.083	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 vs_main_flags_t	unk12	reserved12	char	medium	VS-NativePort:T00695.018	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree

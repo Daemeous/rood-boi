@@ -390,6 +390,14 @@ After B9, `commands()` decodes only rood.classic's emitted packets and the class
 | C13 | N4 imported data as named records → N5 disc formats decoded once (rooms, models/clips, effect packages) | build_compare states/casts/rooms, golden, room_browser 419 rooms | 18 | C6, A7 |
 | C14 | **Last (owner order):** T19 S1-S5 (coordinate with in-flight small clocks; S2 must first measure mid-stream re-arming and rewrite xa_clock/sound_bank sector asserts) → T16/T18 S1 clock → S2 names (narrowed headers, psx_sdk_layout asserts, sound.h:316 SpuVolume) → S3 typed voices (rewrite sample_replace_smoke) → S4 handles → S5 tick rate alone → S6 new engine → T19 S6 CD mix → T19 S7 native media (add XA extraction first) | audio_golden spans, stream_smoke --full, captures to listen to | 19.25 | everything else; D24 |
 
+**C15 notes (typed heap, 2026-12-29).** Every heap block has a kind (pc/src/game_heap_kinds.h): its type, or a named kind
+of bytes, and whether it holds plain words or pointers. S1 gave every allocation a kind. S2 made the pointer lint hold
+a type's entry to its layout, and made the route census test each plain kind of bytes: the scan finds no address in
+any of its blocks, live or freed. The census legs (loot, bestiary, manual and workshop among them) reach every kind of
+bytes but these, still unproven: opmcimg_file (MENU7's card picture), rpc_hold (RPC heap hold, a test's own),
+studio_file (the model studio), text_image (a battle text box drawn to an image) and tiled_background_file. S3 sends
+the kinds that hold pointers through their codecs, matched by kind.
+
 **C5 plan (T20): latency first, then the read after the wait, the dead paths, the names.** Read 2026-12-27 from main 9842720c1.
 - Where input goes today. The window thread pumps SDL (host_thread.c, SDL_WaitEventTimeout) into a queue. Each field the game thread runs,
   in order (snapshot.c pc_snapshot_run_fields): `pc_window_poll_events` (drains the queue: keyboard bits, focus, the overlay;

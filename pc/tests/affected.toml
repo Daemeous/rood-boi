@@ -161,8 +161,10 @@ suites = ["function_tables_check", "string_headers_check"]
 paths = ["pc/tools/build_boot.py", "pc/tools/import_tables.py", "pc/names/import_*.tsv", "pc/tests/import_tables_check.py"]
 suites = ["import_tables_check"]
 
+# (it also reads every source file: a scoped name used outside its owner, a placeholder member named since)
 [[rule]]
-paths = ["pc/names/proposed_*.tsv", "pc/names/symbols.tsv", "pc/names/fields.tsv", "pc/tools/apply_names.py", "pc/tools/name_table.py", "pc/tools/import_names.py", "pc/tools/import_fields.py", "pc/tests/name_table_check.py"]
+paths = ["pc/names/proposed_*.tsv", "pc/names/symbols.tsv", "pc/names/fields.tsv", "pc/names/scoped_symbols.tsv", "pc/tools/apply_names.py", "pc/tools/name_table.py", "pc/tools/import_names.py", "pc/tools/import_fields.py", "pc/tests/name_table_check.py",
+         "pc/src/*.c", "pc/src/*.h", "pc/src/*.inc", "pc/src/*.cpp", "pc/src/*.hpp", "pc/src/*.zig", "src/*", "game/*.zig"]
 suites = ["name_table_check"]
 
 # the data imports' starting values come from the disc at start-up, not from the built program (T11 P4)
@@ -496,6 +498,11 @@ suites = []
 paths = ["pc/assets/events/opcodes.json", "pc/tools/event_catalog_import.py", "pc/tests/event_catalog_test.py",
          "pc/tools/story_scan.py"]
 suites = ["event_catalog", "event_roundtrip", "cutscene_sequencer_smoke"]
+
+# (the catalog's handlers are checked against the opcode table by name: a rename there)
+[[rule]]
+paths = ["pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c"]
+suites = ["event_catalog"]
 
 # ---- the shipped photo mode (pc/plugins/rood.photo) and its button (bind_*_photo), plugins' panels ----
 [[rule]]
