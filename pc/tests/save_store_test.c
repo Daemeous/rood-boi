@@ -73,6 +73,87 @@ static void test_payload(void)
     free(read);
 }
 
+/* ---- game_save.cpp: the place, and version 1 without it ---- */
+static pc_game_save placed(void)
+{
+    pc_game_save save = {0};
+    save.settings.slotState = save.fileIdentity.slotState = 0xf2345678u;
+    save.location.zone = 9;
+    save.location.room = 18;
+    save.location.entryFacing = 3;
+    save.place = (pc_saved_place) { PC_SAVE_PLACE_ROOM, 9, 18, 1234 };
+    return save;
+}
+
+static char* encoded(const pc_game_save* save)
+{
+    unsigned char* json;
+    size_t size;
+    CHECK(!pc_game_save_encode_storage(save, NULL, &json, &size));
+    CHECK(json[size] == 0);
+    return (char*)json;
+}
+
+/* `json` with its one `from` made `to`: what decoding it says. */
+static int decode_with(const char* json, const char* from, const char* to, pc_game_save* save)
+{
+    const char* at = strstr(json, from);
+    CHECK(at && !strstr(at + 1, from));
+    char* changed = malloc(strlen(json) + strlen(to) + 1);
+    CHECK(changed);
+    sprintf(changed, "%.*s%s%s", (int)(at - json), json, to, at + strlen(from));
+    int result = pc_game_save_decode_storage(changed, strlen(changed), save, NULL);
+    free(changed);
+    return result;
+}
+
+static void test_place(void)
+{
+    const char place[] = ",\"place\":{\"kind\":0,\"zone\":9,\"room\":18,\"facing\":1234}";
+    pc_game_save save = placed(), read;
+    unsigned char* json;
+    size_t size;
+
+    char* text = encoded(&save);
+    CHECK(!strncmp(text, "{\"version\":2,", 13));
+    CHECK(pc_game_save_decode_storage(text, strlen(text), &read, NULL) == PC_GAME_SAVE_OK);
+    CHECK(read.place.kind == PC_SAVE_PLACE_ROOM && read.place.zone == 9 && read.place.room == 18 && read.place.facing == 1234);
+    char* again = encoded(&read);
+    CHECK(!strcmp(text, again));
+    free(again);
+    CHECK(decode_with(text, "\"facing\":1234", "\"facing\":4095", &read) == PC_GAME_SAVE_OK && read.place.facing == 4095);
+    CHECK(decode_with(text, "\"facing\":1234", "\"facing\":4096", &read) == PC_GAME_SAVE_INVALID);
+    CHECK(decode_with(text, "\"facing\":1234", "\"facing\":-1", &read) == PC_GAME_SAVE_INVALID);
+    CHECK(decode_with(text, "\"room\":18,\"facing\"", "\"room\":17,\"facing\"", &read) == PC_GAME_SAVE_INVALID);
+    CHECK(decode_with(text, "\"zone\":9,\"room\":18,\"facing\"", "\"zone\":8,\"room\":18,\"facing\"", &read) == PC_GAME_SAVE_INVALID);
+    CHECK(decode_with(text, "\"place\":{\"kind\":1", "\"place\":{\"kind\":0", &read) == PC_GAME_SAVE_INVALID); /* no save point */
+    CHECK(decode_with(text, "\"place\":{\"kind\":1", "\"place\":{\"kind\":2", &read) == PC_GAME_SAVE_INVALID);
+    CHECK(decode_with(text, "\"version\":2", "\"version\":3", &read) == PC_GAME_SAVE_VERSION_UNSUPPORTED);
+    CHECK(decode_with(text, "\"version\":2", "\"version\":0", &read) == PC_GAME_SAVE_INVALID);
+    CHECK(decode_with(text, "\"version\":2", "\"version\":1", &read) == PC_GAME_SAVE_INVALID); /* version 1 has no place */
+    free(text);
+
+    save.place.room = 17;
+    CHECK(pc_game_save_encode_storage(&save, NULL, &json, &size) == -1);
+
+    /* A version 1 save: the same document without the place. */
+    save = placed();
+    save.saveLocation = 3;
+    save.place.kind = PC_SAVE_PLACE_POINT;
+    text = encoded(&save);
+    CHECK(decode_with(text, place, "", &read) == PC_GAME_SAVE_INVALID); /* version 2 needs one */
+    char* at = strstr(text, place);
+    CHECK(at);
+    memmove(at, at + strlen(place), strlen(at + strlen(place)) + 1);
+    CHECK(decode_with(text, "\"version\":2", "\"version\":1", &read) == PC_GAME_SAVE_OK);
+    CHECK(read.place.kind == PC_SAVE_PLACE_POINT && read.place.zone == 9 && read.place.room == 18 && read.place.facing == 3 * 1024);
+    CHECK(read.saveLocation == 3 && read.location.entryFacing == 3 && read.settings.slotState == save.settings.slotState);
+    char* migrated = encoded(&read);
+    CHECK(!strncmp(migrated, "{\"version\":2,", 13) && strstr(migrated, "\"facing\":3072}"));
+    free(migrated);
+    free(text);
+}
+
 /* ---- memory_card.c ---- */
 static void card_check(int slot) { CHECK(pc_save_card_probe(slot)); }
 
@@ -175,8 +256,8 @@ static void test_cards(void)
     CHECK(count_files() == 1);
 
     /* Leave an unsupported version intact even when a save is attempted. */
-    CHECK(length > 12 && payload[11] == '1');
-    payload[11] = '2';
+    CHECK(length > 12 && payload[11] == '2');
+    payload[11] = '3';
     CHECK(!ss_payload_write(file, payload, length));
     CHECK(pc_native_save_read(0, 1, &decoded) == -1);
     CHECK(pc_native_save_write(0, 1, &save, &storage) == -1);
@@ -207,6 +288,7 @@ int main(void)
     }
     snprintf(root, sizeof root, "%s", tmpl);
     test_payload();
+    test_place();
     test_cards();
     if (nftw(root, remove_entry, 8, FTW_DEPTH | FTW_PHYS))
         return 1;

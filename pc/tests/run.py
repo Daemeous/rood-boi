@@ -359,6 +359,9 @@ def suites(args, mode="egl"):
               note="64-bit: a state saved in a fight with a two-part enemy (a Ghost's, a Wraith's, the Ghost's attack and its "
                    "death, The Paling's pair) resumes with the heap elsewhere and plays on equal to the uninterrupted game, both "
                    "parts moving, and loads in a running game the same"),
+        Suite("snapshot_warp_smoke", [PY, str(TESTS / "snapshot_warp_smoke.py")], 300,
+              note="a state saved while warped (Room Browser), or while the warp's room loads, resumes in a new process as "
+                   "warped: save_safe and fast travel refuse, the way back and the Circles before the warps are kept"),
         Suite("capture_pure_smoke", [PY, str(TESTS / "capture_pure_smoke.py")], 300,
               note="a screenshot does not change the game: the state hash before equals the hash after, and the game run on from a mark "
                    "equals with or without one"),
@@ -1456,6 +1459,11 @@ def suites(args, mode="egl"):
                       "Travel button, the prompt (the game picture's upper right, the modern UI's font; old "
                       "settings migrate)")]
           if args.save.exists() else []),
+        *([Suite("save_safe_smoke", [PY, str(TESTS / "save_safe_smoke.py"), "--card", str(args.save)], 900,
+                 note="whether the game can be saved now, and why not: ok in the save room; a menu, the prologue, an enemy, a "
+                      "jump, a climb, a carried crate, a crate underfoot, a warp, a countdown, Time Attack, crates, traps, "
+                      "a platform, an opened door, a kill until its loot is taken and a cutscene each refuse")]
+          if args.save.exists() else []),
         *([Suite("fast_travel_shell_smoke", [PY, str(TESTS / "fast_travel_smoke.py"), "--card", str(args.save),
                                              "--menus", "on"], 1200,
                  note="fast travel with the modern menus: Magick > Teleport on the same unlock, cost, mask and "
@@ -2008,10 +2016,10 @@ CHECKPOINT_SUITES = {
     "light_actors_smoke", "fixture_lighting_smoke", "sky_smoke", "game_sky_smoke", "sky_native_smoke", "weather_native_smoke", "prims_native_smoke", "effects_world_smoke", "effects_world_attached_smoke", "effects_stage_native_smoke", "effects_particles_native_smoke", "actor_action_smoke", "effects_native_census_smoke", "weather_box_smoke", "bubbles_native_smoke", "glow_stability_smoke", "lighting_presets_smoke",
     "gi_lag_smoke", "texture_animation_smoke", "save_menu_smoke", "screen_owner_smoke", "scanline_sides_smoke", "ui_text_snap_smoke", "menu_open_scale_smoke", "menu_open_slide_smoke", "camera_stick_close_smoke", "camera_stick_sphere_smoke", "camera_stick_action_smoke", "action_camera_smoke", "outside_map_smoke", "camera_return_smoke", "fps_camera_smoke", "file_flash_smoke", "effect_opcode_smoke", "narrowed_2d_smoke", "range_disk_smoke", "weapon_slots_smoke", "ui_menus_smoke",
     "end_screen_font_smoke", "ui_lines_smoke", "wire_sphere_smoke", "menu_tint_classic_smoke", "ui_text_smoke", "ui_text_columns_smoke", "ui_text_info_align_smoke", "ui_text_pictograph_smoke", "ui_text_body_colour_smoke", "ui_text_stroke_match_smoke", "menu_list_end_fade_smoke", "menu_row_align_smoke", "info_box_smoke", "menu_edges_smoke", "menu_edges_screens_smoke", "menu_edges_tour_smoke", "button_prompts_smoke", "button_roles_symbols_smoke", "coplanar_order_smoke", "actor_room_order_smoke", "atmosphere_smoke", "baked_lighting_defaults_smoke",
-    "void_fog_smoke", "snapshot_census_smoke", "snapshot_route_census_smoke", "snapshot_heap_restart_smoke", "snapshot_stale_links_smoke", "snapshot_two_part_smoke",
+    "void_fog_smoke", "snapshot_census_smoke", "snapshot_route_census_smoke", "snapshot_heap_restart_smoke", "snapshot_stale_links_smoke", "snapshot_two_part_smoke", "snapshot_warp_smoke",
     "fog_sim_smoke", "fog_volume_smoke", "particles_smoke", "save_point_glow_smoke", "emissive_smoke", "emissive_colour_map_smoke", "ui_ashley_smoke", "ui_ashley_stability_smoke",
     "ui_equip_smoke",
-    "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "quick_sort_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "post_smoke", "tonemap_ratio_smoke", "dof_smoke", "dof_subject_smoke", "dof_face_smoke", "dof_range_smoke", "dof_handover_smoke", "occlusion_smoke", "occlusion_soft_smoke", "see_through_walls_smoke", "see_player_smoke", "wall_pieces_smoke", "walls_classic_smoke",
+    "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "quick_sort_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "save_safe_smoke", "post_smoke", "tonemap_ratio_smoke", "dof_smoke", "dof_subject_smoke", "dof_face_smoke", "dof_range_smoke", "dof_handover_smoke", "occlusion_smoke", "occlusion_soft_smoke", "see_through_walls_smoke", "see_player_smoke", "wall_pieces_smoke", "walls_classic_smoke",
     "transition_fade_smoke", "title_fade_smoke", "new_game_hud_smoke", "ui_loot_smoke", "list_paging_smoke", "ui_workshop_smoke", "player_state_smoke", "save_state_keys_smoke", "snapshot_field_wait_smoke", "crafting_smoke", "crafting_screens_smoke", "window_mode_smoke",
     "options_classic_smoke", "options_preview_all_smoke", "plugins_page_smoke", "options_confirm_smoke", "quit_smoke",
     "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "damage_present_smoke", "actor_word_present_smoke", "status_labels_smoke", "hud_marker_present_smoke", "emote_edge_smoke", "fade_hud_smoke", "window_present_smoke", "status_present_smoke", "gauge_native_present_smoke", "miss_stroke_smoke", "platform_shadow_smoke",

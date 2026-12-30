@@ -110,7 +110,6 @@ def same_state(card, out):
 
     def enter(mode, room):
         game.rewind()
-        game.call("room_goto", action="reset")
         game.call("settings", apply=f"load_screen {mode}")
         done = ended()
         game.call("room_goto", zone=room[0], room=room[1], scripts=False, enemies=True)

@@ -131,6 +131,16 @@ void pc_game_save_write_location(_mpdRoomDoorSection_t* to, const pc_saved_locat
 }
 #undef LOCATION_FIELDS
 
+void pc_game_save_place_from_location(pc_game_save* save)
+{
+    save->place = (pc_saved_place) {
+        .kind = save->saveLocation ? PC_SAVE_PLACE_POINT : PC_SAVE_PLACE_ROOM,
+        .zone = save->location.zone,
+        .room = save->location.room,
+        .facing = save->location.entryFacing * 1024,
+    };
+}
+
 static unsigned checksum(const unsigned char* bytes)
 {
     unsigned value = 0;
@@ -184,6 +194,7 @@ static int decode_legacy(const void* bytes, size_t size, int intro, pc_game_save
     save->inventory = card.inventory;
     save->inventoryIndices = card.inventoryIndices;
     pc_game_save_read_location(&save->location, &card.entryDoor);
+    pc_game_save_place_from_location(save);
     save->score = card.score;
     save->roomCacheSlot = card.roomCacheSlot;
     pc_game_save_read_rooms(save->roomCache, card.rooms);

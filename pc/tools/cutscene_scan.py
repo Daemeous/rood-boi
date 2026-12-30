@@ -74,7 +74,6 @@ class Scanner:
         """One warp from the save room; {event, frames, presses, ...}."""
         g = self.game
         g.rewind()
-        g.call("room_goto", action="reset")  # (the warp machinery is host state: not rewound)
         r = g.call("room_goto", zone=zone, room=room, scripts=True, enemies=True)
         if not r["ok"]:
             return {"result": "refused", "why": r["message"]}

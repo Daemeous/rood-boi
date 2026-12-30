@@ -75,6 +75,7 @@ static pc_ft_settings settings(void)
  * data and actors are stale, freed with its heap) until the next room's
  * sections are loaded (game state: a save state taken in the field has it 1). */
 static int room_live = 1;
+int pc_fast_travel_room_live(void) { return room_live; }
 void pc_fast_travel_reset(void) { room_live = 0, trip.pending = 0; } /* (a trip under way ends with its game) */
 
 static vs_battle_actor2* ashley(void)

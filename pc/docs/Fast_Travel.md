@@ -106,7 +106,8 @@ the game's unlock is in effect.
   starts and puts it back when the chain ends (back where it started, or the
   warped state cleared: the Room Browser's Stay drops the Circles recorded
   while warped too), so a design visit never becomes a destination. The
-  snapshot is host state kept beside the warped flag (`room_catalog.c`), and
+  snapshot is kept beside the warped flag (`room_warp.c`): both are in save
+  states (a state taken while warped resumes warped, in any process), and
   both are dropped when the game's state is replaced (`boot_sdk.c`'s jumps
   to the title and into BATTLE: soft reset, game over, the ending, New Game,
   Continue), so one game's snapshot is never put back into another. One

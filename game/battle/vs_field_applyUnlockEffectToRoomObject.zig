@@ -44,6 +44,7 @@ pub fn vs_field_applyUnlockEffectToRoomObject(arg0: ?*v.func_8006CE70_t) callcon
 
             if (state < 4 and state >= 2 and c.vs_field_rollRiskLockBreak() != 0) {
                 entry.trigger.lockState.lock.state = 0;
+                c.pc_room_state_changed(); // ROOD_PC: a load locks it again (pc/src/room_state.c)
 
                 c.vs_main_playSfxDefault(0x7E, 0x3F);
                 c.vs_main_playSfxDefault(0x7E, 0x40);
@@ -61,6 +62,7 @@ pub fn vs_field_applyUnlockEffectToRoomObject(arg0: ?*v.func_8006CE70_t) callcon
                 c.vs_field_rollRiskLockBreak() != 0)
             {
                 entry.lockLevel = 0;
+                c.pc_room_state_changed(); // ROOD_PC: a load locks it again (pc/src/room_state.c)
 
                 c.vs_main_playSfxDefault(0x7E, 0x3F);
                 c.vs_main_playSfxDefault(0x7E, 0x40);

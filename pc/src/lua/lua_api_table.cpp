@@ -66,7 +66,7 @@ const Entry TABLE[] = {
     // rood.game (lua_api_game.cpp, lua_api_player.cpp, lua_api_photo.cpp, lua_api_menu_ext.cpp)
     R("rood.game.ashley"), R("rood.game.mode"), R("rood.game.room"), R("rood.game.first_person"), R("rood.game.menu"),
     R("rood.game.paused"), W("rood.game.pause", "rood.game.paused"), W("rood.game.resume", "rood.game.paused"),
-    R("rood.game.status_timings"),
+    R("rood.game.status_timings"), R("rood.game.save_safe"),
     R("rood.game.status_rules"), R("rood.game.battle_ability_learning"), R("rood.game.break_art_learning"),
     R("rood.game.item_catalog"), R("rood.game.material_catalog"), R("rood.game.workshop_catalog"),
     R("rood.game.inventory"), R("rood.game.weapons"), R("rood.game.shields"), R("rood.game.armour"),

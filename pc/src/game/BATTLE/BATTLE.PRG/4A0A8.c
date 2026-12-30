@@ -285,6 +285,7 @@ extern u_char vs_event_dialogPlacementOrder[4]; /* the four placement directions
 extern u_char vs_event_menuTransitionModes[4]; /* script[1] 10..12 select 0..2 */
 extern short vs_event_sceneTimerModes[2]; /* by a script byte: index-checked (pc_event_index_ok); the disc uses no timer start (event_table_scan.py) */
 extern short vs_event_sceneTimerResetScopes[4];
+extern void pc_room_state_changed(void); /* pc/src/room_state.c */
 extern void pc_table_index_refused(const char*, long, long, const char*, unsigned long, unsigned long);
 /* The event block being run, set by vs_event_initializeEventScriptData: where an offset in a log is counted from. */
 extern u_char* pc_event_scriptBase;

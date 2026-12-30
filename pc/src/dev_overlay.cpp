@@ -50,6 +50,7 @@ extern "C" double pc_window_ui_field_delta(void) __attribute__((weak));
 #include <cfloat>
 #include <string>
 #include "fast_travel.h"
+#include "save_safe.h"
 #include "quit_options.h"
 #include "host_thread.h" /* SDL window calls on the window thread, injected events in its queue (T1 W1) */
 #include "ui/ui_shell.h"
@@ -1893,6 +1894,16 @@ extern "C" int pc_list_page_step;       /* project_settings.cpp; list_paging.h *
 /* Graphics > Gameplay: optional gameplay changes, all off by default. */
 static void gameplay_panel()
 {
+    if (pc_save_safe && ImGui::TreeNode("Save safety")) { /* save_safe.c, read only */
+        int now, field;
+        char report[1024];
+        pc_save_safe(&now);
+        pc_save_safe_field(&field);
+        ImGui::Text("Now: %s   The field: %s", pc_save_reason_code(now), pc_save_reason_code(field));
+        if (pc_save_safe_json(report, sizeof report) >= 0)
+            ImGui::TextWrapped("%s", report);
+        ImGui::TreePop();
+    }
     ImGui::SliderInt("Storage container capacity", &pc_container_capacity, 1, 999);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Settings container_capacity: how many items of each category the storage container holds.\n"

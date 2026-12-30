@@ -41,14 +41,9 @@ void pc_room_warp_acknowledge(void) __attribute__((weak));
 /* Whether the game is in a warped-to room, and where the warps started. */
 int pc_room_warp_warped(int* zone, int* room) __attribute__((weak));
 void pc_room_warp_clear(void) __attribute__((weak));
-/* savePointStates around a chain of warps (room_warp.c): held when a chain
- * starts, put back (1) once it has ended; dropped when the game's state is
- * replaced (pc_room_warp_reset: boot_sdk.c's jumps to the title and into
- * BATTLE). */
-#define PC_ROOM_WARP_POINTS 48
-void pc_room_warp_points_hold(const unsigned char* states) __attribute__((weak));
-int pc_room_warp_points_release(unsigned char* states) __attribute__((weak));
+/* Whether savePointStates from before a chain of warps are held, to put back once it ends. */
 int pc_room_warp_points_held(void) __attribute__((weak));
+/* The game's state is replaced (main.c's jumps to the title and into BATTLE). */
 void pc_room_warp_reset(void) __attribute__((weak));
 const char* pc_room_warp_message(void) __attribute__((weak));
 int pc_room_warp_blocks_saving(void) __attribute__((weak));

@@ -16,6 +16,8 @@
 //                             cursor = {row, page, sub_menu, row_info, rows, list_open, list_row, row_offset,
 //                             memory_row, memory_page}, command, command_next, fade, fade_in, info (text box 7,
 //                             nil while it is down)}
+//   rood.game.save_safe()     ok, code: whether the field (the one a menu is open over) can be saved now, else why not
+//                             (save_safe.h: "hostile", "room_state", ...; "no_room" without the battle build)
 //   rood.game.paused()        the photo mode's pause holds (or is asked for); pause() and
 //                             resume() with the game.pause grant (lua_api_photo.cpp)
 //   rood.game.inventory(), weapons(), shields(), armour(), accessories(), equipment(),
@@ -28,6 +30,7 @@
 #include "item_catalog.h"
 #include "material_catalog.h"
 #include "workshop_catalog.h"
+#include "../save_safe.h"
 #include "hud/game_query.h"
 #include "classic/menu_model.h"
 
@@ -210,6 +213,16 @@ int api_first_person(lua_State* L)
 {
     lua_pushboolean(L, now().first_person != 0);
     return 1;
+}
+
+extern "C" const char* pc_save_reason_code(int) __attribute__((weak)); // save_safe_rules.c (the Lua probes do not link it)
+int api_save_safe(lua_State* L)
+{
+    int reason = PC_SAVE_NO_ROOM;
+    bool ok = pc_save_safe_field && pc_save_safe_field(&reason);
+    lua_pushboolean(L, ok);
+    lua_pushstring(L, pc_save_reason_code ? pc_save_reason_code(reason) : "no_room");
+    return 2;
 }
 
 pc_menu_model menu_model;
@@ -396,6 +409,7 @@ void open_game(lua_State* L, Plugin* p)
     set_cfunction(L, -1, "room", api_room);
     set_cfunction(L, -1, "first_person", api_first_person);
     set_cfunction(L, -1, "menu", api_menu);
+    set_cfunction(L, -1, "save_safe", api_save_safe);
     open_game_pause(L, p); /* paused; pause and resume with the game.pause grant (lua_api_photo.cpp) */
     open_game_player(L);   /* the bag, equipment, workshop, combine (lua_api_player.cpp) */
     open_game_effects(L);  /* effect.check / run: the core's named effects (lua_api_menu_ext.cpp) */

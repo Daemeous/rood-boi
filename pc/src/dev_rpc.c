@@ -596,6 +596,7 @@
 #include "camera_stick.h"
 #include <stddef.h>
 #include "fast_travel.h"
+#include "save_safe.h"
 #include "ui/ui_settings.h" /* system: the Bindings page */
 /* The editor (editor_overlays.cpp, lights.cpp). */
 extern int pc_overlay_wire __attribute__((weak)), pc_overlay_points __attribute__((weak)),
@@ -1754,7 +1755,7 @@ static const struct rpc_method {
     CUT("prefabs"), CUT("present_dump"), CUT("present_dump_scene"), CUT("present_stats"), CUT("prims"), CUT("probe_gi"),
     CUT("quit"), CUT("raw"), CUT("record"), CUT("redraw"), CUT("release"), CUT("reload"), CUT("render_stats"),
     CUT("render_thread"), CUT("replay"), CUT("resident"), CUT("restart"), CUT("room_goto"), CUT("room_groups"), CUT("rooms"),
-    CUT("room_settings"), CUT("rumble"), CUT("save_picture_view"), CUT("scene"), CUT("scene_dump"), CUT("screenshot"),
+    CUT("room_settings"), CUT("rumble"), CUT("save_picture_view"), CUT("save_safe"), CUT("scene"), CUT("scene_dump"), CUT("screenshot"),
     CUT("see_player"), CUT("settings"), CUT("sfx"), CUT("shaders"), CUT("skip_charging"), CUT("sky"), CUT("snapshot"),
     CUT("spawn_enemy"), CUT("spu"), CUT("spu_banks"), CUT("spu_sample_dump"), CUT("state"), CUT("state_flag"), CUT("status"),
     CUT("step"), CUT("stream"), CUT("studio"), CUT("symbol_info"), HOST("symbols", symbols_method), CUT("system"),
@@ -2745,6 +2746,14 @@ static void handle_method(int peer, const char* request)
         pc_fast_travel_report(&report, audit);
         if (pc_ft_json(&report, result, (int)sizeof result) < 0) {
             fail(peer, id, -32000, "fast_travel: the report does not fit");
+            return;
+        }
+        reply(peer, id, result);
+    } else if (!strcmp(method, "save_safe")) {
+        /* {}: whether the game can be saved now and why not (save_safe.c): {ok, code, field_code (the field a menu is open
+         * over), hostiles, room, save_point, kinds (the room's state), supported (what a save records of it)}. */
+        if (!pc_save_safe_json || pc_save_safe_json(result, (int)sizeof result) < 0) {
+            fail(peer, id, -32000, "save_safe needs the battle build");
             return;
         }
         reply(peer, id, result);
@@ -5866,8 +5875,7 @@ static void handle_method(int peer, const char* request)
          * read from the disc (and the warp's state); room_goto {zone, room, hold,
          * entry, enemies, scripts, block_saves} asks the game to load one,
          * {action: "return"} goes back where the warps started, "clear"
-         * ends the warped state, "cancel" drops a request, "reset" makes the
-         * warp machinery idle (host state: after an RPC rewind). */
+         * ends the warped state, "cancel" drops a request. */
         extern int pc_rooms_json(char*, int) __attribute__((weak));
         extern int pc_room_browser_go(int, int, int, char*, int) __attribute__((weak));
         extern int pc_room_warp_request(int, int, int, char*, int) __attribute__((weak));
@@ -5920,11 +5928,8 @@ static void handle_method(int peer, const char* request)
         long long zone = -1, room = -1, entry = 0;
         int oz = -1, orr = -1;
         int warped = pc_room_warp_warped(&oz, &orr);
-        extern void pc_room_warp_reset(void) __attribute__((weak));
         if (!strcmp(action, "clear"))
             pc_room_warp_clear();
-        else if (!strcmp(action, "reset") && pc_room_warp_reset)
-            pc_room_warp_reset(); /* the warp machinery idle, as when the game's state is replaced (a rewind) */
         else if (!strcmp(action, "cancel"))
             pc_room_warp_cancel();
         else if (!strcmp(action, "status"))

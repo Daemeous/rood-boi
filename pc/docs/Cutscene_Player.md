@@ -305,9 +305,7 @@ Seeks, captures, repros, jumps and recipes finish at later vsyncs: wait
 until `busy` is false. `start` takes a story scene's id too; the status's
 `take_event` says what the event interpreter did in the take's live frames
 (`frames` it ran, `dialogue` frames a box waited, script `places`, the
-event `ids`). Also new: `room_goto {action: "reset"}` makes the
-Room Browser's warp machinery idle (it is host state: an RPC rewind does
-not undo it).
+event `ids`).
 
 ### What the free camera shows
 

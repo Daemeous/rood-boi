@@ -275,6 +275,7 @@ static void _packageGameSaveData(int targetFile)
     if (vs_main_settings.currentGameSaveCount < 9999)
         ++vs_main_settings.currentGameSaveCount;
     pc_game_save_capture_live(save, vs_menu_saveLocationId, vs_battle_getMapCompletion());
+    save->place.facing = vs_actors_actorRecords[0]->instance.facing & 0xFFF;
 
     _rMemcpy(save->cardArt.titleGlyphs, vs_menu_saveCardTitleTemplate, sizeof save->cardArt.titleGlyphs);
     u_short* tail = save->cardArt.titleGlyphs + 16;

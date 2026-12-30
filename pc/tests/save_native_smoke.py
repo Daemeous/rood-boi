@@ -145,7 +145,7 @@ def run(cards, out, check):
             state = doc["state"]
             want = cf.stats(cf.decode(cf.read_file(image, name)))
             timer = state["playTime"]
-            check(doc["version"] == 1 and tuple(timer[k] for k in ("hours", "minutes", "seconds")) == want["time"]
+            check(doc["version"] == 2 and tuple(timer[k] for k in ("hours", "minutes", "seconds")) == want["time"]
                   and state["settings"]["cumulativeSaveCount"] == want["saves"]
                   and (state["ashley"]["currentHP"], state["ashley"]["maxHP"]) == want["hp"]
                   and (state["ashley"]["currentMP"], state["ashley"]["maxMP"]) == want["mp"]
@@ -211,14 +211,16 @@ def run(cards, out, check):
             doc = json.loads(raw)
             doc.pop("picture", None)
             return doc
-        check(without_picture(migrated.read_bytes()) == without_picture(saved),
-              "JSON -> card payload -> RSAV migration writes identical JSON (but the picture's entry)")
+        expected = without_picture(saved)  # (a card keeps the quarter turn he faces, no more)
+        expected["state"]["place"]["facing"] = expected["state"]["location"]["entryFacing"] * 1024
+        check(without_picture(migrated.read_bytes()) == expected,
+              "JSON -> card payload -> RSAV migration writes identical JSON (but the picture's entry and the exact facing)")
         print("saved JSON has picture:", "picture" in json.loads(saved))
         check(rsav.read_bytes() == original_rsav, "migration preserves the original RSAV")
 
         bad_export = work / "invalid.mcd"
         for variant in (
-            saved.replace(b'"version":1', b'"version":2', 1),
+            saved.replace(b'"version":2', b'"version":3', 1),
             saved.replace(b'"state":{', b'"state":{"unexpected":0,', 1),
             saved.replace(b'"roomCacheSlot":', b'"unknownSlot":', 1),
             saved.replace(b'"roomCacheSlot":', b'"roomCacheSlot":4,"roomCacheSlot":', 1),

@@ -34,6 +34,7 @@ static inline void pc_game_save_capture_live(pc_game_save* save, int location, i
     save->inventory = vs_main_inventory;
     save->inventoryIndices = vs_main_inventoryIndices;
     pc_game_save_read_location(&save->location, &vs_state_savedEntryDoor);
+    pc_game_save_place_from_location(save);
     save->score = vs_main_scoredata;
     save->roomCacheSlot = vs_state_currentRoomStateSlot;
     pc_game_save_read_rooms(save->roomCache, vs_state_recentRoomEnemyStates);

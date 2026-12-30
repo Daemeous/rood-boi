@@ -141,6 +141,7 @@ int pc_fast_travel_prompt(void);             /* the prompt shows now (fast_trave
  * Magic until let go (1 / 0); whether it is. */
 void pc_fast_travel_force_prompt(int on);
 int pc_fast_travel_prompt_is_forced(void);
+int pc_fast_travel_room_live(void); /* a room of this game is loaded (not since a jump to the title or into BATTLE) */
 void pc_fast_travel_report(pc_ft_report* r, int audit); /* RPC fast_travel */
 
 #ifdef __cplusplus

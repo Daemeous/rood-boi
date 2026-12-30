@@ -355,6 +355,11 @@ target_compile_definitions(fast_travel_probe PRIVATE ROOD_ROOT="${CMAKE_CURRENT_
 target_compile_options(fast_travel_probe PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(fast_travel_probe PRIVATE m)
 add_test(NAME fast_travel_probe COMMAND fast_travel_probe)
+# Save safety's rules (save_safe_rules.c): each reason, their order, the room's state.
+add_executable(save_safe_probe tests/save_safe_probe.c src/save_safe_rules.c)
+target_include_directories(save_safe_probe PRIVATE src)
+target_compile_options(save_safe_probe PRIVATE -Wall -Wextra -Werror)
+add_test(NAME save_safe_probe COMMAND save_safe_probe)
 # The native Score screen (MENU9): its list cursors, its numbers and the Bestiary's MON.BIN parse.
 foreach(probe score_nav score_format mon_parse vs_encode options_nav)
     add_executable(${probe}_probe tests/${probe}_probe.c src/ui/${probe}.c)

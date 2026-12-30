@@ -947,6 +947,32 @@ function rood.game.first_person() end
 ---@return rood.GameMenu?
 function rood.game.menu() end
 
+---Why the game cannot be saved now, as `rood.game.save_safe()` names it (`ok`: it can).
+---@alias rood.SaveReason
+---| "ok"
+---| "no_room"
+---| "warped"
+---| "event"
+---| "game_over"
+---| "disabled"
+---| "menu"
+---| "time_attack"
+---| "timer"
+---| "hostile"
+---| "falling"
+---| "climbing"
+---| "carrying"
+---| "on_crate"
+---| "trap"
+---| "busy"
+---| "drops"
+---| "room_state"
+
+---Whether the game can be saved now, on a save point or not, and why not. With a menu open: the field under it.
+---@return boolean ok
+---@return rood.SaveReason code
+function rood.game.save_safe() end
+
 ---The photo mode's pause holds the game (or was asked for).
 ---@return boolean
 function rood.game.paused() end

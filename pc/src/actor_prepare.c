@@ -46,6 +46,7 @@ typedef struct {
 _Static_assert(__builtin_offsetof(actorTransformScratch, parent) == __builtin_offsetof(vs_xform_links_t, parent) &&
     __builtin_offsetof(actorTransformScratch, model) == __builtin_offsetof(vs_xform_links_t, model), "the block's pointer slots");
 PSX_ASSERT_SIZE(actorTransformScratch, 0xa4);
+extern void* memcpy(void*, const void*, __SIZE_TYPE__);
 extern struct {
     char prefix[0x1800];
     MATRIX boneMatrices[42];

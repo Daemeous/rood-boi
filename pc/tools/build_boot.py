@@ -969,6 +969,8 @@ if battle:
         ("pc/src/battle_targeting.c", "battle_targeting"),
         ("pc/src/story_boot.c", "story_boot"),
         ("pc/src/fast_travel.c", "fast_travel"),
+        ("pc/src/save_safe.c", "save_safe"),
+        ("pc/src/room_state.c", "room_state"),
         ("pc/src/hud/hud_bridge.c", "hud_bridge"),
         ("pc/src/hud/query_bridge.c", "query_bridge"),
         ("pc/src/hud/player_bridge.c", "player_bridge"),
@@ -1212,6 +1214,10 @@ def encode_game_source(data, windows=False):
 
     return result_cache.remember(["game-strings-v1", windows], string_tools, encode, data)
 
+# The host's own C (pc/src) declares what it calls: an implicit declaration returns int, which on a 64-bit build cuts a returned
+# pointer to 32 bits and sign-extends it (a missing <string.h> made strchr crash this way). GCC 14+ makes it an error, and the
+# decompiled game's -fpermissive above relaxes it for the game's C only; ours (pc/src outside pc/src/game) is held to it.
+host_strict = ["-Werror=implicit-function-declaration"]
 game_objects = []  # objects of the game's (-nostdinc) units
 for source, name in sources:
     cpp_args = [
@@ -1252,6 +1258,8 @@ for source, name in sources:
     # main.c and MAINMENU statics that only other code calls (by address on
     # the PS1) must survive compilation to be exposed below.
     keep = ["-fkeep-static-functions"] if name == "main" or name.startswith("mainmenu_") else []
+    if source.startswith("pc/src/") and not source.startswith("pc/src/game/"):
+        keep = [*keep, *host_strict]
     if not compile_object(["gcc", *flags, *keep, "-c", str(pre), "-o", str(obj)], source,
                           win_args=win_pre and ["gcc", *flags, *keep, "-c", str(win_pre), "-o", str(obj)]):
         continue
@@ -1311,17 +1319,13 @@ def host_only_objects():
     # The container model has no game-global dependencies. The editor's
     # card tools share it with the game so imports keep extended storage.
     return [o for o in objects if (o not in game_objects or o.name == "ui_container_store.o") and o.name not in own]
-# The host's own C (pc/src) declares what it calls: an implicit declaration returns int, which on a 64-bit build cuts a returned
-# pointer to 32 bits and sign-extends it (a missing <string.h> made strchr crash this way). GCC 14+ makes it an error, and the
-# decompiled game's -fpermissive above relaxes it for the game's C only; the host's is held to it.
-host_strict = ["-Werror=implicit-function-declaration"]
 for name in ["runtime", "window", "controller", "gamepad"]:
     obj = out / (name + ".o")
     if compile_object(["gcc", *flags, *host_strict, *sdl_flags, "-c", f"pc/src/boot_{name}.c", "-o", str(obj)], f"pc/src/boot_{name}.c") \
             and name in STATE_HOST_UNITS:
         state_sections(obj)
     objects.append(obj)
-for name in ["ownership", "host_thread", "rpc_transport", "game_clock", "input_latency", "audio_libspu", "audio_output", "sound_bank", "sound_stream", "input_record", "movie", "asset_catalog", "xa_audio", "str_decode", "memory_card", "save_store", "dev_rpc", "dev_layout", "charge_skip", "camera_stick", "analog_move", "gl_present", "gpu_hw", "render", "render_state", "draw_items", "room_native", "room_flames", "gameplay_walls", "occlusion", "actor_rim", "see_player", "room_effects", "actor_native", "effect_native", "scene_capture", "floor_grid", "shadows", "ptgi", "glows", "overlay_modules", "import_data", "ui_upscale", "antialias", "ui_text", "glyph_worker", "button_prompts", "ui_bubbles", "ui_shapes", "ui_emotes", "ui_traced", "room_catalog", "fast_travel_rules", "ui/item_names", "ui/vs_encode", "ui/menu_ext", "ui/manual_parse", "ui/manual_cache", "ui/data_plan", "ui/score_format", "ui/score_nav", "ui/mon_parse", "ui/score_mon", "snapshot", "state_diff", "state_rewind", "savestate_slots", "frame_cost", "fixed_angle", "photo_view", "render_jitter", "render_thread", "present_header", "range_disk", "hud_figure", "hw_meter", "hw_cmd", "hw_registry", "view", "tex_provider", "image_table", "frames", "model_key", "studio_stage", "native_model/native_model", "rood_studio", "analog_state", "hw_calls", "renderer_rq", "display_confirm", "cursor_autohide", "quit_options", "ui/option_actions", "ui/options_nav", "ui/option_style", "ui/option_peek", "ui/container_caps", "ui/container_store_file", "host_format", "classic/classic_parity"] + (["vk_core", "vk_shader_lookup", "vk_hw", "vk_present", "vk_shadows"] if arch64 else []) \
+for name in ["ownership", "host_thread", "rpc_transport", "game_clock", "input_latency", "audio_libspu", "audio_output", "sound_bank", "sound_stream", "input_record", "movie", "asset_catalog", "xa_audio", "str_decode", "memory_card", "save_store", "dev_rpc", "dev_layout", "charge_skip", "camera_stick", "analog_move", "gl_present", "gpu_hw", "render", "render_state", "draw_items", "room_native", "room_flames", "gameplay_walls", "occlusion", "actor_rim", "see_player", "room_effects", "actor_native", "effect_native", "scene_capture", "floor_grid", "shadows", "ptgi", "glows", "overlay_modules", "import_data", "ui_upscale", "antialias", "ui_text", "glyph_worker", "button_prompts", "ui_bubbles", "ui_shapes", "ui_emotes", "ui_traced", "room_catalog", "fast_travel_rules", "save_safe_rules", "ui/item_names", "ui/vs_encode", "ui/menu_ext", "ui/manual_parse", "ui/manual_cache", "ui/data_plan", "ui/score_format", "ui/score_nav", "ui/mon_parse", "ui/score_mon", "snapshot", "state_diff", "state_rewind", "savestate_slots", "frame_cost", "fixed_angle", "photo_view", "render_jitter", "render_thread", "present_header", "range_disk", "hud_figure", "hw_meter", "hw_cmd", "hw_registry", "view", "tex_provider", "image_table", "frames", "model_key", "studio_stage", "native_model/native_model", "rood_studio", "analog_state", "hw_calls", "renderer_rq", "display_confirm", "cursor_autohide", "quit_options", "ui/option_actions", "ui/options_nav", "ui/option_style", "ui/option_peek", "ui/container_caps", "ui/container_store_file", "host_format", "classic/classic_parity"] + (["vk_core", "vk_shader_lookup", "vk_hw", "vk_present", "vk_shadows"] if arch64 else []) \
         + (["engine_host", "engine_reload", "engine_alloc"] if engine_library else []):
     obj = out / (name.replace("/", "_") + ".o")
     # ui_text rasterizes fonts with the stb_truetype that Dear ImGui vendors.

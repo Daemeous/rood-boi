@@ -30,6 +30,14 @@ typedef struct {
     unsigned short scene;
 } pc_saved_location;
 
+/* Where the save was made: at a save point (a Circle of Magic or a chest: saveLocation says which), or in the room `location`
+ * names, and which way Ashley looked (0..4095; the location keeps only the quarter turn). */
+enum { PC_SAVE_PLACE_POINT = 0, PC_SAVE_PLACE_ROOM = 1 };
+typedef struct {
+    unsigned char kind, zone, room;
+    unsigned short facing;
+} pc_saved_place;
+
 typedef struct {
     unsigned short titleGlyphs[32];
     unsigned char iconPalette[32];
@@ -65,6 +73,7 @@ struct pc_game_save {
     vs_main_inventory_t inventory;
     vs_main_inventoryIndices_t inventoryIndices;
     pc_saved_location location;
+    pc_saved_place place;
     vs_main_scoredata_t score;
     int roomCacheSlot;
     pc_saved_room roomCache[4];
@@ -87,6 +96,8 @@ void pc_game_save_to_card(const pc_game_save* save, void* bytes);
 
 void pc_game_save_read_location(pc_saved_location* to, const _mpdRoomDoorSection_t* from);
 void pc_game_save_write_location(_mpdRoomDoorSection_t* to, const pc_saved_location* from);
+/* The place as its location alone tells it: saves from before `place`, and what the title saves. */
+void pc_game_save_place_from_location(pc_game_save* save);
 void pc_game_save_read_rooms(pc_saved_room to[4], const vs_state_RoomEnemyStates from[4]);
 void pc_game_save_write_rooms(vs_state_RoomEnemyStates to[4], const pc_saved_room from[4]);
 

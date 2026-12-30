@@ -10,6 +10,7 @@
 #include <libgte.h>
 #include "gte_value.h"
 #include "photo_actor_pose.h"
+extern void* memcpy(void*, const void*, __SIZE_TYPE__);
 extern int vs_field_sampleActorSupportHeight(SVECTOR*, int, int, int);
 extern MATRIX* vs_core_mathRotationYXZ(SVECTOR*, MATRIX*);
 extern MATRIX* vs_core_mathPremultiplyRotationMatrix(MATRIX*, MATRIX*);

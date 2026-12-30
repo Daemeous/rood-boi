@@ -1,6 +1,7 @@
 /* The Room Browser's warp, game side (host side and design: room_catalog.c).
  * Compiled with the game headers; the src hooks (ROOD_PC) call these. */
 #include "common.h"
+#include <string.h>
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/146C.h"
 
 extern char vs_event_playbackPhase; /* an event script is running */
@@ -14,15 +15,17 @@ void vs_actors_resetActorRunMomentum(int actor);
 void vs_actors_setActorDisplayFlags(int actorId, int flags);
 u_int vs_actors_actorStateFlags(int actorId);
 
-int pc_room_warp_pending(void);
+/* room_catalog.c, the host's half */
+int pc_room_warp_asked(void); /* PENDING, DONE or IDLE */
 int pc_room_warp_take(int zone, int room, unsigned char door[12]);
-int pc_room_warp_arrived(void);
-int pc_room_warp_finish(int zone, int room);
+void pc_room_warp_here(int zone, int room, int arrival);
 void pc_room_warp_benched(int slot, int script_id);
-extern int pc_room_warp_enemies, pc_room_warp_scripts;
+void pc_room_warp_log(const char* text);
+void pc_room_warp_forget(void);
+extern int pc_room_warp_enemies, pc_room_warp_scripts, pc_room_warp_block_saves;
 int pc_fast_travel_poll(void); /* fast_travel.c */
 void pc_fast_travel_room_loaded(void);
-int pc_room_warp_warped(int* zone, int* room); /* room_catalog.c */
+#include "save_safe.h"
 int pc_story_field_poll(void); /* story_boot.c */
 
 /* savePointStates when a chain of warps started. A warp with scripts on runs
@@ -30,14 +33,61 @@ int pc_story_field_poll(void); /* story_boot.c */
  * (op 0x50: savePointStates[i] = 1), which would make a Room Browser visit a
  * fast travel destination. Put back once the warps end: back where they
  * started, or the warped state cleared ("keep this room" keeps the room, not
- * the Circles found while warped). The snapshot is host state beside the
- * warped flag (room_catalog.c), dropped when the game's state is replaced. */
-void pc_room_warp_points_hold(const unsigned char* states);
-int pc_room_warp_points_release(unsigned char* states);
+ * the Circles found while warped). */
+#define POINTS sizeof vs_main_stateFlags.savePointStates
+
+/* Whether this game was warped and from where: game state, in save states as this unit's statics are. A state loaded (in
+ * another process, in this one, by a rewind) is as warped as when it was taken, and one taken while the room loads arrives
+ * as it was asked to. */
+enum { IDLE, PENDING, LOADING, ARRIVED, DONE }; /* pc_room_warp_phase; PENDING and DONE are the host's (room_catalog.c) */
+static struct {
+    int step; /* LOADING or ARRIVED: the warp under way; IDLE: none */
+    int enemies, scripts; /* pc_room_warp_enemies, _scripts when it was taken */
+    int warped; /* the game is in a room it was warped to */
+    int origin_zone, origin_room;
+    int points_held; /* points: savePointStates when the chain of warps started */
+    unsigned char points[POINTS];
+} chain = { .origin_zone = -1, .origin_room = -1 };
+
+/* 0 idle, 1 requested, 2 loading, 3 arrived, 4 done (until acknowledged). */
+int pc_room_warp_phase(void) { return chain.step ? chain.step : pc_room_warp_asked(); }
+
+int pc_room_warp_warped(int* zone, int* room)
+{
+    if (zone)
+        *zone = chain.origin_zone;
+    if (room)
+        *room = chain.origin_room;
+    return chain.warped;
+}
+
+/* The player keeps this room (saving allowed again). */
+void pc_room_warp_clear(void) { chain.warped = 0; }
+
+int pc_room_warp_blocks_saving(void) { return chain.warped && pc_room_warp_block_saves; }
+
+int pc_room_warp_points_held(void) { return chain.points_held; }
 
 static void points_restore(void)
 {
-    pc_room_warp_points_release((unsigned char*)vs_main_stateFlags.savePointStates);
+    if (!chain.points_held || chain.warped || chain.step)
+        return;
+    memcpy(vs_main_stateFlags.savePointStates, chain.points, POINTS);
+    chain.points_held = 0;
+    pc_room_warp_log("the chain of warps ended: savePointStates as before it");
+}
+
+/* The game's state is replaced (main.c: the jump to the title, a soft reset, game over, the ending, and the jump back into
+ * BATTLE after a load): a chain of warps from the old game ends with it and its snapshot is dropped (put back into the loaded
+ * game it would overwrite that save's Circles). */
+void pc_room_warp_reset(void)
+{
+    if (chain.warped || chain.points_held || chain.step || pc_room_warp_asked())
+        pc_room_warp_log(chain.points_held ? "the game's state was replaced: the warp state and its savePointStates snapshot dropped"
+                                           : "the game's state was replaced: the warp state dropped");
+    chain.warped = chain.points_held = chain.step = 0;
+    chain.origin_zone = chain.origin_room = -1;
+    pc_room_warp_forget();
 }
 
 static _mpdRoomDoorSection_t door; /* what vs_field_beginRoomTransition / vs_field_beginZoneTransition copy */
@@ -101,6 +151,7 @@ volatile int pc_ending_request;
  * requested warp as a door does (1: the loop breaks out, as after a door). */
 int pc_room_warp_poll(void)
 {
+    pc_save_safe_field_poll(); /* the frame a menu may open over (save_safe.c) */
     if (pc_story_field_poll()) /* the cutscene viewer's scene: its event (story_boot.c) */
         return 1;
     if (pc_ending_request && vs_battle_screenTransitionStep == 0 && vs_event_playbackPhase == 0 && vs_event_roomChangeState == 0
@@ -111,24 +162,31 @@ int pc_room_warp_poll(void)
     if (bench && vs_event_playbackPhase == 0 && vs_event_roomChangeState == 0)
         bench_enemies(); /* (again, after an event script) */
     points_restore(); /* a chain of warps ended: the Circles as before it */
-    if (pc_room_warp_finish(vs_field_pendingDestinationDoor.zndId, vs_field_pendingDestinationDoor.mpdId)) {
+    pc_room_warp_here(vs_field_pendingDestinationDoor.zndId, vs_field_pendingDestinationDoor.mpdId, chain.step != 0);
+    if (chain.step) {
+        chain.step = IDLE;
         /* The first field frame there: the map screen keeps no trace of it. */
         vs_main_mapStatus = map_before;
         return 0;
     }
     if (pc_fast_travel_poll()) /* the Travel button on a Circle of Magic (fast_travel.c) */
         return 1;
-    if (!pc_room_warp_pending())
+    if (pc_room_warp_asked() != PENDING)
         return 0;
     if (vs_battle_screenTransitionStep != 0 || vs_event_playbackPhase != 0 || vs_event_roomChangeState != 0 || vs_main_stateFlags.gameOver)
         return 0;
-    {
-        int chain = pc_room_warp_warped(NULL, NULL); /* (before the take: a new chain or the next hop) */
-        if (!pc_room_warp_take(vs_field_pendingDestinationDoor.zndId, vs_field_pendingDestinationDoor.mpdId, (unsigned char*)&door))
-            return 0;
-        if (!chain)
-            pc_room_warp_points_hold((const unsigned char*)vs_main_stateFlags.savePointStates);
+    if (!pc_room_warp_take(vs_field_pendingDestinationDoor.zndId, vs_field_pendingDestinationDoor.mpdId, (unsigned char*)&door))
+        return 0;
+    if (!chain.warped) { /* a new chain, not its next hop */
+        chain.origin_zone = vs_field_pendingDestinationDoor.zndId;
+        chain.origin_room = vs_field_pendingDestinationDoor.mpdId;
+        memcpy(chain.points, vs_main_stateFlags.savePointStates, POINTS);
+        chain.points_held = 1;
     }
+    /* Going back where the warps started ends the warped state. */
+    chain.warped = door.zndId != chain.origin_zone || door.mpdId != chain.origin_room;
+    chain.enemies = pc_room_warp_enemies, chain.scripts = pc_room_warp_scripts;
+    chain.step = LOADING;
     map_before = vs_main_mapStatus;
     if (door.zndId == _zoneContext.zndId)
         vs_field_beginRoomTransition(&door, 0, 8);
@@ -172,14 +230,16 @@ static u_short actor_slots(void)
  * runs next. */
 void pc_room_warp_room_loaded(void)
 {
+    pc_save_safe_room_loaded();
     pc_fast_travel_room_loaded(); /* a fast travel trip arrives (fast_travel.c) */
     bench = 0;
     benched = 0;
-    if (!pc_room_warp_arrived())
+    if (chain.step != LOADING)
         return;
-    bench = !pc_room_warp_enemies;
+    chain.step = ARRIVED;
+    bench = !chain.enemies;
     occupied = actor_slots();
-    if (!pc_room_warp_scripts) {
+    if (!chain.scripts) {
         _mpdScriptSection = 0; /* no entry script (cutscene) */
         keep_door_scripts();
     }

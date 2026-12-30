@@ -67,6 +67,7 @@
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "../../pc/src/game/SLUS_010.40/main.h"
 #include "pad_input.h"
+extern int snprintf(char*, __SIZE_TYPE__, const char*, ...);
 extern void pc_frame_text_host_begin(void); /* draw_items.h: the overlay draws text as the host */
 extern void pc_frame_text_host_end(void);
 

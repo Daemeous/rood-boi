@@ -610,6 +610,15 @@ void fields(IO& io, pc_saved_location& record)
 }
 
 template <typename IO>
+void fields(IO& io, pc_saved_place& record)
+{
+    RANGE(kind, PC_SAVE_PLACE_POINT, PC_SAVE_PLACE_ROOM);
+    FIELD(zone);
+    FIELD(room);
+    RANGE(facing, 0, 4095);
+}
+
+template <typename IO>
 void fields(IO& io, pc_saved_card_art& record)
 {
     FIELD(titleGlyphs);
@@ -626,8 +635,9 @@ void fields(IO& io, pc_saved_file_identity& record)
     RANGE(cumulativeSaveCount, 0, 9999);
 }
 
+/* What every version has. */
 template <typename IO>
-void fields(IO& io, pc_game_save& record)
+void stateFields(IO& io, pc_game_save& record)
 {
     FIELD(fileIdentity);
     FIELD(playTime);
@@ -649,6 +659,24 @@ void fields(IO& io, pc_game_save& record)
     FIELD(arts);
     FIELD(container);
     FIELD(cardArt);
+}
+
+template <typename IO>
+void fields(IO& io, pc_game_save& record)
+{
+    stateFields(io, record);
+    FIELD(place);
+}
+
+/* Version 1 had no place. */
+struct StateV1 {
+    pc_game_save state;
+};
+
+template <typename IO>
+void fields(IO& io, StateV1& record)
+{
+    stateFields(io, record.state);
 }
 
 
@@ -732,6 +760,10 @@ static const char* invalidState(const pc_game_save& state)
     const auto& order = state.inventoryIndices;
     if (state.fileIdentity.slotState < 3 || state.settings.slotState < 3)
         return "save identity";
+    if (state.place.zone != state.location.zone || state.place.room != state.location.room)
+        return "place room";
+    if ((state.place.kind == PC_SAVE_PLACE_POINT) != (state.saveLocation != 0))
+        return "place kind";
     if (!validIndices(order.weapons) || !validIndices(order.blades) || !validIndices(order.grips)
         || !validIndices(order.shields) || !validIndices(order.armor) || !validIndices(order.gems)
         || !validIndices(order.misc))
@@ -831,10 +863,17 @@ extern "C" enum pc_game_save_result pc_game_save_decode_storage(
     reader.field("version", [&](Reader& field) { field.number(version, 1); });
     if (!reader.ok)
         return PC_GAME_SAVE_INVALID;
-    if (version != PC_GAME_SAVE_VERSION)
+    if (version > PC_GAME_SAVE_VERSION)
         return PC_GAME_SAVE_VERSION_UNSUPPORTED;
     pc_game_save staged{};
-    reader.field("state", [&](Reader& field) { field.data(staged); });
+    if (version == 1) {
+        StateV1 first{};
+        reader.field("state", [&](Reader& field) { field.data(first); });
+        staged = first.state;
+        pc_game_save_place_from_location(&staged);
+    } else {
+        reader.field("state", [&](Reader& field) { field.data(staged); });
+    }
     auto stagedStorage = std::make_unique<pc_store>();
     reader.field("storage", [&](Reader& field) { field.data(*stagedStorage); });
     /* "picture" is optional: saves from before it have none. A version this build does not know is no picture. */

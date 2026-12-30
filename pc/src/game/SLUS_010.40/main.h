@@ -254,7 +254,7 @@ typedef struct {
     char magicUsed;
     char battleAbilitiesUsed;
     char breakArtsUsed;
-    char unkBA;
+    char timeAttackActive; /* the Time Attack rooms start their clock when it is 1; its end clears it */
     char unkBB;
     char unkBC;
     char unkBD;

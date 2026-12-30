@@ -216,7 +216,7 @@ paths = ["pc/tools/snapshot_layout.py", "pc/src/snapshot.*", "pc/src/snapshot_*.
          "pc/src/field_continuation.h", "pc/src/savestate_*",
          "pc/src/game_heap.h", "pc/src/game_cd_queue.h", "pc/tests/snapshot_allocator_relocation.c"]
 suites = ["snapshot_equivalence", "snapshot_census_smoke", "snapshot_route_census_smoke", "snapshot_stale_slots_smoke", "snapshot_heap_restart_smoke", "snapshot_stale_links_smoke", "snapshot_resume_smoke",
-          "snapshot_cast_windows_smoke", "snapshot_held_words_smoke", "snapshot_two_part_smoke", "snapshot_field_wait_smoke",
+          "snapshot_cast_windows_smoke", "snapshot_held_words_smoke", "snapshot_two_part_smoke", "snapshot_warp_smoke", "snapshot_field_wait_smoke",
           "engine_saved_state_test", "engine_reload_smoke", "engine_rewind_smoke", "ownership_smoke", "picture_state_smoke"]
 
 # ---- the renderer every frame goes through ----
@@ -936,7 +936,7 @@ suites = ["camera_stick_action_smoke", "action_camera_smoke", "facing_cutaway_sm
 [[rule]]
 paths = ["pc/src/room_browser.cpp", "pc/src/room_warp.*", "pc/src/room_catalog.c", "pc/src/screff2_warp.c",
          "pc/src/map_view.c"]
-suites = ["room_browser_smoke", "room_entry_sound_smoke", "editor_roomload_smoke", "fast_travel_*", "atmosphere_sweep", "void_fog_smoke",
+suites = ["room_browser_smoke", "snapshot_warp_smoke", "room_entry_sound_smoke", "editor_roomload_smoke", "fast_travel_*", "save_safe_smoke", "atmosphere_sweep", "void_fog_smoke",
           "two_model_enemy_smoke", "platform_shadow_smoke", "ui_map_smoke", "narrowed_2d_smoke", "cutscene_viewer_smoke",
           "ctest"]
 
@@ -945,6 +945,10 @@ paths = ["pc/src/fast_travel*", "pc/tools/fast_travel_scan.py"]
 suites = ["fast_travel_*", "ctest"]
 
 # ---- saves, weapons, movies ----
+[[rule]]
+paths = ["pc/src/save_safe*", "pc/src/room_state.*", "pc/tests/save_safe_probe.c", "pc/tests/save_safe_smoke.py"]
+suites = ["save_safe_smoke", "ctest"]
+
 [[rule]]
 paths = ["pc/src/memory_card.*", "pc/src/save_store.*", "pc/src/game_save*", "pc/tests/save_store_test.c",
          "pc/tests/save_native_smoke.py", "pc/src/save_picture.*", "pc/tests/save_picture_smoke.py", "pc/assets/save_pictures/*"]

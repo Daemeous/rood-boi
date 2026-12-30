@@ -312,13 +312,12 @@ const pc_room_info* pc_rooms_get(int i)
 }
 const char* pc_rooms_error(void) { return catalog_error; }
 
-/* ---- the warp (room_warp.c is the game side) ---- */
-enum { WARP_IDLE, WARP_PENDING, WARP_LOADING, WARP_ARRIVED, WARP_DONE };
-static int phase;
+/* ---- the warp: the host's half, what the player asked for and the arrival he has not acknowledged. Whether the game is
+ * warped, from where, and the warp under way are the game's (room_warp.c, in save states). ---- */
+enum { WARP_IDLE, WARP_PENDING, WARP_LOADING, WARP_ARRIVED, WARP_DONE }; /* pc_room_warp_phase */
+static int request; /* WARP_IDLE, WARP_PENDING or WARP_DONE */
 static int target; /* rooms[] index */
 static int target_entry;
-static int warped; /* the game is in a room it was warped to */
-static int origin_zone = -1, origin_room = -1;
 static int now_zone = -1, now_room = -1;
 int pc_room_warp_enemies = 0; /* 1: the room's enemies appear */
 int pc_room_warp_scripts = 0; /* 1: the room's scripts run (cutscenes may set story flags) */
@@ -394,7 +393,7 @@ int pc_room_warp_request(int zone, int room, int entry, char* why, int size)
         snprintf(why, size, "zone %d room %d has no door into it (reached by an event or a fall; give a cell)", zone, room);
         return 0;
     }
-    if (phase == WARP_LOADING || phase == WARP_ARRIVED) {
+    if (pc_room_warp_phase && (pc_room_warp_phase() == WARP_LOADING || pc_room_warp_phase() == WARP_ARRIVED)) {
         snprintf(why, size, "a warp is under way");
         return 0;
     }
@@ -404,22 +403,22 @@ int pc_room_warp_request(int zone, int room, int entry, char* why, int size)
     }
     target = (int)(r - rooms);
     target_entry = entry >= 0 && entry < r->entries ? entry : 0;
-    phase = WARP_PENDING;
+    request = WARP_PENDING;
     snprintf(warp_message, sizeof warp_message, "Warp to zone %d room %d requested (waiting for the field)", zone, room);
     return 1;
 }
 void pc_room_warp_cancel(void)
 {
-    if (phase == WARP_PENDING)
-        phase = WARP_IDLE;
+    if (request == WARP_PENDING)
+        request = WARP_IDLE;
 }
-int pc_room_warp_pending(void) { return phase == WARP_PENDING; }
+int pc_room_warp_asked(void) { return request; }
 
 /* The game side takes the request in the field loop: the door record to
  * use (12 bytes, the game's _mpdRoomDoorSection_t). */
 int pc_room_warp_take(int zone, int room, unsigned char door[12])
 {
-    if (phase != WARP_PENDING)
+    if (request != WARP_PENDING)
         return 0;
     const pc_room_info* r = &rooms[target];
     char why[160];
@@ -428,11 +427,9 @@ int pc_room_warp_take(int zone, int room, unsigned char door[12])
         snprintf(warp_message, sizeof warp_message, "Warp refused: %s", why);
         fprintf(stderr, "[warp] %s\n", warp_message);
         pc_room_warp_cell[0] = -1;
-        phase = WARP_IDLE;
+        request = WARP_IDLE;
         return 0;
     }
-    if (!warped)
-        origin_zone = zone, origin_room = room;
     if (pc_room_warp_cell[0] >= 0) { /* a made-up door onto the cell (as the game's pit falls make one) */
         int x = pc_room_warp_cell[0] & 31, y = pc_room_warp_cell[1] & 7, z = pc_room_warp_cell[2] & 31;
         int facing = pc_room_warp_cell[3] & 3;
@@ -446,33 +443,23 @@ int pc_room_warp_take(int zone, int room, unsigned char door[12])
         memcpy(door, r->door[target_entry], 12);
     door[0] = (unsigned char)r->zone;
     door[1] = (unsigned char)r->room;
-    /* Going back where the warps started ends the warped state. */
-    warped = !(r->zone == origin_zone && r->room == origin_room);
-    phase = WARP_LOADING;
+    request = WARP_IDLE;
     fprintf(stderr, "[warp] zone %d room %d -> zone %d room %d (door %d, from location %d)%s%s\n", zone, room, r->zone,
         r->room, target_entry, r->from[target_entry], pc_room_warp_enemies ? "" : ", enemies benched",
         pc_room_warp_scripts ? "" : ", no room scripts");
     return 1;
 }
-/* The new room's sections are loaded (before its enemies and scripts). */
-int pc_room_warp_arrived(void)
-{
-    if (phase != WARP_LOADING)
-        return 0;
-    phase = WARP_ARRIVED;
-    return 1;
-}
-/* The first field frame after the warp; 1 once. */
-int pc_room_warp_finish(int zone, int room)
+/* The first field frame after a warp (its arrival), and every one after it (none). */
+void pc_room_warp_here(int zone, int room, int arrival)
 {
     now_zone = zone, now_room = room;
-    if (phase != WARP_ARRIVED && phase != WARP_LOADING)
-        return 0;
-    phase = WARP_DONE;
+    if (!arrival)
+        return;
+    request = WARP_DONE;
     snprintf(warp_message, sizeof warp_message, "Arrived in zone %d room %d", zone, room);
     fprintf(stderr, "[warp] %s\n", warp_message);
-    return 1;
 }
+void pc_room_warp_log(const char* text) { fprintf(stderr, "[warp] %s\n", text); }
 
 /* The game side benched an enemy (enemies off: room_warp.c). */
 void pc_room_warp_benched(int slot, int script_id)
@@ -480,69 +467,18 @@ void pc_room_warp_benched(int slot, int script_id)
     fprintf(stderr, "[warp] enemy in slot %d (script id %d) benched\n", slot, script_id);
 }
 
-/* 0 idle, 1 requested, 2 loading, 3 arrived, 4 done (until taken). */
-int pc_room_warp_phase(void) { return phase; }
 void pc_room_warp_acknowledge(void)
 {
-    if (phase == WARP_DONE)
-        phase = WARP_IDLE;
+    if (request == WARP_DONE)
+        request = WARP_IDLE;
 }
-int pc_room_warp_warped(int* zone, int* room)
+/* The game's state is replaced: a request made in the old one goes with it. */
+void pc_room_warp_forget(void)
 {
-    if (zone)
-        *zone = origin_zone;
-    if (room)
-        *room = origin_room;
-    return warped;
-}
-/* The player keeps this room (saving allowed again). */
-void pc_room_warp_clear(void) { warped = 0; }
-
-/* savePointStates when a chain of warps started (room_warp.c takes and puts
- * back the game's bytes). Kept here, beside `warped`, so the two share one
- * lifetime: host state, out of save states, and both dropped by
- * pc_room_warp_reset when the game's state is replaced. */
-static unsigned char points_before[PC_ROOM_WARP_POINTS];
-static int points_held;
-
-void pc_room_warp_points_hold(const unsigned char* states)
-{
-    if (points_held)
-        return;
-    memcpy(points_before, states, sizeof points_before);
-    points_held = 1;
-}
-
-int pc_room_warp_points_release(unsigned char* states)
-{
-    if (!points_held || warped || (phase >= WARP_PENDING && phase <= WARP_ARRIVED))
-        return 0;
-    memcpy(states, points_before, sizeof points_before);
-    points_held = 0;
-    fprintf(stderr, "[warp] the chain of warps ended: savePointStates as before it\n");
-    return 1;
-}
-
-int pc_room_warp_points_held(void) { return points_held; }
-
-/* The game's state is replaced (boot_sdk.c: the jump to the title, a soft
- * reset, game over, the ending, and the jump back into BATTLE after a load):
- * a chain of warps from the old game ends with it and its snapshot is
- * dropped (put back into the loaded game it would overwrite that save's
- * Circles). */
-void pc_room_warp_reset(void)
-{
-    if (warped || points_held || phase != WARP_IDLE)
-        fprintf(stderr, "[warp] the game's state was replaced: the warp state%s dropped\n",
-            points_held ? " and its savePointStates snapshot" : "");
-    warped = 0;
-    origin_zone = origin_room = -1;
-    points_held = 0;
-    phase = WARP_IDLE;
+    request = WARP_IDLE;
     pc_room_warp_cell[0] = -1;
 }
 const char* pc_room_warp_message(void) { return warp_message; }
-int pc_room_warp_blocks_saving(void) { return warped && pc_room_warp_block_saves; }
 
 /* RPC rooms: the catalog as JSON. */
 static void json_text(char* out, size_t size, size_t* used, const char* s)
@@ -565,7 +501,8 @@ int pc_rooms_json(char* out, int size)
     used += (size_t)snprintf(out, cap, "{\"count\":%d,\"ms\":%.1f,\"error\":", n, catalog_ms);
     json_text(out, cap, &used, catalog_error);
     used += (size_t)snprintf(out + used, cap - used, ",\"current\":[%d,%d],\"warped\":%s,\"phase\":%d,\"rooms\":[",
-        now_zone, now_room, warped ? "true" : "false", phase);
+        now_zone, now_room, pc_room_warp_warped && pc_room_warp_warped(NULL, NULL) ? "true" : "false",
+        pc_room_warp_phase ? pc_room_warp_phase() : request);
     for (int i = 0; i < n && used + 300 < cap; i++) {
         const pc_room_info* r = &rooms[i];
         used += (size_t)snprintf(out + used, cap - used, "%s{\"zone\":%d,\"room\":%d,\"location\":%d,\"scene\":%d,\"entries\":%d,"
