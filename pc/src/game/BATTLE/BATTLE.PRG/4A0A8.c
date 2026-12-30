@@ -283,9 +283,9 @@ extern char vs_event_skipPaletteResetCommand[8]; /* the command the skip runs th
 extern char vs_event_skipSoundRestoreMarker[4]; /* the marker command the skip walks to (memcmp of 4 bytes) */
 extern u_char vs_event_dialogPlacementOrder[4]; /* the four placement directions (a loop to 4) */
 extern u_char vs_event_menuTransitionModes[4]; /* script[1] 10..12 select 0..2 */
-extern short vs_event_sceneTimerModes[2]; /* by a script byte: index-checked (pc_event_index_ok); the disc uses no timer start (event_table_scan.py) */
+extern short vs_event_sceneTimerModes[2]; /* by a script byte: index-checked (pc_event_index_ok); the event files start no timer (event_table_scan.py), the rooms' own scripts do, with modes 0 and 1 */
 extern short vs_event_sceneTimerResetScopes[4];
-extern void pc_room_state_changed(void); /* pc/src/room_state.c */
+#include "../../pc/src/room_state.h" /* pc_room_state_changed */
 extern void pc_table_index_refused(const char*, long, long, const char*, unsigned long, unsigned long);
 /* The event block being run, set by vs_event_initializeEventScriptData: where an offset in a log is counted from. */
 extern u_char* pc_event_scriptBase;

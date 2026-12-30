@@ -2155,7 +2155,7 @@ extern void pc_story_frame(void);
 extern void pc_frame_begin(void);
 extern void pc_scene_room(const void*);
 extern void pc_room_warp_room_loaded(void);
-extern void pc_room_state_changed(void);
+#include "../../pc/src/room_state.h"
 extern void pc_room_load_begin(void);
 extern int pc_fast_travel_begin(int packed);
 extern void pc_battle_frame_complete(void);

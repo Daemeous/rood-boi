@@ -42,7 +42,8 @@ typedef struct {
     char location, clear, map, stats_unk1b; /* saveLocation, clearCount, mapCompletion */
     unsigned short mp, mp_max;
     unsigned short unk20[16];
-    char unk44[0x1C];
+    unsigned char zone, room;       /* a room save's (location PC_SAVE_LOCATION_ROOM) */
+    char unk46[0x1A];
     char iconHeaderBytes[0x20];
 } pc_ui_data_menu7_file;
 

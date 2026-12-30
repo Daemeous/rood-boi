@@ -55,7 +55,7 @@ def lua_tests(game):
     listed = game.lua_plugins()
     for folder in sorted(p.name for p in FIXTURES.iterdir() if p.is_dir()):
         assert listed[folder]["state"] == "loaded", listed[folder]
-    for off in ("rood.example", "rood.storage", "rood.targeting", "rood.fps_camera"):  # shipped, off by default: their tests run enabled
+    for off in ("rood.example", "rood.storage", "rood.save_rest", "rood.targeting", "rood.fps_camera"):  # shipped, off by default: their tests run enabled
         if off in listed:
             game.call("lua", action="enable", plugin=off, enabled=True)
     results = []

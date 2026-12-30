@@ -85,7 +85,8 @@ typedef struct {
     int h, m, s;            /* stats.gameTime */
     int saves;              /* stats.cumulativeSaveCount */
     int hp, hp_max, mp, mp_max;
-    int location;           /* stats.saveLocation (1..63 a save point, >= 0x40 a container) */
+    int location;           /* stats.saveLocation (1..63 a save point, >= 0x40 a container, 0x7F a room: save_place.h) */
+    int zone, room;         /* a room save's */
     int clear;              /* stats.clearCount */
     int map;                /* stats.mapCompletion */
     const unsigned char* name; /* the location's MCMAN string (decoded by the bridge, never kept) */
@@ -136,8 +137,9 @@ int pc_ui_data_framed(int run);
 void pc_ui_data_frame_stamp(int state);
 /* The planner's press for this call, written over the pad (only called while the real pad is idle). */
 void pc_ui_data_frame_inject(unsigned* pressed, int* repeat);
-/* State 5: the chooser's Save row (enabled, at a save point, in battle). */
-void pc_ui_data_frame_ops(int save_ok, int at_point, int in_battle);
+/* State 5: the chooser's Save row (enabled, at a save point, in battle; refusal: a plugin's words when it offers saving
+ * off a save point but not now, UTF-8, "" none). */
+void pc_ui_data_frame_ops(int save_ok, int at_point, int in_battle, const char* refusal);
 /* State 6: the chooser's result in getSelectedRow() + 1's protocol: 0 stay, 1 Save, 2 Load, -1 back,
  * -2 close. */
 int pc_ui_data_frame_op(void);
@@ -178,6 +180,7 @@ typedef struct {
     int published;
     int state, op;          /* op: 1 save, 2 load, 0 the chooser */
     int save_ok, at_point, in_battle, warp_blocked, data_not_saved, container_empty;
+    char refusal[96];       /* why a plugin that offers saving off a save point refuses it now ("" none) */
     int cursor_xy, elements_active, list_up, count;
     int focus, top;         /* the row the frame holds (the hand's, the last it was on), the first row drawn */
     int settling;           /* this publish's call carried a press (the planner waits it out) */

@@ -849,6 +849,11 @@ suites = ["ui_lines_smoke", "ui_text_smoke", "interp_menu_2d_smoke", "opening_sm
 paths = ["pc/src/ui_upscale*", "pc/src/ui_draw_settings.h", "pc/shaders/vulkan/ui_mmpx.comp"]
 suites = ["ui_upscale_smoke", "flipped_sprite_smoke", "ui_text_smoke"]
 
+# MENUF: the end screens, the time attack's and the cube puzzle's
+[[rule]]
+paths = ["pc/src/game/MENU/MENUF.PRG/*"]
+suites = ["end_screen_close_smoke", "end_screen_font_smoke"]
+
 # the end screen's pictures set in the font (MENUF's boss-clear screen) and its look (pc/assets/ui/end_screen_font.json)
 [[rule]]
 paths = ["pc/src/ui_traced.*", "pc/src/ui_traced_curves.h", "pc/assets/ui/end_screen_font.json"]
@@ -947,12 +952,18 @@ suites = ["fast_travel_*", "ctest"]
 # ---- saves, weapons, movies ----
 [[rule]]
 paths = ["pc/src/save_safe*", "pc/src/room_state.*", "pc/tests/save_safe_probe.c", "pc/tests/save_safe_smoke.py"]
-suites = ["save_safe_smoke", "ctest"]
+suites = ["save_safe_smoke", "save_anywhere_smoke", "room_state_smoke", "ctest"]
+
+[[rule]]
+paths = ["pc/src/save_place.*", "pc/plugins/rood.save_rest/**", "pc/src/ui/menu_ext*", "pc/src/lua/lua_api_menu_ext.cpp",
+         "pc/src/game/MENU/MENU7.PRG/260.c", "pc/src/game/TITLE/TITLE.PRG/22C.c",
+         "pc/tests/save_anywhere_smoke.py", "pc/tests/room_state_smoke.py"]
+suites = ["save_anywhere_smoke", "room_state_smoke", "lua_smoke", "plugins_page_smoke"]
 
 [[rule]]
 paths = ["pc/src/memory_card.*", "pc/src/save_store.*", "pc/src/game_save*", "pc/tests/save_store_test.c",
          "pc/tests/save_native_smoke.py", "pc/src/save_picture.*", "pc/tests/save_picture_smoke.py", "pc/assets/save_pictures/*"]
-suites = ["save_native_smoke", "save_picture_smoke", "file_cue_smoke", "save_menu_smoke", "ui_data_smoke", "ui_container_smoke", "container_journey_check",
+suites = ["save_native_smoke", "save_anywhere_smoke", "room_state_smoke", "save_picture_smoke", "file_cue_smoke", "save_menu_smoke", "ui_data_smoke", "ui_container_smoke", "container_journey_check",
           "opening_smoke", "replace_file_test", "fast_travel_smoke",
           "weapon_slots_smoke", "snapshot_equivalence", "input:data-menu*", "ctest"]
 

@@ -676,6 +676,8 @@ def suites(args, mode="egl"):
                             "room frees its spawn table (game heap steady); the LP64 import aliases"),
             Suite("ending_smoke", [PY, str(TESTS / "ending_smoke.py"), "--card", str(args.save)], 300,
                   note="ENDING.PRG twice from the save: credits, skip, MISSION COMPLETE rank screen, title"),
+            Suite("end_screen_close_smoke", [PY, str(TESTS / "end_screen_close_smoke.py"), "--card", str(args.save)], 300,
+                  note="every screen of MENUF opens and closes naming only placed images, the ending's heal bonus (no picture) too"),
             Suite("light_actors_smoke", [PY, str(TESTS / "light_actors_smoke.py"), "--card", str(args.save)], 300,
                   note="Place Actors drag and drop, light actor prefabs, overrides, flicker, glow links (save room)"),
             Suite("fixture_lighting_smoke", [PY, str(TESTS / "fixture_lighting_smoke.py"), "--card", str(args.save)],
@@ -1467,6 +1469,15 @@ def suites(args, mode="egl"):
                       "jump, a climb, a carried crate, a crate underfoot, a warp, a countdown, Time Attack, crates, traps, "
                       "a platform, an opened door, a kill until its loot is taken and a cutscene each refuse")]
           if args.save.exists() else []),
+        *([Suite("save_anywhere_smoke", [PY, str(TESTS / "save_anywhere_smoke.py"), "--card", str(args.save)], 900,
+                 note="DATA > Save away from a save point (rood.save_rest): grey as the original with the plugin off, grey with "
+                      "its reason beside an enemy and in a room with crates; a save in a clear room comes back there, facing as "
+                      "he did, with the plugin on and off; at a save point the save is as before")]
+          if args.save.exists() else []),
+        *([Suite("room_state_smoke", [PY, str(TESTS / "room_state_smoke.py"), "--card", str(args.save)], 900,
+                 note="what a room keeps across a save made in it and Continue: cleared rooms stay cleared, a room never entered "
+                      "has its enemies, and so has the cleared one once the save's record of the rooms is emptied")]
+          if args.save.exists() else []),
         *([Suite("fast_travel_shell_smoke", [PY, str(TESTS / "fast_travel_smoke.py"), "--card", str(args.save),
                                              "--menus", "on"], 1200,
                  note="fast travel with the modern menus: Magick > Teleport on the same unlock, cost, mask and "
@@ -2018,11 +2029,11 @@ CHECKPOINT_SUITES = {
     "camera_stick_smoke", "camera_stick_menus_smoke", "field_heal_smoke", "editor_snap_smoke", "editor_roomload_smoke", "editor_roomload_auto_smoke", "room_browser_smoke", "room_entry_sound_smoke", "room_load_smoke", "etm_load_fail_smoke", "determinism_smoke", "route_continuation_smoke", "ending_smoke", "stream_smoke",
     "light_actors_smoke", "fixture_lighting_smoke", "sky_smoke", "game_sky_smoke", "sky_native_smoke", "weather_native_smoke", "prims_native_smoke", "effects_world_smoke", "effects_world_attached_smoke", "effects_stage_native_smoke", "effects_particles_native_smoke", "actor_action_smoke", "effects_native_census_smoke", "weather_box_smoke", "bubbles_native_smoke", "glow_stability_smoke", "lighting_presets_smoke",
     "gi_lag_smoke", "texture_animation_smoke", "save_menu_smoke", "screen_owner_smoke", "scanline_sides_smoke", "ui_text_snap_smoke", "menu_open_scale_smoke", "menu_open_slide_smoke", "camera_stick_close_smoke", "camera_stick_sphere_smoke", "camera_stick_action_smoke", "action_camera_smoke", "outside_map_smoke", "camera_return_smoke", "fps_camera_smoke", "file_flash_smoke", "effect_opcode_smoke", "narrowed_2d_smoke", "range_disk_smoke", "weapon_slots_smoke", "ui_menus_smoke",
-    "end_screen_font_smoke", "ui_lines_smoke", "wire_sphere_smoke", "menu_tint_classic_smoke", "ui_text_smoke", "ui_text_columns_smoke", "ui_text_info_align_smoke", "ui_text_pictograph_smoke", "ui_text_body_colour_smoke", "ui_text_stroke_match_smoke", "menu_list_end_fade_smoke", "menu_row_align_smoke", "info_box_smoke", "menu_edges_smoke", "menu_edges_screens_smoke", "menu_edges_tour_smoke", "button_prompts_smoke", "button_roles_symbols_smoke", "coplanar_order_smoke", "actor_room_order_smoke", "atmosphere_smoke", "baked_lighting_defaults_smoke",
+    "end_screen_font_smoke", "end_screen_close_smoke", "ui_lines_smoke", "wire_sphere_smoke", "menu_tint_classic_smoke", "ui_text_smoke", "ui_text_columns_smoke", "ui_text_info_align_smoke", "ui_text_pictograph_smoke", "ui_text_body_colour_smoke", "ui_text_stroke_match_smoke", "menu_list_end_fade_smoke", "menu_row_align_smoke", "info_box_smoke", "menu_edges_smoke", "menu_edges_screens_smoke", "menu_edges_tour_smoke", "button_prompts_smoke", "button_roles_symbols_smoke", "coplanar_order_smoke", "actor_room_order_smoke", "atmosphere_smoke", "baked_lighting_defaults_smoke",
     "void_fog_smoke", "snapshot_census_smoke", "snapshot_route_census_smoke", "snapshot_heap_restart_smoke", "snapshot_stale_links_smoke", "snapshot_two_part_smoke", "snapshot_warp_smoke",
     "fog_sim_smoke", "fog_volume_smoke", "particles_smoke", "save_point_glow_smoke", "emissive_smoke", "emissive_colour_map_smoke", "ui_ashley_smoke", "ui_ashley_stability_smoke",
     "ui_equip_smoke",
-    "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "quick_sort_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "save_safe_smoke", "post_smoke", "tonemap_ratio_smoke", "dof_smoke", "dof_subject_smoke", "dof_face_smoke", "dof_range_smoke", "dof_handover_smoke", "occlusion_smoke", "occlusion_soft_smoke", "see_through_walls_smoke", "see_player_smoke", "wall_pieces_smoke", "walls_classic_smoke",
+    "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "quick_sort_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "save_safe_smoke", "save_anywhere_smoke", "room_state_smoke", "post_smoke", "tonemap_ratio_smoke", "dof_smoke", "dof_subject_smoke", "dof_face_smoke", "dof_range_smoke", "dof_handover_smoke", "occlusion_smoke", "occlusion_soft_smoke", "see_through_walls_smoke", "see_player_smoke", "wall_pieces_smoke", "walls_classic_smoke",
     "transition_fade_smoke", "title_fade_smoke", "new_game_hud_smoke", "ui_loot_smoke", "list_paging_smoke", "ui_workshop_smoke", "player_state_smoke", "save_state_keys_smoke", "snapshot_field_wait_smoke", "crafting_smoke", "crafting_screens_smoke", "window_mode_smoke",
     "options_classic_smoke", "options_preview_all_smoke", "plugins_page_smoke", "options_confirm_smoke", "quit_smoke",
     "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "damage_present_smoke", "actor_word_present_smoke", "status_labels_smoke", "hud_marker_present_smoke", "emote_edge_smoke", "fade_hud_smoke", "window_present_smoke", "status_present_smoke", "gauge_native_present_smoke", "miss_stroke_smoke", "platform_shadow_smoke",

@@ -1646,7 +1646,7 @@ after the silhouettes' own, the same settings (`SILHOUETTE_LOOK` in
 
 ## Menu extensions
 
-A plugin adds to the bag's menus and the loot through three registry kinds (`rood.registry.register`: ids `<plugin id>/<name>`,
+A plugin adds to the bag's menus and the loot through registry kinds (`rood.registry.register`: ids `<plugin id>/<name>`,
 ordered by `after` / `before`, gone when the plugin unloads) and asks the core for effects by name. The design: the registry holds
 data (a label, a help line) and the plugin's own functions; vanilla rows stay the core's, named for the relations as `core/<id>`
 (`core/use`, `core/search`, `core/discard`, `core/discard_all`, `core/sort`, `core/move`); the plugin's functions are queries (state,
@@ -1658,6 +1658,7 @@ game's own logic, so a save stays valid whatever a plugin does. Off or without a
 | `menu.item_action` | `label`, `help`, `state(item) -> ok, reason`, `run(item)` | a row of the Items action list: MENU3's Items menu and MENUB's Organize inventory (classic), the Items screen and the Loot screen's bag panel (modern). `item = {category, slot}` (category: `weapon blade grip shield armor gem misc`, slot: the bag record, 0-based). Placed after the core row `after` names (`core/move` by default means after Move where the menu has one, else last); at most two rows (the classic list holds five) |
 | `menu.loot_organize` | the same; `item = {category, record}` (the loot's own record) | the loot's Organize menu (the one with Disassemble, Consolidate and Organize inventory), for a row the bag has no room for; listed only while `state` says ok; one row (the classic menu has one free slot) |
 | `menu.take_all_hook` | `ask(left) -> question or nil`, `apply(row)` | Take all would leave rows behind (`left = {{category, record}, ...}`): `ask` may return a question, which the menu puts in the game's Yes / No frame (`\n` breaks a line); Yes takes what fits and calls `apply(row)` for each row left; No takes only what fits (the original's); backing out takes nothing. The first hook decides |
+| `menu.data_save` | `state() -> nil`, or `ok, reason` | **DATA > Save** away from a save point: `nil` leaves the original's grey row; `true` turns the row on (the save is made in the room: its `place` in the JSON, the room's name in the lists); `false, reason` greys it with the reason on the help line. The core also refuses whatever `rood.game.save_safe` refuses. Only the first registered is asked |
 | `menu.workshop_screen` | `open(look)`, `button(name)`, `tick() -> "running" \| "back" \| "classic"`, `close()` | a screen that replaces **Setup > Combine** (MENUC, the classic look) and the **Workshop's Combine command** (the modern Items tab), in a workshop where Combine is on offer. Only the first registered is honoured (`tick` is required, the rest optional); a plugin that is off or unloaded leaves the original Combine, byte for byte. While it is open: MENUC's rows are cleared, the SETUP and COMBINE titles with them, as a sub screen's list does (the screen draws its own titles; modern: the tab's frame only) and the plugin draws the rest itself (`rood.draw.panel`, `{classic = true}` for the game's own frame). `open(look)` runs once (`look`: `"classic"` or `"modern"`), then each frame `button(name)` for every pressed edge of the pad, in PS1 names (`cross`, `circle`, `square`, `up`, `down`, `left`, `right`, `l1`, `r1`, `l2`, `r2`, `start`, `select`; never `triangle`, which closes the menu as everywhere) and `tick()`, whose answer says what is next: `"running"` (or nothing), `"back"` (to the Setup list on Combine; modern: the commands), `"classic"` (the original Combine top menu; modern: its category list). `close()` runs once whichever way the screen ends: back, classic, Triangle, the menu closing. `rood.game.effect.run` is allowed in all four, so a plugin can run one effect per `tick` (e.g. a route of combines); a weapon / shield model reload an effect starts is serviced by the menu (MENUC's `_loadObject`, as after the original's own combine), so the next step sees `busy` clear. A `tick` that raises hands the original Combine back. The classic look's screen is a classic panel (`rood.draw.panel` with `{classic = true}`): the game's information band covers the picture from line 186 down, so a screen's pieces end above it and its words are `d.information`'s (the game's own box); with `d.anchor("centre")` for the draw and `d.edge("left" \| "right" \| "element")` per piece each piece holds its 4:3 edge in 16:9. The shipped screen is `pc/plugins/rood.crafting` (off by default, a plugin of its own: `README.md`) |
 
 `rood.game.workshop_screen` (`lua_api_menu_ext.cpp`; MENUC state 12 in `168.c`, `2D10.c`, `items1.h`, `16C.c`) lets a workshop screen use the game's own
@@ -1715,6 +1716,12 @@ and the other core plugins are neither listed nor switchable there; `rood.plugin
 manifest's `name`, its help the `description`. Circle flips it: `plugin_enabled <id> 0|1` is written through the normal settings save and the
 plugin loads or unloads at once, no restart. The rows are made when rood.options loads and again when a plugin appears or goes. Without
 rood.options (the C++ fallback) there is no page: the Lua console's table and RPC `lua enable` still switch plugins.
+
+### rood.save_rest (shipped, off)
+
+DATA > Save in any room without enemies (`menu.data_save`): the setting `save_anywhere` (off by default) on its Option page, Save and rest.
+Whether a moment is safe is the core's answer (`rood.game.save_safe`); the words for each reason are the plugin's `M.words`. Loading such a
+save needs no plugin.
 
 ### rood.storage (shipped, off)
 

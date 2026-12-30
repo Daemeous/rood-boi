@@ -102,7 +102,7 @@ Spec build-order step 1. Core only, inert: nothing calls it to change the game.
   int pc_save_safe_json(char* out, int size);
   ```
   `room_state.h`: `unsigned pc_room_state_kinds(void);` (the `PC_ROOM_KIND_*` present in the live room) and `unsigned pc_room_state_supported(void);` (kinds this build records; returns 0 in this task, and `PC_ROOM_KIND_DROPS` is never included).
-  RPC `save_safe {}` returns `{ok, code, field_code, hostiles, kinds:[...], supported:[...], room:[zone,room], save_point}`.
+  RPC `save_safe {}` returns `{ok, code, field_code, hostiles, kinds:[...], changes:[...], supported:[...], room:[zone,room], save_point}`.
   Lua: `rood.game.save_safe() -> ok:boolean, code:string` (the field verdict).
 
 - [ ] **Step 1: Write the failing probe.** `pc/tests/save_safe_probe.c` asserts:
@@ -178,17 +178,19 @@ Spec build-order step 2, the codec half. It lands alone: DATA saves at save poin
 The rest of spec step 2: the plugin and its first switch, DATA > Save off a save point, the list's room name and picture, the facing applied on load. Every room that holds crates, traps, mechanisms or drops is refused. Task 1's `pc_room_state_supported()` returns 0, so this is safe by construction.
 
 **Files:**
-- Create: `pc/plugins/rood.save_rest/plugin.lua`, `pc/plugins/rood.save_rest/main.lua`, `pc/plugins/rood.save_rest/tests/save_rest_test.lua`
+- Create: `pc/plugins/rood.save_rest/plugin.lua`, `main.lua`, `words.lua` (the reasons' words), `tests/save_rest_test.lua`
+- Create: `pc/src/save_place.h`, `pc/src/save_place.c` (battle build: the entry's status, the room's name for a list, the loaded facing)
 - Create: `pc/tests/save_anywhere_smoke.py`
 - Modify: `pc/src/ui/menu_ext.h:22-25` (surface `PC_EXT_DATA_SAVE`), `pc/src/ui/menu_ext.c` (cap 1 for that surface)
 - Modify: `pc/src/lua/lua_api_menu_ext.cpp:58-61` (kind `"menu.data_save"`), `:60-240` (the provider's `defs` and `state` for that surface)
-- Modify: `pc/src/save_safe.c` (`pc_save_anywhere_ok`, `pc_save_anywhere_status`; stage and apply the loaded facing)
 - Modify: `pc/src/game_save_live.h:42-63` (`pc_game_save_apply_state` stages the place: `pc_save_place_stage`)
 - Modify: `pc/src/room_warp.c:202-` (`pc_room_warp_room_spawned` calls `pc_save_place_apply()`)
 - Modify: `pc/src/game/MENU/MENU7.PRG/260.c:3113-3118` (Save row enabled or greyed with the reason), `:3076-3083` (picture for a room save), `:223-241` (summary carries place), `:958-1030` and `:1140-1175` (room-kind row: room name, picture or fallback icon)
 - Modify: `pc/src/game/TITLE/TITLE.PRG/22C.c:203-221`, `:902-1030`, `:1150-1185` (same rows on title Continue)
 - Modify: `pc/src/game/MENU/MAINMENU.PRG/C48.c:440-444` (the fade holds for the picture when `pc_save_anywhere_ok()`)
-- Modify: `pc/src/save_picture.cpp:193-216` (`view_for(0)` uses `cameras.json` `"rooms"` entries keyed by zone and room, else the player's camera), `pc/assets/save_pictures/cameras.json` (an empty `"rooms": {}`)
+- Modify: `pc/src/save_picture.cpp` (location 0, off a save point: the player's own camera, without the save point's light)
+- Modify: `pc/plugins/rood.classic/main.lua`, `classic_hook.h` (a room save's row leaves MAP out: the longest names reach over its column)
+- Modify: `pc/src/ui/data_*.{h,c}`, `ui_data_draw.cpp` (the modern Data screen: the room's name and the refusal)
 - Modify: `pc/docs/lua/rood.lua:44,249`, `pc/docs/Extensions.md:1642-`, `pc/tests/run.py`, `pc/tests/affected.toml`
 
 **Interfaces:**
@@ -198,15 +200,15 @@ The rest of spec step 2: the plugin and its first switch, DATA > Save off a save
   - `int pc_save_anywhere_status(pc_ext_status* out);` returns 1 when the entry is listed. `out->enabled` is 1 only if both the plugin and `pc_save_safe_field` say yes. `out->reason` holds the plugin's words for the refusal.
   - `int pc_save_anywhere_ok(void);` returns 1 when no save point is under Ashley, `saveDisabled == 0`, and the status is enabled.
   - `void pc_save_place_stage(const pc_saved_place* place);` and `void pc_save_place_apply(void);`. A ROOM place sets Ashley's `instance.facing` once, in the staged zone and room, then clears the stage.
-  - Plugin settings: `save_anywhere` (`boolean`, default `false`). Words: `M.words.reasons[code]` for each `pc_save_reason_code`, and `M.words.other`.
+  - Plugin settings: `save_anywhere` (`boolean`, default `false`). Words (`words.lua`): `reasons[code]` for each `pc_save_reason_code`, and `other`.
 
 - [ ] **Step 1: Write the failing Lua test.** `save_rest_test.lua` checks:
   - `rood.registry.get("menu.data_save", "rood.save_rest/save")` exists.
   - `rood.settings.get` of `save_anywhere` is `false` by default.
   - With the switch off, `state()` returns `nil`.
-  - Every reason code `rood.game.save_safe` can return has a word.
+  - The words fit the help line. (That every reason has one is the smoke's `words`, against `save_safe_rules.c`.)
 - [ ] **Step 2: Write the failing smoke.** `save_anywhere_smoke.py` runs from `save_room`, enables the plugin with `lua {action: "enable"}`, and sets switches with `game.lua("rood.settings.set(...)")`. Cases:
-  - `off_original`: plugin off, then `room_goto` (`block_saves: false`) to a clear room with no state kinds. DATA's Save row is greyed with the original text. This is the **negative control**.
+  - `off_original`: plugin off, then `room_goto` and `action: "clear"` to a clear room with no state kinds. DATA's Save row is greyed with the original text. This is the **negative control**.
   - `refused_reason`: switch on, a passive enemy spawned. Save is greyed and the help line reads the plugin's `hostile` word.
   - `save_load`: switch on, clear room, Ashley turned to an angle that is not a multiple of 1024. DATA > Save as a new file. The JSON has `place.kind == 1`, zone and room equal the live room, and facing within 16 of the live angle. Continue from it: same room, same cell, same facing (within 16), same stats and inventory, hostiles 0. The list row shows the room's name.
   - `state_room_refused`: in a crate room, Save is greyed with the `room_state` word.
@@ -367,7 +369,7 @@ Spec step 5, first item: the existing 4-room cache covers enemies, and a test pr
 - Consumes: save anywhere (Task 3), `pc_save_hostiles` and RPC `save_safe` (Task 1).
 - Produces: the suite's harness, `change_save_load_compare(room, change, snapshot)`. It returns the room's observable state before the save and after the load, for later tasks' cases.
 
-- [ ] **Step 1: Write the test.** Case `enemies`: in a room with real enemies (`room_goto`, enemies on), kill them all, then walk through two more rooms. Clear the second as well and leave the third unvisited. Return to the first, save anywhere, Continue. The first and second rooms keep hostiles 0 on entry. The third spawns as fresh. That third room is the **negative control**: it proves the test can see enemies.
+- [ ] **Step 1: Write the test.** Case `enemies`: in a room with real enemies (`room_goto`, enemies on), kill them all, then walk through two more rooms. Clear the second as well and leave the third unvisited. Return to the first, save anywhere, Continue. The first and second rooms keep hostiles 0 on entry. The third spawns as fresh. That third room is the **negative control**: it proves the test can see enemies. A second one: the same save with its room cache emptied brings the first room's enemies back.
 - [ ] **Step 2: Run** `python3 pc/tests/run.py --play -j 1 --save pc/build/test-card1.mcd room_state_smoke`. Expected: PASS. If it fails, the fix (in `game_save_live.h` or the room cache) belongs to this task, with the failure as its test.
 - [ ] **Step 3: Landing gate** with `room_state_smoke`.
 - [ ] **Step 4: Commit** with `git commit -m "Room state: a test proves cleared rooms stay cleared across save anywhere and Continue"`.

@@ -124,7 +124,8 @@ typedef struct {
 typedef struct {
     u_int key;
     saveFileSubInfo_t summary;
-    char reserved44[0x1C];
+    unsigned char zone, room; /* a room save's (saveLocation PC_SAVE_LOCATION_ROOM) */
+    char reserved46[0x1A];
     char iconHeaderBytes[0x20];
 } saveFileInfo_t;
 
@@ -217,8 +218,22 @@ static void _nativeSaveSummary(saveFileInfo_t* info, const pc_game_save* save)
         .currentMP = save->ashley.currentMP,
         .maxMP = save->ashley.maxMP
     };
+    if (save->place.kind == PC_SAVE_PLACE_ROOM) {
+        info->summary.stats.saveLocation = PC_SAVE_LOCATION_ROOM;
+        info->zone = save->place.zone;
+        info->room = save->place.room;
+    }
 }
 
+
+/* Where a save was made, as its row says it: the save point's or the container's text, or the room's name. */
+static char* _saveLocationText(const saveFileInfo_t* info)
+{
+    int location = info->summary.stats.saveLocation;
+    if (location == PC_SAVE_LOCATION_ROOM)
+        return (char*)pc_save_room_text(info->zone, info->room);
+    return (char*)&_textTable[_textTable[location + VS_MCMAN_BIN_INDEX_saveLocations]];
+}
 
 static int _createSaveFile(int port, int id)
 {
@@ -998,20 +1013,19 @@ static void _drawFileMenuElement(fileMenuElements_t* element)
                 }
             } else {
                 y += 4 << 16;
-                _printString(
-                    (char*)&_textTable[_textTable[element->saveLocation
-                                                  + VS_MCMAN_BIN_INDEX_saveLocations]],
-                    element->x + 6, element->y + 4, 0);
-                _drawSaveInfoUI(y | 172, vs_uiids_map);
-                _drawSaveInfoUI(y | 189, vs_uiids_colon);
-                var1 = saveInfo->summary.stats.mapCompletion;
+                _printString(_saveLocationText(saveInfo), element->x + 6, element->y + 4, 0);
+                if (element->saveLocation != PC_SAVE_LOCATION_ROOM) { /* (a room's name can reach over the column) */
+                    _drawSaveInfoUI(y | 172, vs_uiids_map);
+                    _drawSaveInfoUI(y | 189, vs_uiids_colon);
+                    var1 = saveInfo->summary.stats.mapCompletion;
 
-                if (var1 == 100) {
-                    _drawInteger(y | 192, 100, 100);
-                    _drawSaveInfoUI((y + 0xFFFF0000) | 207, vs_uiids_percent);
-                } else {
-                    _drawInteger(y | 192, var1, 10);
-                    _drawSaveInfoUI((y + 0xFFFF0000) | 202, vs_uiids_percent);
+                    if (var1 == 100) {
+                        _drawInteger(y | 192, 100, 100);
+                        _drawSaveInfoUI((y + 0xFFFF0000) | 207, vs_uiids_percent);
+                    } else {
+                        _drawInteger(y | 192, var1, 10);
+                        _drawSaveInfoUI((y + 0xFFFF0000) | 202, vs_uiids_percent);
+                    }
                 }
                 _drawSaveInfoUI(y | 217, vs_uiids_save);
                 _drawSaveInfoUI(y | 239, vs_uiids_colon);
@@ -1120,7 +1134,7 @@ static void _pcFileElement(fileMenuElements_t* element)
     if (slot < PC_LIST_MAX && _saveFileInfo != NULL && _textTable != NULL && _mcData != NULL) {
         info = &_saveFileInfo[slot];
         record.slot_state = info->summary.base.slotState;
-        record.map = info->summary.stats.mapCompletion;
+        record.map = element->saveLocation == PC_SAVE_LOCATION_ROOM ? -1 : info->summary.stats.mapCompletion;
         record.saves = info->summary.stats.cumulativeSaveCount;
         record.clears = info->summary.stats.clearCount;
         record.hours = info->summary.stats.gameTime.t.h;
@@ -1138,10 +1152,7 @@ static void _pcFileElement(fileMenuElements_t* element)
             (char*)(_textTable + VS_MCMAN_BIN_OFFSET_new), vs_char_terminator);
         if (record.slot_state != slotStateUnavailable
             && record.slot_state != slotStateAvailable) /* (a temporary file's too) */
-            _pcCodes(record.place, sizeof record.place,
-                (char*)&_textTable[_textTable[element->saveLocation
-                                              + VS_MCMAN_BIN_INDEX_saveLocations]],
-                vs_char_terminator);
+            _pcCodes(record.place, sizeof record.place, _saveLocationText(info), vs_char_terminator);
         memcpy(record.cluts, _mcData->locationCluts, sizeof record.cluts);
     }
     _pcScreen(1);
@@ -1160,7 +1171,7 @@ static void _pcFileElement(fileMenuElements_t* element)
         record.number = _pcFileNo[slot];
     }
     if (element->picture != 0 && _pcBindCell(element->picture - 1, element)) {
-        record.picture = 1;
+        record.picture = element->picture;
         record.picture_page = pc_save_picture_cell_page(element->picture - 1, &record.picture_u, &record.picture_v) | 0x100;
     }
     record.location = element->saveLocation;

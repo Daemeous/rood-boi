@@ -44,6 +44,7 @@
 #include "data_menu7.h"
 #include "build/assets/MENU/MCMAN.BIN.h"
 #include "data_plan.h"
+#include "../save_place.h"
 #include "../pad_input.h"
 
 extern unsigned pc_vsync_count(void) __attribute__((weak));
@@ -283,14 +284,18 @@ void pc_ui_data_frame_inject(unsigned* pressed, int* repeat)
     call_input = *pressed != 0 || *repeat != 0;
 }
 
-void pc_ui_data_frame_ops(int save_ok, int at_point, int in_battle)
+void pc_ui_data_frame_ops(int save_ok, int at_point, int in_battle, const char* refusal)
 {
     pc_ui_data_model* m = pc_ui_data_state();
+    int i;
     if (!m->framed)
         return;
     m->save_ok = save_ok;
     m->at_point = at_point;
     m->in_battle = in_battle;
+    for (i = 0; i + 1 < (int)sizeof m->refusal && refusal[i]; ++i)
+        m->refusal[i] = refusal[i];
+    m->refusal[i] = 0;
     m->ops_open = 1;
     ops_first = 1;
     if (!ops_row_set) { /* a new run: Save when it can, else Load; back from a flow: the row it left */
@@ -424,7 +429,8 @@ void pc_ui_data_frame_publish(const pc_ui_data_game* g)
             f->location = s->location, f->clear = s->clear, f->map = s->map;
             f->current = g->current == i + 1;
             f->newest = s->state >= 3 && g->newest == i;
-            decode(s->name, 64, f->name, sizeof f->name);
+            decode(s->state >= 3 && s->location == PC_SAVE_LOCATION_ROOM ? pc_save_room_text(s->zone, s->room) : s->name, 64,
+                f->name, sizeof f->name);
         }
         m->current = g->current;
         m->newest = g->newest;
@@ -556,6 +562,7 @@ static void menu7_publish(int state)
             f->mp = info->mp;
             f->mp_max = info->mp_max;
             f->location = (u_char)info->location;
+            f->zone = info->zone, f->room = info->room;
             f->clear = (u_char)info->clear;
             f->map = (u_char)info->map;
             f->name = f->state >= 3 ? menu7_location_name(table, f->location) : NULL; /* slotStateInUse */

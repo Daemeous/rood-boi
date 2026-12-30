@@ -7,7 +7,8 @@ const c = @import("c_4A0A8");
 /// Calls vs_state_startSceneTimer with two table entries and a packed 24-bit value when byte 1 is set, else vs_state_resetSceneTimer.
 pub fn vs_event_scriptConfigureTimer(arg0: [*c]u8, _: c_short) callconv(.c) c_int {
     if (arg0[1] != 0) {
-        // The tables are as long as the data needs (the disc starts no timer: pc/tools/event_table_scan.py); a script's bytes outside them are refused.
+        // The tables are as long as the data needs: the event files start no timer (pc/tools/event_table_scan.py), the rooms' own scripts do, with
+        // modes 0 and 1 and scopes 0 to 2. A script's bytes outside the tables are refused.
         if (c.pc_event_index_ok("vs_event_sceneTimerModes", 2, arg0[3], arg0) == 0 or
             c.pc_event_index_ok("vs_event_sceneTimerResetScopes", 4, arg0[2], arg0) == 0) return 0;
         const word: c_uint = (@as(c_uint, arg0[4]) << 24) | (@as(c_uint, arg0[5]) << 16) | (@as(c_uint, arg0[6]) << 8);

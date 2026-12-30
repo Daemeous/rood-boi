@@ -114,7 +114,9 @@ const char* save_reason(const pc_ui_data_model& d)
         return "Saving is off after a room warp";
     if (d.in_battle && d.at_point)
         return "Cannot save during battle";
-    if (!d.at_point)
+    if (d.refusal[0])
+        return d.refusal;
+    if (!d.at_point && !d.save_ok)
         return "Only at a save point";
     if (d.in_battle)
         return "Cannot save during battle";

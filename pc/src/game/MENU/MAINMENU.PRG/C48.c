@@ -38,6 +38,7 @@ static int pcSlideMoving; /* the panel being drawn is sliding: set by its body *
 #include "gpu.h"
 #include "vs_string.h"
 #include "pc/src/pad_input.h"
+#include "pc/src/save_place.h"
 #include <limits.h>
 
 #ifdef ROOD_PC
@@ -447,9 +448,9 @@ void vs_mainMenu_exec(int arg0)
                     vs_mainMenu_toggleBackgroundFade(1);
                 }
 #ifdef ROOD_PC
-                /* DATA at a save point: the fade holds once it covers the field, for the save's picture (save_picture.cpp) */
-                if (selectedMenu == 7 && pc_save_picture_wanted != NULL && vs_field_currentSavePointId() != 0
-                    && vs_main_stateFlags.saveDisabled == 0 && pc_save_picture_wanted())
+                /* DATA where a save can be made: the fade holds once it covers the field, for the save's picture (save_picture.cpp) */
+                if (selectedMenu == 7 && pc_save_picture_wanted != NULL && pc_save_picture_wanted()
+                    && ((vs_field_currentSavePointId() != 0 && vs_main_stateFlags.saveDisabled == 0) || pc_save_anywhere_ok()))
                     pc_mainmenu_picture_hold = -1;
 #endif
 

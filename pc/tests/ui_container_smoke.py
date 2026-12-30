@@ -28,7 +28,8 @@ container (the save room has no container object). Each set compares:
   S1  at MENUD's exit (currentMenu 14 -> 7): the bag and its lists, the
       storage (unk0, unkF00, unkFB0, stagedTransfer, itemsToTransfer, container,
       gadgetBag), containerEmpty, returnState / currentMenu,
-      vs_menuD_containerData and the six vs_mainMenu_* pointers: A = B = C;
+      vs_menuD_containerData and the six vs_mainMenu_* pointers, as the
+      record and the byte in it they point at: A = B = C;
       the cursor memories (vs_menu_frameworkMenuMemory): A = B; unk4BB0 reported (a scratch
       buffer MENUD always rewrites before reading it: the waiver, checked
       against 234.c's source below)
@@ -96,7 +97,9 @@ from checkpoints import launch_at  # noqa: E402
 import card_fixtures as cf  # noqa: E402
 from ui_data_smoke import menu7_symbols, changed_ranges, file_bytes_only, KEY, GAMETIME  # noqa: E402
 
-PTR = 8 if os.environ.get("ROOD_ARCH") == "64" else 4
+# the menus' pointers at S1, compared by what they point at (Session.pointee)
+POINTERS = ("vs_menuD_containerData", "vs_mainMenu_weapons", "vs_mainMenu_blades", "vs_mainMenu_grips", "vs_mainMenu_shields",
+            "vs_mainMenu_armor", "vs_mainMenu_gems")
 CLOSED = 0x3F
 # vs_menu_inventoryStorage_t's members: (offset, size), from the probe's layout (the working container is 999 slots of every
 # category: LAYOUT["work"]); storage_map() fills these in run()
@@ -271,6 +274,18 @@ class Session:
         """n bytes of vs_menu_inventoryStorage's block at `offset`."""
         return self.g.data(STORAGE_AT, n, offset=offset)
 
+    def pointee(self, name):
+        """What the pointer `name` points at: the record and the byte in it. (Its address means nothing in another process:
+        each loads the image and places the heap where the system puts them.)"""
+        at = self.ptr(name)
+        if at < self.g.info(STORAGE_AT)["size"]:
+            return f"null+{at:#x}"  # (null, or a member of a container that is null)
+        for record in ("vs_main_inventory", STORAGE_AT):
+            base, size = self.g.field(record, length=0).address, self.g.info(record)["size"]
+            if base <= at < base + size:
+                return f"{record}+{at - base:#x}"
+        return f"{self.name}: {at:#x}, in neither the bag nor the storage"  # (the session's name: never equal to another's)
+
     # ---- the snapshots ----
     def s1(self):
         g = self.g
@@ -279,10 +294,8 @@ class Session:
         d["indices"] = g.data("vs_main_inventoryIndices", 0xB0)
         d["containerEmpty"] = bytes([self.u8("vs_main_settings") & 0x10])
         d["menuState"] = g.data("vs_battle_menuState", 2)
-        d["vs_menuD_containerData"] = g.data("vs_menuD_containerData", PTR)
-        d["pointers"] = b"".join(g.data(n, 8) for n in (
-            "vs_mainMenu_weapons", "vs_mainMenu_blades", "vs_mainMenu_grips", "vs_mainMenu_shields",
-            "vs_mainMenu_armor", "vs_mainMenu_gems"))
+        for name in POINTERS:
+            d[name] = self.pointee(name)
         cursor = g.data("vs_menu_frameworkMenuMemory", 0xF2)
         scratch = g.data(STORAGE_AT, UNK4BB0[1], offset=UNK4BB0[0])
         return d, cursor, scratch
@@ -533,7 +546,7 @@ class Session:
 
 
 def diff(a, b):
-    return {k: changed_ranges(a[k], b[k])[:3] for k in a if a[k] != b[k]}
+    return {k: (a[k], b[k]) if isinstance(a[k], str) else changed_ranges(a[k], b[k])[:3] for k in a if a[k] != b[k]}
 
 
 def main():

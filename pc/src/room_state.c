@@ -12,7 +12,8 @@ int* vs_field_findRoomGeometryGroup(int);
 
 /* Game state (a save state keeps it): whether the room's entry is over, the parts it showed then, and whether something else
  * changed since. What the entry script sets a load sets again, by the same flags; what a later script sets it may not. */
-static int settled, changed;
+static int settled;
+static unsigned changed; /* PC_ROOM_CHANGE_* */
 static u_int shown_at_entry;
 
 /* A digest of every part's flags (which are shown, and how), but the camera's: it hides what stands before it, frame by frame. */
@@ -36,7 +37,11 @@ void pc_room_state_settled(void)
     settled = 1;
 }
 
-void pc_room_state_changed(void) { changed |= settled; }
+void pc_room_state_changed(unsigned change)
+{
+    if (settled)
+        changed |= change;
+}
 
 static int doors_moved(void)
 {
@@ -46,6 +51,18 @@ static int doors_moved(void)
         if (door[i].interaction.door.isOpen || door[i].isTriggered)
             return 1;
     return 0;
+}
+
+unsigned pc_room_state_changes(void)
+{
+    unsigned changes = changed;
+    if (vs_battle_roomData.section12 && vs_battle_roomData.header.section12Len)
+        changes |= PC_ROOM_CHANGE_PLATFORM;
+    if (doors_moved())
+        changes |= PC_ROOM_CHANGE_DOOR;
+    if (settled && shown() != shown_at_entry)
+        changes |= PC_ROOM_CHANGE_PARTS;
+    return changes;
 }
 
 unsigned pc_room_state_kinds(void)
@@ -59,12 +76,30 @@ unsigned pc_room_state_kinds(void)
     for (i = 0; i < count; ++i) /* (found, sprung or neither: the panel's own state is not in a save) */
         if (panel[i].kind < SAVE_POINT)
             kinds |= PC_ROOM_KIND_TRAPS;
-    if ((vs_battle_roomData.section12 && vs_battle_roomData.header.section12Len) || doors_moved() || changed
-        || (settled && shown() != shown_at_entry))
+    if (pc_room_state_changes())
         kinds |= PC_ROOM_KIND_MECHANISMS;
     if (_lootListHead) /* a defeated enemy's loot, until its menu opens; the room change frees it */
         kinds |= PC_ROOM_KIND_DROPS;
     return kinds;
+}
+
+const char* pc_room_change_name(unsigned change)
+{
+    switch (change) {
+    case PC_ROOM_CHANGE_PARTS:
+        return "parts";
+    case PC_ROOM_CHANGE_DOOR:
+        return "door";
+    case PC_ROOM_CHANGE_TILE:
+        return "tile";
+    case PC_ROOM_CHANGE_EFFECT:
+        return "effect";
+    case PC_ROOM_CHANGE_PLATFORM:
+        return "platform";
+    case PC_ROOM_CHANGE_UNLOCK:
+        return "unlock";
+    }
+    return "";
 }
 
 unsigned pc_room_state_supported(void) { return 0; }

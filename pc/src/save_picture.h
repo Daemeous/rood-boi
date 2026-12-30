@@ -24,12 +24,12 @@ enum { PC_SAVE_PICTURE_CELLS = 5, PC_SAVE_PICTURE_W = 64, PC_SAVE_PICTURE_H = 32
 
 /* The room's picture for a save at this save location (the save point's id, point + 1): asks for it (the HUD, the
  * game's 2D layer, the save point and the characters hidden meanwhile; drawn from the location's camera in
- * pc/assets/save_pictures/cameras.json, the player's own where the table has none) and keeps it for the next save.
+ * pc/assets/save_pictures/cameras.json, the player's own where the table has none; 0: off a save point, the player's own) and keeps it for the next save.
  * Poll each game frame until it returns 1 (taken, or given up on). Returns the capture's token (never 0, never given twice in a run):
  * the game keeps it in its state and names the picture by it (pc_save_picture_bind, pc_save_picture_commit), so a state put back
  * whose timeline holds the capture still has its picture, and one that does not (before it, or another run's) has none. */
 int pc_save_picture_begin(int location);
-/* DATA chosen at a save point (MAINMENU C48.c): 1 when a picture would be taken (the setting on, and a Vulkan window to draw the capture),
+/* DATA chosen where a save can be made (MAINMENU C48.c): 1 when a picture would be taken (the setting on, and a Vulkan window to draw the capture),
  * so the menu's fade holds where it covers the field for it (58EC.c pc_mainmenu_picture_hold). */
 int pc_save_picture_wanted(void);
 /* After pc_save_picture_poll returned 1: the game frames the capture's last presents still go offscreen (the fade holds through them). */

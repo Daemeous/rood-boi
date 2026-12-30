@@ -137,13 +137,13 @@ void pc_save_safe_reset(void)
     pc_room_state_room_loaded();
 }
 
-static int put_kinds(char* out, int size, const char* name, unsigned kinds)
+static int put_names(char* out, int size, const char* name, unsigned bits, const char* (*of)(unsigned))
 {
     int n = snprintf(out, (__SIZE_TYPE__)size, ",\"%s\":[", name), first = 1;
-    unsigned kind;
-    for (kind = 1; kind <= PC_ROOM_KIND_DROPS; kind <<= 1)
-        if ((kinds & kind) && n < size) {
-            n += snprintf(out + n, (__SIZE_TYPE__)(size - n), "%s\"%s\"", first ? "" : ",", pc_room_kind_name(kind));
+    unsigned bit;
+    for (bit = 1; *of(bit); bit <<= 1)
+        if ((bits & bit) && n < size) {
+            n += snprintf(out + n, (__SIZE_TYPE__)(size - n), "%s\"%s\"", first ? "" : ",", of(bit));
             first = 0;
         }
     if (n < size)
@@ -162,9 +162,11 @@ int pc_save_safe_json(char* out, int size)
         "\"save_point\":%d", ok ? "true" : "false", pc_save_reason_code(now), pc_save_reason_code(field), s.hostiles,
         vs_field_pendingDestinationDoor.zndId, vs_field_pendingDestinationDoor.mpdId, s.no_room ? 0 : vs_field_currentSavePointId());
     if (n < size)
-        n += put_kinds(out + n, size - n, "kinds", s.kinds);
+        n += put_names(out + n, size - n, "kinds", s.kinds, pc_room_kind_name);
     if (n < size)
-        n += put_kinds(out + n, size - n, "supported", s.supported);
+        n += put_names(out + n, size - n, "changes", s.no_room ? 0 : pc_room_state_changes(), pc_room_change_name);
+    if (n < size)
+        n += put_names(out + n, size - n, "supported", s.supported, pc_room_kind_name);
     if (n < size)
         n += snprintf(out + n, (__SIZE_TYPE__)(size - n), "}");
     return n < size ? n : -1;

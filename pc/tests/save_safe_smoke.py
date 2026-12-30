@@ -20,6 +20,8 @@ arrived, or every answer would be `warped`; that one is its own case.
   timer      a room whose entry script starts a countdown
   crate      a room with crates: room_state; one carried: carrying; put down: room_state; a jump at it: climbing, then on_crate
   door       a door opened in a crate room: busy while it opens, then mechanisms beside crates
+  trap       a floor trap walked onto: trap until it is over, and no menu opens meanwhile; the traps off (the control): nothing
+  game_over  his HP gone: game_over, then the event to the game over screen, never ok
   traps, platform  a room with each and no enemies: room_state, that kind
   drops      a room's own enemy, its drop made certain (its drop rate stored), killed with the weapon: no frame from the
              blow to the closed loot screen reads ok, the loot is reported, and after it the room reads ok
@@ -177,18 +179,68 @@ def case_timer(t, check):
     check("timer" in seen and "ok" not in seen, f"the countdown: {seen}")
 
 
-def one_kind(t, check, room, kind):
+def one_kind(t, check, room, kind, changes=[]):
     check(t.goto(room), f"zone {room[0]} room {room[1]}")
     s = t.safe()
-    check((s["code"], s["field_code"], s["kinds"]) == ("room_state", "room_state", [kind]), f"{s['code']}: {s['kinds']}")
+    check((s["code"], s["field_code"], s["kinds"], s["changes"]) == ("room_state", "room_state", [kind], changes),
+          f"{s['code']}: {s['kinds']}, {s['changes']}")
 
 
 def case_traps(t, check):
     one_kind(t, check, TRAPS, "traps")
 
 
+def case_trap(t, check):
+    g = t.g
+    check(t.goto(TRAPS), "the room with traps")
+    x, z, layer, kind = (g.value(f"vs_battle_roomData.section9[0].{k}") for k in ("tileX", "tileZ", "floorLayer", "kind"))
+    for off in (0, 1):  # walked onto; then the control: the game's own flag that turns floor traps off
+        t.goto(TRAPS, cell=[x, layer, z + 1, 2048])
+        g.store("vs_main_stateFlags.floorTrapsDisabled20", off)
+        seen, menus = [t.code()], []
+        for k in range(300):
+            if not menus and k < 40 and g.value(ASHLEY + "position.vz") > z * 128 + 32:  # (onto the tile, the next one down z)
+                r = math.radians((-g.value("vs_battle_cameraCurrentSpherical.values.yaw") % 4096) * 360 / 4096)
+                g.call("input", vsyncs=2, left_stick=[math.sin(r), -math.cos(r)])
+            g.run(2)
+            s = t.code()
+            if s != seen[-1]:
+                seen.append(s)
+            if s == "trap":
+                if len(menus) == 20:
+                    g.present_screenshot(str(OUT_DIR / "trap.png"))
+                if len(menus) % 8 == 0:
+                    g.call("input", vsyncs=3, buttons=["triangle"])
+                menus.append(g.value("vs_battle_menuState.currentMenu"))
+        at = g.value(ASHLEY + "position.vz") // 128
+        if off:
+            check(seen == ["room_state"] and at == z, f"the traps off, he stands on it (row {at} from {z + 1}): {seen}")
+        else:
+            check(seen[:2] == ["room_state", "trap"] and "ok" not in seen and seen[-1] == "room_state" and set(menus) == {CLOSED},
+                  f"a trap (kind {kind}) stepped on: {seen}, no menu opens meanwhile ({len(menus)} answers)")
+
+
+def case_game_over(t, check):
+    g = t.g
+    g.store("vs_battle_actors[0]->stats->currentHP", 0)
+    seen = []
+    for _ in range(600):
+        g.run(4)
+        s = t.safe()
+        if not seen or seen[-1] != (s["code"], s["field_code"]):
+            seen.append((s["code"], s["field_code"]))
+        if g.value("vs_main_stateFlags.gameOver"):
+            break
+    g.run(240)
+    s = t.safe()
+    seen.append((s["code"], s["field_code"]))
+    g.present_screenshot(str(OUT_DIR / "game-over.png"))
+    check(seen[0] == ("game_over", "game_over") and g.value("vs_main_stateFlags.gameOver") == 1 and not any("ok" in c for c in seen),
+          f"his HP gone, to the game over screen: {seen}")
+
+
 def case_platform(t, check):
-    one_kind(t, check, PLATFORM, "mechanisms")
+    one_kind(t, check, PLATFORM, "mechanisms", ["platform"])
 
 
 def case_crate(t, check):
@@ -213,6 +265,7 @@ def case_door(t, check):
     seen = t.codes(400, also=True)
     check(t.g.value("vs_battle_roomData.sectionA[0].interaction.door.isOpen") == 1 and ("busy", "crates", "mechanisms") in seen
           and seen[-1] == ("room_state", "crates", "mechanisms"), f"a door opened: {seen}")
+    check(t.safe()["changes"] == ["parts", "door"], f"its record and its parts, swapped for the open ones, are the change: {t.safe()['changes']}")
 
 
 def fight(t, check, room, end):
@@ -274,6 +327,7 @@ def case_drops(t, check):
 
 def case_script(t, check):
     fight(t, check, LONE_BOSS, ("room_state", "mechanisms"))
+    check(t.safe()["changes"] == ["parts"], f"by the parts shown: {t.safe()['changes']}")
 
 
 def alive(g, i):
@@ -302,6 +356,8 @@ def main():
     if not ready:
         return 77
     out, card = ready
+    global OUT_DIR
+    OUT_DIR = out
     os.environ.setdefault("ROOD_PLUGIN_DATA", str(out / "plugin_data"))
     check = Checks()
     game = field_game(out, card)

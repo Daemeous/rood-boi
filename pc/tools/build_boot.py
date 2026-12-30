@@ -971,6 +971,7 @@ if battle:
         ("pc/src/fast_travel.c", "fast_travel"),
         ("pc/src/save_safe.c", "save_safe"),
         ("pc/src/room_state.c", "room_state"),
+        ("pc/src/save_place.c", "save_place"),
         ("pc/src/hud/hud_bridge.c", "hud_bridge"),
         ("pc/src/hud/query_bridge.c", "query_bridge"),
         ("pc/src/hud/player_bridge.c", "player_bridge"),

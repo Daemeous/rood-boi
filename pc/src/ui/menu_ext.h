@@ -3,6 +3,7 @@
  *     Organize inventory, the modern Items screen and the Loot screen's bag panel);
  *   - Organize rows (menu.loot_organize): a row of the loot's Organize menu for a loot row the bag has no room for;
  *   - the Take all hook (menu.take_all_hook): asked when Take all would leave rows behind.
+ *   - saving off a save point (menu.data_save): whether DATA > Save is offered there, and why not (save_place.h).
  * A plugin's entries are data (a label, a help line, the query and the action as functions in its own Lua); the core
  * lists them, asks their queries and runs their actions through a provider the Lua host sets (lua_api_menu_ext.cpp).
  * Without one (no plugin registered anything, or no Lua) every call below says "nothing", and the menus are the
@@ -16,11 +17,11 @@ extern "C" {
 #endif
 
 /* At most this many plugin rows in an item action list (the classic menu has six rows, the original's own take up to four), and in
- * Organize (the classic menu has one free slot). */
-enum { PC_EXT_MAX = 2, PC_EXT_ORGANIZE_MAX = 1 };
+ * Organize (the classic menu has one free slot). One answer about saving. */
+enum { PC_EXT_MAX = 2, PC_EXT_ORGANIZE_MAX = 1, PC_EXT_DATA_SAVE_MAX = 1 };
 
 /* The surfaces a plugin's rows can appear on. */
-enum { PC_EXT_ITEM, PC_EXT_ORGANIZE };
+enum { PC_EXT_ITEM, PC_EXT_ORGANIZE, PC_EXT_DATA_SAVE };
 
 typedef struct {
     char id[64];    /* "<plugin id>/<name>" */

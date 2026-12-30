@@ -1422,7 +1422,7 @@ void _renderStartCountdown(int x, int y, int timer)
 
 #ifdef ROOD_PC
 /* The frame's palette pulse (ui_damage.h pc_frame_art_ramp_note), kept by the host for the sprites that read it (_pcExecMenu). */
-#define PC_NOTE_PULSE(weight, a, b) pc_frame_art_ramp_note(weight, &_clutBuf[a], &_clutBuf[b])
+#define PC_NOTE_PULSE(weight, a, b) pc_frame_art_ramp_note(weight, _disColours(128), &_clutBuf[a], &_clutBuf[b])
 #else
 #define PC_NOTE_PULSE(weight, a, b)
 #endif
@@ -3111,7 +3111,7 @@ int _pcExecMenu(void)
         pc_ui_traced_active(0);
     /* The end screens' pulse at the display's rate: the sprites that read the pulsed CLUTs as screen art, their palette made between the two
      * frames' weights (gpu_hw.c draw_screen_art); the game's upload stays for its own picture. */
-    pc_frame_screen_art_ramp(first, pc_frame_count(), PC_UI_ART_MENUF_PULSE, _disColours(128));
+    pc_frame_screen_art_ramp(first, pc_frame_count(), PC_UI_ART_MENUF_PULSE);
     if (pc_classic_immediate_site)
         pc_classic_immediate_site(PC_CLASSIC_SITE_MENUF_LOAD, &load);
     return ret;

@@ -11,7 +11,8 @@ of the same room with the HUD and the save point shown; deleting the picture (an
 from Continue; the saves list in the dev panel's order (newest first). While the picture is taken the window presents at every
 vsync and only frames a run without it presents; the menu's fade holds for it and opens whole after, holds for none with
 save_picture 0, and a rewind during the wait leaves no hold behind (the Status menu's fade opens whole). A rewind on the save list
-keeps the NEW row's picture, and the save made after it has its picture.
+keeps the NEW row's picture, and the save made after it has its picture. Each row of the title's list and the Data
+screen's shows its own save's picture.
 --out keeps frames for looking (game imagery: keep it out of git)."""
 import argparse
 import json
@@ -314,6 +315,50 @@ def rewind_list_checks(cards, out, check):
     check(doc.get("picture") is not None and len(pngs) == 1, f"the save made after the rewind has its picture ({doc.get('picture')}, {[p.name for p in pngs]})")
 
 
+def own_picture_checks(cards, out, check):
+    """Three saves with a plain red, green and blue picture: every row shows its own, at the title and in the Data screen."""
+    r = save_once(cards, out, "rows", "save_picture 1\n", "960x720")
+    slot1 = out / "saves-rows/slot1"
+    if not r["picture"]:
+        return check(False, "a save with a picture to copy")
+    source, size = r["picture"].with_suffix(".json").read_bytes(), Image.open(r["picture"]).size
+    for path in slot1.iterdir():
+        path.unlink()
+    for number, colour in enumerate(((220, 0, 0), (0, 220, 0), (0, 0, 220)), 1):
+        (slot1 / f"BASLUS-01040VAG{number}.json").write_bytes(source)
+        Image.new("RGB", size, colour).save(slot1 / f"BASLUS-01040VAG{number}.png")
+
+    def colours(path):  # of the list's three rows: the picture box left of the file number, 960 x 720
+        shot = np.asarray(Image.open(path).convert("RGB"), dtype=np.float32)
+        means = [shot[y:y + 80, 8:120].mean(axis=(0, 1)) for y in (240, 368, 496)]
+        return ["RGB"[int(m.argmax())] if m.max() > 30 and m.max() > 3 * np.sort(m)[1] else "-" for m in means]
+    env = {"ROOD_CARD1": "", "ROOD_CARD2": "", "ROOD_SAVE_DIR": str(out / "saves-rows"), "ROOD_SAVE_IMPORT1": "", "ROOD_SAVE_IMPORT2": ""}
+    game = launch(out, "rows-list", env)
+    try:
+        checkpoints._title(game)
+        game.press("start", vsyncs=4, settle=90)
+        game.press("circle", vsyncs=3, settle=90)
+        game.present_screenshot(out / "rows-title.png")
+        title = colours(out / "rows-title.png")
+        check(sorted(title) == ["B", "G", "R"], f"the title's rows show each its own picture ({title})")
+    finally:
+        game.close()
+    game = launch(out, "rows-data", env)
+    try:
+        checkpoints._drive(game, "save_room", checkpoints.CHECKPOINTS["save_room"][1])
+        game.run(60)
+        menu = menu7_driver(game, "O", out, modern=False)
+        menu.open_data()
+        menu.chooser(0)
+        menu.file_rows(0)
+        game.run(30)
+        game.present_screenshot(out / "rows-data.png")
+        data = colours(out / "rows-data.png")  # (the NEW row first: the room's picture)
+        check(data[1:] == title[:2], f"the Data screen's rows show each its own picture ({data}, the title's {title})")
+    finally:
+        game.close()
+
+
 CAMERAS = ROOT / "pc/assets/save_pictures/cameras.json"
 
 
@@ -422,6 +467,7 @@ def extra_checks(cards, out, check):
     no_hold_checks(cards, out, check)
     rewind_checks(cards, out, check)
     rewind_list_checks(cards, out, check)
+    own_picture_checks(cards, out, check)
 
     # At 4K the list's row shows the stored picture itself: detail well beyond its 64 x 32 copy.
     big = save_once(cards, out, "big", "save_picture 1\n", "3840x2160", list_shot=True)

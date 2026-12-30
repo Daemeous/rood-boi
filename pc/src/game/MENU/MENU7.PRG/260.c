@@ -40,6 +40,7 @@ static int _pcFramed;
 static unsigned _pcGated;
 static int _pcRun;
 static int _pcPictureDone;
+static char _pcSaveRefusal[96]; /* why a save off a save point is refused, in the plugin's words; "" none */
 #define vs_battle_renderTextRaw(s, xy, ot)                                                       \
     ((void)(_pcNoDraw ? (++_pcGated, 0) : (vs_battle_renderTextRaw(s, xy, ot), 0)))
 #define vs_mainmenu_setInformationMessage(s)                                                     \
@@ -85,7 +86,8 @@ typedef struct {
 typedef struct {
     u_int key;
     saveFileSubInfo_t summary;
-    char unk44[0x1C];
+    unsigned char zone, room; /* a room save's (saveLocation PC_SAVE_LOCATION_ROOM) */
+    char unk46[0x1A];
     char iconHeaderBytes[0x20];
 } saveFileInfo_t;
 
@@ -225,8 +227,22 @@ static void _nativeSaveSummary(saveFileInfo_t* info, const pc_game_save* save)
         .currentMP = save->ashley.currentMP,
         .maxMP = save->ashley.maxMP
     };
+    if (save->place.kind == PC_SAVE_PLACE_ROOM) {
+        info->summary.stats.saveLocation = PC_SAVE_LOCATION_ROOM;
+        info->zone = save->place.zone;
+        info->room = save->place.room;
+    }
 }
 
+
+/* Where a save was made, as its row says it: the save point's or the container's text, or the room's name. */
+static char* _saveLocationText(const saveFileInfo_t* info)
+{
+    int location = info->summary.stats.saveLocation;
+    if (location == PC_SAVE_LOCATION_ROOM)
+        return (char*)pc_save_room_text(info->zone, info->room);
+    return (char*)&_textTable[_textTable[location + VS_MCMAN_BIN_INDEX_saveLocations]];
+}
 
 static int _createSaveFile(int port, int id)
 {
@@ -980,20 +996,19 @@ static void _drawFileMenuElement(fileMenuElements_t* element)
                 }
             } else {
                 y += 4 << 16;
-                _printString(
-                    (char*)&_textTable[_textTable[element->saveLocation
-                                                  + VS_MCMAN_BIN_INDEX_saveLocations]],
-                    element->x + 6, element->y + 4, 0);
-                _drawSaveInfoUI(y | 172, vs_uiids_map);
-                _drawSaveInfoUI(y | 189, vs_uiids_colon);
-                var1 = saveInfo->summary.stats.mapCompletion;
+                _printString(_saveLocationText(saveInfo), element->x + 6, element->y + 4, 0);
+                if (element->saveLocation != PC_SAVE_LOCATION_ROOM) { /* (a room's name can reach over the column) */
+                    _drawSaveInfoUI(y | 172, vs_uiids_map);
+                    _drawSaveInfoUI(y | 189, vs_uiids_colon);
+                    var1 = saveInfo->summary.stats.mapCompletion;
 
-                if (var1 == 100) {
-                    _renderInteger(y | 192, 100, 100);
-                    _drawSaveInfoUI((y + 0xFFFF0000) | 207, vs_uiids_percent);
-                } else {
-                    _renderInteger(y | 192, var1, 10);
-                    _drawSaveInfoUI((y + 0xFFFF0000) | 202, vs_uiids_percent);
+                    if (var1 == 100) {
+                        _renderInteger(y | 192, 100, 100);
+                        _drawSaveInfoUI((y + 0xFFFF0000) | 207, vs_uiids_percent);
+                    } else {
+                        _renderInteger(y | 192, var1, 10);
+                        _drawSaveInfoUI((y + 0xFFFF0000) | 202, vs_uiids_percent);
+                    }
                 }
                 _drawSaveInfoUI(y | 217, vs_uiids_save);
                 _drawSaveInfoUI(y | 239, vs_uiids_colon);
@@ -1091,7 +1106,7 @@ static void _pcFileElement(fileMenuElements_t* element)
     if (slot < PC_LIST_MAX && _saveFileInfo != NULL && _textTable != NULL && _mcData != NULL) {
         info = &_saveFileInfo[slot];
         record.slot_state = info->summary.base.slotState;
-        record.map = info->summary.stats.mapCompletion;
+        record.map = element->saveLocation == PC_SAVE_LOCATION_ROOM ? -1 : info->summary.stats.mapCompletion;
         record.saves = info->summary.stats.cumulativeSaveCount;
         record.clears = info->summary.stats.clearCount;
         record.hours = info->summary.stats.gameTime.t.h;
@@ -1109,10 +1124,7 @@ static void _pcFileElement(fileMenuElements_t* element)
             (char*)(_textTable + VS_MCMAN_BIN_OFFSET_new), vs_char_terminator);
         if (record.slot_state != slotStateUnavailable
             && record.slot_state != slotStateAvailable) /* (a temporary file's too) */
-            _pcCodes(record.place, sizeof record.place,
-                (char*)&_textTable[_textTable[element->saveLocation
-                                              + VS_MCMAN_BIN_INDEX_saveLocations]],
-                vs_char_terminator);
+            _pcCodes(record.place, sizeof record.place, _saveLocationText(info), vs_char_terminator);
         memcpy(record.cluts, _mcData->locationCluts, sizeof record.cluts);
     }
     pc_ui_window_now_begin(element, element->x, element->y); /* (a panel sliding, or its colours stepping: drawn at each image) */
@@ -1130,7 +1142,7 @@ static void _pcFileElement(fileMenuElements_t* element)
         record.number = _pcFileNo[slot];
     }
     if (element->picture != 0 && _pcBindCell(element->picture - 1, element)) {
-        record.picture = 1;
+        record.picture = element->picture;
         record.picture_page = pc_save_picture_cell_page(element->picture - 1, &record.picture_u, &record.picture_v) | 0x100;
     }
     record.location = element->saveLocation;
@@ -2979,10 +2991,10 @@ int vs_menu7_dataMenu(u_char* state)
     switch (*state) {
     case init:
 #ifdef ROOD_PC
-        /* At a save point: the room's picture for a save, taken as the Data screen opens (the field is drawn now
+        /* Where a save can be made: the room's picture for a save, taken as the Data screen opens (the field is drawn now
          * and not once this screen turns it off), once the menu's fade covers the field (save_picture.cpp start). */
-        if (!_pcFramed && !_pcPictureDone && vs_field_currentSavePointId() != 0
-            && vs_main_stateFlags.saveDisabled == 0) {
+        if (!_pcFramed && !_pcPictureDone
+            && ((vs_field_currentSavePointId() != 0 && vs_main_stateFlags.saveDisabled == 0) || pc_save_anywhere_ok())) {
             _pcPictureToken = pc_save_picture_begin(vs_field_currentSavePointId());
             *state = 15;
             break;
@@ -3021,11 +3033,24 @@ int vs_menu7_dataMenu(u_char* state)
             rowTypes[0] |= 1;
         }
 #ifdef ROOD_PC
+        /* off a save point, a plugin can offer it (save_place.h): on, or greyed with its words */
+        _pcSaveRefusal[0] = 0;
+        if (!vs_menu_saveLocationId) {
+            pc_ext_status status;
+            if (pc_save_anywhere_status(&status)) {
+                if (status.enabled) {
+                    rowTypes[0] = 0;
+                } else {
+                    memcpy(_pcSaveRefusal, status.reason, sizeof _pcSaveRefusal);
+                    menuStrings[1] = pc_ext_classic_help(0, _pcSaveRefusal);
+                }
+            }
+        }
         /* framed: the chooser is the bridge's list (no menu rows, the cursor
          * memory untouched) */
         if (_pcFramed) {
             pc_ui_data_frame_ops(
-                !(rowTypes[0] & 1), vs_menu_saveLocationId != 0, vs_main_stateFlags.saveDisabled != 0);
+                !(rowTypes[0] & 1), vs_menu_saveLocationId != 0, vs_main_stateFlags.saveDisabled != 0, _pcSaveRefusal);
             vs_field_setFieldRenderingEnabled(0);
             *state = 6;
             break;
@@ -3078,7 +3103,7 @@ int vs_menu7_dataMenu(u_char* state)
                 break; /* the frame says why Save is off */
             }
 #endif
-            if (((vs_menu_saveLocationId != 0) && (vs_main_stateFlags.saveDisabled != 0))
+            if (((vs_menu_saveLocationId != 0 && vs_main_stateFlags.saveDisabled != 0) || _pcSaveRefusal[0])
                 && (vs_mainMenu_getConfirmedRow() == 0)) {
                 vs_battle_initInformationTextBox(1);
                 vs_battle_textBoxes[7].state = 11;

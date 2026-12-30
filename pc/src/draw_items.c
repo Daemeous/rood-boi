@@ -1438,16 +1438,19 @@ static int pulse_half(const pc_item* it, unsigned pulsed)
 /* The frame's noted pulse and the weight noted the game frame before (-1: no pulse then): host memory, not the game's statics. */
 static pc_ui_art_ramp art_ramp_noted;
 static int art_ramp_last = -1;
-void pc_frame_art_ramp_note(int weight, const unsigned short* a, const unsigned short* b)
+static unsigned art_ramp_pulsed; /* (the noted pulse's run: the palette word of its first colour) */
+void pc_frame_art_ramp_note(int weight, unsigned pulsed, const unsigned short* a, const unsigned short* b)
 {
     art_ramp_noted.on = 1, art_ramp_noted.weight = weight;
+    art_ramp_pulsed = pulsed;
     memcpy(art_ramp_noted.a, a, sizeof art_ramp_noted.a);
     memcpy(art_ramp_noted.b, b, sizeof art_ramp_noted.b);
 }
 
-void pc_frame_screen_art_ramp(int first, int end, int id, unsigned pulsed)
+void pc_frame_screen_art_ramp(int first, int end, int id)
 {
     const pc_ui_art_ramp* ramp = &art_ramp_noted;
+    const unsigned pulsed = art_ramp_pulsed;
     const int on = ramp->on;
     art_ramp_noted.from = art_ramp_last >= 0 ? art_ramp_last : ramp->weight;
     art_ramp_last = on ? ramp->weight : -1;

@@ -57,6 +57,7 @@ namespace {
 const char* const KIND_ITEM = "menu.item_action";
 const char* const KIND_ORGANIZE = "menu.loot_organize";
 const char* const KIND_TAKE_ALL = "menu.take_all_hook";
+const char* const KIND_DATA_SAVE = "menu.data_save";
 const char* const KIND_SCREEN = "menu.workshop_screen";
 const char* const CATEGORY[7] = { "weapon", "blade", "grip", "shield", "armor", "gem", "misc" };
 
@@ -106,14 +107,15 @@ std::vector<Row> rows(const char* kind)
             r.tick = v->fn;
         if (const Value* v = field(e->data, "close", Value::FUNCTION))
             r.close = v->fn;
-        if (std::strcmp(kind, KIND_SCREEN) == 0 ? !r.tick : std::strcmp(kind, KIND_TAKE_ALL) == 0 ? !r.ask : r.label.empty())
+        if (std::strcmp(kind, KIND_SCREEN) == 0 ? !r.tick : std::strcmp(kind, KIND_TAKE_ALL) == 0 ? !r.ask
+                : std::strcmp(kind, KIND_DATA_SAVE) == 0 ? !r.state : r.label.empty())
             continue;
         out.push_back(r);
     }
     return out;
 }
 
-const char* kind_of(int surface) { return surface == PC_EXT_ORGANIZE ? KIND_ORGANIZE : KIND_ITEM; }
+const char* kind_of(int surface) { return surface == PC_EXT_ORGANIZE ? KIND_ORGANIZE : surface == PC_EXT_DATA_SAVE ? KIND_DATA_SAVE : KIND_ITEM; }
 
 Value item_value(int surface, pc_ext_ref ref)
 {
@@ -162,6 +164,8 @@ int host_state(int surface, const char* id, const void* loot, pc_ext_ref ref, pc
             out->enabled = 0;
             return 1;
         }
+        if (surface == PC_EXT_DATA_SAVE && (results.empty() || results[0].kind == Value::NIL))
+            return 0; // not offered now
         if (!results.empty() && results[0].kind == Value::BOOLEAN)
             out->enabled = results[0].b;
         else if (!results.empty() && results[0].kind == Value::NIL && results.size() > 1)

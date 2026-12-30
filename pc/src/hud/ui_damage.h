@@ -374,10 +374,10 @@ void pc_frame_ui_submit(void);
 void pc_screen_fade_step(int level, int white); /* (draw_items.c) */
 void pc_screen_fade_immediate(int first, int level, int white); /* (draw_items.c) */
 void pc_frame_screen_art(int first, int end, int id, int level, int from, int immediate); /* (draw_items.c) */
-/* A palette pulse noted for the frame (a game frame's pulse function: the weight and its two source runs of PC_UI_ART_RAMP_COLOURS), and the items
- * first .. end that read it as screen art (pc_frame_screen_art_ramp, once a game frame, pulse or none: the weight before is the host's). */
-void pc_frame_art_ramp_note(int weight, const unsigned short* a, const unsigned short* b); /* (draw_items.c) */
-void pc_frame_screen_art_ramp(int first, int end, int id, unsigned pulsed); /* (draw_items.c) */
+/* A palette pulse noted for the frame (a game frame's pulse function: the weight, the palette word of the run it pulses and its two source runs of
+ * PC_UI_ART_RAMP_COLOURS), and the items first .. end that read it as screen art (pc_frame_screen_art_ramp, once a game frame, pulse or none: the weight before is the host's). */
+void pc_frame_art_ramp_note(int weight, unsigned pulsed, const unsigned short* a, const unsigned short* b); /* (draw_items.c) */
+void pc_frame_screen_art_ramp(int first, int end, int id); /* (draw_items.c) */
 /* The loading screen (pc_ui_loading): shown (published at every vsync, pc_loading_screen_vsync) until the game draws its next frame
  * (pc_loading_screen_end). `refresh` (may be NULL) renews the record before each publication (the lines' images: gim_text.cpp). */
 void pc_loading_screen_show(const pc_ui_loading* loading, void (*refresh)(pc_ui_loading*)); /* (draw_items.c) */

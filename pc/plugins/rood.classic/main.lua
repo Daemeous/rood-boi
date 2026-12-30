@@ -1938,14 +1938,16 @@ M.draw.file_element = function(e, d)
   else
     y = y + (4 << 16)
     arrow = file_string(d, font, f.place, f.x + 6, f.y + 4, 0, arrow)
-    file_info(d, c, y | 172, ids.map)
-    file_info(d, c, y | 189, ids.colon)
-    if f.map == 100 then
-      file_integer(d, c, y | 192, 100, 100)
-      file_info(d, c, (y + 0xFFFF0000) | 207, ids.percent)
-    else
-      file_integer(d, c, y | 192, f.map, 10)
-      file_info(d, c, (y + 0xFFFF0000) | 202, ids.percent)
+    if f.map >= 0 then -- (-1: a room's name in its place)
+      file_info(d, c, y | 172, ids.map)
+      file_info(d, c, y | 189, ids.colon)
+      if f.map == 100 then
+        file_integer(d, c, y | 192, 100, 100)
+        file_info(d, c, (y + 0xFFFF0000) | 207, ids.percent)
+      else
+        file_integer(d, c, y | 192, f.map, 10)
+        file_info(d, c, (y + 0xFFFF0000) | 202, ids.percent)
+      end
     end
     file_info(d, c, y | 217, ids.save)
     file_info(d, c, y | 239, ids.colon)

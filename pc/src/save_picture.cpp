@@ -197,6 +197,8 @@ bool views_write(std::string* error)
 /* The camera for a capture at this location: its entry, when the live room is the one it names. */
 bool view_for(int location, View* out)
 {
+    if (!location) /* off a save point: the player's own camera */
+        return false;
     if (!views_loaded)
         views_load();
     auto it = views.find(location);
@@ -316,7 +318,8 @@ static void start(void)
         | PC_PHOTO_HIDE_OTHERS | (pc_save_picture_ashley ? 0 : PC_PHOTO_HIDE_ASHLEY);
     pc_photo_ui_hide(owner, flags);
     view_active = view_for(location, &view);
-    pc_room_savelight(1, pc_save_picture_light_radius, pc_save_picture_light_strength); /* (the save point's own light; the capture only) */
+    if (location) /* (0: off a save point) */
+        pc_room_savelight(1, pc_save_picture_light_radius, pc_save_picture_light_strength); /* (the save point's own light; the capture only) */
     pending.requested = false;
     pending.drew = true;
     pending.state = Waiting; /* (the capture is asked for once the hidden room has drawn: pc_save_picture_poll) */

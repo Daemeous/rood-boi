@@ -1082,6 +1082,26 @@ def to_tick(g):
         g.run(1)
 
 
+def state_file(out, scene, pinned):
+    return pathlib.Path(out) / f"{scene}-{'tick' if pinned else 'display'}.snap"
+
+
+def first_differences(out, scene, limit=8):
+    """The static or the heap word where the two runs' memory first differs, by symbol, member and offset, for a failure's line."""
+    import rood_rpc
+    import snapshot_diff
+    files = [state_file(out, scene, pinned) for pinned in (False, True)]
+    if not all(f.exists() for f in files):
+        return f"no state to compare: {play.unsaved}"
+    lines = snapshot_diff.diff(*(snapshot_diff.read(f) for f in files), snapshot_diff.Symbols(rood_rpc.BINARY), limit)
+    return "; ".join(line.strip() for line in lines) or "the saved states are the same"
+
+
+def drop_states(out, scene):
+    for pinned in (False, True):
+        state_file(out, scene, pinned).unlink(missing_ok=True)
+
+
 def play(out, card, hz, scene, pinned=False):
     """The scene's burst at the display's rate, or (pinned: the control) with every image pinned to its game frame's tick."""
     checkpoint, route, _ = SCENES[scene]
@@ -1144,6 +1164,10 @@ def play(out, card, hz, scene, pinned=False):
         # (the hash is of the encoded image, links as region and offset: the two runs' heaps are where the system placed each)
         h = g.call("snapshot", action="hash")
         check(h["encoded"], f"{scene}: the game's memory encodes (every link as region and offset) for the comparison")
+        kept = state_file(out, scene, pinned)
+        kept.unlink(missing_ok=True)
+        saved = g.call("snapshot", action="save", path=str(kept))  # (what differs, by name, when the hashes do)
+        play.unsaved = saved.get("error") or (None if kept.exists() else "no file")
         if scene == "title" and hz == 60.0:  # (run_at_game_rate: where two runs' memory differs, when it does)
             play.where = (g.status()["vsync"], {x["name"]: x["hash"] for x in g.call("snapshot", action="ranges")["ranges"]})
         return frames, (h["state"], h["heap"], h["overlays"]), marker
@@ -1434,7 +1458,7 @@ def run_scene(scene, out, card, hz, pics):
               f"{r_off['plateau_pairs']} in the game-frame pictures", flush=True)
     memory_diff = [name for name, a, b in zip(("statics", "heap", "overlays"), on_state, off_state) if a != b]
     check(not memory_diff, f"{scene}: the game's memory (statics, heap, overlays) is the same with the images between frames and without"
-          + (f" (differing ranges: {memory_diff})" if memory_diff else ""))
+          + (f" (differing ranges: {memory_diff}; {first_differences(out, scene)})" if memory_diff else ""))
     check(r_on.get("changing") is not None and r_on["changing"] >= floor,
           f"{scene}: the luminance changes on {r_on.get('changing')} of active image pairs (at least {floor})")
     short = r_on.get("span_pairs", 0) < RATE_FRAMES * hz / 30
@@ -1514,7 +1538,9 @@ def run_at_game_rate(out, card):
           f"title at 60 Hz: an image is the game frame's level or the one between (never brighter: {max(above)}; at most {max(below)} of 255 darker, one step is 8)")
     differ = sorted(k for k in on_where[1] if on_where[1][k] != off_where[1].get(k))
     check(on_state == off_state, "title at 60 Hz: the game's memory is the same with the images between frames and without"
-          + ("" if on_state == off_state else f" (vsync {on_where[0]} against {off_where[0]}; the ranges that differ: {differ[:20]})"))
+          + ("" if on_state == off_state else f" (vsync {on_where[0]} against {off_where[0]}; the ranges that differ: {differ[:20]}; "
+                                                 f"{first_differences(out, 'title')})"))
+    drop_states(out, "title")
 
 
 def main():
@@ -1543,6 +1569,7 @@ def main():
             print(f"-- window {window}", flush=True)
         for scene in scenes:
             run_scene(scene, out, args.card, args.hz, args.pics)
+            drop_states(out, scene)
     if "title" in scenes:
         run_at_game_rate(out, args.card)
     print("FAIL" if failures else "PASS", flush=True)

@@ -12,7 +12,7 @@ static const pc_ext_provider* host(void) { return pc_ext_host_provider ? pc_ext_
 
 int pc_ext_defs(int surface, pc_ext_def* out, int max)
 {
-    int cap = surface == PC_EXT_ORGANIZE ? PC_EXT_ORGANIZE_MAX : PC_EXT_MAX;
+    int cap = surface == PC_EXT_ORGANIZE ? PC_EXT_ORGANIZE_MAX : surface == PC_EXT_DATA_SAVE ? PC_EXT_DATA_SAVE_MAX : PC_EXT_MAX;
     int n;
 
     if (!host() || !host()->defs)

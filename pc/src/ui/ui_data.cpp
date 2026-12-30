@@ -196,7 +196,7 @@ extern "C" void pc_ui_data_json(char* out, unsigned size)
         m.file, m.count, m.top, m.cancelled, m.ops_open, m.ops_row,
         MSGS[m.msg < 0 || m.msg >= PC_UI_DATA_MSGS ? 0 : m.msg], m.msg_off, PROMPTS[m.prompt < 0 || m.prompt >= PC_UI_DATA_PROMPTS ? 0 : m.prompt]);
     j += buf;
-    j += "\"msg_text\":\"" + escape(m.msg_text) + "\",";
+    j += "\"msg_text\":\"" + escape(m.msg_text) + "\",\"refusal\":\"" + escape(m.refusal) + "\",";
     std::snprintf(buf, sizeof buf,
         "\"progress\":{\"counter\":%d,\"x\":%d,\"target\":%d},\"fade\":%d,\"files_valid\":%d,\"current\":%d,"
         "\"newest\":%d,\"play\":\"%d:%02d:%02d\",\"location\":%d,",

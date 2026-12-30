@@ -41,7 +41,7 @@
 ---@alias rood.EffectName "container.store_bag_item" | "container.store_loot_row"
 
 ---The kinds of `rood.registry` the core itself reads.
----@alias rood.RegistryKind "menu.page" | "menu.item_action" | "menu.loot_organize" | "menu.take_all_hook" | "menu.workshop_screen" | string
+---@alias rood.RegistryKind "menu.page" | "menu.item_action" | "menu.loot_organize" | "menu.take_all_hook" | "menu.data_save" | "menu.workshop_screen" | string
 
 ---The plugin's own manifest and what it holds (read only).
 ---@class rood.Plugin
@@ -702,6 +702,12 @@ function rood.menu.style(style) end
 ---@field ask fun(left: rood.LootRow[]): string?
 ---Called for each row left, when the player says Yes.
 ---@field apply fun(row: rood.LootRow)
+
+---`menu.data_save`: DATA > Save away from a save point. Only the first registered is asked.
+---@class rood.MenuDataSave
+---nil: not offered, the row stays the original's grey. Else `ok`, and when not the reason shown on its help line. The core
+---also refuses whatever `rood.game.save_safe` refuses.
+---@field state fun(): boolean?, string?
 
 ---`menu.workshop_screen`: a screen that replaces Setup > Combine and the modern Workshop's Combine. Only the
 ---first registered is honoured. `rood.game.effect.run` is allowed in all four functions.
