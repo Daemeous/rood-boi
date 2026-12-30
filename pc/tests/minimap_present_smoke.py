@@ -25,7 +25,9 @@ by one or two; the rooms of an image between two game frames left at the 4:3 pos
 lit through the turn's first images whatever the frame the test reaches the room at.
 
 The map sliding out and back in (the menu hides it, two steps a game frame, and shows it again, one a frame) drawn by rood.classic is the game's own draw
-in every image at the display's rate, in 4:3 and 16:9, from one mark.
+in every image at the display's rate, in 4:3 and 16:9, from one mark; the map moves on every image while it slides in sight (the rooms between the two
+game frames' places, the first step in coming through the box's edge); and on a display at twice the field rate every game-frame picture of the slide
+is one of the images.
 
 --pics DIR keeps the corner's images of each run: game imagery, keep it out of git. SKIP (77) without the pinned test card."""
 import argparse
@@ -250,12 +252,44 @@ def steady_box(out, card, hz, thread, window, settings, name):
 # (window, the settings, a name): the slide in 4:3 and in 16:9
 SLIDE_SETUPS = [(None, "", "4:3"), ("1280x720", "widescreen 1;aspect 2", "16:9")]
 SLIDE_COUNT = 110  # images on the display: the map sliding out (4 game frames), gone, sliding back in (8) and resting
+SLIDE_IN_AT = 38  # the burst's image about when the map is shown again (16 vsyncs at 144 Hz)
+
+
+def slide_act(g):
+    """The menu hides the map (vs_field_isMinimapVisible 0: it slides out, two of its 8 steps a game frame) and shows it again (one a frame)."""
+    g.store("vs_field_isMinimapVisible", 0)
+    g.run(16)
+    g.store("vs_field_isMinimapVisible", 1)
+    g.run(30)
+
+
+def bare_act(g):
+    """The same vsyncs with the map gone throughout (what is behind it, image for image: the room's own animation steps at the game's frames)."""
+    g.store("vs_field_isMinimapVisible", 0)
+    g.store("vs_field_minimapSlideFrame", 0)
+    g.run(46)
+
+
+def moving_run(frames, bare, lo, hi):
+    """Over the images lo .. hi: the map's own pixels in the corner (where the image is not the one without the map), and the longest run of
+    images each of which changes them (3 or more) from the image before: the map moving on every image at the display's rate (30 a second it
+    moves on one image in five at 144 Hz: runs of one). (first, last) of that run, or None. (The box appearing or going, and the rooms moving
+    outside the box's clip, are no run.)"""
+    masks = [(corner(f) != corner(b)).any(axis=2) for f, b in zip(frames, bare)]
+    changed = [i for i in range(max(lo, 1), min(hi, len(masks))) if int((masks[i] != masks[i - 1]).sum()) >= 3]
+    best, start = None, None
+    for k, i in enumerate(changed):
+        if k == 0 or i != changed[k - 1] + 1:
+            start = i
+        if best is None or i - start > best[1] - best[0]:
+            best = (start, i)
+    return best
 
 
 def slide(out, card, hz, window, settings, name, pics=None):
-    """The map sliding out (the menu hides it: vs_field_isMinimapVisible 0, two of its 8 steps a game frame) and back in (one a frame), drawn by
-    rood.classic (hud_classic_minimap 1) and by the game's own draw (0), from one mark at the display's rate: every image's corner the same; and the
-    map moves (the corner changes across the images, out and in)."""
+    """The map sliding out and back in (slide_act), drawn by rood.classic (hud_classic_minimap 1) and by the game's own draw (0), from one mark at
+    the display's rate: every image's corner the same; the map moves on nearly every image while it slides, out and in; and on a display at twice
+    the field rate every game-frame picture of the slide is one of the images (at the game's frames the map is where the game has it)."""
     r = PS.Run(out, card, hz, True, settings=settings.replace(";", "\n") + "\n", tag=f"minimap_slide_{name.replace(':', 'x')}", window=window)
     try:
         g = r.g
@@ -267,15 +301,13 @@ def slide(out, card, hz, window, settings, name, pics=None):
             g.call("settings", apply=f"hud_classic_minimap {on}")
             PS.lead(g)
 
-            def act():
-                g.store("vs_field_isMinimapVisible", 0)
-                g.run(16)
-                g.store("vs_field_isMinimapVisible", 1)
-                g.run(30)
-            pics_by[on] = PS.burst(g, f"slide{on}", SLIDE_COUNT, act, r.dir)
+            pics_by[on] = PS.burst(g, f"slide{on}", SLIDE_COUNT, lambda: slide_act(g), r.dir)
+        g.rewind()
+        PS.lead(g)
+        bare = PS.burst(g, "slide_bare", SLIDE_COUNT, lambda: bare_act(g), r.dir)
     finally:
         r.close()
-    n = min(len(pics_by[1]), len(pics_by[0]))
+    n = min(len(pics_by[1]), len(pics_by[0]), len(bare))
     differ = [i for i in range(n) if not np.array_equal(corner(pics_by[1][i]), corner(pics_by[0][i]))]
     moved = len({corner(f).tobytes() for f in pics_by[0][:n]})
     check(n >= SLIDE_COUNT - 4 and moved >= 12,
@@ -288,6 +320,15 @@ def slide(out, card, hz, window, settings, name, pics=None):
         for i in range(n):
             Image.fromarray(np.concatenate([corner(f) for f in (pics_by[1][i], pics_by[0][i])], axis=1)).save(d / f"{i:03d}.png")
     check(not differ, f"{name}: the map sliding out and in drawn by rood.classic is the game's own draw in every image ({len(differ)} of {n} differ: {differ[:6]})")
+    for on in (1, 0):
+        # (at 144 Hz a game frame is 4.8 images: out, the rooms are in sight for about 3 of its 4 frames; in, for about 5 of its 8)
+        for lo, hi, way, least in ((0, SLIDE_IN_AT, "out", 10), (SLIDE_IN_AT, n, "in", 20)):
+            run = moving_run(pics_by[on][:n], bare[:n], lo, hi)
+            images = run[1] - run[0] + 1 if run else 0
+            check(images >= least, f"{name}, {'rood.classic' if on else 'the game'}: the map slides {way} moving on every image "
+                                   f"({images} images in a row, {run}; {least} or more)")
+    PS.check_ticks(check, f"{name}: the slide", out, card, f"minimap_slide_{name.replace(':', 'x')}", setup(), slide_act, TICK_COUNT,
+                   window=window, settings=settings.replace(";", "\n") + "\n")
 
 
 def main():

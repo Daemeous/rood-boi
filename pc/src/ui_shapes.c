@@ -14,7 +14,9 @@
  * A shape is the same shape a frame later by its key: the group it was drawn in (pc_ui_shapes_group: the game's draw names each room's faces
  * and lines and each of its markers) and its place in the group. A frame that jumped (a snap to another room, the scale, a slide in, a
  * camera cut: the caller's `jumped`), a frame that is not the next, or a shape the frame before did not draw has nothing in between: the
- * shape is drawn where this frame has it. */
+ * shape is drawn where this frame has it, unless the drawing enters (the caller's `enter`: the minimap's first step sliding in, where the frame
+ * before drew none): then every shape comes from `enter` pixels to the right of where this frame has it, the place the step before would put
+ * it (outside the drawing's clip, so it enters through its edge). */
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -200,8 +202,9 @@ static int shape_points(const pc_ui_shape* s)
 
 /* Publish the drawing items first .. end made at `site` as a record of shapes; `place` is how its 2D is placed (0: as drawn; else
  * hud.h PC_HUD_ANCHOR_* + 1), `jumped` that the frame before is no frame to move from, `near` how far (screen pixels; -1: any) a corner
- * moves for the shape to move between the two (the look's: hud.h pc_hud_shape_limits). 0: the items stay the game's drawing. */
-int pc_ui_shapes_publish(int site, int first, int end, int place, int jumped, int near_px)
+ * moves for the shape to move between the two (the look's: hud.h pc_hud_shape_limits), `enter` (pixels, 0 none) how far right of its place
+ * each shape comes from when the frame before drew nothing at this site. 0: the items stay the game's drawing. */
+int pc_ui_shapes_publish(int site, int first, int end, int place, int jumped, int near_px, int enter)
 {
     static pc_ui_shape shapes[PC_UI_SHAPES_MAX];
     static int items[PC_UI_SHAPES_MAX];
@@ -221,6 +224,7 @@ int pc_ui_shapes_publish(int site, int first, int end, int place, int jumped, in
         return 0;
     const unsigned serial = pc_frame_serial();
     const int follows = !jumped && kept[slot].serial && kept[slot].serial + 1 == serial;
+    const int enters = enter && !(kept[slot].serial && kept[slot].serial + 1 == serial);
     int count = 0, group = -1;
     unsigned mode = 0;
     for (int i = first; i < end; ++i) {
@@ -261,6 +265,11 @@ int pc_ui_shapes_publish(int site, int first, int end, int place, int jumped, in
                 s->moved = 1;
                 memcpy(s->bx, was->x, sizeof s->bx), memcpy(s->by, was->y, sizeof s->by), memcpy(s->brgb, was->rgb, sizeof s->brgb);
             }
+        } else if (enters) {
+            s->moved = 1;
+            memcpy(s->bx, s->x, sizeof s->bx), memcpy(s->by, s->y, sizeof s->by), memcpy(s->brgb, s->rgb, sizeof s->brgb);
+            for (int k = 0; k < shape_points(s); ++k)
+                s->bx[k] = (short)(s->bx[k] + enter);
         }
         items[count++] = i;
     }
