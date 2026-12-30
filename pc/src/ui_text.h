@@ -285,10 +285,8 @@ int pc_ui_text_style_index(const char* name); /* PC_UI_TEXT_*, -1 unknown */
 /* The label word (ui_labels.h) most of the texels u0..u1, v0..v1 of the 4-bit page at
  * (page_x, page_y) show; NULL for none (hud_bridge.c names the damage popups' stat icons). */
 const char* pc_ui_text_label_at(int page_x, int page_y, int u0, int v0, int u1, int v1);
-/* The game glyph a sprite of the page `tpage` (GP0 E1 bits) and CLUT word shows over the texels
- * u0..u1, v0..v1: its code point, 0 for none (the parity gate's dumps, pc/src/classic). */
-unsigned pc_ui_text_glyph_at(unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1);
-/* The same, with the style the glyph is drawn in (PC_UI_TEXT_*: the text census, draw_items.c). */
+/* The game glyph a sprite of the page `tpage` (GP0 E1 bits) and CLUT word shows over the texels u0..u1, v0..v1: its code point, 0 for
+ * none, with the style it is drawn in (PC_UI_TEXT_*: the text census, draw_items.c). */
 unsigned pc_ui_text_glyph_style_at(unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1, int* style);
 int pc_ui_text_override(int style, const char* field, const char* value);
 void pc_ui_text_override_clear(int style);

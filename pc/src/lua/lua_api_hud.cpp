@@ -3904,9 +3904,9 @@ std::string stats_json()
     }
     static const char* const CLASSIC_TYPES[] = { "text", "rect", "gradient", "glyph", "sprite", "window", "cursor",
         "bar", "text_raw", "value", "digit", "frame", "band", "char", "image", "plate", "leader", "quad" };
-    unsigned long long panel_first = 0, panel_last = 0; // the classic panels' packets of the last game frame
+    int panel_first = 0, panel_end = 0; // the classic panels' draw items of the last game frame
     if (pc_hud_panel_range)
-        pc_hud_panel_range(&panel_first, &panel_last);
+        pc_hud_panel_range(&panel_first, &panel_end);
     auto classic_json = [&](const pc_hud_classic_cmd* buffer, int used) {
     std::string classic_cmds;
     for (int i = 0; i < used && i < PANEL_SNAPSHOT_MAX; ++i) {
@@ -3948,7 +3948,7 @@ std::string stats_json()
         + ",\"commands\":" + std::to_string(command_used) + ",\"text_bytes\":" + std::to_string(arena_used)
         + ",\"dropped\":" + std::to_string(dropped) + ",\"styles\":" + std::to_string(styles_used)
         + ",\"claim_memory_kb\":" + num(memory / 1024.0) + ",\"classic_override\":" + std::to_string(pc_hud_classic_override)
-        + ",\"panel_packet_bytes\":" + std::to_string(panel_last - panel_first)
+        + ",\"panel_items\":" + std::to_string(panel_end - panel_first)
         + ",\"panel_last\":[" + panel_cmds + "],\"last\":[" + cmds + "],\"classic_last\":[" + classic_cmds + "]}";
 }
 } // namespace

@@ -6,7 +6,7 @@
 The routes build_compare plays (the menus and screens whose HUD rood.classic claims) are run in a game of their
 own each with ROOD_CLASSIC_ITEMS=1, which logs, once for each command type, whether the claim's output was taken as
 draw items or left as the game's packets ("[classic] command type N: items|packets", classic_parity.c). The test fails
-when any command type but PACKET (the game's own words) is left as packets (the decoder refusing a claim's words, or a printer writing raw GP0 words)
+when any command type is left as packets (the decoder refusing a claim's words, or a printer writing raw GP0 words)
 and when too few types were seen at all (the routes drew nothing: the check would pass for nothing)."""
 import argparse
 import os
@@ -19,7 +19,6 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 ROUTES = ["dialogue", "items", "areamap", "map", "platforms", "status", "storage"]
 MIN_TYPES = 4  # (sprite, bar, text and a words-only command at least)
-GAME_WORDS = {22}  # PACKET: the game's own raw words, given as they are (a lone draw mode stays a packet)
 
 
 def main():
@@ -44,7 +43,6 @@ def main():
                         packets.setdefault(int(number), set()).add(route)
     print(f"command types taken as items: {sorted(items)}")
     ok = True
-    packets = {t: r for t, r in packets.items() if t not in GAME_WORDS}
     if packets:
         ok = False
         print(f"FAIL: command types left as packets: { {t: sorted(r) for t, r in packets.items()} }")

@@ -5,7 +5,7 @@
  * the packets the statement allocates from the scratchpad's packet pointer
  * (0x1F800000), its place and the game's record go to pc_classic_site
  * (pc/src/classic/classic_bridge.c), which
- *   - keeps them as the kind's capture (RPC packets, the parity gate),
+ *   - keeps them as the kind's capture (RPC items, the parity gate),
  *   - and, when a plugin's classic claim on the kind is honoured, turns them
  *     into no-ops and has the claim emit its own in the same ordering-table
  *     slot (emit-only suppression: the statement still runs, so whatever

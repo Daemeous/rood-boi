@@ -319,7 +319,7 @@ target_compile_options(display_confirm_probe PRIVATE -Wall -Wextra -Werror)
 add_test(NAME display_confirm_probe COMMAND display_confirm_probe)
 
 # The classic look's parity gate (classic/classic_parity.c): the walker and comparison on synthetic packets.
-add_executable(classic_parity_probe tests/classic_parity_probe.c src/classic/classic_parity.c)
+add_executable(classic_parity_probe tests/classic_parity_probe.c src/classic/classic_parity.c src/classic/classic_records.c)
 target_include_directories(classic_parity_probe PRIVATE src)
 target_compile_options(classic_parity_probe PRIVATE -Wall -Wextra -Werror)
 add_test(NAME classic_parity_probe COMMAND classic_parity_probe)

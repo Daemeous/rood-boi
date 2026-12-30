@@ -709,7 +709,9 @@ def keep_row(g):
 
 
 KEEP = {"actor_word": keep_word, "emote": lambda g: keep_emotes(g), "text_band": keep_band,
-        "target_row": keep_row, "target_line": keep_line}  # kinds without a show
+        "target_row": keep_row, "target_line": keep_line,  # kinds without a show
+        # (the area map turning, R1: a map that has not turned is drawn by the claim's own command, no Lua)
+        "minimap": lambda g: g.call("input", buttons=["r1"], vsyncs=2)}
 
 EMOTES = [1, 2, 3, 4, 5, 6, 7, 0x10]  # the dots, the shout's '!', the heart, the surprise, '?' alone; 0x10 a balloon
 # with no case of its own (vs_battle_drawActorMarker's switch has none: the balloon alone)
@@ -922,7 +924,24 @@ def main():
 
 
 OPENING = ("emote", "text_frame", "box_text")  # the kinds the opening shows (first_bubble): actors, the duke's talk bubble
-KINDS = tuple("status,chain,gauges,figure,status_icons,battle_mode,ability_icons,buff,damage,actor_word,timer,emote,text_frame,text_band,box_text,image,target_row,target_line,target_marker,menu_row,menu_cursor,menu_command,menu_tabs,menu_background,option_value,items_category,items_status_button,equip_stats,dp_pp_bars,gem_slots,stat_page,ok_mark,storage_buttons,storage_counts,loot_capacities,discard_count,rename_grid,rename_box,file_menu,file_element,menuf,menuf_load".split(","))
+# The kinds gated in every game they show in, not only in their own tour: a text box's words (the opening's, a fight's, the menus' help)
+# and the field's area map. Each game checks them before its parity mode goes off (everywhere).
+EVERYWHERE = ("box_text", "minimap")
+
+
+def everywhere(g, check, waivers):
+    kinds = g.call("classic")["kinds"]
+    for kind in EVERYWHERE:
+        c = kinds[kind]
+        if not c["frames"] and not c["dropped"]:
+            continue
+        allowed = {f for w in waivers.get(kind, {}).values() for f in w.get("fields", [])}
+        unwaived = {f: n for f, n in c["fields"].items() if f not in allowed}
+        check(not unwaived and c["skipped"] == 0,
+              f"{kind} in this game: {c['frames']} frames compared, {c['matched']} matched, {c['mismatched']} mismatched, "
+              f"{c['skipped']} skipped, {c['dropped']} dropped; unwaived fields {unwaived or 'none'}"
+              + (f"; first {json.dumps(c.get('first'))}" if unwaived else ""))
+KINDS = tuple("status,chain,gauges,figure,status_icons,battle_mode,ability_icons,buff,damage,actor_word,timer,emote,text_frame,text_band,box_text,image,target_row,target_line,target_marker,minimap,menu_row,menu_cursor,menu_command,menu_tabs,menu_background,option_value,items_category,items_status_button,equip_stats,dp_pp_bars,gem_slots,stat_page,ok_mark,storage_buttons,storage_counts,loot_capacities,discard_count,rename_grid,rename_box,file_menu,file_element,menuf,menuf_load".split(","))
 
 
 def _groups():
@@ -1031,6 +1050,7 @@ def run_new_game(out, env, check, waivers, kinds):
     every frame of the cards' lives compared."""
     g = launch_at("title", card=str(out / "no-card.mcd"), fast=True, log=out / "game-new-game.log", extra_env=env)
     try:
+        everywhere(g, check, waivers)
         g.call("classic", parity=False)
 
         def counters(kind):
@@ -1086,6 +1106,7 @@ def run_new_game(out, env, check, waivers, kinds):
             if not g.until(lambda: images(), step=2, guard=30):
                 break
         report = opening_report(g, check, waivers, "image", covered, seen)
+        everywhere(g, check, waivers)
         g.call("classic", parity=False)
         (out / "image.json").write_text(json.dumps(report, indent=1))
         print(f"report: {out / 'image.json'}: {report['frames']} frames, {report['states']} states, "
@@ -1167,6 +1188,7 @@ def run_marker(out, card, env, check, waivers):
         check(frames >= 8, f"target_marker, Square held: locked, {frames} frames compared")
         check(len(places) >= 8, f"target_marker: moved about ({len(places)} places)")
         report = opening_report(g, check, waivers, kind, covered, set())
+        everywhere(g, check, waivers)
         g.call("classic", parity=False)
         default_and_fallback(g, kind, check)
         # state parity (§3.4): from a mark with the brackets up
@@ -3887,6 +3909,7 @@ def run_menus(out, card, env, check, waivers, kinds):
                 c = g.call("classic")["kinds"][kind]
                 check(c["mismatched"] == 0 and c["skipped"] == 0,
                       f"{kind} (not toured here): {c['frames']} frames compared, {c['mismatched']} mismatched")
+        everywhere(g, check, waivers)
         g.call("classic", parity=False)
         toured_kinds = [k for k in kinds if k in MENU_TOURED]
 
@@ -4099,6 +4122,7 @@ def run_file_screens(out, card, env, check, waivers):
         walk(("down",) * 17 + ("up",) * 17, 4)
         toured("the title's LOAD: the saves walked past the last page and back", before)
         # proofs at rest: the list
+        everywhere(g, check, waivers)
         g.call("classic", parity=False)
         file_rest_proofs(g, check, "the title's LOAD, the list at rest")
         g.call("classic", parity=True)
@@ -4134,6 +4158,7 @@ def run_file_screens(out, card, env, check, waivers):
         g.run(30)
         toured("the game over's LOAD: the saves walked", before)
         reports = {kind: opening_report(g, check, waivers, kind, covered, set()) for kind in FILE_KINDS}
+        everywhere(g, check, waivers)
         g.call("classic", parity=False)
         file_rest_proofs(g, check, "the game over's LOAD, the list at rest")
         for kind, report in reports.items():
@@ -4183,6 +4208,7 @@ def run_ending(out, card, env, check, waivers):
         g.until(lambda: step() > 0x120, step=30, guard=1800, what="the MISSION COMPLETE screen")
         g.run(60)
         toured(f"the ending's MISSION COMPLETE: in (step {step():#x})", before, ("menuf",))
+        everywhere(g, check, waivers)
         g.call("classic", parity=False)
         g.pause()
         g.mark()
@@ -4204,6 +4230,7 @@ def run_ending(out, card, env, check, waivers):
         toured("the title's clear-data save: Cross, Save now?, NO", before, FILE_KINDS)
         reports = {kind: opening_report(g, check, waivers, kind, covered, set()) for kind in kinds}
         press("circle", 60)
+        everywhere(g, check, waivers)
         g.call("classic", parity=False)
         for kind, report in reports.items():
             path = out / f"{kind}-ending.json"
@@ -4255,6 +4282,7 @@ def run_opening(out, env, check, waivers, kinds):
         if "box_text" in kinds:
             tours["box_text"] = tour_box_text(g, check, counters)
         reports = {kind: opening_report(g, check, waivers, kind, *tours[kind]) for kind in tours}
+        everywhere(g, check, waivers)
         g.call("classic", parity=False)
         for kind in kinds:
             if kind == "emote":
@@ -4499,6 +4527,7 @@ def run(out, card, renderer, kinds, candidate=False, file_lists=False):
             check(c["mismatched"] == 0 and c["skipped"] == 0,
                   f"{kind} in the save room: {c['frames']} frames compared, {c['mismatched']} mismatched, "
                   f"{c['skipped']} skipped")
+        everywhere(g, check, waivers)
         g.call("classic", parity=False)
         check(not g.call("classic")["parity"], "the parity mode is off")
 
@@ -4509,6 +4538,14 @@ def run(out, card, renderer, kinds, candidate=False, file_lists=False):
         timer_shown = g.data(timer_at, 1)
         timer_fixture(g, 12, 34, 56)  # the timer up for fallback and the state proofs
         for kind in kinds:
+            if kind == "minimap":  # (the ability icons take the map's place: shown for its own, then as the fixture left it)
+                shown = g.value("vs_field_isMinimapVisible")
+                g.store("vs_field_isMinimapVisible", 1)
+                g.run(20)  # (in at a step a game frame: 8 of them)
+                default_and_fallback(g, kind, check)
+                g.store("vs_field_isMinimapVisible", shown)
+                g.run(20)
+                continue
             default_and_fallback(g, kind, check)
         if any(k in TARGETING for k in kinds):
             target_state_parity(g, check)

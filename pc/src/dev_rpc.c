@@ -585,7 +585,7 @@
 #include "ui_text.h"
 #define ROOD_UI_TRACED_GAME_ONLY /* (the look: ui_traced.h's first part) */
 #include "ui_traced.h"
-#include "classic/classic_parity.h" /* RPC packets, classic */
+#include "classic/classic_records.h" /* RPC items, classic */
 #include "ui_bubbles.h"
 #include "button_prompts.h"
 #include "boot_controller.h" /* pc_pad_button_index */
@@ -1745,11 +1745,11 @@ static const struct rpc_method {
     CUT("editor_undo"), CUT("editor_view"), CUT("effect_sites"), CUT("emissive"), CUT("end_screen_font"), CUT("ending"), CUT("environment"),
     CUT("fast_travel"), CUT("field"), CUT("fixtures"), CUT("flames"), CUT("focus"), CUT("game_state"), CUT("gi_dump"), CUT("gi_probe"),
     CUT("gim_text"), CUT("glows"), CUT("gpu_dump"), CUT("graphics"), CUT("heap"), CUT("hud"), CUT("hw_calls"),
-    CUT("hw_meter"), CUT("images"), CUT("input"), HOST("input_latency", input_latency_method), CUT("input_record"), CUT("item_census"), CUT("item_draw"), CUT("item_placements"),
+    CUT("hw_meter"), CUT("images"), CUT("input"), HOST("input_latency", input_latency_method), CUT("input_record"), CUT("item_census"), CUT("item_draw"), CUT("item_placements"), CUT("items"),
     CUT("kept_runs"), CUT("lighting"),
     CUT("lighting_autodetect"), CUT("lights"), CUT("loot"), CUT("lua"), CUT("material"), CUT("material_graph"),
     CUT("material_instance"), CUT("material_preview"), CUT("material_review"), CUT("menuf"), HOST("methods", methods_method),
-    CUT("occlusion"), CUT("options"), CUT("packets"), CUT("particles"), CUT("pause"), CUT("perf"), CUT("photo"), CUT("post"),
+    CUT("occlusion"), CUT("options"), CUT("particles"), CUT("pause"), CUT("perf"), CUT("photo"), CUT("post"),
     CUT("prefabs"), CUT("present_dump"), CUT("present_dump_scene"), CUT("present_stats"), CUT("prims"), CUT("probe_gi"),
     CUT("quit"), CUT("record"), CUT("redraw"), CUT("release"), CUT("reload"), CUT("render_stats"),
     CUT("render_thread"), CUT("replay"), CUT("resident"), CUT("restart"), CUT("room_goto"), CUT("room_groups"), CUT("rooms"),
@@ -5388,35 +5388,32 @@ static void handle_method(int peer, const char* request)
             return;
         }
         reply(peer, id, result);
-    } else if (!strcmp(method, "packets")) {
-        /* The classic layer's packet captures (pc/src/classic/classic_parity.h), normalised, by {kind}: a site's last
-         * (status, chain, buff, damage, gauges, status_panel; sites capture from the first call on, so the first may find
-         * none), with the Lua draw's in the parity mode; panels: the classic panels' packets of the last game frame
-         * (hud_bridge.c pc_hud_panels_classic, rood.draw.panel with {classic = true}) in allocation order. */
+    } else if (!strcmp(method, "items")) {
+        /* The classic layer's captures (pc/src/classic/classic_parity.h) as records, by {kind}: a site's last (status, chain, buff,
+         * damage, gauges, status_panel; sites capture from the first call on, so the first may find none), with the Lua draw's in the
+         * parity mode; panels: the classic panels' items of the last game frame (hud_bridge.c pc_hud_panels_classic, rood.draw.panel
+         * with {classic = true}). */
         static char out[LINE_MAX_BYTES / 2];
         char kind[32];
         if (!params || !string_value(member(params, "kind"), kind, sizeof kind)) {
-            fail(peer, id, -32602, "packets: {kind} (status, chain, buff, damage, gauges, status_panel, panels)");
+            fail(peer, id, -32602, "items: {kind} (status, chain, buff, damage, gauges, status_panel, panels)");
             return;
         }
         if (!strcmp(kind, "panels")) {
-            extern void pc_hud_panel_range(unsigned long long*, unsigned long long*) __attribute__((weak)); /* hud.h */
-            static pc_classic_packet packets[1024];
-            unsigned long long first = 0, last = 0;
+            extern void pc_hud_panel_range(int*, int*) __attribute__((weak)); /* hud.h */
+            static pc_classic_record records[PC_CLASSIC_CAPTURE];
+            pc_classic_list list = pc_classic_list_of(records, PC_CLASSIC_CAPTURE);
+            pc_classic_walker guest = pc_classic_guest();
+            int first = 0, end = 0;
             if (pc_hud_panel_range)
-                pc_hud_panel_range(&first, &last);
-            int n = 0;
-            if (last > first) {
-                pc_classic_walker guest = pc_classic_guest();
-                /* (the panels' packets are the last frame's; its items were set aside when this frame's began) */
-                pc_frame_view_last(1);
-                n = pc_classic_scan(&guest, (const void*)(uintptr_t)first, (const void*)(uintptr_t)last, packets, 1024);
-                pc_frame_view_last(0);
-            }
-            int used = snprintf(out, sizeof out, "{\"count\":%d,\"packets\":", n);
-            used += pc_classic_packets_json(packets, n, out + used, (int)sizeof out - used - 2);
+                pc_hud_panel_range(&first, &end);
+            pc_frame_view_last(1); /* (they are the last frame's, set aside when this frame's began) */
+            pc_classic_walk_items(&guest, first, end, 1, &list);
+            pc_frame_view_last(0);
+            int used = snprintf(out, sizeof out, "{\"count\":%d,\"records\":", list.n);
+            used += pc_classic_records_json(records, list.n, out + used, (int)sizeof out - used - 2);
             snprintf(out + used, sizeof out - (size_t)used, "}");
-        } else if (pc_classic_packets_rpc(kind, out, sizeof out) < 0) {
+        } else if (pc_classic_items_rpc(kind, out, sizeof out) < 0) {
             fail(peer, id, -32602, out);
             return;
         }

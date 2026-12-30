@@ -1100,8 +1100,11 @@ static void placement_event(int kind, int a, int b, int layer)
 
 static int kept_runs, kept_base; /* (the draws at once kept as runs: below) */
 static unsigned kept_open, kept_frames;
+extern void pc_classic_parity_frame_end(void) __attribute__((weak)); /* classic_parity.c: the frame's comparisons, its items placed */
 void pc_frame_begin(void)
 {
+    if (pc_classic_parity_frame_end)
+        pc_classic_parity_frame_end();
     placement_log_count = placement_log_lost = 0;
     if (kept_runs) /* (a run open where the game begins a frame: its game frame never closed; not drawn into this one) */
         kept_open += (unsigned)kept_runs, kept_runs = 0;
@@ -2234,8 +2237,8 @@ static uint32_t rgb_word(const pc_item* it, int i)
 }
 /* ui_traced.c: where a textured quad of the end screen's pictures is drawn, as the font lays them out (1: box x, y, w, h, u, v,
  * 0 x 0 not drawn; 0: as it is), the quad of the record's call its item names (`call`), and the picture it is set in the font for
- * (lowered_picture: 1 + its id, 0 none; drawn with it: pc_frame_drawing_picture). Only as drawn (draw_one): the items, and their
- * words as the classic layer encodes them (classic_items_as_words), keep the game's places. */
+ * (lowered_picture: 1 + its id, 0 none; drawn with it: pc_frame_drawing_picture). Only as drawn (draw_one): the items, and what
+ * the classic layer reads of them, keep the game's places. */
 extern int pc_ui_traced_place(int call, unsigned page_word, int x, int y, int w, int h, int u, int v, int box[6], int* picture)
     __attribute__((weak));
 extern void pc_ui_traced_area(int call, int* top, int* bottom) __attribute__((weak));
@@ -2300,40 +2303,34 @@ const pc_item* pc_frame_view_item(int index)
     return index >= 0 && index < f->count ? &f->item[index] : NULL;
 }
 
-/* classic_parity.c: an item as the words the game wrote (for rood.classic's claim: the packet below) */
-extern int classic_items_as_words(int index, unsigned words[3][16], int lengths[3]) __attribute__((weak));
-static unsigned immediate_packet[1 + 8 * 48];
-/* The packet of the items from `first`; the key of the last item it holds a primitive of (NULL: none), and in commands[k] (when not NULL, up
- * to `room` of them) that of the last up to item first + k. */
-static const void* immediate_build(int first, const void** commands, int room)
+/* The key of the last item from `first` on that is a primitive (NULL: none), and in commands[k] (when not NULL, up to `room` of
+ * them) that of the last up to item first + k: a printer's glyph drawn at once names the command it is drawn as. (A bubble's
+ * part or a batch of cells is many primitives: their readers take their items.) */
+static const void* immediate_last(int first, const void** commands, int room)
 {
-    unsigned words[3][16];
-    int lengths[3], n = 0, last = -1;
+    int last = -1;
     for (int i = first; i < pc_item_frame.count; i++) {
-        int packets = classic_items_as_words ? classic_items_as_words(i, words, lengths) : 0;
-        for (int k = 0; k < packets && n + lengths[k] <= 8 * 48; k++) {
-            memcpy(immediate_packet + 1 + n, words[k], (size_t)lengths[k] * sizeof words[k][0]);
+        const int kind = pc_item_frame.item[i].kind;
+        if (kind != PC_ITEM_NONE && kind != PC_ITEM_BUBBLE && kind != PC_ITEM_PRIM)
             last = i;
-            n += lengths[k];
-        }
         if (commands && i - first < room)
             commands[i - first] = last >= 0 ? pc_frame_item_key(last) : NULL;
     }
-    immediate_packet[0] = (unsigned)n << 24;
     return last >= 0 ? pc_frame_item_key(last) : NULL;
 }
-const void* pc_frame_immediate_command(int first) { return immediate_build(first, NULL, 0); }
-void pc_frame_immediate_commands(int first, const void** commands, int room) { immediate_build(first, commands, room); }
+const void* pc_frame_immediate_command(int first) { return immediate_last(first, NULL, 0); }
+void pc_frame_immediate_commands(int first, const void** commands, int room) { immediate_last(first, commands, room); }
 extern int pc_ui_window_now_items(int first, int end, int run) __attribute__((weak)); /* hud_bridge.c: a window drawn at once takes them */
 /* Draws at once drawn as items (B7). A draw at once (vs_now_end, rood.classic's own draws at once) leaves its items in the frame, as a run;
  * the runs are drawn by the frame's item walk (draw_run), in their order, when anything else reaches the frame buffer or VRAM
  * (pc_frame_kept_flush: a packet drawn, an upload, a fill, a read; what a run samples, such as the save's picture, is what it sampled at its
  * draw, and what it covers it covers in the order drawn), and at the latest where the game frame closes (pc_frame_kept_close, the game's
  * vblank wait, before the frame is handed to the renderer): a run never outlives its game frame. Then they are given back, as a draw at once's
- * items were. rood.classic's claim still takes a game draw it claims (its items are left out: PC_ITEM_NONE) and its own draws are runs too.
+ * items were. rood.classic's claim sees a game draw it claims as its items (classic_parity.c pc_classic_immediate_items) and may hold
+ * them: they are then drawn as a run when it lets them go (pc_frame_kept_run), or left out (pc_frame_kept_drop); its own draws are runs too.
  * A run draws with the layer held at its draw (pc_frame_hold_layer) and as one made at once (pc_gpu_immediate); its glyphs are not swept
  * into text records (they are given back with it): the typography takes them in the walk. */
-extern int pc_classic_immediate_draw(const void* packet) __attribute__((weak));
+extern int pc_classic_immediate_items(int first, int end) __attribute__((weak));
 enum { KEPT_RUNS = 1024 };
 static int kept_run[KEPT_RUNS][3]; /* first, end, drawn in the order made (vs_now_end's) or by depth (a run's) */
 static int kept_runs; /* the runs not yet drawn */
@@ -2346,6 +2343,7 @@ static int kept_flushing, kept_base = -1; /* (the game frame's first kept item: 
  * taking a picture (boot_runtime.c pc_field_present), a field frame begun (pc_frame_begin), a field a load does not wait for (boot_runtime.c
  * pc_work_ticks_new_field) and the phase jump's landing (main.c pc_main_run_phases). */
 static unsigned kept_made, kept_closes, kept_late, kept_open, kept_frames, kept_made_in;
+extern void pc_classic_immediate_frame_close(void) __attribute__((weak)); /* classic_parity.c: a claim's range open here faults */
 void pc_frame_boundary(void) { ++kept_frames; }
 /* A kept item drawn or claimed: left out from then on (PC_ITEM_NONE), and without the presenters' host flag (PC_ITEM_HW_HIDDEN: a window's,
  * the hand's, a fade's or screen art's present pass took it), which depends on their settings: the item list is the game's memory, and the
@@ -2387,6 +2385,8 @@ void pc_frame_kept_flush(void) { kept_flush(); }
  * runs drawn, and the kept items given back, as a draw at once's were, when nothing else was made among them. */
 void pc_frame_kept_close(void)
 {
+    if (pc_classic_immediate_frame_close)
+        pc_classic_immediate_frame_close();
     kept_flush();
     if (kept_base >= 0) {
         int i = kept_base;
@@ -2405,6 +2405,14 @@ int pc_frame_kept_runs_json(char* out, int size, int reset)
         kept_made = kept_late = kept_open = 0;
     return n;
 }
+static void kept_add(int first, int end, int made)
+{
+    if (kept_runs == KEPT_RUNS)
+        kept_flush();
+    if (!kept_runs)
+        kept_made_in = kept_frames;
+    kept_run[kept_runs][0] = first, kept_run[kept_runs][1] = end, kept_run[kept_runs][2] = made, ++kept_runs, ++kept_made;
+}
 static void immediate_kept(int first, int run)
 {
     const int end = pc_item_frame.count;
@@ -2412,18 +2420,24 @@ static void immediate_kept(int first, int run)
         return;
     if (kept_base < 0 || first < kept_base)
         kept_base = first;
-    if (!run && pc_classic_immediate_draw && immediate_build(first, NULL, 0) && pc_classic_immediate_draw(immediate_packet)) {
-        for (int i = first; i < end; ++i)
-            kept_done(&pc_item_frame.item[i]); /* (the claim's own draws, made inside it, lie past `end`: runs of theirs) */
-        return;
-    }
+    /* (seen by the claim before they are placed: its capture walks the unplaced items) */
+    const int held = !run && pc_classic_immediate_items && pc_classic_immediate_items(first, end);
     if (immediate_layer != PC_LAYER_DEFAULT)
         place_items(first, end, immediate_layer);
-    if (kept_runs == KEPT_RUNS)
-        kept_flush();
-    if (!kept_runs)
-        kept_made_in = kept_frames;
-    kept_run[kept_runs][0] = first, kept_run[kept_runs][1] = end, kept_run[kept_runs][2] = !run, ++kept_runs, ++kept_made;
+    if (!held) /* (held: the claim's own draws, made inside it, lie past `end`: runs of theirs) */
+        kept_add(first, end, !run);
+}
+/* classic_parity.c, a claim letting the game's draw at once it held go: drawn as a run made in that order, or left out. Both come
+ * before the game frame closes (the claim's site, hud_bridge.c pc_classic_immediate_site). */
+void pc_frame_kept_run(int first, int end)
+{
+    if (first >= 0 && end > first && end <= pc_item_frame.count)
+        kept_add(first, end, 1);
+}
+void pc_frame_kept_drop(int first, int end)
+{
+    for (int i = first < 0 ? 0 : first; i < end && i < pc_item_frame.count; ++i)
+        kept_done(&pc_item_frame.item[i]);
 }
 /* RPC item_draw: the items from `first` on drawn now, in the order made, as a draw at once (after the runs kept so far), then given back. */
 void pc_frame_draw_now(int first)

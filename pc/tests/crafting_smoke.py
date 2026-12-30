@@ -1471,6 +1471,33 @@ def craft_pieces(size, image, check):
     check(panel > 200, f"game_panels (classic, {size}): the ORG / EQP panel is on the screen ({panel} bright pixels)")
 
 
+MENU_FONT_PAGE = 0x2D  # (the draw mode the game's font printer sets: print_variable_width_font_char.zig)
+MENU_FONT_CLUT = 0x37B8  # (its palette in colour 0, the next colour's the next palette: render_menu_item.zig)
+MENU_DIM_COLOUR = 3  # (an unselectable row's)
+
+
+def textured_pieces(records):
+    """(palette, page, y) of each textured record of RPC items: a polygon's page is its own, a sprite's the draw mode's in force."""
+    page, pieces = None, []
+    for r in records:
+        if r["prim"] == "mode":
+            page = int(r["value"], 16) & 0x1FF
+        page = r.get("page", page)
+        if "clut" in r:
+            pieces.append((r["clut"], page, r["xy"][0][1]))
+    return pieces
+
+
+def menu_row_palettes(cmds):
+    """{y: (palette, letters)} of the menu rows' text, from their commands: each row's own colour (the heading's is not the list's)."""
+    rows = {}
+    for c in cmds:
+        if c["type"] == "menu_item":
+            colour = (c["fields"] & 0xFF) or (MENU_DIM_COLOUR if c["unselectable"] else 0)
+            rows[c["y"]] = (MENU_FONT_CLUT + colour, len(c["text"].replace(" ", "")))
+    return rows
+
+
 def craft_draw(look, size, s, check, names):
     """make_lists_rows and classic_is_game_draw."""
     g = s.g
@@ -1478,10 +1505,10 @@ def craft_draw(look, size, s, check, names):
     missing = [n for n in names.split("|") if n not in text]
     check(not missing, f"make_lists_rows ({look}, {size}): the first rows' names are drawn ({names}; missing {missing})")
     stats = g.call("hud", action="stats")
-    packet_bytes = stats["panel_packet_bytes"]
+    panel_items = stats["panel_items"]
     if look == "modern":
-        check(packet_bytes == 0, f"classic_is_game_draw ({look}, {size}): the modern look draws no classic "
-              f"packets ({packet_bytes} bytes)")
+        check(panel_items == 0, f"classic_is_game_draw ({look}, {size}): the modern look draws no classic "
+              f"items ({panel_items})")
         return
     cmds = stats["panel_last"]
     types = [c["type"] for c in cmds]
@@ -1497,12 +1524,15 @@ def craft_draw(look, size, s, check, names):
     check(len(hand) == 1 and len(row) >= 1 and abs(row[0]["y"] - hand[0]["y"] - 8) <= 1,
           f"cursor_on_row ({look}, {size}): the hand is 8 game pixels above the focused row, as the game's lists place it "
           f"(hand {[(c['x'], c['y']) for c in hand]}, row {[(c['x'], c['y']) for c in row[:1]]})")
-    walk = g.call("packets", kind="panels")
-    words = [int(w, 16) for p in walk["packets"] for w in p["words"]]
-    check(not any(w >> 16 == 0x373E for w in words), f"classic_is_menu_pieces ({look}, {size}): no packet with the text boxes' "
-          "window CLUT (0x373e)")
-    check(any(w >> 16 == 0x37B8 for w in words), f"classic_is_menu_pieces ({look}, {size}): the text is the menu font's "
-          "(CLUT 0x37b8)")
+    pieces = textured_pieces(g.call("items", kind="panels")["records"])
+    check(pieces and not any(clut == 0x373E for clut, _, _ in pieces), f"classic_is_menu_pieces ({look}, {size}): none of the "
+          f"{len(pieces)} textured pieces has the text boxes' window CLUT (0x373e)")
+    # each row's letters are the menu font's, in that row's own palette: the heading's and the list's are not interchangeable
+    want = {y: [(clut, MENU_FONT_PAGE)] * letters for y, (clut, letters) in menu_row_palettes(cmds).items()}
+    got = {y: [(clut, page) for clut, page, at in pieces if at == y] for y in want}
+    wrong = {y: sorted({(hex(c), hex(p)) for c, p in got[y]}) for y in want if got[y] != want[y]}
+    check(len({w[0] for w in want.values()}) >= 2 and not wrong, f"classic_is_menu_pieces ({look}, {size}): every row's letters are the "
+          f"menu font's in the row's own palette ({ {y: (hex(w[0][0]), len(w)) for y, w in want.items()} }; wrong {wrong})")
 
 
 # the words Confirm draws, read from the look: the classic look's heads and storage tag; the modern look's heads (drawn in capitals)
@@ -1540,7 +1570,7 @@ plan.start = function(kind, ...)
 end
 return "ok"
 """
-# the planner of Make held back for a few seconds of real time (the Any picker is used while it works)
+# the planner of Make held back until RELEASE_PLAN_LUA (the Any picker is used while it works)
 STALL_PLAN_LUA = """
 local plan = require("plan")
 plan.kept_start = plan.kept_start or plan.start
@@ -1548,17 +1578,17 @@ local real = plan.kept_start
 plan.start = function(kind, ...)
   local job = real(kind, ...)
   if kind ~= "reachable" then return job end
-  local t0 = rood.clock.real()
   return setmetatable({}, { __index = function(_, k)
     local v = job[k]
-    if k == "step" then return function(_, ...) return rood.clock.real() - t0 >= 3 and v(job, ...) end end
+    if k == "step" then return function(_, ...) return plan.smoke_go and v(job, ...) end end
     if type(v) == "function" then return function(_, ...) return v(job, ...) end end
     return v
   end })
 end
 return "ok"
 """
-RESTORE_PLAN_LUA = 'local plan = require("plan"); plan.start = plan.kept_start or plan.start; return "ok"'
+RELEASE_PLAN_LUA = 'require("plan").smoke_go = true; return "ok"'
+RESTORE_PLAN_LUA = 'local plan = require("plan"); plan.start, plan.smoke_go = plan.kept_start or plan.start, nil; return "ok"'
 
 MODERN_LUA = """
 local look, ws, theme = require("look").modern, rood.game.workshop_screen, rood.draw.theme()
@@ -1737,14 +1767,20 @@ def craft_modern_picker_while_planning(s, size, check):
     g = s.g
     parts = lua(g, MODERN_LUA).split("|", 7)
     bone, section_names = int(parts[6]), parts[7].split("|")
-    for name in ("l2",) + ("down",) * 7:  # (past the five Blades rows a plan will bring)
-        s.press(name, settle=4)
+    s.press("l2", settle=4)
+    for _ in range(100):  # (its list is scanned a piece a tick, as the plugin's budget allows: a Down before it has rows moves nothing)
+        if modern_focus(modern_cmds(g), section_names, bone):
+            break
+        g.run(4)
+    for _ in range(7):  # (past the five Blades rows a plan will bring)
+        s.press("down", settle=4)
     g.run(10)
     cmds = modern_cmds(g)
     before = modern_focus(cmds, section_names, bone)
     early = modern_strip_counts(cmds, section_names)
     check(section_names[0] not in early and len(before) >= 1 and "Battle Knife" not in before,
           f"picker_survives_the_plan (modern, {size}): the planner is still working (no Blades count: {early}) and the lit row is not the first ({before})")
+    lua(g, RELEASE_PLAN_LUA)
     for _ in range(100):
         g.run(20)
         if section_names[0] in modern_strip_counts(modern_cmds(g), section_names):

@@ -240,8 +240,9 @@ t.case("sort_rows_unknown_stat_falls_back", function()
 end)
 
 -- The order kept (order_merge, order_sort) is sort_rows' order, snapshot after snapshot: rows changed, new and gone, a few or
--- many at a time, by each key, the values read again only where a row's stamp changed.
-t.case("order_merge_and_sort_are_sort_rows", function()
+-- many at a time, by each key, the values read again only where a row's stamp changed. A case a key: a case is one
+-- step of the load budget, and the three together took most of it.
+local function order_is_sort_rows(key)
   local plan = require("plan")
   local seed = 12345
   local function rand(n) -- (a fixed sequence: the same lists each run)
@@ -283,28 +284,29 @@ t.case("order_merge_and_sort_are_sort_rows", function()
   local function counted(r) reads = reads + 1 return r.value end
   local function stamp(r) return r.best.result.raw end
   local function pump() end
-  for _, key in ipairs({ "steps", "name", 8 }) do
-    local od = screens.order_new(key, counted, name_of, stamp)
-    local rows = snapshot({}, 300, true)
-    t.eq(screens.order_merge(od, rows, 16), false, "a first list is more than a few changed")
-    screens.order_sort(od, rows, plan.sort, pump)
-    t.eq(keys(od.list), keys(sort_rows(rows, key, value_of, name_of)), "sorted: " .. tostring(key))
-    local merged = 0
-    for round = 1, 60 do
-      local many = round % 10 == 0
-      rows = snapshot(rows, many and 80 or rand(12) - 1)
-      local before = reads
-      if screens.order_merge(od, rows, 16) then
-        merged = merged + 1
-        if key == 8 then t.ok(reads - before <= 16, "values read again only for rows with a new stamp") end
-      else
-        screens.order_sort(od, rows, plan.sort, pump)
-      end
-      t.eq(keys(od.list), keys(sort_rows(rows, key, value_of, name_of)), "round " .. round .. ": " .. tostring(key))
+  local od = screens.order_new(key, counted, name_of, stamp)
+  local rows = snapshot({}, 300, true)
+  t.eq(screens.order_merge(od, rows, 16), false, "a first list is more than a few changed")
+  screens.order_sort(od, rows, plan.sort, pump)
+  t.eq(keys(od.list), keys(sort_rows(rows, key, value_of, name_of)), "sorted: " .. tostring(key))
+  local merged = 0
+  for round = 1, 60 do
+    local many = round % 10 == 0
+    rows = snapshot(rows, many and 80 or rand(12) - 1)
+    local before = reads
+    if screens.order_merge(od, rows, 16) then
+      merged = merged + 1
+      if key == 8 then t.ok(reads - before <= 16, "values read again only for rows with a new stamp") end
+    else
+      screens.order_sort(od, rows, plan.sort, pump)
     end
-    t.ok(merged >= 40, "most rounds merge (" .. merged .. ")")
+    t.eq(keys(od.list), keys(sort_rows(rows, key, value_of, name_of)), "round " .. round .. ": " .. tostring(key))
   end
-end)
+  t.ok(merged >= 40, "most rounds merge (" .. merged .. ")")
+end
+for _, key in ipairs({ "steps", "name", 8 }) do
+  t.case("order_merge_and_sort_are_sort_rows_" .. key, function() order_is_sort_rows(key) end)
+end
 
 t.case("sort_label_title_case", function()
   t.eq(screens.sort_label(L, "MAX DP"), "Max DP")

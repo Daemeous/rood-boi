@@ -3,14 +3,14 @@
  * chain, buff, damage) go to the HUD layer (hud_bridge.c pc_hud_element,
  * which captures them and runs their classic claims and the parity gate);
  * so do the gauges (pc_hud_gauges: a HUD kind of the classic look only, inside the panel); the
- * sites only the classic layer has are captured here (RPC packets):
+ * sites only the classic layer has are captured here (RPC items):
  *   status_panel  vs_battle_drawBattleHud (146C.c's frame): HP / MP / RISK gauges and
  *                 digits, RISK ZERO, the limbs' figure, the status icons, the
  *                 chain abilities' icons, the top-right sprite; its slots:
  *                 vs_scratch_menu()->overlayOrderingTable (the ability icons) and unk4 - 4 .. - 16. */
 #include "common.h"
 #include "../../../pc/src/game/BATTLE/BATTLE.PRG/146C.h"
-#include "classic_parity.h"
+#include "classic_records.h"
 #include "classic_hook.h"
 /* (the hook's site numbers are the classic layer's kinds) */
 typedef char pc_classic_sites_agree[PC_CLASSIC_SITE_GAUGES == PC_CLASSIC_GAUGES
@@ -46,8 +46,8 @@ typedef char pc_classic_sites_agree[PC_CLASSIC_SITE_GAUGES == PC_CLASSIC_GAUGES
 
 void pc_hud_element(int kind, void* record, int x, int y, void* first, void* end);
 void pc_classic_site(int kind, void* record, int x, int y, void* first, void* end);
-int pc_classic_walk_slots(const int* offsets, int count, int with_unk8, int enclosing, const void* first,
-    const void* end, pc_classic_packet* out, int max);
+void pc_classic_walk_slots(const int* offsets, int count, int with_unk8, int enclosing, const void* first,
+    const void* end, pc_classic_list* out);
 void pc_hud_figure(void* record, int stance, void* first, void* end);
 void pc_hud_status_icons(void* record, void* first, void* end);
 void pc_hud_battle_mode(void* record, void* first, void* end);
@@ -69,22 +69,22 @@ void pc_hud_minimap(void* record, void* first, void* end);         /* hud_bridge
 void pc_hud_menuf(void* record, void* first, void* end);           /* hud_bridge.c: MENUF's screens */
 extern unsigned pc_vsync_count(void) __attribute__((weak));
 
-/* A packet's anchor: the range it lies in, else the one its caller gives the site's range after the
+/* An item's anchor when it has no placement yet: the one its caller gives the site's range after the
  * hook returns (enclosing: the gauges inside the panel, anchored by 146C.c once vs_battle_drawBattleHud is done). */
-static int enclosed_anchor(const unsigned* tag, void* user)
+static int enclosed_anchor(const unsigned* key, void* user)
 {
-    int anchor = pc_classic_guest().anchor(tag, NULL);
+    int anchor = pc_classic_guest().anchor(key, NULL);
     return anchor ? anchor : *(const int*)user;
 }
 
 /* Walks slots (byte offsets from vs_scratch_menu()->orderingTable, or the unk8 one) in drawing order (the
  * ordering table is drawn from its top: the higher slot first), into out. */
-int pc_classic_walk_slots(const int* offsets, int count, int with_unk8, int enclosing, const void* first,
-    const void* end, pc_classic_packet* out, int max)
+void pc_classic_walk_slots(const int* offsets, int count, int with_unk8, int enclosing, const void* first,
+    const void* end, pc_classic_list* out)
 {
     pc_classic_walker walker = pc_classic_guest();
     const u_long* slots[8];
-    int n = 0, total = 0, i, j;
+    int n = 0, i, j;
     char* base = vs_scratch_menu()->orderingTable;
     walker.anchor = enclosed_anchor;
     walker.user = &enclosing;
@@ -101,9 +101,8 @@ int pc_classic_walk_slots(const int* offsets, int count, int with_unk8, int encl
     for (i = 0; i < n; ++i) {
         if (i && slots[i] == slots[i - 1])
             continue;
-        total += pc_classic_walk(&walker, (const unsigned*)slots[i], first, end, out + total, max - total);
+        pc_classic_walk(&walker, (const unsigned*)slots[i], first, end, out);
     }
-    return total;
 }
 
 static const int panel_slots[] = { -4, -8, -12, -16 };
@@ -159,7 +158,6 @@ void pc_draw_menu_end(void)
 
 static void site(int kind, void* record, int x, int y, void* first, void* end)
 {
-    static pc_classic_packet captured[PC_CLASSIC_CAPTURE] __attribute__((section(".data.rood_host")));
     pc_frame_site_range(&site_first, &site_end);
     pc_frame_site(0, 0);
     if (site_first == site_end && first != end) /* (a site reported without its items: those the printers placed in its range) */
@@ -288,11 +286,10 @@ static void site(int kind, void* record, int x, int y, void* first, void* end)
         return;
     }
     if (kind == PC_CLASSIC_STATUS_PANEL && pc_classic_capturing()) {
-        int n = pc_classic_walk_slots(panel_slots, 4, 1, 0, first, end, captured, PC_CLASSIC_CAPTURE);
-        static pc_classic_packet scanned[PC_CLASSIC_CAPTURE] __attribute__((section(".data.rood_host")));
-        pc_classic_capture_game(kind, captured, n, pc_vsync_count ? pc_vsync_count() : 0, "");
-        pc_classic_walker guest = pc_classic_guest();
-        pc_classic_capture_allocated(kind, pc_classic_scan(&guest, first, end, scanned, PC_CLASSIC_CAPTURE));
+        static pc_classic_record captured[PC_CLASSIC_CAPTURE] __attribute__((section(".bss.rood_host")));
+        pc_classic_list list = pc_classic_list_of(captured, PC_CLASSIC_CAPTURE);
+        pc_classic_walk_slots(panel_slots, 4, 1, 0, first, end, &list);
+        pc_classic_capture_game(kind, &list, pc_vsync_count ? pc_vsync_count() : 0, "");
     }
 }
 

@@ -14,9 +14,7 @@
  * ordering table with pc_frame_place: the walk draws them where the marker is.
  *
  * The host draws each item from its fields (draw_one): no GP0 word is made for
- * it. Only the classic layer still turns items into the words the game used to
- * write (classic_parity.h classic_items_as_words), for rood.classic's claim and
- * its capture. */
+ * it. */
 #ifndef ROOD_DRAW_ITEMS_H
 #define ROOD_DRAW_ITEMS_H
 /* (plain C types: the game's own headers, which do not have stdint.h, include it) */
@@ -385,8 +383,8 @@ void pc_frame_text_leave(int first, int end);
 void pc_frame_rewind(int count);
 /* Whether item `index` is placed in an ordering table, and its kind. */
 int pc_frame_is_placed(int index);
-/* Reads (pc_frame_order, pc_frame_view_item) see the last finished frame's items while on, not the frame being built: the
- * guest's packets at a vsync are the last frame's (the dev RPC's scan). */
+/* Reads (pc_frame_order, pc_frame_view_item) see the last finished frame's items while on, not the frame being built: what
+ * the picture shows at a vsync is the last frame's (RPC items {kind: "panels"}). */
 void pc_frame_view_last(int on);
 /* Items made in drawing order, with draw mode and texture window changes between them.
  * pc_frame_run_end attaches trailing state to the run
@@ -428,13 +426,15 @@ void pc_frame_immediate(int first);
 void pc_frame_immediate_run(int first);
 /* RPC item_draw: the items from `first` on drawn now in the order made (a draw at once), then given back (pc_frame_rewind). */
 void pc_frame_draw_now(int first);
+/* A claim letting a draw at once it held go (classic_parity.c): its items drawn as a run in the order made, or left out. */
+void pc_frame_kept_run(int first, int end);
+void pc_frame_kept_drop(int first, int end);
 /* Place immediate draws until the next hold. PC_LAYER_DEFAULT clears it. */
 void pc_frame_hold_layer(pc_view_layer layer);
 pc_view_placement pc_frame_immediate_placement(void);
-/* The key (pc_frame_item_key) of the last item from `first` that the packet of the items from `first` holds a primitive of (as rood.classic's
- * claim is given a draw at once): what ui_text keys the glyph a printer drew at once on. */
+/* The key (pc_frame_item_key) of the last item from `first` that is a primitive: what ui_text keys the glyph a printer drew at once on. */
 const void* pc_frame_immediate_command(int first);
-/* The same for every item: commands[k] is the key of the last item up to first + k that the packet holds a primitive of (k < room). */
+/* The same for every item: commands[k] is the key of the last primitive item up to first + k (k < room). */
 void pc_frame_immediate_commands(int first, const void** commands, int room);
 /* An item's key (B9 S6): the item's identity, its slot in the game's frame list. What the registries and lookups that used to be keyed by
  * the command word of a primitive take for an item: the glyph and word lookups (ui_text), the sub-pixel corners (ui_upscale's precise

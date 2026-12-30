@@ -41,7 +41,7 @@
 #include "../../../pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "../widescreen.h"
 #include "../ui/vs_encode.h"
-#include "../classic/classic_parity.h"
+#include "../classic/classic_records.h"
 #include "../classic/classic_hook.h"
 #define ROOD_UI_TRACED_PRESENT_ONLY
 #include "../ui_traced.h"
@@ -76,8 +76,8 @@ extern int* vs_menu_sceneNotificationBuffer; /* the name window's text (5BF94.c)
 extern char vs_menu_sceneNotificationTimer; /* its countdown (vs_menu_pollSceneMessage) */
 int pc_ui_text_decode(const unsigned char* text, int max_bytes, char* out, int out_size); /* ui_text.c */
 static void classic_packets(const pc_hud_classic_cmd* cmds, int n, int anchor, int kind, int shadowed);
-int pc_classic_walk_slots(const int* offsets, int count, int with_unk8, int enclosing, const void* first,
-    const void* end, pc_classic_packet* out, int max); /* classic_bridge.c */
+void pc_classic_walk_slots(const int* offsets, int count, int with_unk8, int enclosing, const void* first,
+    const void* end, pc_classic_list* out); /* classic_bridge.c */
 static pc_view_layer classic_layer(int anchor)
 {
     switch (anchor) {
@@ -221,12 +221,11 @@ static unsigned full_rgb(unsigned bgr)
     return out;
 }
 
-/* The packets [first, end) the hook saw: its quads (sprites GP0 0x64-0x67, textured
- * four-point polygons 0x2C-0x2F) in drawing order. */
+/* What the hook saw drawn between the cursor values [first, end): its quads (sprites, textured
+ * four-point polygons) in drawing order. */
 #define MAX_QUADS 16
 typedef struct {
-    u_int* packet; /* NULL: a draw item (item) */
-    int item;
+    int item; /* the draw item it is */
     int x0, y0, x1, y1;
     unsigned rgb;
 } hud_quad;
@@ -239,8 +238,7 @@ static int quads(void* first, void* end, hud_quad* out)
     if (!w || !stop || stop <= w || stop - w > 10 * 64)
         return 0;
     while (w + 1 < stop && count < MAX_QUADS) {
-        u_int len = w[0] >> 24, code = w[1] >> 24;
-        hud_quad* q = &out[count];
+        u_int len = w[0] >> 24;
         int run, run_count;
         if (pc_frame_marker((const unsigned*)w, &run, &run_count)) { /* a printer's items, placed here by a marker */
             int order[MAX_QUADS * 4], k, m = pc_frame_order(run, run_count, 0, order, MAX_QUADS * 4);
@@ -250,8 +248,8 @@ static int quads(void* first, void* end, hud_quad* out)
                 int quad = it && it->kind == PC_ITEM_POLY && it->verts == 4 && (it->flags & PC_ITEM_TEXTURED);
                 if (!sprite && !quad)
                     continue;
-                q = &out[count++];
-                q->packet = NULL, q->item = order[k];
+                hud_quad* q = &out[count++];
+                q->item = order[k];
                 if (sprite) {
                     q->x0 = it->x[0], q->y0 = it->y[0], q->x1 = it->x[0] + it->w, q->y1 = it->y[0] + it->h;
                 } else { /* (a textured quad: its corners' box) */
@@ -263,27 +261,7 @@ static int quads(void* first, void* end, hud_quad* out)
                 }
                 q->rgb = full_rgb((unsigned)it->rgb[0][0] | (unsigned)it->rgb[0][1] << 8 | (unsigned)it->rgb[0][2] << 16);
             }
-            w += 1 + len;
-            continue;
         }
-        if (len == 4 && (code & 0xfc) == 0x64 && w + 5 <= stop) {
-            int x = (short)(w[2] & 0xffff), y = (short)(w[2] >> 16);
-            q->x0 = x, q->y0 = y, q->x1 = x + (int)(w[4] & 0xffff), q->y1 = y + (int)(w[4] >> 16);
-        } else if (len == 9 && (code & 0xfc) == 0x2c && w + 10 <= stop) {
-            int k;
-            q->x0 = q->y0 = 1 << 20, q->x1 = q->y1 = -(1 << 20);
-            for (k = 0; k < 4; ++k) {
-                int x = (short)(w[2 + 2 * k] & 0xffff), y = (short)(w[2 + 2 * k] >> 16);
-                q->x0 = x < q->x0 ? x : q->x0, q->y0 = y < q->y0 ? y : q->y0;
-                q->x1 = x > q->x1 ? x : q->x1, q->y1 = y > q->y1 ? y : q->y1;
-            }
-        } else {
-            w += 1 + len;
-            continue;
-        }
-        q->packet = w, q->item = -1;
-        q->rgb = full_rgb(w[1] & 0xffffff);
-        ++count;
         w += 1 + len;
     }
     return count;
@@ -337,20 +315,19 @@ static int site_empty(const void* first, const void* end)
 static u_long* packet_cursor(void) { return vs_scratch.nextPrim; }
 static void packet_cursor_set(u_long* p) { vs_scratch.nextPrim = p; }
 static int lua_anchor HUD_HOST;
-/* The parity mode's pieces that hold an edge of their own (d.edge): the packets [from, to) and the items' keys [item_from, item_to] of a
- * run of commands, and the anchor a range of them records (classic_packets). */
+/* The parity mode's pieces that hold an edge of their own (d.edge): the items' keys [item_from, item_to] of a run of commands, and the
+ * anchor a range of them records (classic_packets). */
 static struct {
-    const void *from, *to, *item_from, *item_to;
+    const void *item_from, *item_to;
     int anchor;
 } shadow_runs[16] HUD_HOST;
 static int shadow_run_count HUD_HOST;
-static int shadow_anchor(const unsigned* tag, void* user)
+static int shadow_anchor(const unsigned* key, void* user)
 {
     int i;
     (void)user;
     for (i = 0; i < shadow_run_count; ++i)
-        if (((const void*)tag >= shadow_runs[i].from && (const void*)tag < shadow_runs[i].to)
-            || (shadow_runs[i].item_from && (const void*)tag >= shadow_runs[i].item_from && (const void*)tag <= shadow_runs[i].item_to))
+        if (shadow_runs[i].item_from && (const void*)key >= shadow_runs[i].item_from && (const void*)key <= shadow_runs[i].item_to)
             return shadow_runs[i].anchor;
     return lua_anchor;
 }
@@ -417,26 +394,26 @@ static void* image_records[3] HUD_HOST; /* the images recorded this frame (pc_hu
 /* A kind's entries: the frames' 1 and 2, the text's 3 (vs_battle_printVariableWidthFontChar links at the box's
  * entry 3). Then the head of `icon` (vs_scratch.frontOt: the band's header, pc_info_box_emit, links there), when it is of
  * this range. */
-static int box_entries(int kind, const u_long* table, int id, const u_long* icon, const void* first, const void* end,
-    pc_classic_packet* out, int max)
+static void box_entries(int kind, const u_long* table, int id, const u_long* icon, const void* first, const void* end,
+    pc_classic_list* out)
 {
     pc_classic_walker walker = pc_classic_guest();
-    int n = 0, e, from = kind == PC_HUD_BOX_TEXT ? 3 : 1, to = kind == PC_HUD_BOX_TEXT ? 3 : 2;
+    int e, from = kind == PC_HUD_BOX_TEXT ? 3 : 1, to = kind == PC_HUD_BOX_TEXT ? 3 : 2;
     if (id < 0 || id > 7)
-        return 0;
+        return;
     for (e = from; e <= to; ++e)
-        n += pc_classic_walk(&walker, (const unsigned*)&table[id * 4 + e], first, end, out + n, max - n);
+        pc_classic_walk(&walker, (const unsigned*)&table[id * 4 + e], first, end, out);
     if (icon)
-        n += pc_classic_walk(&walker, (const unsigned*)icon, first, end, out + n, max - n);
-    return n;
+        pc_classic_walk(&walker, (const unsigned*)icon, first, end, out);
 }
 
 static void parity(int kind, int element_anchor)
 {
-    static pc_classic_packet lua[PC_CLASSIC_CAPTURE] __attribute__((section(".data.rood_host")));
+    static pc_classic_record records[PC_CLASSIC_CAPTURE] __attribute__((section(".bss.rood_host")));
+    pc_classic_list lua = pc_classic_list_of(records, PC_CLASSIC_CAPTURE);
     const pc_hud_classic_cmd* cmds;
     const char* why = "no Lua";
-    int count = pc_hud_classic_parity_draw ? pc_hud_classic_parity_draw(&cmds, &why) : -1, anchor, n = 0, i, j;
+    int count = pc_hud_classic_parity_draw ? pc_hud_classic_parity_draw(&cmds, &why) : -1, anchor, i, j;
     void* start = packet_cursor();
     int items = pc_frame_count();
     pc_classic_walker walker = pc_classic_guest();
@@ -473,24 +450,20 @@ static void parity(int kind, int element_anchor)
                 order[j] = order[j - 1], order[j - 1] = t;
             }
         for (i = 0; i < shadow_count; ++i)
-            n += pc_classic_walk(&walker, (const unsigned*)&shadows[order[i]].head, start, packet_cursor(), lua + n,
-                PC_CLASSIC_CAPTURE - n);
+            pc_classic_walk(&walker, (const unsigned*)&shadows[order[i]].head, start, packet_cursor(), &lua);
     }
     if (box_shadow_id >= 0) { /* (its own anchor: the walker's, as the game's capture) */
         pc_classic_walker box = pc_classic_guest();
         box.anchor = shadow_anchor;
         for (j = kind == PC_HUD_BOX_TEXT ? 3 : 1; j <= (kind == PC_HUD_BOX_TEXT ? 3 : 2); ++j)
-            n += pc_classic_walk(&box, (const unsigned*)&box_shadow[box_shadow_id * 4 + j], start,
-                packet_cursor(), lua + n, PC_CLASSIC_CAPTURE - n);
+            pc_classic_walk(&box, (const unsigned*)&box_shadow[box_shadow_id * 4 + j], start, packet_cursor(), &lua);
         if (kind == PC_HUD_TEXT_BAND)
-            n += pc_classic_walk(&box, (const unsigned*)&band_icon_shadow, start, packet_cursor(), lua + n,
-                PC_CLASSIC_CAPTURE - n);
+            pc_classic_walk(&box, (const unsigned*)&band_icon_shadow, start, packet_cursor(), &lua);
     }
     for (i = 7; menu_shadowed && i >= 0; --i) /* (a menu row's: the higher slot first) */
-        n += pc_classic_walk(&walker, (const unsigned*)&menu_shadow[i], start, packet_cursor(), lua + n,
-            PC_CLASSIC_CAPTURE - n);
-    n += pc_classic_walk_items(&walker, items, pc_frame_count(), lua + n, PC_CLASSIC_CAPTURE - n); /* (items alone) */
-    pc_classic_parity_compare(kind, lua, n, pc_vsync_count ? pc_vsync_count() : 0);
+        pc_classic_walk(&walker, (const unsigned*)&menu_shadow[i], start, packet_cursor(), &lua);
+    pc_classic_walk_items(&walker, items, pc_frame_count(), 0, &lua); /* (items alone) */
+    pc_classic_parity_compare(kind, &lua, pc_vsync_count ? pc_vsync_count() : 0);
     packet_cursor_set(start); /* (given back: nothing links to them) */
     pc_frame_rewind(items);
 }
@@ -1483,7 +1456,7 @@ static int publish_hud_moved(int kind, const void* key, int first, int end, floa
 extern int pc_hud_classic_native_present(int kind) __attribute__((weak));
 static int publish_native_ui(const pc_hud_fields* f, int first, int end);
 
-/* After a hook's statement, its fields read: the capture (RPC packets, the gate), the record, then the
+/* After a hook's statement, its fields read: the capture (RPC items, the gate), the record, then the
  * parity gate, the classic claim's draw (the game's packets suppressed) or the game's own drawing.
  * slots: the game's (bytes from vs_scratch.depthOt), drawing order sorted by the walk; enclosing: the
  * anchor a caller gives the range after the hook (the gauges' panel, 146C.c). Returns pc_hud_record's. */
@@ -1497,24 +1470,20 @@ static int classic_finish(int kind, pc_hud_fields* f, void* first, void* end, co
      * here was (or was packets, or nothing: the table is there), else a frame of items alone, drawn by their order. */
     emit_items = 1;
     emit_placed = items_end > items_first ? pc_frame_is_placed(items_first) : 1;
-    if (pc_classic_capturing()) { /* (RPC packets, the parity gate) */
-        static pc_classic_packet game[PC_CLASSIC_CAPTURE] __attribute__((section(".data.rood_host"))), scanned[PC_CLASSIC_CAPTURE] __attribute__((section(".data.rood_host")));
-        int count = 0;
+    if (pc_classic_capturing()) { /* (RPC items, the parity gate) */
+        static pc_classic_record records[PC_CLASSIC_CAPTURE] __attribute__((section(".bss.rood_host")));
+        pc_classic_list game = pc_classic_list_of(records, PC_CLASSIC_CAPTURE);
         if (!packets) {
             /* (items alone: nothing is linked into a table) */
         } else if (kind == PC_HUD_TEXT_FRAME || kind == PC_HUD_TEXT_BAND || kind == PC_HUD_BOX_TEXT) /* (the text boxes'
                                                                                                 * own table) */
-            count = box_entries(kind, vs_menu_activeTextBoxOrderingTable, f->box_id, kind == PC_HUD_TEXT_BAND ? vs_scratch.frontOt : NULL, first,
-                end, game, PC_CLASSIC_CAPTURE);
+            box_entries(kind, vs_menu_activeTextBoxOrderingTable, f->box_id, kind == PC_HUD_TEXT_BAND ? vs_scratch.frontOt : NULL, first,
+                end, &game);
         else
-            count = pc_classic_walk_slots(slots, nslots, kind == PC_HUD_ABILITY_ICONS, enclosing, first, end, game,
-                PC_CLASSIC_CAPTURE);
+            pc_classic_walk_slots(slots, nslots, kind == PC_HUD_ABILITY_ICONS, enclosing, first, end, &game);
         pc_classic_walker guest = pc_classic_guest();
-        int allocated = packets ? pc_classic_scan(&guest, first, end, scanned, PC_CLASSIC_CAPTURE) : 0;
-        count += pc_classic_walk_items(&guest, items_first, items_end, game + count, PC_CLASSIC_CAPTURE - count);
-        allocated += pc_classic_walk_items(&guest, items_first, items_end, scanned + allocated, PC_CLASSIC_CAPTURE - allocated);
-        pc_classic_capture_game(kind, game, count, pc_vsync_count ? pc_vsync_count() : 0, f->text);
-        pc_classic_capture_allocated(kind, allocated);
+        pc_classic_walk_items(&guest, items_first, items_end, 0, &game);
+        pc_classic_capture_game(kind, &game, pc_vsync_count ? pc_vsync_count() : 0, f->text);
     }
     amount = pc_hud_record(f);
     if (pc_classic_parity_on() && !amount) {
@@ -2724,13 +2693,10 @@ void pc_hud_element(int kind, void* record, int x, int y, void* first, void* end
         f.x = (float)x, f.y = (float)y;
         if (f.pool == 2) {
             /* its icon's word (vs_battle_drawValueLabelCaption's image: STR, INT, AGL, RISK, ...) */
-            u_int* w = q[0].packet;
-            const pc_item* icon = w ? NULL : pc_frame_item(q[0].item);
-            int tpage = w ? (int)(w[5] >> 16) : icon ? icon->mode : 0;
-            int u0 = w ? (int)(w[3] & 0xff) : icon ? icon->u[0] : 0, v0 = w ? (int)(w[3] >> 8 & 0xff) : icon ? icon->v[0] : 0;
-            int u1 = w ? (int)(w[9] & 0xff) : icon ? icon->u[3] : 0, v1 = w ? (int)(w[9] >> 8 & 0xff) : icon ? icon->v[3] : 0;
-            const char* word = pc_ui_text_label_at && (w ? (w[0] >> 24) == 9 : icon && icon->kind == PC_ITEM_POLY && icon->verts == 4)
-                ? pc_ui_text_label_at((tpage & 15) * 64, (tpage >> 4 & 1) * 256, u0, v0, u1 - 1, v1 - 1)
+            const pc_item* icon = pc_frame_item(q[0].item);
+            const int tpage = icon ? icon->mode : 0;
+            const char* word = pc_ui_text_label_at && icon && icon->kind == PC_ITEM_POLY && icon->verts == 4
+                ? pc_ui_text_label_at((tpage & 15) * 64, (tpage >> 4 & 1) * 256, icon->u[0], icon->v[0], icon->u[3] - 1, icon->v[3] - 1)
                 : NULL;
             f.bounce = (float)(f.sign > 0 ? -(p->frame >> 1) : p->frame >> 1); /* a drift */
             part(&f, q, 0, 1, word ? word : "");
@@ -2757,7 +2723,7 @@ void pc_hud_element(int kind, void* record, int x, int y, void* first, void* end
     }
     if (amount == 1) /* the modern look: the claim draws over the picture */
         for (i = 0; i < n; ++i)
-            q[i].packet ? (void)(q[i].packet[0] &= 0x00ffffff) : (void)pc_frame_suppress(q[i].item, q[i].item + 1);
+            pc_frame_suppress(q[i].item, q[i].item + 1);
 }
 
 int pc_hud_bridge_field(void) { return status_field(); }
@@ -3609,13 +3575,12 @@ static void emit_command_packets(const pc_hud_classic_cmd* c, u_long* ot, int ki
             break;
         }
 }
-/* Place a classic edge run. Shadow capture keeps the packet and item bounds until it has walked the shadow. */
-static void classic_edge_range(void* from, void* to, int items, int items_end, int marker, int edge, int shadowed)
+/* Place a classic edge run. Shadow capture keeps the item bounds until it has walked the shadow. */
+static void classic_edge_range(int items, int items_end, int marker, int edge, int shadowed)
 {
     pc_view_layer layer = classic_layer(edge);
-    if (shadowed) { /* (the parity mode: noted for the walk of the shadow, which reads each packet's anchor) */
+    if (shadowed) { /* (the parity mode: noted for the walk of the shadow, which reads each item's anchor) */
         if (shadow_run_count < 16) {
-            shadow_runs[shadow_run_count].from = from, shadow_runs[shadow_run_count].to = to;
             shadow_runs[shadow_run_count].item_from = items_end > items && pc_frame_item_key ? pc_frame_item_key(items) : NULL;
             shadow_runs[shadow_run_count].item_to = items_end > items && pc_frame_item_key ? pc_frame_item_key(items_end - 1) : NULL;
             shadow_runs[shadow_run_count++].anchor = pc_frame_layer_recorded(layer);
@@ -3637,11 +3602,9 @@ static void classic_packets(const pc_hud_classic_cmd* cmds, int n, int anchor, i
 }
 static void classic_packets_drawn(const pc_hud_classic_cmd* cmds, int n, int anchor, int kind, int shadowed)
 {
-    void* start = packet_cursor();
     int items_start = pc_frame_count();
     int marker_start = pc_frame_marker_count(), run_marker = marker_start;
     int i, run_edge = -1, run_items = 0;
-    void* run_start = start;
     restyle = !shadowed;
     if (!shadowed && pc_hud_classic_anchor && pc_hud_classic_anchor() >= 0)
         anchor = pc_hud_classic_anchor();
@@ -3655,15 +3618,15 @@ static void classic_packets_drawn(const pc_hud_classic_cmd* cmds, int n, int anc
         edge = c->edge == PC_HUD_ANCHOR_LEFT || c->edge == PC_HUD_ANCHOR_RIGHT ? c->edge : -1;
         if (edge != run_edge) {
             if (run_edge >= 0)
-                classic_edge_range(run_start, packet_cursor(), run_items, pc_frame_count(), run_marker, run_edge, shadowed);
-            run_edge = edge, run_start = packet_cursor(), run_items = pc_frame_count();
+                classic_edge_range(run_items, pc_frame_count(), run_marker, run_edge, shadowed);
+            run_edge = edge, run_items = pc_frame_count();
             run_marker = pc_frame_marker_count();
         }
         emit_depth = slot_offset(kind, c->layer) / 4;
         emit_command(c, slot_for(kind, c->layer), kind, shadowed);
     }
     if (run_edge >= 0)
-        classic_edge_range(run_start, packet_cursor(), run_items, pc_frame_count(), run_marker, run_edge, shadowed);
+        classic_edge_range(run_items, pc_frame_count(), run_marker, run_edge, shadowed);
     restyle = 1;
     emit_depth = 0; /* (a claim's scratch: the state proofs see none of it) */
     if (!shadowed && anchor != PC_HUD_ANCHOR_GAME) {
@@ -3684,26 +3647,26 @@ static void classic_packets_drawn(const pc_hud_classic_cmd* cmds, int n, int anc
 extern void pc_text_glyph(void* const* commands, int count, int glyph, int x, int y, int next_x, int advance)
     __attribute__((weak));
 extern void pc_draw_packet(void* data, int chain); /* boot_runtime.c */
-static int immediate_packets_drawn(const pc_hud_classic_cmd* cmds, int n, int kind, int draw, pc_classic_packet* out, int max);
-static int immediate_packets(const pc_hud_classic_cmd* cmds, int n, int kind, int draw, pc_classic_packet* out, int max)
+static void immediate_packets_drawn(const pc_hud_classic_cmd* cmds, int n, int kind, int draw, pc_classic_list* out);
+static void immediate_packets(const pc_hud_classic_cmd* cmds, int n, int kind, int draw, pc_classic_list* out)
 {
     pc_frame_text_host_begin(); /* (the host's, as classic_packets) */
-    const int count = immediate_packets_drawn(cmds, n, kind, draw, out, max);
+    immediate_packets_drawn(cmds, n, kind, draw, out);
     pc_frame_text_host_end();
-    return count;
 }
-static int immediate_packets_drawn(const pc_hud_classic_cmd* cmds, int n, int kind, int draw, pc_classic_packet* out, int max)
+static void immediate_packets_drawn(const pc_hud_classic_cmd* cmds, int n, int kind, int draw, pc_classic_list* out)
 {
     u_long head = 0;
     void* start = packet_cursor();
     const pc_hud_classic_cmd* glyph = NULL;
     pc_classic_walker walker = pc_classic_guest();
-    int count = 0, i;
+    int i;
     restyle = draw;
     packet_cursor_set((u_long*)pc_classic_immediate_arena()); /* (classic_parity.c's: not the game's) */
     for (i = 0; i < n; ++i) {
         const pc_hud_classic_cmd* c = &cmds[i];
         u_long *from, *to, *p;
+        int items;
         if (draw) /* (a screen's piece that holds a screen edge: d.anchor, as the commands that follow it) */
             pc_frame_hold_layer(c->edge == PC_HUD_ANCHOR_LEFT || c->edge == PC_HUD_ANCHOR_RIGHT
                     ? classic_layer(c->edge) : PC_LAYER_DEFAULT);
@@ -3716,15 +3679,15 @@ static int immediate_packets_drawn(const pc_hud_classic_cmd* cmds, int n, int ki
         }
         if (c->type == PC_HUD_CMD_IMAGE_STORE) {
             image_store(c);
-            if (count < max)
-                pc_classic_immediate_read_entry(&out[count++], c->x, c->y, c->w, c->h);
+            if (out)
+                pc_classic_read_record(out, c->x, c->y, c->w, c->h);
             continue;
         }
         if (c->type == PC_HUD_CMD_IMAGE_LOAD) {
             int x, y, w, h;
             const void* pixels = image_source(c, &x, &y, &w, &h);
-            if (count < max)
-                pc_classic_immediate_upload_entry(&out[count++], x, y, w, h, pixels);
+            if (out)
+                pc_classic_upload_record(out, x, y, w, h, pixels);
             if (draw && pixels && w > 0 && h > 0)
                 pc_vram_transfer(x, y, w, h, pixels);
             continue;
@@ -3734,8 +3697,8 @@ static int immediate_packets_drawn(const pc_hud_classic_cmd* cmds, int n, int ki
         if (primitive_command(c->type)) { /* only primitives: items, drawn at once in the order they were made */
             int first = -1, made = primitive_items(c, 1, &first);
             if (made > 0) {
-                if (count < max)
-                    count += pc_classic_walk_items(&walker, first, first + made, out + count, max - count);
+                if (out)
+                    pc_classic_walk_items(&walker, first, first + made, 0, out);
                 if (draw)
                     pc_frame_immediate_run(first);
                 else
@@ -3754,23 +3717,8 @@ static int immediate_packets_drawn(const pc_hud_classic_cmd* cmds, int n, int ki
             }
             if (made > 0)
                 glyph = NULL;
-            if (made > 0 && count < max) {
-                /* Keep the capture entry whole, as for other immediate tagged runs. */
-                pc_classic_packet* entry = &out[count];
-                memset(entry, 0, sizeof *entry);
-                entry->at = (unsigned short)count;
-                for (int index = first + made - 1; index >= first; --index) {
-                    unsigned words[3][16];
-                    int lengths[3], parts = classic_items_as_words(index, words, lengths);
-                    for (int part = 0; part < parts; ++part) {
-                        if (entry->words + lengths[part] >= PC_CLASSIC_PACKET_WORDS)
-                            break;
-                        memcpy(entry->w + entry->words, words[part], (size_t)lengths[part] * sizeof words[part][0]);
-                        entry->words += lengths[part];
-                    }
-                }
-                ++count;
-            }
+            if (made > 0 && out) /* (its items, as the game's draw at once is captured: pc_classic_immediate_items) */
+                pc_classic_walk_items(&walker, first, first + made, 0, out);
             if (draw && made > 0 && c->run->fade_on)
                 pc_screen_fade_immediate(first, c->run->fade_level, c->run->fade_white);
             if (draw)
@@ -3779,30 +3727,19 @@ static int immediate_packets_drawn(const pc_hud_classic_cmd* cmds, int n, int ki
                 pc_frame_rewind(first);
             continue;
         }
-        from = packet_cursor();
+        from = packet_cursor(), items = pc_frame_count();
         emit_command(c, &head, kind, !draw);
         to = packet_cursor();
-        for (p = from; p < to; p += 1 + (p[0] >> 24)) {
-            int words = (int)(p[0] >> 24);
-            if (!words)
-                continue;
-            if (count < max) {
-                pc_classic_packet* q = &out[count];
-                memset(q, 0, sizeof *q);
-                q->words = (unsigned char)(words < PC_CLASSIC_PACKET_WORDS ? words : PC_CLASSIC_PACKET_WORDS - 1);
-                q->at = (unsigned short)count;
-                memcpy(q->w, p + 1, sizeof q->w[0] * q->words);
-                ++count;
-            }
-            if (draw)
+        if (out)
+            pc_classic_walk_items(&walker, items, pc_frame_count(), 1, out);
+        for (p = from; draw && p < to; p += 1 + (p[0] >> 24))
+            if (p[0] >> 24)
                 pc_draw_packet(p, 0);
-        }
     }
     if (draw)
         pc_frame_hold_layer(PC_LAYER_DEFAULT);
     packet_cursor_set(start); /* (given back: nothing links to them) */
     restyle = 1;
-    return count;
 }
 
 /* The file menu: MENU7's on currentMenu 7 (the Data screen, the save list after Storage, the game over's LOAD), the
@@ -3817,7 +3754,7 @@ static int immediate_screen_of(int kind)
 }
 void pc_classic_immediate_begin(int kind)
 {
-    pc_classic_immediate_open(!pc_classic_parity_on() && immediate_screen_of(kind) && pc_hud_honoured(kind)
+    pc_classic_immediate_open(kind, !pc_classic_parity_on() && immediate_screen_of(kind) && pc_hud_honoured(kind)
         && pc_hud_classic_draw);
     if (kind == PC_HUD_MENUF_LOAD) /* (its pixels: the claim's d.image_load handles, in the parity mode too) */
         pc_classic_immediate_keep();
@@ -3825,10 +3762,9 @@ void pc_classic_immediate_begin(int kind)
 void pc_classic_immediate_site(int kind, void* record)
 {
     static pc_hud_fields menu_parts[5] HUD_HOST, elements[10] HUD_HOST, menuf_load HUD_HOST;
-    static pc_classic_packet lua[PC_CLASSIC_CAPTURE] __attribute__((section(".data.rood_host")));
-    const pc_classic_packet* game;
+    const pc_classic_list* game = pc_classic_immediate_close();
     pc_hud_fields* f;
-    int n = pc_classic_immediate_close(&game), amount;
+    int amount;
     if (!record || !immediate_screen_of(kind)
         || (kind != PC_HUD_FILE_MENU && kind != PC_HUD_FILE_ELEMENT && kind != PC_HUD_MENUF_LOAD)) {
         pc_classic_immediate_release(1);
@@ -3864,10 +3800,8 @@ void pc_classic_immediate_site(int kind, void* record)
     f->kind = kind;
     f->anchor = PC_HUD_ANCHOR_GAME;
     append(f->text, f->text + sizeof f->text, pc_classic_kind_name(kind));
-    if (pc_classic_capturing()) {
-        pc_classic_capture_game(kind, game, n, pc_vsync_count ? pc_vsync_count() : 0, f->text);
-        pc_classic_capture_allocated(kind, n);
-    }
+    if (pc_classic_capturing())
+        pc_classic_capture_game(kind, game, pc_vsync_count ? pc_vsync_count() : 0, f->text);
     amount = pc_hud_record(f);
     if (pc_classic_parity_on() && !amount) {
         const pc_hud_classic_cmd* cmds;
@@ -3876,9 +3810,12 @@ void pc_classic_immediate_site(int kind, void* record)
         pc_classic_immediate_release(1);
         if (count < 0)
             pc_classic_parity_skip(kind, why);
-        else
-            pc_classic_parity_compare(kind, lua, immediate_packets(cmds, count, kind, 0, lua, PC_CLASSIC_CAPTURE),
-                pc_vsync_count ? pc_vsync_count() : 0);
+        else {
+            static pc_classic_record records[PC_CLASSIC_CAPTURE] __attribute__((section(".bss.rood_host")));
+            pc_classic_list lua = pc_classic_list_of(records, PC_CLASSIC_CAPTURE);
+            immediate_packets(cmds, count, kind, 0, &lua);
+            pc_classic_parity_compare(kind, &lua, pc_vsync_count ? pc_vsync_count() : 0);
+        }
         return;
     }
     if (amount == 2 && pc_classic_immediate_held()) {
@@ -3886,7 +3823,7 @@ void pc_classic_immediate_site(int kind, void* record)
         int count = pc_hud_classic_draw ? pc_hud_classic_draw(&cmds) : -1;
         if (count >= 0) {
             pc_classic_immediate_release(0); /* (the game's held back: dropped) */
-            immediate_packets(cmds, count, kind, 1, lua, 0); /* (nothing kept: this unit's statics are state) */
+            immediate_packets(cmds, count, kind, 1, NULL);
             return;
         }
     }
@@ -3899,17 +3836,17 @@ void pc_classic_immediate_site(int kind, void* record)
  * nothing of the game's is suppressed. Only where the table is the scene's (vs_scratch.depthOt below its top),
  * and not in a photo's render. */
 extern int pc_photo_rendering __attribute__((weak));
-static unsigned long long panel_first HUD_HOST, panel_last HUD_HOST; /* the last frame's panel packets, RPC packets {kind panels} */
-void pc_hud_panel_range(unsigned long long* first, unsigned long long* last)
+static int panel_first HUD_HOST, panel_end HUD_HOST; /* the last frame's panel items, RPC items {kind panels} */
+void pc_hud_panel_range(int* first, int* end)
 {
-    *first = panel_first, *last = panel_last;
+    *first = panel_first, *end = panel_end;
 }
 void pc_hud_panels_classic(void* otag)
 {
     const pc_hud_classic_cmd* cmds;
     int cursor = 0, anchor, count;
     unsigned long scene = (unsigned long)vs_scratch.depthOt, top = (unsigned long)otag;
-    void* start = packet_cursor();
+    const int start = pc_frame_count();
     if (!pc_hud_classic_panel || (&pc_photo_rendering && pc_photo_rendering))
         return;
     if (!(scene <= top && top - scene < 0x4000u))
@@ -3920,9 +3857,5 @@ void pc_hud_panels_classic(void* otag)
             classic_packets(cmds, count, anchor, PC_HUD_STATUS, 0);
             emit_items = emit_placed = 0;
         }
-    panel_first = panel_last = 0;
-    if (packet_cursor() != start) {
-        panel_first = (__UINTPTR_TYPE__)start;
-        panel_last = (__UINTPTR_TYPE__)packet_cursor();
-    }
+    panel_first = start, panel_end = pc_frame_count();
 }

@@ -984,11 +984,6 @@ static int texel4(pc_tex_view view, int page_x, int page_y, int u, int v)
     return (int)pc_tex_layer(view, pc_tex_tpage4(page_x, page_y))[(v & 255) * 256 + (u & 255)];
 }
 
-unsigned pc_ui_text_glyph_at(unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1)
-{
-    glyph_info g;
-    return identify(tpage, clut, u0, v0, u1, v1, &g) && !g.picture ? g.codepoint : 0;
-}
 unsigned pc_ui_text_glyph_style_at(unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1, int* style)
 {
     glyph_info g;

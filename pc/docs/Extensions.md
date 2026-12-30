@@ -364,7 +364,7 @@ drawing is the claims'.
 | `d.anchor(where)` | where the draw's commands sit in 16:9: `"left"`, `"right"`, `"centre"`, `"element"` (its own, the default), `"game"` (classic only: placed as the game's own 2D is, no anchor of its own: widescreen's edge extension and cover guesses as for the game's packets; the text boxes' frames and band use it so 16:9 looks as today), `"screen"` (a panel's: the picture's square pixels, 240 high; not in the classic flavour); in the classic flavour the range is placed exactly (`PC_ANCHOR_EXACT`: no edge extension, cover or side-paint guesses) |
 | `d.opacity(v \| nil)` (classic flavour) | the commands that follow are drawn at opacity `v` (0..1) over what is behind them (a fade: the field dimmed by a black `d.rect`, a picture coming in), not the PS1's half blend (`d.sprite`'s alpha); nil or 1: as they are. Drawn on the hardware renderers (2D at an opacity, setting `opacity_2d`); rood.classic's `menu_background` uses it for menu_fade plain |
 | `d.fade(y0, a0, y1, a1 \| nil)` (classic flavour) | the commands that follow draw at an opacity (0..1) that runs from `a0` at screen line `y0` to `a1` at line `y1` (clamped beyond them): the edge of a window a row slides across (the game's own list-end fade is this); nil: whole. Hardware renderers only |
-| `rood.draw.panel(fn \| nil[, {classic = true}])` | the plugin's own layer over the picture (one a plugin; nil removes it): `fn(d, view)` every presented frame, in the modern pass whatever the look, after the HUD and the menus, whatever `rood.ui.hide` hides; `view`: `width` (240 times the picture's aspect), `height` 240, `aspect`, `look` (`classic`, `modern`), `flavour` (`modern`, or `classic`: below), `dt`. Coordinates are the picture's square pixels from its top-left (`d.anchor("screen")`, its default); the classic-only primitives raise. Never in a photo (captured before the overlay). A draw over its budget is drawn again next frame; one that raises an error stops it until the plugin sets it again or reloads (a shipped plugin's: for `plugin_fault_cooldown` seconds). While one is set its commands replace the HUD's in RPC `hud {stats}`'s last frame. **`{classic = true}`: the panel in the classic look is drawn by the game's own frame, with the classic primitives** (`view.flavour == "classic"`: `d.window`, `d.sprite`, `d.cursor`, `d.text_raw`, `d.glyph`'s button sprites, the game's fonts; below), and not in the modern pass; with the modern look on it is the modern pass's as before. Not a claim (nothing of the game's is suppressed; no packet parity); the game's 320 x 240 pixels (`view.width` 240 times the aspect: more in 16:9), placed from the left edge exactly (`d.anchor("left" \| "right" \| "centre")`, `"screen"` raises; the commands link where the menus' windows do, over the HUD, under nothing). It is drawn with the game's frame (30 Hz, `dt` the last presented frame's) and only where the game draws the field's ordering table (the field, battle, the original menus; not the title or a movie), never in a photo (its packets lie in the hidden game 2D layer). RPC `hud {stats}`: `panel_last` (its first 16 commands), `panel_packet_bytes` (how much its packets in the last frame hold; RPC `packets {kind = "panels"}` walks them) |
+| `rood.draw.panel(fn \| nil[, {classic = true}])` | the plugin's own layer over the picture (one a plugin; nil removes it): `fn(d, view)` every presented frame, in the modern pass whatever the look, after the HUD and the menus, whatever `rood.ui.hide` hides; `view`: `width` (240 times the picture's aspect), `height` 240, `aspect`, `look` (`classic`, `modern`), `flavour` (`modern`, or `classic`: below), `dt`. Coordinates are the picture's square pixels from its top-left (`d.anchor("screen")`, its default); the classic-only primitives raise. Never in a photo (captured before the overlay). A draw over its budget is drawn again next frame; one that raises an error stops it until the plugin sets it again or reloads (a shipped plugin's: for `plugin_fault_cooldown` seconds). While one is set its commands replace the HUD's in RPC `hud {stats}`'s last frame. **`{classic = true}`: the panel in the classic look is drawn by the game's own frame, with the classic primitives** (`view.flavour == "classic"`: `d.window`, `d.sprite`, `d.cursor`, `d.text_raw`, `d.glyph`'s button sprites, the game's fonts; below), and not in the modern pass; with the modern look on it is the modern pass's as before. Not a claim (nothing of the game's is suppressed; no packet parity); the game's 320 x 240 pixels (`view.width` 240 times the aspect: more in 16:9), placed from the left edge exactly (`d.anchor("left" \| "right" \| "centre")`, `"screen"` raises; the commands link where the menus' windows do, over the HUD, under nothing). It is drawn with the game's frame (30 Hz, `dt` the last presented frame's) and only where the game draws the field's ordering table (the field, battle, the original menus; not the title or a movie), never in a photo (its packets lie in the hidden game 2D layer). RPC `hud {stats}`: `panel_last` (its first 16 commands), `panel_items` (how many draw items it made in the last frame; RPC `items {kind = "panels"}` walks them) |
 | `rood.dev.show(kind, {...})` | dev mode only (`ROOD_RPC` set or `ROOD_DEV=1`): in the field the game's own spawner (status: `timing`, `variant`; chain: `count`; buff: `slot`, `stat`, `value`, `sign`; damage on Ashley: `value`, `heal` or `sign`, `pool`, `stat`; travel: the prompt without a Circle of Magic; name_window: `index` (184), `message` (11), the game's own `vs_battle_displaySceneMessage`), held at `age` (10) until `rood.dev.clear([kind])` (`hold = false`: it plays out; a name window closes after 120 vsyncs); elsewhere a synthetic element (the name window's `text`) only modern claims draw. `rood.dev.list()` (with `drawn`, `suppressed`) |
 | `rood.dev.bench.save(name)`, `list()`, `load(name)`, `current()` | the gallery (below) |
 
@@ -799,24 +799,22 @@ which keep the same fixes). Settings: `hud_classic_status`,
 
 **The parity gate** (`pc/src/classic/classic_parity.c`; plan §3). The
 hooks (`PC_CLASSIC`, `pc/src/classic/classic_hook.h`; `PC_HUD` is one)
-capture the packets of their range in ordering-table order from their
-slots, each kept as its words without the link and its widescreen anchor.
-With the parity mode on (`ROOD_CLASSIC_PARITY=1` or RPC `classic
-{parity: true}`; dev mode only) the game draws and the classic claim of
-the same element draws into a shadow slot (packets after the game's,
-never linked, given back); both are compared packet for packet: code,
-colours, vertices, texels, CLUT and page, sizes, draw modes, anchor. Text
-needs nothing more: a glyph sprite's texels and CLUT are its code, and
-ui_text restyles at raster time, after the gate. What the GPU never reads is
-not compared: a raw-textured primitive's colour and a textured polygon's
-pads after its last two texel pairs (the game's hand-built quads leave
-them as the buffer held them).
+capture the draw items of their range in the order they are drawn, each as
+its records (`classic_records.h`: a record per primitive, with named fields
+and the widescreen anchor). With the parity mode on
+(`ROOD_CLASSIC_PARITY=1` or RPC `classic {parity: true}`; dev mode only) the
+game draws and the classic claim of the same element draws into a shadow
+slot (items after the game's, never drawn, given back); both are compared
+record for record: kind, flags, colours, vertices, texels, palette and page,
+sizes, draw modes, anchor (read where the frame ends, once the game has
+placed its items). Text needs nothing more: a glyph sprite's texels and CLUT
+are its code, and ui_text restyles at raster time, after the gate. What is
+never drawn is not compared: a raw-textured primitive's colour.
 
 **Immediate draws** (`PC_CLASSIC_IMMEDIATE`, classic_hook.h; the recorder in classic_parity.c, the site in
 hud_bridge.c). Some screens draw at once (`DrawPrim`, `LoadImage`) instead of through the ordering table: MENU7's
-file menu, MENUF's uploads. Their range records, in order, every packet the statement draws (its words, as an ordering-table
-packet's) and every VRAM transfer (an upload as GP0's copy command with its rectangle and a hash of its pixels, a
-read with its rectangle); that list is the kind's capture, compared as packets are. While a classic claim on the
+file menu, MENUF's uploads. Their range records, in order, every item the statement draws and every VRAM transfer (an
+upload with its rectangle and a hash of its pixels, a read with its rectangle); that list is the kind's capture. While a classic claim on the
 kind is honoured the recorder holds the game's draws and uploads back (reads are done: the game reads them); at the
 range's end the claim draws at once in their place, or, with no claim (or a draw that fails), the held ones are
 done after all, in their order. In the parity mode nothing is held: the game draws, the claim's draw is made into
@@ -825,8 +823,8 @@ record then gives each upload a handle (and its size) that `d.image_load` takes 
 
 | RPC | |
 |---|---|
-| `packets {kind}` | a site's last capture (`status`, `chain`, `buff`, `damage`, `gauges`, `figure`, `status_icons`, `battle_mode`, `ability_icons`, `actor_word`, `timer`, `emote`, `text_frame`, `text_band`, `box_text`, `image`, `target_row`, `target_line`, `target_marker`, `menu_background`, `menu_command`, `menu_row`, `menu_cursor`, `menu_tabs`, `option_value`, `items_category`, `items_status_button`, `equip_stats`, `dp_pp_bars`, `gem_slots`, `stat_page`, `ok_mark`, `storage_buttons`, `storage_counts`, `loot_capacities`, `discard_count`, `rename_grid`, `rename_box`, `file_menu`, `file_element`, `menuf`, `menuf_load`, `map_rooms`, `status_panel`; `panels`: the classic panels' packets of the last frame, `rood.draw.panel {classic = true}`), normalised: each packet's words, kind, vertices, texels, CLUT, page, colour, the glyph it shows; in the parity mode the Lua draw's beside it. Sites capture from the first call |
-| `classic {parity, reset}` | per kind: frames compared, matched, mismatched (by field), skipped (why), the first difference with both packets |
+| `items {kind}` | a site's last capture (`status`, `chain`, `buff`, `damage`, `gauges`, `figure`, `status_icons`, `battle_mode`, `ability_icons`, `actor_word`, `timer`, `emote`, `text_frame`, `text_band`, `box_text`, `image`, `target_row`, `target_line`, `target_marker`, `menu_background`, `menu_command`, `menu_row`, `menu_cursor`, `menu_tabs`, `option_value`, `items_category`, `items_status_button`, `equip_stats`, `dp_pp_bars`, `gem_slots`, `stat_page`, `ok_mark`, `storage_buttons`, `storage_counts`, `loot_capacities`, `discard_count`, `rename_grid`, `rename_box`, `file_menu`, `file_element`, `menuf`, `menuf_load`, `map_rooms`, `status_panel`; `panels`: the classic panels' items of the last frame, `rood.draw.panel {classic = true}`), as records (`classic_records.h`): each one's kind, flags, vertices, texels, palette, page, colours, size, a draw mode's or window's value, its anchor; in the parity mode the Lua draw's beside it. Sites capture from the first call |
+| `classic {parity, reset}` | per kind: frames compared, matched, mismatched (by field), skipped (why), the first difference with both records |
 | `menuf {submenu, boss}` | tests: MAINMENU's screen 15 (MENUF) opened as BATTLE opens it after a fight, `vs_main_stateFlags.menuFSubmenu` set to `submenu` (0 the congratulations, 1 / 2 the time attack's start / end, 3 the heal bonus: nothing drawn, 4 / 5 / 6 the cube puzzle's start / end / quit) and, given, `timeAttackBoss` to `boss` (the course, 0..6); only in the field with Ashley free to act; `{opened}` |
 
 `pc/tests/classic_parity.py` (run.py `classic_parity`, the null renderer;
@@ -1980,7 +1978,8 @@ rood_repl.py --json -s hud -e 'repl.reload()'                     # or save main
   last the gallery (save, list, the moment changed, load: the restarted
   process holds the word again; a stale entry refused).
 - `ctest classic_parity_probe`: the parity gate's walker and comparison on
-  synthetic packets (the round trip, each field named, the scan, the
+  synthetic items (each kind of difference found and named by its field
+  through the whole gate, records kept past their items, a claim's hold, the
   emit-only suppression, the dump).
 - `pc/tests/run.py classic_parity` (null renderer): the gate (above), as
   three suites, one per game the run makes, that can run at the same time:
