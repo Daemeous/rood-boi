@@ -96,7 +96,7 @@
     X(sfx_file, 80, plain, "a sound effect file") \
     X(shp_file, 81, plain, "a model file (.SHP)") \
     X(sound_file, 82, plain, "a sound file") \
-    X(spmcimg_file, 83, pointers, "SPMCIMG.BIN (its text table is set to point into it)") \
+    X(spmcimg_file, 83, plain, "SPMCIMG.BIN (a static points into it, _textTable: the file itself holds offsets)") \
     X(studio_file, 84, plain, "a file the studio loads") \
     X(temporary_pass, 85, plain, "the temporary heap pass's block") \
     X(text_image, 86, plain, "an immediate text image") \

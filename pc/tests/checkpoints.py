@@ -362,9 +362,16 @@ def validate(name, card=None, work=None, log=print, kinds=None):
     else:
         report.append(f"  frames identical from vsync +{first_image + 1} of the {WARMUP}-vsync warm-up on; "
                       f"game state identical at the checkpoint and the {FRAMES} vsyncs after it")
+    # A run whose own allocations failed (the graphics card out of memory: rood_rpc.gpu_memory_check) proves nothing
+    # either way: no state goes into the cache, and no verdict, so the next run validates it again.
+    gpu = [m for m in (rood_rpc.gpu_memory_check(work / f) for f in ("boot.log", "resume.log")) if m]
+    report += gpu
     good = (rewind_matches and not after and not lines and first_image is not None
-            and first_image <= WARMUP - 1)
-    if good:
+            and first_image <= WARMUP - 1 and not gpu)
+    if gpu:
+        part.unlink(missing_ok=True)
+        ok.unlink(missing_ok=True)
+    elif good:
         os.replace(part, snap)
         ok.write_text(json.dumps({"vsync": at, "warmup": WARMUP, "frames": FRAMES, "resume_kind": kind,
                                   "first_identical_frame": first_image, "harness": harness_key()}) + "\n")

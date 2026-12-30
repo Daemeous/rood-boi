@@ -464,9 +464,40 @@ def listening(path):
 
 _direct_failures = []
 
+# A failed Vulkan allocation (vk_core.c's check of vkAllocateMemory: -2, the graphics card out of memory) leaves drawing
+# undone, so nothing the game showed or kept is a result: a test game whose own log holds one fails its script, never a
+# skip, retry or pass. A resumed game prints the log of the run that made its state before SAVED_LOG_END (snapshot.c):
+# what is above that line is the other run's. run.py looks at every log under a suite's output directory the same way,
+# for the games a suite starts without Game.
+GPU_MEMORY_LINE = "[vk] vkAllocateMemory failed"
+SAVED_LOG_END = "[snapshot] (end of the saved log)"
+_gpu_memory_failures = []
+
+
+def gpu_memory_failures(text):
+    """The failed Vulkan allocations a game's log holds of its own (after the last saved log it printed)."""
+    lines = text.splitlines()
+    end = max((i for i, line in enumerate(lines) if line.startswith(SAVED_LOG_END)), default=-1)
+    return sum(GPU_MEMORY_LINE in line for line in lines[end + 1:])
+
+
+def gpu_memory_message(count, log):
+    return f"FAIL: the graphics card ran out of memory: {count} failed Vulkan allocations (vkAllocateMemory) in {log}"
+
+
+def gpu_memory_check(log):
+    """The failure message for the game log `log` (none when it holds no allocation failure of its own, or is gone)."""
+    try:
+        count = gpu_memory_failures(pathlib.Path(log).read_text(errors="replace"))
+    except (OSError, TypeError):
+        return None
+    return gpu_memory_message(count, log) if count else None
+
 
 def _exit_on_direct_hooks():
-    if _direct_failures:
+    for message in _gpu_memory_failures:  # (the script's last lines: run.py's summary is the last FAIL line)
+        print(message)
+    if _direct_failures or _gpu_memory_failures:
         sys.stdout.flush()
         os._exit(1)
 
@@ -678,6 +709,10 @@ class Game:
             p.terminate()
         if self.processes and not is_tcp(self.path) and os.path.exists(self.path):
             os.unlink(self.path)  # launched here: the game leaves its socket behind
+        message = gpu_memory_check(self.log) if self.processes and self.log else None
+        if message and message not in _gpu_memory_failures:
+            print(message, flush=True)
+            _gpu_memory_failures.append(message)
 
     def exit_status(self):
         """How the game process ended, for the error of a closed connection: its exit code, or the signal that

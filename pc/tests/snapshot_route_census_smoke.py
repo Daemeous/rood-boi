@@ -34,7 +34,10 @@ and stack where the system places them (as every boot: a value near one is nothi
   an item taken, at every vsync;
 - bestiary: Score's Encyclopaedia with card_fixtures' maxed score, a foe's page (MENU9: MON.BIN), at every vsync;
 - manual: the Quick Manual, a topic's page (MENUE: its help text and pictures), at every vsync;
-- workshop: Setup in a workshop (classic_parity's: MENUC's commands and the item text), at every vsync.
+- workshop: Setup in a workshop (classic_parity's: MENUC's commands and the item text), at every vsync;
+- two_part: a two-part enemy's fight (its block of kind two_part_actor: its actor, its model and its second part's,
+  snapshot_two_part_smoke's): a Ghost and a Wraith spawned in the save room (RPC spawn_enemy) through their fights and the
+  Ghost's death, then The Paling's pair in zone 27 room 1, every N vsyncs.
 
 A census that lists a word, or refuses the state (a link that does not encode: the refusal names it), fails. So does
 a leg with a field outside the field wait (RPC snapshot kind's count: no state is taken there, C9 and D4).
@@ -70,6 +73,7 @@ from ui_ashley_smoke import continue_game  # noqa: E402
 from snapshot_pointer_lint import heap_kinds_table  # noqa: E402
 import skip_charging_smoke as casting  # noqa: E402
 import etm_load_fail_smoke as etm  # noqa: E402
+import snapshot_two_part_smoke as two  # noqa: E402
 
 
 
@@ -440,13 +444,37 @@ def workshop(card, tally, log):
         game.close()
 
 
+def two_part(card, tally, every, log):
+    game = checkpoints.launch_at("save_room", card=card, fast=True, log=log)
+    try:
+        game.call("spawn_enemy", action="status")
+        for entry, name in ((two.GHOST, "Ghost"), (two.WRAITH, "Wraith")):
+            slot = two.spawn(game, entry)
+            for _ in range(300 // every):
+                game.run(every)
+                tally.take(game, f"the {name}'s fight, vsync {game.status()['vsync']}")
+            game.store(f"vs_battle_actors[{slot}]->stats->currentHP", 0)
+            for _ in range(300 // every):
+                game.run(every)
+                tally.take(game, f"the {name}'s death, vsync {game.status()['vsync']}")
+                if not game.value(f"vs_battle_actors[{slot}]"):
+                    break
+        two.paling(game)
+        for _ in range(300 // every):
+            game.run(every)
+            tally.take(game, f"The Paling's room, vsync {game.status()['vsync']}")
+        tally.fields(game, "two_part")
+    finally:
+        game.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", type=pathlib.Path, default=default_save())
     parser.add_argument("--every", type=int, default=10, help="vsyncs between two of the route's censuses")
     parser.add_argument("--burners", type=int, default=0)
     parser.add_argument("--only", default="route,game_over,file_menu,title_load,sphere,intro_movie,ending,soft_reset,door_load,"
-                                           "casts,map,loot,bestiary,manual,workshop")
+                                           "casts,map,loot,bestiary,manual,workshop,two_part")
     parser.add_argument("--limit", type=int, default=400, help="words listed per census")
     args = parser.parse_args()
     if not args.card.exists():
@@ -491,6 +519,8 @@ def main():
             for leg, run_leg in (("loot", loot_menu), ("bestiary", bestiary), ("manual", manual), ("workshop", workshop)):
                 if leg in legs:
                     run_leg(card, tally, rood_rpc.OUT / f"{leg}_census.log")
+            if "two_part" in legs:
+                two_part(card, tally, args.every, rood_rpc.OUT / "two_part_census.log")
     finally:
         for b in burners:
             b.kill()

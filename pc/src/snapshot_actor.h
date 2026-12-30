@@ -17,6 +17,7 @@ typedef struct {
     size_t shape_bytes;
     size_t animation[SNAPSHOT_ACTOR_ANIMATION_LINKS];
     size_t allegiance;
+    size_t second_part; /* in a two-part enemy's block (kind two_part_actor): its second part's object, a model */
 } snapshot_actor_layout;
 
 typedef struct {
@@ -156,6 +157,15 @@ static inline int snapshot_actor_links(char* arena, const char* free_root, char*
                 return 0;
         }
         if (!snapshot_actor_model(arena, free_root, units, base, actor, actors[i], layout, encode))
+            return 0;
+        /* A two-part enemy's block (vs_actors_spawnRoomEnemy) holds, where another enemy's weapon records are, its second
+         * part's object: a model like the actor's own (its shape, sequences and pose scripts). */
+        unsigned kind;
+        memcpy(&kind, actor - VS_HEAP_UNIT + offsetof(vs_main_HeapHeader, kind), sizeof kind);
+        if (kind == VS_HEAP_KIND_two_part_actor &&
+            (actors[i].bytes < layout.second_part ||
+                !snapshot_actor_model_data(arena, free_root, units, base, actor + layout.second_part,
+                    actors[i].bytes - layout.second_part, layout, 1, encode)))
             return 0;
         const size_t inline_links[] = { layout.stats, layout.equipment[0], layout.equipment[1] };
         for (size_t j = 0; j < sizeof inline_links / sizeof *inline_links; j++)

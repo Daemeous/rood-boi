@@ -35,6 +35,9 @@ import snapshot_diff  # noqa: E402
 
 
 def name(symbols, word, bias=0):
+    if word["region"] == "heap" and "kind" in word:  # (a heap word: its block's kind, the word's offset in it, its site)
+        site = f", made at {symbols.code_name(word['site'] - bias)}" if word.get("site") else ""
+        return f"heap {word['kind']}+{word['in_block']:#x} (value {word['to_at']:#x}{site})"
     if word["region"] in ("heap", "port"):  # (heap objects have no names here: the region)
         return word["region"]
     return symbols.name(word["at"] - bias)

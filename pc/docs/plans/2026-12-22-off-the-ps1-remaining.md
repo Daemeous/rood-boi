@@ -398,6 +398,12 @@ bytes but these, still unproven: opmcimg_file (MENU7's card picture), rpc_hold (
 studio_file (the model studio), text_image (a battle text box drawn to an image) and tiled_background_file. S3 sends
 the kinds that hold pointers through their codecs, matched by kind.
 
+**Failing, parked (2026-12-29): the aseprite suite.** The materials tooling is parked, and its suite fails two checks.
+First, the swatches are not all distinct colours: game_iron (102, 111, 153) and actor_plate_cast (69, 90, 100) are
+near-gray, and actor_plate_polished and game_hagane differ by 26 where the check asks for more than 40. These presets
+came in 82a3d5c7a and 0af372570. Second, the real-Aseprite round trip loses swatches 6, 42 and 107, probably for the
+same reason. Fixing it means choosing new swatch colours for those presets; that waits for the tooling's return.
+
 **C5 plan (T20): latency first, then the read after the wait, the dead paths, the names.** Read 2026-12-27 from main 9842720c1.
 - Where input goes today. The window thread pumps SDL (host_thread.c, SDL_WaitEventTimeout) into a queue. Each field the game thread runs,
   in order (snapshot.c pc_snapshot_run_fields): `pc_window_poll_events` (drains the queue: keyboard bits, focus, the overlay;

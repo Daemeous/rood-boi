@@ -45,6 +45,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import checkpoints  # noqa: E402
 import snapshot_diff  # noqa: E402
+import rood_rpc  # noqa: E402
 from test_saves import default_save  # noqa: E402
 from rood_rpc import OUT  # noqa: E402
 
@@ -97,10 +98,12 @@ def main():
                 print(f"{'ok:  ' if known == 'ok' else 'FAIL:'} {name}: validated for this build already "
                       f"({(ok if known == 'ok' else bad).name}; --again validates it again)")
                 return name, known == "ok"
+            gpu = len(rood_rpc._gpu_memory_failures)  # (a game of this check that ran out of graphics memory: no verdict)
             try:
                 made, report = checkpoints.validate(name, card if needs_card else None, kinds=kinds)
             except Exception as e:
-                bad.write_text(f"harness {checkpoints.harness_key()}\n{name}: {e}\n")
+                if len(rood_rpc._gpu_memory_failures) == gpu:
+                    bad.write_text(f"harness {checkpoints.harness_key()}\n{name}: {e}\n")
                 made, report = None, [f"{name}: {e}"]
                 print(report[0])
         print(("ok:   " if made else "FAIL: ") + f"{name} resumes exactly" + ("" if made else " (its tests boot)"))

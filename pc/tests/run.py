@@ -355,6 +355,10 @@ def suites(args, mode="egl"):
               note="64-bit: a state saved while a static holds a heap block for a few vsyncs (the move into and out of first "
                    "person, a chest's loot, the loot menu after a fight in classic and modern UI, a training spawn, an "
                    "orbiting boss) resumes with the heap elsewhere, equal to the uninterrupted game"),
+        Suite("snapshot_two_part_smoke", [PY, str(TESTS / "snapshot_two_part_smoke.py")], 900,
+              note="64-bit: a state saved in a fight with a two-part enemy (a Ghost's, a Wraith's, the Ghost's attack and its "
+                   "death, The Paling's pair) resumes with the heap elsewhere and plays on equal to the uninterrupted game, both "
+                   "parts moving, and loads in a running game the same"),
         Suite("capture_pure_smoke", [PY, str(TESTS / "capture_pure_smoke.py")], 300,
               note="a screenshot does not change the game: the state hash before equals the hash after, and the game run on from a mark "
                    "equals with or without one"),
@@ -462,6 +466,12 @@ def suites(args, mode="egl"):
         Suite("verify_args_test", [PY, str(TESTS / "verify_args_test.py")], 60, binary=None,
               sources=[ROOT / "pc/tools/verify.sh"],
               note="verify.sh: its lanes' steps, changed revisions stay separate from null suite patterns"),
+        Suite("gpu_memory_check_test", [PY, str(TESTS / "gpu_memory_check_test.py")], 60, binary=None, gpu=False,
+              note="a test game's own failed Vulkan allocation (the graphics card out of memory) fails its suite with a last "
+                   "line saying so (rood_rpc's check, run.py's look at every log of a suite); a resumed game's saved log is "
+                   "not its own"),
+        Suite("run_outcome_test", [PY, str(TESTS / "run_outcome_test.py")], 60, binary=None, gpu=False,
+              note="run.py: a skip is counted and named, and a named suite's skip fails the run"),
         Suite("affected_test", [PY, str(TESTS / "affected_test.py")], 120, binary=None,
               sources=[TESTS / "affected.toml"],
               note="--changed: tracked files only, tool folders ignored, no full-suite fallback, the quick "
@@ -1998,7 +2008,7 @@ CHECKPOINT_SUITES = {
     "light_actors_smoke", "fixture_lighting_smoke", "sky_smoke", "game_sky_smoke", "sky_native_smoke", "weather_native_smoke", "prims_native_smoke", "effects_world_smoke", "effects_world_attached_smoke", "effects_stage_native_smoke", "effects_particles_native_smoke", "actor_action_smoke", "effects_native_census_smoke", "weather_box_smoke", "bubbles_native_smoke", "glow_stability_smoke", "lighting_presets_smoke",
     "gi_lag_smoke", "texture_animation_smoke", "save_menu_smoke", "screen_owner_smoke", "scanline_sides_smoke", "ui_text_snap_smoke", "menu_open_scale_smoke", "menu_open_slide_smoke", "camera_stick_close_smoke", "camera_stick_sphere_smoke", "camera_stick_action_smoke", "action_camera_smoke", "outside_map_smoke", "camera_return_smoke", "fps_camera_smoke", "file_flash_smoke", "effect_opcode_smoke", "narrowed_2d_smoke", "range_disk_smoke", "weapon_slots_smoke", "ui_menus_smoke",
     "end_screen_font_smoke", "ui_lines_smoke", "wire_sphere_smoke", "menu_tint_classic_smoke", "ui_text_smoke", "ui_text_columns_smoke", "ui_text_info_align_smoke", "ui_text_pictograph_smoke", "ui_text_body_colour_smoke", "ui_text_stroke_match_smoke", "menu_list_end_fade_smoke", "menu_row_align_smoke", "info_box_smoke", "menu_edges_smoke", "menu_edges_screens_smoke", "menu_edges_tour_smoke", "button_prompts_smoke", "button_roles_symbols_smoke", "coplanar_order_smoke", "actor_room_order_smoke", "atmosphere_smoke", "baked_lighting_defaults_smoke",
-    "void_fog_smoke", "snapshot_census_smoke", "snapshot_route_census_smoke", "snapshot_heap_restart_smoke", "snapshot_stale_links_smoke",
+    "void_fog_smoke", "snapshot_census_smoke", "snapshot_route_census_smoke", "snapshot_heap_restart_smoke", "snapshot_stale_links_smoke", "snapshot_two_part_smoke",
     "fog_sim_smoke", "fog_volume_smoke", "particles_smoke", "save_point_glow_smoke", "emissive_smoke", "emissive_colour_map_smoke", "ui_ashley_smoke", "ui_ashley_stability_smoke",
     "ui_equip_smoke",
     "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "quick_sort_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "post_smoke", "tonemap_ratio_smoke", "dof_smoke", "dof_subject_smoke", "dof_face_smoke", "dof_range_smoke", "dof_handover_smoke", "occlusion_smoke", "occlusion_soft_smoke", "see_through_walls_smoke", "see_player_smoke", "wall_pieces_smoke", "walls_classic_smoke",
@@ -2233,6 +2243,17 @@ def raw_packet_lines(out):
     return found
 
 
+def gpu_memory_lines(out):
+    """rood_rpc's graphics memory failures (a game's own failed Vulkan allocations) in the logs under a suite's output
+    directory: the games a suite starts without rood_rpc.Game too."""
+    found = []
+    for path in sorted(pathlib.Path(out).rglob("*.log")):
+        message = rood_rpc.gpu_memory_check(path)
+        if message:
+            found.append(message)
+    return found
+
+
 # The process groups of the suites running now (each starts its own session, so a signal to run.py does not reach
 # it): stopping run.py kills them too (stop_suites).
 RUNNING = set()
@@ -2346,6 +2367,11 @@ def run_suite(suite, index, args, mode, results, lock):
             result = "FAIL (raw packet)"
             with log.open("a") as output:
                 output.write("FAIL: a raw packet is linked in an ordering table (the tables are going: T4):\n" + "\n".join(raw) + "\n")
+    gpu = gpu_memory_lines(out)  # (whatever the suite's own result: never a skip, a retry or a pass)
+    if gpu:
+        result = "FAIL (graphics memory)"
+        with log.open("a") as output:
+            output.write("\n".join(gpu) + "\n")
     if suite.name == "snapshot_equivalence" and args.snapshot_dir:
         (args.snapshot_dir / "building").unlink(missing_ok=True)  # the checkpoints' tests may go on
     pathlib.Path(env["ROOD_RPC"]).unlink(missing_ok=True)
@@ -2600,19 +2626,33 @@ def main():
 
     print()
     width = max(len(s.name) for s in selected)
-    failed = 0
     for s in selected:
         result, elapsed, log, summary = results.get(s.name, ("NOT RUN", 0, None, ""))
-        failed += result not in ("PASS", "SKIP")
         shown = os.path.relpath(log, ROOT) if log else ""
         print(f"{s.name:<{width}}  {result:<9} {elapsed:6.1f}s  {shown}")
         if result != "PASS" and summary:  # why it failed or was skipped
             print(f"{'':<{width}}  {summary[:160]}")
-    skipped = sum(results.get(s.name, ("",))[0] == "SKIP" for s in selected)
-    print(f"\n{len(selected) - failed - skipped}/{len(selected)} passed" + (f", {skipped} skipped" if skipped else "")
-          + f" in {total:.0f}s ({mode}, {args.renderer}, -j {args.gpu_jobs} + {args.cpu_jobs}"
+    status, line = outcome([s.name for s in selected], results, args.patterns)
+    print(f"\n{line} in {total:.0f}s ({mode}, {args.renderer}, -j {args.gpu_jobs} + {args.cpu_jobs}"
           + (f"; {cooled:.0f}s waiting for the CPU to cool" if cooled else "") + ")")
-    return 1 if failed else 0
+    return status
+
+
+def outcome(names, results, patterns):
+    """The run's exit status and last line. A skip is not a pass: the line counts and names every skipped suite, and
+    a skip of a suite the command line named (a pattern it matches) fails the run. A run that names none (every suite,
+    or --changed's choice, as a contributor without the game's files runs it) still lists its skips and exits 0
+    unless something failed."""
+    got = {n: results.get(n, ("NOT RUN",))[0] for n in names}
+    failed = [n for n, r in got.items() if r not in ("PASS", "SKIP")]
+    skipped = [n for n, r in got.items() if r == "SKIP"]
+    named = [n for n in skipped if patterns and any(p in n for p in patterns)]
+    line = f"{len(names) - len(failed) - len(skipped)}/{len(names)} passed"
+    if skipped:
+        line += f", {len(skipped)} skipped ({', '.join(skipped)})"
+    if named:
+        line += f": a suite named on the command line skipped ({', '.join(named)})"
+    return (1 if failed or named else 0), line
 
 
 if __name__ == "__main__":

@@ -9181,15 +9181,20 @@ static void heap_check_stop(const char* what, const void* block, const void* cal
 /* ROOD_HEAP_KIND_SCAN=1 (a developer setting, for the heap census's tests): every free first shows the block to the
  * census (snapshot.c pc_snapshot_heap_block_freed), which looks for an address in a block whose kind holds none, so a
  * block a call takes and frees again is tested too. */
-static void heap_scan_free(vs_main_HeapHeader* target)
+static int heap_scan_enabled(void)
 {
     static int enabled __attribute__((section(".data.rood_host"))) = -1;
     if (enabled < 0) {
         const char* v = getenv("ROOD_HEAP_KIND_SCAN");
         enabled = v && *v && *v != '0';
     }
+    return enabled;
+}
+
+static void heap_scan_free(vs_main_HeapHeader* target)
+{
     extern void pc_snapshot_heap_block_freed(const void* block, unsigned bytes, unsigned kind) __attribute__((weak));
-    if (enabled && pc_snapshot_heap_block_freed)
+    if (heap_scan_enabled() && pc_snapshot_heap_block_freed)
         pc_snapshot_heap_block_freed(target + 1, (target->blockSz - 1) * VS_HEAP_UNIT, target->kind);
 }
 
@@ -9333,7 +9338,7 @@ static int _growHeap(u_int blockSz)
     return 1;
 }
 
-void* vs_main_allocHeapKindR(u_int size, u_int kind)
+static void* heap_alloc_kindR(u_int size, u_int kind)
 {
     vs_main_HeapHeader* var_a1;
     vs_main_HeapHeader* var_a2;
@@ -9357,13 +9362,13 @@ void* vs_main_allocHeapKindR(u_int size, u_int kind)
         }
         var_a2 = var_a1;
         if (var_a1 == &heapA) {
-            return _growHeap(blockSz) ? vs_main_allocHeapKindR(size, kind) : 0;
+            return _growHeap(blockSz) ? heap_alloc_kindR(size, kind) : 0;
         }
         var_a1 = var_a1->prev;
     }
 }
 
-void* vs_main_allocHeapKind(u_int size, u_int kind)
+static void* heap_alloc_kind(u_int size, u_int kind)
 {
     u_int blockSz;
     vs_main_HeapHeader* var_a1;
@@ -9392,10 +9397,32 @@ void* vs_main_allocHeapKind(u_int size, u_int kind)
         }
         var_v1 = var_a1;
         if (var_a1 == &heapA) {
-            return _growHeap(blockSz) ? vs_main_allocHeapKind(size, kind) : 0;
+            return _growHeap(blockSz) ? heap_alloc_kind(size, kind) : 0;
         }
         var_a1 = var_a1->next;
     }
+}
+
+/* With ROOD_HEAP_KIND_SCAN (heap_scan_free's setting), each block's allocation site (the call's return address) is kept
+ * by the host (snapshot.c pc_snapshot_heap_block_site), so the census names where a block it lists a word of was made.
+ * (game/common/heap.zig's helpers are inlined into their callers: the return address is the site.) */
+static void heap_note_site(void* block, void* site)
+{
+    extern void pc_snapshot_heap_block_site(const void*, const void*) __attribute__((weak));
+    if (block && heap_scan_enabled() && pc_snapshot_heap_block_site)
+        pc_snapshot_heap_block_site(block, site);
+}
+__attribute__((noinline)) void* vs_main_allocHeapKindR(u_int size, u_int kind)
+{
+    void* block = heap_alloc_kindR(size, kind);
+    heap_note_site(block, __builtin_extract_return_addr(__builtin_return_address(0)));
+    return block;
+}
+__attribute__((noinline)) void* vs_main_allocHeapKind(u_int size, u_int kind)
+{
+    void* block = heap_alloc_kind(size, kind);
+    heap_note_site(block, __builtin_extract_return_addr(__builtin_return_address(0)));
+    return block;
 }
 
 /* The kinds' names and what their blocks hold, by id (game_heap_kinds.h). Two entries with one id are two equal case

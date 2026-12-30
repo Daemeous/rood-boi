@@ -58,7 +58,7 @@ render = ["golden_frames", "opening_smoke", "scene_smoke", "title_fade_smoke", "
           "texture_animation_smoke", "photo_full_room_smoke", "rpc_smoke", "hud_figure_smoke"]
 # The test harness itself: the selector, verify.sh's argv, checkpoints and
 # save states, and a few game suites run through it end to end.
-harness = ["affected_test", "verify_args_test", "checkpoints_test", "snapshot_equivalence", "rpc_smoke",
+harness = ["affected_test", "run_outcome_test", "gpu_memory_check_test", "verify_args_test", "checkpoints_test", "snapshot_equivalence", "rpc_smoke",
            "opening_smoke", "null_backend_smoke"]
 # A file no rule covers: the builds (verify.sh always runs them), the null
 # backend, the probes and a few broad smokes.
@@ -216,7 +216,7 @@ paths = ["pc/tools/snapshot_layout.py", "pc/src/snapshot.*", "pc/src/snapshot_*.
          "pc/src/field_continuation.h", "pc/src/savestate_*",
          "pc/src/game_heap.h", "pc/src/game_cd_queue.h", "pc/tests/snapshot_allocator_relocation.c"]
 suites = ["snapshot_equivalence", "snapshot_census_smoke", "snapshot_route_census_smoke", "snapshot_stale_slots_smoke", "snapshot_heap_restart_smoke", "snapshot_stale_links_smoke", "snapshot_resume_smoke",
-          "snapshot_cast_windows_smoke", "snapshot_held_words_smoke", "snapshot_field_wait_smoke",
+          "snapshot_cast_windows_smoke", "snapshot_held_words_smoke", "snapshot_two_part_smoke", "snapshot_field_wait_smoke",
           "engine_saved_state_test", "engine_reload_smoke", "engine_rewind_smoke", "ownership_smoke", "picture_state_smoke"]
 
 # ---- the renderer every frame goes through ----
@@ -643,6 +643,11 @@ paths = ["pc/src/game/MENU/MENUB.PRG/260.c", "pc/src/ui/loot_bridge.c", "pc/src/
          "game/battle/init_battle_camera_transition.zig", "game/battle/end_battle_camera_transition.zig",
          "game/battle/arena_orbit.zig", "pc/tests/snapshot_held_words_smoke.py"]
 suites = ["snapshot_held_words_smoke"]
+
+# ---- a two-part enemy's block: its spawn and its actor codec ----
+[[rule]]
+paths = ["game/battle/vs_actors_spawnRoomEnemy.zig", "game/battle/vs_actors_registerLoadedActor.zig", "pc/tests/snapshot_two_part_smoke.py"]
+suites = ["snapshot_two_part_smoke"]
 
 # ---- the saved statics' pointer words (the build checks them too) ----
 [[rule]]
