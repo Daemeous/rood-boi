@@ -40,6 +40,16 @@ inline fn flagWord(actor: *v.D_800F4538_t) c_uint {
     return psx.bitsAt(c_uint, &actor._bits_routePhase, 0).*;
 }
 
+/// The actor's texture slots counted as one more user each (released by vs_content_releaseActorModel).
+fn holdSlots(textures: anytype, actor: *v.D_800F4538_t) void {
+    var i: c_int = 0;
+    while (i < @as(c_int, psx.getBits(&actor.instance, "textureSlotCountMinusOne")) + 1) : (i += 1) { // i <= 7
+        const at: c_int = @as(c_int, actor.textureSlot) + i;
+        if (c.pc_table_index_ok("vs_render_legacyActorTextureSlots", at, 24, "actor texture slot", @intCast(at), @intCast(i)) == 0) break;
+        psx.at(textures, at).refCount +%= 1;
+    }
+}
+
 /// The file's texels into the texture slot and its palettes into `cluts`, through the file decoded by native_model (`file` the file's start: the model block is 0xF8 bytes in):
 /// the texture an image the host places, "model.<model>.texture", `depth` its texel size (0 4-bit, 1 8-bit), at the slot's place.
 fn loadTexture(slot: u8, model: c_int, depth: c_int, file: [*]const u8, cluts: ?*anyopaque) bool {
@@ -126,14 +136,7 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
 
     if (stage == .copy_shared) {
         c.vs_main_memcpy(actor, psx.at(actors, object.dataAddr).*, @intCast(common.object.region(v.D_800F4538_t))); // the object's room in its block
-        if (psx.getBits(actor, "holdsTextureSlots") != 0 and actor.textureSlot != 0xFF) {
-            var i: c_int = 0;
-            while (i < @as(c_int, psx.getBits(&actor.instance, "textureSlotCountMinusOne")) + 1) : (i += 1) { // i <= 7
-                const at: c_int = @as(c_int, actor.textureSlot) + i;
-                if (c.pc_table_index_ok("vs_render_legacyActorTextureSlots", at, 24, "actor texture slot", @intCast(at), @intCast(i)) == 0) break;
-                psx.at(textures, at).refCount +%= 1;
-            }
-        }
+        if (psx.getBits(actor, "holdsTextureSlots") != 0 and actor.textureSlot != 0xFF) holdSlots(textures, actor);
         copyPlacement(&actor.instance, &object.placement);
         clutCount.* = if (flagWord(actor) & 0x08000000 != 0) 0xA0 else 0x10;
         stage = .setup_palettes;
@@ -184,6 +187,14 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
             psx.setBits(&actor.instance, "uvLayout", psx.getBits(&o.instance, "uvLayout"));
             psx.setBits(actor, "holdsTextureSlots", 0);
             psx.setBits(actor, "is8bitTexture", 1);
+            // ROOD_PC: the part that draws with the other's texture (a two-part enemy's second part) holds its slots too, as a copy of a
+            // loaded actor does (.copy_shared), so the slots, and the texture's image, last while either part draws with them: the
+            // original counted only the first, and freed them (its image, and the place for another load) while the second still drew.
+            if (psx.getBits(o, "holdsTextureSlots") != 0 and o.textureSlot != 0xFF) {
+                psx.setBits(&actor.instance, "textureSlotCountMinusOne", psx.getBits(&o.instance, "textureSlotCountMinusOne"));
+                psx.setBits(actor, "holdsTextureSlots", 1);
+                holdSlots(textures, actor);
+            }
             stage = .fix_uvs;
         } else {
             const header = v.g.vs_content_legacyShpHeaderWord();

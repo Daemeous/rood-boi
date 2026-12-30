@@ -18,7 +18,8 @@ frame and state hash.
 
 Under run.py this is the first job: it (re)makes the cache's snapshots
 ($ROOD_TEST_SNAPSHOT_DIR); the tests resume only the ones that pass here.
-The checkpoints are validated in parallel (save_room first: most suites
+The checkpoints are validated in parallel, as many as the graphics card has
+memory for (save_room first: most suites
 wait for it), and each suite waits only for its own checkpoint. A
 checkpoint already validated for this build (the cache directory is keyed
 by the game binary and the disc data) by the same harness
@@ -35,6 +36,7 @@ import argparse
 import fcntl
 import os
 import pathlib
+import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -45,6 +47,25 @@ import checkpoints  # noqa: E402
 import snapshot_diff  # noqa: E402
 from test_saves import default_save  # noqa: E402
 from rood_rpc import OUT  # noqa: E402
+
+
+GAME_GPU_MB = 3300    # one game's graphics memory at its most, while it starts (measured: 3147 MiB)
+SPARE_GPU_MB = 4096   # left for the other lanes' games
+
+
+def games_at_once(count):
+    """How many checkpoints to validate at once: all, or as many as the graphics card has memory for now (the card is shared: a game
+    that runs out of it draws without what it could not allocate, and its frames differ). All where nvidia-smi does not answer."""
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=10, check=True).stdout
+        free = max(int(line) for line in out.split())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return max(1, count)
+    fit = max(1, min(count, (free - SPARE_GPU_MB) // GAME_GPU_MB))
+    if fit < count:
+        print(f"{free} MiB of graphics memory free: {fit} checkpoints at once, not {count}")
+    return fit
 
 
 def main():
@@ -92,7 +113,7 @@ def main():
             print(f"skip: {name} needs a memory card ({args.card})")
         else:
             todo.append(name)
-    with ThreadPoolExecutor(max(1, len(todo))) as pool:  # each checkpoint its own games
+    with ThreadPoolExecutor(games_at_once(len(todo))) as pool:  # each checkpoint its own games
         for name, made in pool.map(check, todo):
             if not made:
                 failures.append(name)

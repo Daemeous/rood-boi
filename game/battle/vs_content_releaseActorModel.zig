@@ -5,6 +5,7 @@ const psx = common.psx;
 const v = @import("views_30DB0");
 const c = @import("c_30DB0");
 const model_images = @import("model_images.zig");
+const image = common.image;
 
 /// orig: vs_content_releaseActorModel (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c)
 /// Releases object slot `slot`: frees its model data unless another slot shares it, then clears the slot. Returns -1 for an empty slot.
@@ -77,6 +78,8 @@ pub fn vs_content_releaseActorModel(slot: c_int) callconv(.c) c_int {
             while (i < @as(c_int, psx.getBits(&temp.instance, "textureSlotCountMinusOne")) +% 1) : (i +%= 1) {
                 const at: c_int = @as(c_int, temp.textureSlot) +% i;
                 if (c.pc_table_index_ok("vs_render_legacyActorTextureSlots", at, 24, "actor texture slot", @intCast(at), @intCast(i)) == 0) break;
+                // ROOD_PC: a release past the slot's last user is a fault (every holder counted it once: parse_shp.zig holdSlots).
+                if (psx.at(v.g.vs_render_legacyActorTextureSlots(), at).refCount == 0) image.pc_image_fault("an actor texture slot released with no user", "vs_render_legacyActorTextureSlots");
                 psx.at(v.g.vs_render_legacyActorTextureSlots(), at).refCount -%= 1;
                 emptied = emptied or psx.at(v.g.vs_render_legacyActorTextureSlots(), at).refCount == 0;
             }
