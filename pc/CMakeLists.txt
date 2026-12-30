@@ -76,6 +76,8 @@ add_test(NAME zig_toolchain COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME engine_saved_state COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/engine_saved_state_test.py)
 endif()
+# The Windows build's check on a unit's references to its own weak definitions (pc/tools/coff_weak_refs.py; skipped without MinGW-w64).
+add_test(NAME coff_weak_refs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/coff_weak_refs_test.py)
 # Ownership table, preprocessed definitions and generated routing.
 add_test(NAME ownership COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/ownership_test.py)
 # Owned game code's pure parts (game/): zig test on the 32- and 64-bit targets the game builds for.

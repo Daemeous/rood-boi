@@ -86,18 +86,22 @@ analysis on them, with no ELF twins.
   it ld can resolve the name to one of their null defaults instead: the Room
   Browser and warps were silently off. The build writes `weak_defs.ld`,
   giving each such name a strong definition at its weak definition's
-  address.
+  address. The unit's own references are another matter: gas puts the
+  definition's offset in its section into them and ld adds it again, so a
+  definition that is not at the start of its section (one in
+  `.data.rood_host`) has a second place only its own unit uses. The build
+  stops at such a reference (`pc/tools/coff_weak_refs.py`); the unit has to
+  see the name strong (`psx_types.h`, `ROOD_ARENA_OWNER`).
 - **Runtime libraries.** `-static` (libstdc++, libgcc, winpthreads), SDL 3
   built for Windows (`pc/build/sdl3_win`), and `binmode.o`, so files open in
   binary mode unless `"t"` is given, as on Linux.
 
 ### Runtime (`pc/src/boot_runtime.c`)
 
-- The game heap's reservation and the port arena (`ROOD_HEAP_DEFAULT`,
-  `ROOD_PORT_DEFAULT`) are `VirtualAlloc`ed at their addresses first thing in
-  `main`, as `mmap` does on Linux, or where the system chooses when an address
-  is taken (`map_game_range`); the heap is committed as it is used
-  (`pc_heap_commit`).
+- The game heap's reservation and the port arena are `VirtualAlloc`ed first
+  thing in `main` where the system chooses, as `mmap` does on Linux
+  (`map_game_range`; `rood_heap_base`, `rood_port_base`); the heap is committed
+  as it is used (`pc_heap_commit`, `rood_heap_committed`).
 - **The game stack.** Windows cannot place a thread's or fiber's stack, so a
   64 MB stack is `VirtualAlloc`ed at `ROOD_STACK_BASE` (the system picks
   another address if it is taken, and save states then load only in that

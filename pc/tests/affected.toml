@@ -161,6 +161,10 @@ suites = ["function_tables_check", "string_headers_check"]
 paths = ["pc/tools/build_boot.py", "pc/tools/import_tables.py", "pc/names/import_*.tsv", "pc/tests/import_tables_check.py"]
 suites = ["import_tables_check"]
 
+[[rule]]  # the Windows objects' references to their own weak definitions
+paths = ["pc/tools/build_boot.py", "pc/tools/coff_weak_refs.py"]
+suites = ["ctest"]
+
 # (it also reads every source file: a scoped name used outside its owner, a placeholder member named since)
 [[rule]]
 paths = ["pc/names/proposed_*.tsv", "pc/names/symbols.tsv", "pc/names/fields.tsv", "pc/names/scoped_symbols.tsv", "pc/tools/apply_names.py", "pc/tools/name_table.py", "pc/tools/import_names.py", "pc/tools/import_fields.py", "pc/tests/name_table_check.py",

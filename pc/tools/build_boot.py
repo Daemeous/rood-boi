@@ -613,6 +613,7 @@ def compile_zig(name, modules, root_name, overlay=None, win_modules=None):
 sys.path.insert(0, str(root / "pc/tools"))
 import shared_cache
 from build_cache import tool_identity
+import coff_weak_refs
 
 sdl_source = root / "pc/third_party/SDL3"
 sdl_flags = ["-I" + str(sdl_source / "include")]
@@ -816,7 +817,7 @@ stamp_trees = [("include", None), ("pc/src", None),
                                                    "import_types", "nrd", "gl_shaders", "vk_shaders", "zig_toolchain", "ownership",
                                                    "snapshot_layout", "shared_cache", "engine_boundary", "game_lib",
                                                    "zig_views", "zig_c", "battle_statics", "asset_ids", "string_assets",
-                                                   "symbol_names", "ps1_tables", "layout_table", "import_tables"]]
+                                                   "symbol_names", "ps1_tables", "layout_table", "import_tables", "coff_weak_refs"]]
 stamp_files = [*(names_dir / table for table in ("symbols_ps1.tsv", "function_tables.tsv", "plg_duplicates.tsv", "segments_ps1.tsv",
                                                  "symbols.tsv", "scoped_symbols.tsv", "fields.tsv")),
                root / "pc/docs/porting/battle/MEANINGS.tsv",  # the views' readable names (zig_views.py)
@@ -2816,7 +2817,14 @@ if win:
     # other objects also hold weak references to it, ld can resolve the name to one of their
     # defaults (0) instead: the Room Browser's pc_room_warp_* and pc_rooms_* were all null.
     # Each such name gets a strong definition at its weak definition's address.
+    # That holds for the other units: one that refers to its own weak definition has the offset in its section counted
+    # twice, by gas and by ld, and addresses another place (coff_weak_refs.py): such a unit stops the build.
     def weak_defs_script(objs, path):
+        misplaced = coff_weak_refs.report(twin(obj) for obj in objs)
+        if misplaced:
+            raise SystemExit("a unit refers to its own weak definition away from the start of its section, and would address "
+                             "another place than every other unit; define it strong there, as psx_types.h does with "
+                             "ROOD_ARENA_OWNER:\n  " + "\n  ".join(misplaced))
         weak_defs, strong = {}, set()
         for obj in objs:
             for line in query([MINGW + "nm", str(twin(obj))]).splitlines():

@@ -18,18 +18,28 @@
 #define ROOD_STACK_SIZE (64u << 20)
 /* The game heap: a reservation of ROOD_HEAP_RESERVE bytes, of which the host makes the first rood_heap_committed usable.
  * Its capacity is game state (vs_main_heapCapacity, main.h): it starts at the original's (ROOD_HEAP_ORIGINAL) and never
- * passes the reservation. */
-extern __UINTPTR_TYPE__ rood_heap_base __attribute__((weak));
-extern __UINTPTR_TYPE__ rood_heap_committed __attribute__((weak));
-#define ROOD_HEAP_BASE (&rood_heap_base ? rood_heap_base : 0)
+ * passes the reservation.
+ * The arenas' words are weak (0 when absent), so a unit probe links without boot_runtime.c. On Windows the unit that
+ * defines them (it defines ROOD_ARENA_OWNER before its includes) sees them strong: a unit's references to its own weak
+ * definition address another place there than every other unit's (pc/tools/coff_weak_refs.py, which stops the build). */
+#if defined(_WIN32) && defined(ROOD_ARENA_OWNER)
+#define ROOD_ARENA_WEAK
+#define ROOD_ARENA_WORD(name) name
+#else
+#define ROOD_ARENA_WEAK __attribute__((weak))
+#define ROOD_ARENA_WORD(name) (&name ? name : 0)
+#endif
+extern __UINTPTR_TYPE__ rood_heap_base ROOD_ARENA_WEAK;
+extern __UINTPTR_TYPE__ rood_heap_committed ROOD_ARENA_WEAK;
+#define ROOD_HEAP_BASE ROOD_ARENA_WORD(rood_heap_base)
 #define ROOD_HEAP_ORIGINAL 0xF2000
 #define ROOD_HEAP_RESERVE 0x10000000ull /* 256 MB */
 /* The port arena (memory lane S6): the decoded file objects live here, never in the game heap, so decoding does not
  * change the game's allocation pattern. game/common/port_arena.zig is the allocator (header, roots, size-class free
  * lists). The snapshot saves all of it as the "port" range, so its size is a deliberate setting (a snapshot only loads
  * into a build with the same range). */
-extern __UINTPTR_TYPE__ rood_port_base __attribute__((weak));
-#define ROOD_PORT_BASE (&rood_port_base ? rood_port_base : 0)
+extern __UINTPTR_TYPE__ rood_port_base ROOD_ARENA_WEAK;
+#define ROOD_PORT_BASE ROOD_ARENA_WORD(rood_port_base)
 #define ROOD_PORT_SIZE 0x40000
 /* A 32-bit identity for a place the game only compares (boot_runtime.c): the same for the same place in any process,
  * wherever the arenas and the image are. 1 + the offset in the heap, 0x20000000 + the offset in the port arena,
@@ -40,7 +50,7 @@ unsigned int rood_address_token(const void* place);
 static inline int rood_guest_memory(__UINTPTR_TYPE__ address, __UINTPTR_TYPE__ size)
 {
     __UINTPTR_TYPE__ heap = address - ROOD_HEAP_BASE, port = address - ROOD_PORT_BASE;
-    __UINTPTR_TYPE__ usable = &rood_heap_committed ? rood_heap_committed : 0;
+    __UINTPTR_TYPE__ usable = ROOD_ARENA_WORD(rood_heap_committed);
     return (heap < usable && size <= usable - heap) || (port < ROOD_PORT_SIZE && size <= ROOD_PORT_SIZE - port);
 }
 

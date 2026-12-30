@@ -74,8 +74,7 @@ SCORE_COMMAND = 8  # the top level's command (menuFlags bit 8)
 MENU9_SECTION = "rood_ovl_menu_menu9_prg"
 MENU9_STATICS = ("_score", "_characterRank", "_clearCount", "_openedChestCount", "_mapCompletion", "_menuState",
                  "_monBinData", "_menuText", "_rankText", "_titleText", "_titleDescriptions", "_statHeaders",
-                 "_statDescriptions", "_timeAttacks", "_timeAttackDescriptions", "_miscInfo",
-                 "_timeAttackReferenceTimes")
+                 "_statDescriptions", "_timeAttacks", "_timeAttackDescriptions", "_miscInfo")
 TOP, SECTION_STATES = 2, (5, 8, 11, 14)  # _menuInput's states: the top menu, each page's input
 PTR = 8 if os.environ.get("ROOD_ARCH") == "64" else 4
 MODES = ("titles", "records", "trials", "bestiary")
