@@ -36,6 +36,9 @@ const Header = extern struct {
     free: [classes]u32,
 };
 const header_size = (@sizeOf(Header) + unit - 1) & ~@as(u32, unit - 1);
+comptime { // (psx_types.h rood_port_arena: the same header and size for the tools that name the arena's words)
+    if (roots != 8 or classes != 64 or @sizeOf(Header) != 4 * (2 + roots + classes) or header_size != 0x130) @compileError("psx_types.h rood_port_arena");
+}
 
 const FreeBlock = extern struct { next: u32 };
 const Unit = extern union {

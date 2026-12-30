@@ -1276,7 +1276,7 @@ static void run_game_on_low_stack(void)
  * the port arena (game/common/port_arena.zig reads its place). Host state: where this process put them. */
 uintptr_t rood_heap_base __attribute__((section(".data.rood_host")));
 uintptr_t rood_heap_committed __attribute__((section(".data.rood_host")));
-uintptr_t rood_port_base __attribute__((section(".data.rood_host")));
+rood_port_arena* rood_port_base __attribute__((section(".data.rood_host")));
 const unsigned rood_port_size = ROOD_PORT_SIZE;
 /* The heap is made usable in steps of this many bytes (the first covers the original's capacity). */
 #define HEAP_COMMIT_STEP 0x100000u
@@ -1460,7 +1460,7 @@ int main(int argc, char** argv)
         return 1;
     }
     rood_heap_base = (uintptr_t)heap;
-    rood_port_base = (uintptr_t)port;
+    rood_port_base = port;
     if (!pc_heap_commit(ROOD_HEAP_ORIGINAL)) {
         fprintf(stderr, "game memory: the game heap cannot be made usable\n");
         return 1;

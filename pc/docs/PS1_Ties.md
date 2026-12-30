@@ -491,9 +491,9 @@ saved by name, heap links as block ids, and field and battle states resume at th
 a field or effects state resumes with its heap, port arena and stack where the system places them, by default
 (`snapshot_equivalence` at every checkpoint, `snapshot_census_smoke`: no raw pointer into them is left); the heap is
 saved by its used extent and its digest is of those bytes. Since 2026-12-26 (C7) the tools and tests name the state
-they read and write (RPC `field`, `symbol_info`, `heap`, `packets {kind}`); the one method that takes an address, `raw`, is
-for debugging by hand (off unless `ROOD_RPC_RAW=1`), and `ps1_address_lint`'s `tool_address_read` is 0 outside the layout
-table's, the port arena's and file_flash_smoke's tests.
+they read and write (RPC `field`, `symbol_info`, `heap`, `packets {kind}`), the port arena too (`rood_port_base->header`,
+since C7b); no method takes an address (C7b deleted `raw`), and `ps1_address_lint`'s `tool_address_read` is 0 outside the
+layout table's test.
 
 **Player feels.** Save states (not game saves) are valid for one build of the game's code only; a different build refuses
 them and says why.

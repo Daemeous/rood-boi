@@ -8,9 +8,8 @@ In the save room (the battle overlay has loaded Ashley's weapon file, which deco
   - the header is sound: the bump offset and the high-water mark are past the header (the weapon file was decoded) and
     equal (nothing was released out of order), and every root slot is empty (the decoder released its record)
   - a word written into the arena after the in-process checkpoint comes back at rewind (the range is restored)
-The arena is raw memory by design (it has no symbol), so this test reads it by address: through RPC raw, the one method
-that takes one, which the game answers only when launched with ROOD_RPC_RAW=1 (it also checks raw's refusals, and that
-it is off without the switch)."""
+The arena is named like the rest of the game's memory (psx_types.h rood_port_arena, the layout port_arena.zig checks):
+rood_port_base->header, and its units at an offset."""
 import argparse
 import pathlib
 import struct
@@ -23,9 +22,8 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 from checkpoints import launch_at  # noqa: E402
 from rood_rpc import save_copy  # noqa: E402
 from test_saves import default_save  # noqa: E402
-from rood_rpc import RpcError  # noqa: E402
 
-HEADER = 0x130  # port_arena.zig: top, high, 8 roots, 64 free-list heads, rounded to 16
+HEADER = 0x130  # psx_types.h ROOD_PORT_HEADER: top, high, 8 roots, 64 free-list heads, rounded to 16
 
 
 def main():
@@ -45,43 +43,29 @@ def main():
             failures.append(message)
 
     game = launch_at("save_room", card=out / "card1.mcd", fast=True, log=out / "game.log",
-                     extra_env={"ROOD_WINDOW": "640x480", "ROOD_GI": "0", "ROOD_RPC_RAW": "1"})
+                     extra_env={"ROOD_WINDOW": "640x480", "ROOD_GI": "0"})
     try:
         ranges = game.call("snapshot", action="ranges")["ranges"]
         port = [r for r in ranges if r["name"] == "port"]
         check(len(port) == 1 and port[0]["size"] >= 0x10000, f"the snapshot ranges hold 'port': {port}")
-        base, size = port[0]["start"], port[0]["size"]
-        head = game.raw_read(base, 0x40)
-        top, high = struct.unpack_from("<II", head, 0)
-        roots = struct.unpack_from("<8I", head, 8)
+        check(game.value("rood_port_base") == port[0]["start"], "rood_port_base names the range's start")
+        units = game.info("rood_port_base->units")
+        check(HEADER + units["size"] == port[0]["size"],
+              f"the arena's record covers the range (header {HEADER:#x}, units {units['size']:#x})")
+        top, high = game.value("rood_port_base->header.top"), game.value("rood_port_base->header.high")
+        roots = struct.unpack("<8I", game.data("rood_port_base->header.roots"))
         check(top > HEADER and top == high, f"the weapon file was decoded (top {top:#x}, high {high:#x})")
         check(not any(roots), f"every root slot is empty (the decoder released its record): {roots}")
         game.mark()
-        spot = base + size - 16
-        before = game.raw_read(spot, 16)
-        game.raw_write(spot, b"\xa5" * 16)
+        spot = units["size"] - 16  # (the arena's last 16 bytes, past anything decoded)
+        before = game.data("rood_port_base->units", 16, spot)
+        game.store_data("rood_port_base->units", b"\xa5" * 16, offset=spot)
+        check(game.data("rood_port_base->units", 16, spot) == b"\xa5" * 16,
+              "a write into the arena's units by name lands")
         game.run(2)
         game.rewind()
-        after = game.raw_read(spot, 16)
+        after = game.data("rood_port_base->units", 16, spot)
         check(after == before, "a write into the arena after the checkpoint is undone by the rewind")
-        # raw's refusals: an address in no range it serves, a write into code, a range past its 64 KiB
-        code = game.field("main", length=0).address
-        for what, params in [("unmapped", {"address": 0x1000, "length": 4}), ("code", {"address": code, "hex": "00"}),
-                             ("too long", {"address": base, "length": 0x10001})]:
-            try:
-                game.call("raw", **params)
-                check(False, f"raw refuses {what}")
-            except RpcError:
-                check(True, f"raw refuses {what}")
-    finally:
-        game.close()
-    # off without ROOD_RPC_RAW=1, at an address it would serve: only the switch refuses it
-    game = launch_at("title", card=out / "card1.mcd", fast=True, log=out / "game-off.log", extra_env={"ROOD_WINDOW": "640x480", "ROOD_GI": "0"})
-    try:
-        game.call("raw", address=game.field("randIndex", length=0).address, length=4)
-        check(False, "raw is off without ROOD_RPC_RAW=1")
-    except RpcError as error:
-        check("off" in str(error), f"raw is off without ROOD_RPC_RAW=1 ({error})")
     finally:
         game.close()
     return 1 if failures else 0

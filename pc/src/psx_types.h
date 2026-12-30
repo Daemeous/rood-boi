@@ -38,9 +38,23 @@ extern __UINTPTR_TYPE__ rood_heap_committed ROOD_ARENA_WEAK;
  * change the game's allocation pattern. game/common/port_arena.zig is the allocator (header, roots, size-class free
  * lists). The snapshot saves all of it as the "port" range, so its size is a deliberate setting (a snapshot only loads
  * into a build with the same range). */
-extern __UINTPTR_TYPE__ rood_port_base ROOD_ARENA_WEAK;
-#define ROOD_PORT_BASE ROOD_ARENA_WORD(rood_port_base)
 #define ROOD_PORT_SIZE 0x40000
+/* The arena as game/common/port_arena.zig lays it out (its Arena: the header, padded to a unit, then 16-byte units, every
+ * word an offset from the arena's start), so a tool names its words (rood_port_base->header.top) like any other
+ * memory. port_arena.zig checks its own sizes against these. */
+typedef struct {
+    unsigned int top, high; /* the bump offset; the most it has been */
+    unsigned int roots[8];  /* one per decoded format */
+    unsigned int free[64];  /* the first free block of each size class */
+} rood_port_arena_header;
+#define ROOD_PORT_HEADER 0x130 /* the header, padded to a unit */
+typedef struct {
+    rood_port_arena_header header;
+    unsigned char alignmentPadding[ROOD_PORT_HEADER - sizeof(rood_port_arena_header)];
+    unsigned char units[ROOD_PORT_SIZE - ROOD_PORT_HEADER];
+} rood_port_arena;
+extern rood_port_arena* rood_port_base ROOD_ARENA_WEAK;
+#define ROOD_PORT_BASE ((__UINTPTR_TYPE__)ROOD_ARENA_WORD(rood_port_base))
 /* A 32-bit identity for a place the game only compares (boot_runtime.c): the same for the same place in any process,
  * wherever the arenas and the image are. 1 + the offset in the heap, 0x20000000 + the offset in the port arena,
  * 0x40000000 + the offset in the image (its code, data and statics); 0 for NULL. */

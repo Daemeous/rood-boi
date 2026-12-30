@@ -76,7 +76,7 @@ class Ps1AddressLintTest(unittest.TestCase):
                                      "a_smoke": "import os\nfrom checkpoints import launch_at\n",
                                      "disc_scan": "import struct, pathlib\n"})
         self.assertEqual(clients, {"rood_rpc", "checkpoints", "a_smoke"})
-        self.assertEqual(set(lint.RAW_API_TESTS), {"pc/tests/layout_smoke.py", "pc/tests/port_arena_smoke.py"})
+        self.assertEqual(set(lint.RAW_API_TESTS), {"pc/tests/layout_smoke.py"})
 
     def test_only_a_rise_fails(self):
         rose, fell = lint.compare({"a": 5, "b": 2, "c": 3}, {"a": 4, "b": 3, "c": 3})

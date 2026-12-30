@@ -522,8 +522,6 @@
  *                                reallocations and frees since start; recording_overflows: frames
  *                                closed that lost draws (only when memory ran out); derived_openings:
  *                                frames drawn again from the opening of the frame before (theirs lost)
- *   raw {address, length}        debugging only (ROOD_RPC_RAW=1 at launch): hex bytes at an address of the arenas or
- *   raw {address, hex}           host data; with hex, writes them. Tools name state instead (field, symbol_info)
  *   state                        Vagrant Story snapshot (zone, room, player, music)
  *   state_flag {id, value}       read (and with value, set) a story/state flag,
  *                                e.g. to get past the prologue in tests
@@ -1753,7 +1751,7 @@ static const struct rpc_method {
     CUT("material_instance"), CUT("material_preview"), CUT("material_review"), CUT("menuf"), HOST("methods", methods_method),
     CUT("occlusion"), CUT("options"), CUT("packets"), CUT("particles"), CUT("pause"), CUT("perf"), CUT("photo"), CUT("post"),
     CUT("prefabs"), CUT("present_dump"), CUT("present_dump_scene"), CUT("present_stats"), CUT("prims"), CUT("probe_gi"),
-    CUT("quit"), CUT("raw"), CUT("record"), CUT("redraw"), CUT("release"), CUT("reload"), CUT("render_stats"),
+    CUT("quit"), CUT("record"), CUT("redraw"), CUT("release"), CUT("reload"), CUT("render_stats"),
     CUT("render_thread"), CUT("replay"), CUT("resident"), CUT("restart"), CUT("room_goto"), CUT("room_groups"), CUT("rooms"),
     CUT("room_settings"), CUT("rumble"), CUT("save_picture_view"), CUT("save_safe"), CUT("scene"), CUT("scene_dump"), CUT("screenshot"),
     CUT("see_player"), CUT("settings"), CUT("sfx"), CUT("shaders"), CUT("skip_charging"), CUT("sky"), CUT("snapshot"),
@@ -6504,54 +6502,6 @@ static void handle_method(int peer, const char* request)
             vs_battle_setStateFlag((short)flag, (char)value);
         snprintf(result, sizeof result, "{\"id\":%lld,\"value\":%d}", flag,
             (unsigned char)vs_battle_getStateFlag((short)flag));
-        reply(peer, id, result);
-    } else if (!strcmp(method, "raw")) {
-        /* The one method that takes an address: for debugging by hand, off unless the game was launched with
-         * ROOD_RPC_RAW=1. Tools and tests name what they read (field, symbol_info); the arenas' own tests
-         * (port_arena_smoke) and the layout table's are the exceptions (ps1_address_lint tool_address_read). */
-        long long address, length = 4;
-        static char hex[2 * 65536 + 2];
-        const char* on = getenv("ROOD_RPC_RAW");
-        if (!on || strcmp(on, "1")) {
-            fail(peer, id, -32000, "raw: off (launch with ROOD_RPC_RAW=1); name the state with field instead");
-            return;
-        }
-        if (!params || !number_value(member(params, "address"), &address)) {
-            fail(peer, id, -32602, "raw needs address, and length (a read) or hex (a write)");
-            return;
-        }
-        if (string_value(member(params, "hex"), hex, sizeof hex)) {
-            size_t bytes = strlen(hex) / 2;
-            if (strlen(hex) % 2 || !bytes) {
-                fail(peer, id, -32602, "raw: hex is an even-length string of 1 or more bytes");
-                return;
-            }
-            if (!writable((uintptr_t)address, bytes)) {
-                fail(peer, id, -32000, "range not writable");
-                return;
-            }
-            for (size_t i = 0; i < bytes; i++) {
-                unsigned byte;
-                if (sscanf(hex + 2 * i, "%2x", &byte) != 1) {
-                    fail(peer, id, -32602, "bad hex");
-                    return;
-                }
-                ((unsigned char*)(uintptr_t)address)[i] = (unsigned char)byte;
-            }
-            snprintf(result, sizeof result, "{\"written\":%zu}", bytes);
-            reply(peer, id, result);
-            return;
-        }
-        number_value(member(params, "length"), &length);
-        if (length < 1 || !readable((uintptr_t)address, (uintptr_t)length)) {
-            fail(peer, id, -32000, "range not readable");
-            return;
-        }
-        size_t used = (size_t)snprintf(result, sizeof result, "{\"hex\":\"");
-        for (long long i = 0; i < length && used + 4 < sizeof result; i++)
-            used += (size_t)snprintf(result + used, sizeof result - used, "%02x",
-                ((unsigned char*)(uintptr_t)address)[i]);
-        snprintf(result + used, sizeof result - used, "\"}");
         reply(peer, id, result);
     } else if (!strcmp(method, "field")) {
         field_method(peer, id, params, result, sizeof result);

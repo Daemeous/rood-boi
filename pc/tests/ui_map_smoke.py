@@ -88,7 +88,6 @@ from menu_nav import MAP_COMMAND, top_command  # noqa: E402
 CLOSED = 0x3F
 MAP_MENU = 6 | 0x40
 PTR = 8 if os.environ.get("ROOD_ARCH") == "64" else 4
-HEAP_RESERVE = 0x10000000  # the game heap's reservation (psx_types.h ROOD_HEAP_RESERVE)
 AREAS = list(range(1, 14))  # the fixture's visited areas (13 > the list's 9 rows)
 TARGET_ROW = 4  # the parity story's area: four rows below the current one
 P_ROOM_NEXT, P_ZOOM, P_RESET, P_HIDE, P_LIST_UP, P_LIST_DOWN = 1, 3, 4, 6, 9, 10  # PC_UI_MAP_P_*
@@ -174,8 +173,9 @@ class Session:
         NULL, 1 + its offset in the game heap, else the address. The heap is where the system put it in a process that
         resumed a field state (snapshot.c pc_snapshot_boot_mapping), so its raw bytes differ between two such processes."""
         address = self.scene_buffer()
-        heap = address - int.from_bytes(self.game.data("rood_heap_base", PTR), "little")
-        return heap + 1 if address and 0 <= heap < HEAP_RESERVE else address
+        heap = next(r for r in self.game.call("snapshot", action="ranges")["ranges"] if r["name"] == "heap")
+        offset = address - heap["start"]
+        return offset + 1 if address and 0 <= offset < heap["size"] else address
 
     def room_flags(self):
         return self.game.data("vs_main_mapStatus", 64)

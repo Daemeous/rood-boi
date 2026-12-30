@@ -26,12 +26,12 @@ TREES = [("pc/src", C_SUFFIXES), ("game", C_SUFFIXES | {".zig"})]
 SKIP = ("pc/src/third_party/", "pc/src/lua/sha256.cpp")  # (sha256.cpp: the hash's round constants)
 # Python tools and tests: only the rules of PY_RULES count there (and only they, not the C ones, count in C)
 PY_TREES = [("pc/tools", {".py"}), ("pc/tests", {".py"})]
-# The tools allowed to read by address (T17 S6): the layout table's test (the table against the linker's symbols) and the port
-# arena's (raw memory by design: no symbol names it; it also tests RPC raw). Everything else names state.
-RAW_API_TESTS = ("pc/tests/layout_smoke.py", "pc/tests/port_arena_smoke.py")
+# The one tool allowed the linker's addresses (T17 S6): the layout table's test (the table against the linker's symbols).
+# Everything else names state; the port arena too (psx_types.h rood_port_arena).
+RAW_API_TESTS = ("pc/tests/layout_smoke.py",)
 PY_RULES = {
     # host reads of game memory by address (memory lane S2, T17 S6): the symbol table (`symbols()`), reads and writes at an
-    # address (RPC raw: `.raw_read(`, `.raw_write(`, `call("raw"`; `.read(0x...)`), `read_symbol`, the pc_*_offset_* helpers,
+    # address (the retired RPC raw: `.raw_read(`, `.raw_write(`, `call("raw"`; `.read(0x...)`), `read_symbol`, the pc_*_offset_* helpers,
     # and address constants. The named form is Game.field/value/data/store/info (rood_rpc.py): the game resolves the path
     "tool_address_read": re.compile(
         r"\bsymbols\(\)|\bread_symbol\(|\.u32\(|\.(?:object_offset|actor_offset|room_u32|room_pointer|actor_stats|object_size)\("

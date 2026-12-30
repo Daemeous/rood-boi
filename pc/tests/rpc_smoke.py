@@ -49,8 +49,7 @@ try:
         game.call("gpu_dump", path=str(dump))
         assert dump.read_bytes().startswith(b"P6\n2048 1024\n"), dump
         game.call("graphics", scale=4, filter=0, aspect=0)
-    # (raw, the one method that takes an address, is port_arena_smoke's: on, its refusals, and off without ROOD_RPC_RAW=1)
-    for method, params in [("nope", {}), ("read", {"address": 0x1000}),
+    for method, params in [("nope", {}), ("read", {"address": 0x1000}), ("raw", {"address": 0x1000, "length": 4}),
                            ("field", {"path": "main", "hex": "00"}), ("input", {"buttons": ["turbo"]})]:
         try:
             game.call(method, **params)

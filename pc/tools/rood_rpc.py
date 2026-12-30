@@ -978,14 +978,6 @@ class Game:
         subprocess.run(["import", "-display", self.display, "-window", "root", str(path)], check=True)
         return {"path": str(path)}
 
-    def raw_read(self, address, length=4):
-        """Bytes at an address: debugging only (the game must be launched with ROOD_RPC_RAW=1). Tools name state."""
-        return bytes.fromhex(self.call("raw", address=address, length=length)["hex"])
-
-    def raw_write(self, address, data):
-        """Writes bytes at an address: debugging only, as raw_read."""
-        return self.call("raw", address=address, hex=bytes(data).hex())
-
     # ---- state by name: the game resolves the path ("vs_battle_actors[3]->stats.hp", pc/tools/layout_table.py
     # has the grammar), so a tool never knows an address or an offset. ----
     def field(self, path, length=None, offset=0):
