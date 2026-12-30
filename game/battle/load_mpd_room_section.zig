@@ -27,7 +27,7 @@ pub fn loadMpdRoomSection(room: c_int, data: ?*anyopaque) callconv(.c) c_int {
     }
     const rooms = v.g.vs_battle_roomData();
     c.vs_main_memcpy(&rooms.header, @constCast(lengths), @sizeOf(RoomSection));
-    const heap: [*]u8 = @ptrCast(c.vs_main_allocHeap(size).?);
+    const heap: [*]u8 = @ptrCast(@import("common").heap.bytes(c, "mpd_section", size).?);
     c.vs_main_memcpy(heap, @constCast(&roomSection.parts), size);
     size = 0;
     // The 24 part pointers from geometrySection on.

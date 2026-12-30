@@ -1905,7 +1905,7 @@ static void _loadZnd(int id)
     if (_zoneContext.zndData != NULL) {
         vs_main_nop9(0x88, 0);
     }
-    _zoneContext.zndData = vs_main_allocHeapR(vs_main_zndFiles[id].size);
+    _zoneContext.zndData = VS_HEAP_BYTES_R(znd_file, vs_main_zndFiles[id].size);
     vs_main_cdEnqueuePriority(
         _zoneContext.zndCdFile, _zoneContext.zndData);
     if (_zoneContext.musicFadeEnabled != 0) {

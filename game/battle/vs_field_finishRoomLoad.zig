@@ -18,8 +18,8 @@ pub fn vs_field_finishRoomLoad(_: c_int) callconv(.c) void {
     c.vs_main_freeCdQueueSlot(zone.mpdCdFile);
     zone.mpdCdFile = 0;
 
-    v.g.vs_render_legacyPrimitiveBuffers()[0] = c.vs_main_allocHeap(0x20000);
-    v.g.vs_render_legacyPrimitiveBuffers()[1] = c.vs_main_allocHeap(0x20000);
+    v.g.vs_render_legacyPrimitiveBuffers()[0] = common.heap.bytes(c, "primitive_buffer", 0x20000);
+    v.g.vs_render_legacyPrimitiveBuffers()[1] = common.heap.bytes(c, "primitive_buffer", 0x20000);
 
     c.vs_main_clutInit();
 

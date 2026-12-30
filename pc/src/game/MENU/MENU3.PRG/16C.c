@@ -88,7 +88,7 @@ static void _populateMenuRows(int count, u_short** menuText, int* rowTypes)
 
     if (_itemsText && _itemsText) { }
 
-    _itemsText = vs_main_allocHeapR(count * 128);
+    _itemsText = VS_HEAP_BYTES_R(text_rows, count * 128);
 
     for (i = 0; i < count; ++i) {
         u_short* text;

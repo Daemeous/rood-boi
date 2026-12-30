@@ -39,7 +39,7 @@ pub fn vs_battle_aiRebuildActorActionPlans(arg0: ?*anyopaque) callconv(.c) c_int
     const context: ?*align(1) v.actorEvaluationContext = @ptrCast(arg0);
 
     v.g.vs_battle_aiRoomAiState().*.?.readinessLevel = 0;
-    const heap: ?*PlanningWorkspace = @ptrCast(@alignCast(c.vs_main_allocHeapR(@sizeOf(PlanningWorkspace))));
+    const heap: ?*PlanningWorkspace = @ptrCast(@alignCast(@import("common").heap.newR(c, PlanningWorkspace)));
     v.g.vs_battle_aiPlanningWorkspace().* = @ptrCast(heap);
     // The interior bindings retain their offsets on allocation failure.
     const workspace: *allowzero PlanningWorkspace = @ptrCast(heap);

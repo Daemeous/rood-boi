@@ -15,7 +15,7 @@ fn statsCopies() *?[*]v.vs_battle_actor2 {
 /// orig: snapshotActorStats (pc/src/game/BATTLE/BATTLE.PRG/74088.c)
 /// Copies every actor's stats into a heap block (0 when the heap is full).
 fn snapshotActorStats() c_int {
-    statsCopies().* = @ptrCast(@alignCast(c.vs_main_allocHeapR(@as(c_uint, @sizeOf(v.vs_battle_actor2) * 16))));
+    statsCopies().* = @ptrCast(@alignCast(common.heap.arrayR(c, v.vs_battle_actor2, 16)));
     if (statsCopies().* == null) {
         return 0;
     }

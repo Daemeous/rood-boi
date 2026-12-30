@@ -38,9 +38,7 @@ const RoomEffectObject = extern struct {
 pub fn vs_field_createRoomEffectObjects(arg0: ?*v.vs_field_RoomEffectInstance) callconv(.c) void {
     const instance = arg0.?;
     const objectCount: u32 = instance.kindOrObjectCount;
-    const objects: ?*RoomEffectObject = @ptrCast(@alignCast(c.vs_main_allocHeap(
-        @as(c_uint, @sizeOf(RoomEffectObject)) *% objectCount,
-    )));
+    const objects: ?*RoomEffectObject = @ptrCast(@alignCast(@import("common").heap.array(c, RoomEffectObject, objectCount)));
 
     const currentData = psx.get(instance.currentData);
     psx.put(&instance.currentData, @as(?*v.vs_field_SwingEffectRecord, @ptrCast(objects)));

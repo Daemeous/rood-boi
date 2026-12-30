@@ -274,7 +274,7 @@ static void _loadSystemDat(void)
     RECT* p_hdr;
     System_dat_h* buf;
 
-    buf = (System_dat_h*)vs_main_allocHeapR(VS_SYSTEM_DAT_SIZE);
+    buf = VS_HEAP_SIZED_R(System_dat_h, VS_SYSTEM_DAT_SIZE);
     vs_main_diskLoadAsset(VS_SYSTEM_DAT_ASSET, VS_SYSTEM_DAT_SIZE, buf);
 
     _systemImage(buf, buf->image0Offset, "interface.icons");
@@ -482,8 +482,8 @@ void vs_boot_initializeGameplayOverlay(int startState __attribute__((unused)))
     vs_main_initHeap();
     vs_render_legacyPrimitiveBuffers[1] = 0;
     vs_render_legacyPrimitiveBuffers[0] = NULL;
-    vs_render_legacyOrderingTables[0] = vs_main_allocHeap(0x2088);
-    vs_render_legacyOrderingTables[1] = vs_main_allocHeap(0x2088);
+    vs_render_legacyOrderingTables[0] = VS_HEAP_BYTES(ordering_table, 0x2088);
+    vs_render_legacyOrderingTables[1] = VS_HEAP_BYTES(ordering_table, 0x2088);
     vs_main_clutInit();
     _initTransitionState();
     vs_render_initializeFramebufferEffect();
@@ -564,7 +564,7 @@ int vs_boot_stepAshleyEquipment(void)
         return 0;
     }
 
-    vs_battle_actionState = vs_main_allocHeapR(0x2C10);
+    vs_battle_actionState = VS_HEAP_BYTES_R(action_state, 0x2C10);
     vs_main_bzero(vs_battle_actionState, 0x2C10);
     vs_field_isFieldRenderingEnabled = 1;
     vs_boot_gameplayResetWordTwo = 0;
@@ -579,9 +579,9 @@ static void vs_field_initializeRoomRuntimeState(void)
     vs_main_bzero(&vs_field_entranceDoorRecord, sizeof vs_field_entranceDoorRecord);
     vs_main_bzero(&vs_battle_menu9CursorMemory, sizeof vs_battle_menu9CursorMemory);
     vs_main_bzero(&vs_battle_manualDisplayState, sizeof vs_battle_manualDisplayState);
-    vs_field_roomPalettes = vs_main_allocHeap(0x800);
-    vs_battle_floatingLabels = vs_main_allocHeap(sizeof *vs_battle_floatingLabels);
-    vs_battle_placedLabelPositions = vs_main_allocHeap(0x80);
+    vs_field_roomPalettes = VS_HEAP_BYTES(room_palettes, 0x800);
+    vs_battle_floatingLabels = (D_800F1BAC_t(*)[32])VS_HEAP_ARRAY(D_800F1BAC_t, 32);
+    vs_battle_placedLabelPositions = VS_HEAP_BYTES(label_positions, 0x80);
     vs_battle_doorEntered = -1;
     vs_field_areRoomUpdatesPaused = 0;
     vs_field_isRoomTintActive = 0;

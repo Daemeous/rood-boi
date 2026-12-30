@@ -6,7 +6,7 @@ const c = @import("c_4A0A8");
 /// Reads the event file's index from the script, allocates its buffer and loads it; returns 0.
 pub fn vs_event_commandLoadNextEvent(arg0: [*c]u8, _: c_short) callconv(.c) c_int {
     v.g._evtFile().* = c.vs_battle_getShort(arg0 + 1);
-    v.g.vs_event_chainedEventBuffer().* = c.vs_main_allocHeapR(0x1800);
+    v.g.vs_event_chainedEventBuffer().* = @import("common").heap.bytesR(c, "event_script", 0x1800);
     c.vs_event_queueEventScriptLoad(v.g._evtFile().*, v.g.vs_event_chainedEventBuffer().*);
     v.g.vs_event_isChainedEventLoaded().* = 1;
     return 0;

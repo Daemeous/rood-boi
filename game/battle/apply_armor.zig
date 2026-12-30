@@ -7,7 +7,7 @@ const c = @import("c_146C");
 /// orig: vs_battle_applyArmor (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Copies a worn armor piece (nothing, when source is null) into an intermediate record and applies it to target.
 pub fn applyArmor(target: ?*v.vs_battle_uiArmor, source: ?*v.vs_main_inventoryArmor) callconv(.c) void {
-    const raw = c.vs_main_allocHeapR(@as(c_uint, @sizeOf(v._armorIntermediate)));
+    const raw = common.heap.newR(c, v._armorIntermediate);
     const temp: *v._armorIntermediate = @ptrCast(@alignCast(raw.?));
     c.vs_main_bzero(raw, @as(c_int, @sizeOf(v._armorIntermediate)));
 

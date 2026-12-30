@@ -17,8 +17,7 @@ pub fn vs_battle_initializeSphereState() callconv(.c) void {
         _ = &pc_snapshot_target_sphere_layout;
     }
     if (v.g.vs_battle_targetSphere().* == null) {
-        const raw: ?*align(4) anyopaque = @alignCast(c.vs_main_allocHeap(@sizeOf(v.D_800EB9B8_t)));
-        v.g.vs_battle_targetSphere().* = @ptrCast(@alignCast(raw));
+        v.g.vs_battle_targetSphere().* = @ptrCast(@import("common").heap.new(c, v.D_800EB9B8_t));
     }
     c.vs_battle_rMemzero(v.g.vs_battle_targetSphere().*, @sizeOf(v.D_800EB9B8_t));
     var index: c_int = 0;

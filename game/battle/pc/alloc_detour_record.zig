@@ -7,7 +7,7 @@ const orbit = @import("../arena_orbit.zig");
 /// Allocate the arena orbit state and start its cooldown.
 pub fn allocDetourRecord(state: *ai.vs_battle_aiState) callconv(.c) void {
     _ = state;
-    const record: ?*orbit.ArenaOrbitState = @ptrCast(@alignCast(c.vs_main_allocHeap(@sizeOf(orbit.ArenaOrbitState))));
+    const record: ?*orbit.ArenaOrbitState = @ptrCast(@alignCast(@import("common").heap.new(c, orbit.ArenaOrbitState)));
     orbit.state().* = record;
     c.vs_core_memoryClearAlignedWords(record, @sizeOf(orbit.ArenaOrbitState));
     record.?.cooldown = 900;

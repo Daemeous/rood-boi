@@ -14,9 +14,9 @@ int VS_PARTICLE_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     case 1:
 #ifdef VS_PARTICLE_UNTEXTURED
         /* This variant uses only the state prefix, without texture animation. */
-        temp_s1 = vs_main_allocHeapR(sizeof(vs_effects_ParticleState));
+        temp_s1 = (func_800FA098_arg3*)VS_HEAP_NEW_R(vs_effects_ParticleState);
 #else
-        temp_s1 = vs_main_allocHeapR(PSX_SIZE(func_800FA098_arg3, 0x30));
+        temp_s1 = VS_HEAP_SIZED_R(func_800FA098_arg3, PSX_SIZE(func_800FA098_arg3, 0x30));
 #endif
         arg0->state = temp_s1;
         temp_s1->state.definitionIndex = arg2 >> 8;
@@ -36,7 +36,7 @@ int VS_PARTICLE_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
             var_a0 = 8;
         }
 
-        temp_s1->state.controlPoints = vs_main_allocHeapR(var_a0 << 5);
+        temp_s1->state.controlPoints = VS_HEAP_SIZED_R(SVECTOR, var_a0 << 5);
 #ifndef VS_PARTICLE_UNTEXTURED
         vs_effects_clearTextureAnimation((int*)(&temp_s1->textureAnimation));
         vs_effects_restartTextureAnimation(&temp_s1->textureAnimation, temp_s2->textureIndex, temp_s2->animationId);

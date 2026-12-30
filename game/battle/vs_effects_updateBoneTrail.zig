@@ -17,7 +17,7 @@ pub fn vs_effects_updateBoneTrail(node_arg: [*c]v.func_800D4910_t, mode: c_uint,
     var result: c_int = 1;
     switch (mode) {
         1 => {
-            trail = @ptrCast(@alignCast(c.vs_main_allocHeapR(@sizeOf(v.effectTrailState))));
+            trail = @ptrCast(@alignCast(@import("common").heap.newR(c, v.effectTrailState)));
             node.state = @ptrCast(trail);
             trail.?.index = 0;
             trail.?.age = 0;

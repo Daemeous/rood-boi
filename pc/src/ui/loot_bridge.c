@@ -1376,7 +1376,7 @@ static void request(const pc_ui_request* r)
 int pc_ui_loot_begin(void)
 {
     int i;
-    void* buf = vs_main_allocHeapR(sizeof *L.inventory + sizeof *L.backup + sizeof *L.list * LIST_ENTRIES * 2);
+    void* buf = VS_HEAP_BYTES_R(inventory_work, sizeof *L.inventory + sizeof *L.backup + sizeof *L.list * LIST_ENTRIES * 2);
     if (buf == NULL)
         return 0;
 
@@ -1508,7 +1508,7 @@ int pc_ui_loot_debug_open(const unsigned char* data, int nodes, int chest)
         return 1;
     }
     for (i = nodes - 1; i >= 0; --i) {
-        vs_battle_lootListNode* node = vs_main_allocHeapR(sizeof *node);
+        vs_battle_lootListNode* node = VS_HEAP_NEW_R(vs_battle_lootListNode);
         if (node == NULL) {
             while (_lootListHead != head) {
                 node = _lootListHead;

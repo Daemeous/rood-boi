@@ -12,9 +12,9 @@ pub fn loadZndEnemies(data: [*c]c_int, _: c_int) callconv(.c) void {
 
     if (zc.zndEnemyCount != 0) {
         // the ZUD files: spans (the reader turned the disc's sectors into files when it read the ZND)
-        psx.put(&zc.zudFiles, c.vs_main_allocHeap(psx.conv(c_uint, zc.zndEnemyCount) *% @sizeOf(v.vs_main_FileSpan)));
+        psx.put(&zc.zudFiles, common.heap.array(c, v.vs_main_FileSpan, psx.conv(c_uint, zc.zndEnemyCount)));
         c.vs_main_memcpy(@ptrCast(psx.get(zc.zudFiles)), @ptrCast(psx.at(data, 1)), psx.conv(c_uint, zc.zndEnemyCount) *% @sizeOf(v.vs_main_FileSpan));
-        psx.put(&zc.zndEnemies, c.vs_main_allocHeap(psx.conv(c_uint, zc.zndEnemyCount) *% @sizeOf(v._zndEnemy)));
+        psx.put(&zc.zndEnemies, common.heap.array(c, v._zndEnemy, psx.conv(c_uint, zc.zndEnemyCount)));
         // data + (count * 2 + 1): int arithmetic, then the pointer offset.
         c.vs_main_memcpy(
             psx.get(zc.zndEnemies),

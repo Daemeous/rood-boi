@@ -10,7 +10,7 @@ const c = @import("c_5BF94");
 pub fn displaySceneMessage(message: c_int, action: c_int, held: c_int) callconv(.c) void {
     // ROOD_PC: a name window held past a skipped wind-up is closed first (pc/src/charge_skip.inc).
     c.pc_charge_skip_name(1);
-    psx.put(v.g.nameWindowText(), c.vs_main_allocHeapR(112));
+    psx.put(v.g.nameWindowText(), common.heap.bytesR(c, "text_rows", 112));
     v.g.nameWindowHeld().* = psx.conv(u8, held);
     if (v.g.nameWindowHeld().* != 0) {
         v.g.nameWindowTimer().* = 0x78;

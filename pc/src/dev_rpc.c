@@ -1504,23 +1504,71 @@ static void methods_method(int peer, const char* id, const char* params);
  * list are whole), the nonzero bytes from the layout's end to the end of what is committed (past_end_nonzero: none, as
  * vs_main_initHeap clears a grown heap's old layout and _growHeap zeroes what it adds), how often it grew and refused
  * (since boot), and what the RPC holds.
- * {action: "hold", bytes: n}: takes a block of n bytes (vs_main_allocHeap: it grows the heap when n does not fit);
+ * {action: "hold", bytes: n}: takes a block of n bytes (kind rpc_hold: it grows the heap when n does not fit);
  * {action: "hold", fill: true}: takes every free block whole, which leaves the heap full without growing it (the
  * original's heap at its end, for tests); {action: "release"}: frees what was held; {action: "forget"}: drops the list
- * without freeing (after a rewind or a load, which put the heap back to before the holds). */
+ * without freeing (after a rewind or a load, which put the heap back to before the holds).
+ * {action: "kinds"}: the blocks by kind (game_heap_kinds.h): how many each kind has, the handed-out blocks of no kind (a
+ * state from before the kinds holds only those) with the first 16 listed, and two that are never right: a free block
+ * with a kind and a kind no entry has. Only this walk reads the kinds: play does not. */
 #include "game_heap.h"
 /* (weak: the studio links the RPC without the game) */
 extern vs_main_HeapHeader heapA __attribute__((weak));
 extern unsigned int vs_main_heapCapacity __attribute__((weak));
-extern void* vs_main_allocHeap(unsigned int) __attribute__((weak));
+extern void* vs_main_allocHeapKind(unsigned int, unsigned int) __attribute__((weak));
 extern void vs_main_freeHeap(void*) __attribute__((weak));
+extern const char* vs_main_heapKindName(unsigned int) __attribute__((weak));
 extern unsigned rood_heap_grows, rood_heap_refusals; /* boot_runtime.c */
 static void* heap_held[4096] __attribute__((section(".data.rood_host")));
 static int heap_held_count __attribute__((section(".data.rood_host")));
+static void heap_kinds(char* out, size_t size)
+{
+    enum { KINDS = 1024 };
+    static unsigned counts[KINDS] __attribute__((section(".data.rood_host")));
+    memset(counts, 0, sizeof counts);
+    unsigned blocks = 0, untyped = 0, free_with_kind = 0, unknown = 0, listed = 0;
+    unsigned long long untyped_bytes = 0;
+    int used = snprintf(out, size, "{\"untyped_list\":[");
+    vs_main_HeapHeader* at = (vs_main_HeapHeader*)ROOD_HEAP_BASE;
+    vs_main_HeapHeader* const end = at + vs_main_heapCapacity / VS_HEAP_UNIT - 1;
+    vs_main_HeapHeader* next_free = heapA.next;
+    int whole = 1;
+    while (at < end) {
+        if (!at->blockSz || at->blockSz > (unsigned long long)(end - at)) {
+            whole = 0;
+            break;
+        }
+        ++blocks;
+        if (at == next_free) {
+            next_free = next_free->next;
+            free_with_kind += at->kind != 0;
+        } else if (!at->kind) {
+            ++untyped;
+            untyped_bytes += (unsigned long long)(at->blockSz - 1) * VS_HEAP_UNIT;
+            if (listed < 16 && used < (int)size - 200)
+                used += snprintf(out + used, size - (size_t)used, "%s{\"offset\":%llu,\"bytes\":%llu}", listed++ ? "," : "",
+                    (unsigned long long)((char*)at - (char*)ROOD_HEAP_BASE), (unsigned long long)(at->blockSz - 1) * VS_HEAP_UNIT);
+        } else if (at->kind >= KINDS || !vs_main_heapKindName || !vs_main_heapKindName(at->kind))
+            ++unknown;
+        else
+            ++counts[at->kind];
+        at += at->blockSz;
+    }
+    used += snprintf(out + used, size - (size_t)used,
+        "],\"blocks\":%u,\"whole\":%s,\"untyped\":%u,\"untyped_bytes\":%llu,\"free_with_kind\":%u,\"unknown\":%u,\"by_kind\":{",
+        blocks, whole && at == end && next_free == &heapA ? "true" : "false", untyped, untyped_bytes, free_with_kind, unknown);
+    for (unsigned k = 1, first = 1; k < KINDS && used < (int)size - 100; k++)
+        if (counts[k]) {
+            used += snprintf(out + used, size - (size_t)used, "%s\"%s\":%u", first ? "" : ",", vs_main_heapKindName(k), counts[k]);
+            first = 0;
+        }
+    snprintf(out + used, size - (size_t)used, "}}");
+}
+
 static void heap_method(int peer, const char* id, const char* params, char* result, size_t size)
 {
     char action[32] = "";
-    if (!&heapA || !&vs_main_heapCapacity || !vs_main_allocHeap || !vs_main_freeHeap) {
+    if (!&heapA || !&vs_main_heapCapacity || !vs_main_allocHeapKind || !vs_main_freeHeap) {
         fail(peer, id, -32000, "heap: no game heap in this program");
         return;
     }
@@ -1542,7 +1590,7 @@ static void heap_method(int peer, const char* id, const char* params, char* resu
                     break;
                 units = heapA.next->blockSz;
             }
-            void* block = vs_main_allocHeap(fill ? (units - 1) * (unsigned)VS_HEAP_UNIT : (unsigned)bytes);
+            void* block = VS_HEAP_BYTES(rpc_hold, fill ? (units - 1) * (unsigned)VS_HEAP_UNIT : (unsigned)bytes);
             if (!block)
                 break;
             heap_held[heap_held_count++] = block;
@@ -1554,8 +1602,12 @@ static void heap_method(int peer, const char* id, const char* params, char* resu
             vs_main_freeHeap(heap_held[--heap_held_count]);
     } else if (!strcmp(action, "forget")) {
         heap_held_count = 0;
+    } else if (!strcmp(action, "kinds")) {
+        heap_kinds(result, size);
+        reply(peer, id, result);
+        return;
     } else if (action[0]) {
-        fail(peer, id, -32602, "heap: action is hold, release or forget (none: the status)");
+        fail(peer, id, -32602, "heap: action is hold, release, forget or kinds (none: the status)");
         return;
     }
     unsigned long long free_bytes = 0, largest = 0;

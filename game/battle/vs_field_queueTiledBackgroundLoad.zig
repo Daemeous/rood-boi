@@ -36,9 +36,9 @@ pub fn vs_field_queueTiledBackgroundLoad(arg0: c_int) callconv(.c) c_int {
             if ((var_s0 & 0x7FF) != 0) {
                 var_s0 = (var_s0 +% new_var) -% (var_s0 & 0x7FF);
             }
-            const heap0: ?*align(4) anyopaque = @alignCast(c.vs_main_allocHeapR(psx.conv(c_uint, var_a0)));
+            const heap0: ?*align(4) anyopaque = @alignCast(common.heap.bytesR(c, "tiled_background_file", psx.conv(c_uint, var_a0)));
             v.g.vs_field_legacyBackgroundTimBuffer().* = @ptrCast(heap0);
-            const heap1: ?*align(4) anyopaque = @alignCast(c.vs_main_allocHeapR(psx.conv(c_uint, var_s0)));
+            const heap1: ?*align(4) anyopaque = @alignCast(common.heap.bytesR(c, "tiled_background_file", psx.conv(c_uint, var_s0)));
             v.g.vs_field_loadedBackgroundLayout().* = @ptrCast(heap1);
             if (v.g.vs_field_legacyBackgroundTimBuffer().* == null or v.g.vs_field_loadedBackgroundLayout().* == null) {
                 return 0;

@@ -102,7 +102,7 @@ pub fn buildNavigationGrid() callconv(.c) void {
     v.g.vs_battle_roomNavigationRouteGates().* = @ptrCast(&tables.routeGates);
     v.g.vs_battle_roomNavigationOccupancy().* = @ptrCast(&tables.occupancy);
     const bytes = @sizeOf(Grid);
-    const grid: *Grid = @ptrCast(@alignCast(c.vs_main_allocHeap(bytes) orelse {
+    const grid: *Grid = @ptrCast(@alignCast(@import("common").heap.new(c, Grid) orelse {
         c.pc_unimplemented("navigation allocation failed");
         return;
     }));

@@ -26,7 +26,7 @@ pub fn queue(slot: c_int, actorId: c_int, flags: ?*v.vs_battle_objectData_flags,
     }
     // the slot is not bounded by the C
     if (psx.at(actors, index).* == null) {
-        const block: *v.vs_battle_actor_dat2 = @ptrCast(@alignCast(c.vs_main_allocHeap(@sizeOf(v.vs_battle_actor_dat2))));
+        const block: *v.vs_battle_actor_dat2 = @ptrCast(@alignCast(@import("common").heap.new(c, v.vs_battle_actor_dat2)));
         c.vs_main_bzero(block, @sizeOf(v.vs_battle_actor_dat2_actorAndStats));
         const actor = &block.actorAndStats.record;
         psx.put(&actor.stats, &block.actorAndStats.stats);

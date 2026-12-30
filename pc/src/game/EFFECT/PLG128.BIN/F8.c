@@ -100,7 +100,7 @@ int vs_effect_bloodySin_1(func_800D4910_t* arg0, u_int arg1, int arg2)
     battle = vs_effects_currentInstance;
     switch (arg1) {
     case 1:
-        state = vs_main_allocHeapR(sizeof(*state));
+        state = VS_HEAP_NEW_R(vs_closedRingState);
         arg0->state = state;
         state->lifetime = arg2;
         state->effect = arg2 >> 8;
@@ -413,7 +413,7 @@ int vs_effect_bloodySin_5(func_800D4910_t* arg0, u_int arg1, int arg2)
     int curve;
     switch (arg1) {
     case 1:
-        state = arg0->state = vs_main_allocHeapR(sizeof(*state));
+        state = arg0->state = VS_HEAP_NEW_R(func_800FD9A4_t);
         state->effect = arg2 >> 8;
         state->lifetime = arg2;
         state->mode = arg2 >> 16;

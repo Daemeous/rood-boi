@@ -152,7 +152,7 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
         instance.nQuads = @truncate(polygonCounts);
         instance.nOther = @truncate(polygonCounts >> 16);
         c.vs_main_memcpy(&actor.texMapOverlays, @constCast(f.overlays), 0xE8);
-        const model: ?*v.vs_actors_ShpModel = @ptrCast(@alignCast(c.vs_main_allocHeap(psx.conv(c_uint, f.model_size))));
+        const model: ?*v.vs_actors_ShpModel = @ptrCast(@alignCast(common.heap.sized(c, v.vs_actors_ShpModel, psx.conv(c_uint, f.model_size))));
         _ = memcpy(model, f.model, @as(u32, @bitCast(f.model_size)));
         psx.put(&actor.instance.model, model);
         if (model == null) return -2;

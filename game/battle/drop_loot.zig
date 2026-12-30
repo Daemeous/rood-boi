@@ -9,7 +9,7 @@ pub fn dropLoot(enemy: ?*v.vs_battle_actor) callconv(.c) void {
     const e = enemy.?;
     const temp_s2: *v.vs_battle_actor2 = psx.get(e.stats).?;
 
-    const raw = c.vs_main_allocHeapR(@sizeOf(v.vs_battle_lootListNode));
+    const raw = @import("common").heap.newR(c, v.vs_battle_lootListNode);
     if (raw == null) {
         return;
     }

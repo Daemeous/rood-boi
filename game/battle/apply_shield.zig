@@ -7,7 +7,7 @@ const c = @import("c_146C");
 /// orig: vs_battle_applyShield (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Copies an inventory shield (armor stats, material, gem stats) into a temporary and applies it to `target`.
 pub fn applyShield(target: ?*v.vs_battle_uiShield, source: ?*v.vs_main_inventoryShield) callconv(.c) void {
-    const raw = c.vs_main_allocHeapR(@sizeOf(v.vs_battle_shieldIntermediate));
+    const raw = @import("common").heap.newR(c, v.vs_battle_shieldIntermediate);
     const tempShield: *v.vs_battle_shieldIntermediate = @ptrCast(@alignCast(raw.?));
     c.vs_main_bzero(raw, @sizeOf(v.vs_battle_shieldIntermediate));
 

@@ -25,7 +25,7 @@ fn loadFile(asset: c_int, size: c_int, buf: ?*anyopaque) c_int {
 pub fn vs_effects_loadEffectPackage() callconv(.c) c_int {
     const ctx = v.g.vs_battle_pFileLoadContext();
     if (v.g.vs_battle_pfileBuf().* == null) {
-        v.g.vs_battle_pfileBuf().* = c.vs_main_allocHeapR(@as(c_uint, ctx.size));
+        v.g.vs_battle_pfileBuf().* = common.heap.bytesR(c, "effect_package_file", @as(c_uint, ctx.size));
     }
     return loadFile(@as(c_int, ctx.asset), @as(c_int, ctx.size), v.g.vs_battle_pfileBuf().*);
 }

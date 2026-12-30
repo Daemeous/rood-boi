@@ -542,7 +542,7 @@ int VS_TRAIL_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
 
     switch (arg1) {
     case 1:
-        temp_v0 = vs_main_allocHeapR(sizeof *temp_v0 + 12);
+        temp_v0 = VS_HEAP_SIZED_R(vs_trail9State, sizeof *temp_v0 + 12);
         arg0->state = temp_v0;
         temp_v0->effect = arg2 >> 8;
         temp_v0->lifetime = arg2;
@@ -554,7 +554,7 @@ int VS_TRAIL_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
             trail = 8;
         }
 
-        temp_v0->trails = vs_main_allocHeapR(trail * sizeof *temp_v0->trails);
+        temp_v0->trails = VS_HEAP_ARRAY_R(vs_trail9, trail);
         temp_v0->trailcount = trail;
         temp_v0->initialized = 0;
 

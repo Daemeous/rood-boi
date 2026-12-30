@@ -8,7 +8,7 @@ const c = @import("c_146C");
 /// Gathers the blade, grip, gems and name of an inventory weapon and applies them to `target`.
 pub fn applyWeapon(target: ?*v.vs_battle_uiWeapon, source: ?*v.vs_main_inventoryWeapon) callconv(.c) void {
     const inv = v.g.vs_main_inventory();
-    const raw = c.vs_main_allocHeapR(@sizeOf(v.vs_battle_weaponIntermediate)).?;
+    const raw = @import("common").heap.newR(c, v.vs_battle_weaponIntermediate).?;
     const temp: *v.vs_battle_weaponIntermediate = @ptrCast(@alignCast(raw));
     c.vs_main_bzero(temp, @sizeOf(v.vs_battle_weaponIntermediate));
 

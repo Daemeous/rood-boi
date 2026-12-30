@@ -371,7 +371,7 @@ static int _initMemcard(int init)
     static vs_main_DiscRead cdQueueSlot;
 
     if (init != 0) {
-        _spmcimg = vs_main_allocHeap(VS_SPMCIMG_BIN_SIZE);
+        _spmcimg = VS_HEAP_BYTES(spmcimg_file, VS_SPMCIMG_BIN_SIZE);
         _mcData = (mcdata_t*)(_spmcimg + VS_SPMCIMG_FILE_MENU_OFFSET);
         _textTable = _mcData->textTable;
         _saveFileInfo = _pcFiles;
@@ -2719,7 +2719,7 @@ static void _copyTitleBgData(void)
     u_long* p;
 
     i = 0;
-    data = vs_main_allocHeap(544 * (512 + 64) * sizeof(u_short));
+    data = VS_HEAP_BYTES(vram_backup, 544 * (512 + 64) * sizeof(u_short));
     p = data;
 
 #ifndef MENUBGSZ
@@ -2781,7 +2781,7 @@ static void* _initMenu(int menuItem)
     _setMenuItemFadeIn(menuItem, 64);
     _setMenuItemFadeIn((menuItem + 1) & 3, 96);
     _setMenuItemFadeIn((menuItem + 3) & 3, 32);
-    p = vs_main_allocHeap(0x22380);
+    p = VS_HEAP_BYTES(vram_backup, 0x22380);
     offset = p + 160 * 64;
     /* The patch that erases the menu each field is the backdrop's own texels under it (the picture the title loaded at 480,0, shown from row
      * 16), not the original disc's darker panel (0, 448) with its hard edges (a second picture there cut the ring's lines and text off at a rectangle;

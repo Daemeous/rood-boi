@@ -73,7 +73,7 @@ int VS_ROTATING_SURFACE_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     battle = vs_effects_currentInstance;
     switch (arg1) {
     case 1:
-        state = vs_main_allocHeapR(sizeof *state);
+        state = VS_HEAP_NEW_R(vs_rotatingSurfaceState);
         arg0->state = state;
         state->effect = arg2 >> 8;
         state->lifetime = arg2;

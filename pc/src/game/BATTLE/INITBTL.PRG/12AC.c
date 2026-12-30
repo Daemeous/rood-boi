@@ -80,8 +80,8 @@ void _initScriptFunctionTable(void)
 {
     vs_event_isAmbientSoundSuspended = 0;
     vs_event_roomChangeState = 0;
-    vs_event_scriptBuffer = vs_main_allocHeap(0x1800);
-    vs_event_vibrationPatternBuffer = vs_main_allocHeap(0x80);
-    vs_event_legacySkipHandlerCopy = vs_main_allocHeap(PSX_SIZE(__typeof__(vs_event_skipOpcodeHandlers), 0x400));
+    vs_event_scriptBuffer = VS_HEAP_BYTES(event_script, 0x1800);
+    vs_event_vibrationPatternBuffer = VS_HEAP_BYTES(vibration_patterns, 0x80);
+    vs_event_legacySkipHandlerCopy = VS_HEAP_BYTES(event_skip_handlers, PSX_SIZE(__typeof__(vs_event_skipOpcodeHandlers), 0x400));
     vs_main_memcpy(vs_event_legacySkipHandlerCopy, vs_event_skipOpcodeHandlers, PSX_SIZE(__typeof__(vs_event_skipOpcodeHandlers), 0x400));
 }

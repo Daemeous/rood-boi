@@ -180,7 +180,7 @@ static inline int snapshotActorStats(void)
 {
     vs_battle_actor* actor;
 
-    vs_battle_aiPlanningStatsSnapshot = vs_main_allocHeapR(sizeof(vs_battle_actor2) * 16);
+    vs_battle_aiPlanningStatsSnapshot = VS_HEAP_ARRAY_R(vs_battle_actor2, 16);
     if (vs_battle_aiPlanningStatsSnapshot == NULL) {
         return 0;
     }

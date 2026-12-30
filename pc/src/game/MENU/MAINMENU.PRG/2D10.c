@@ -1166,7 +1166,7 @@ int vs_mainMenu_loadItemText(int load)
 
     if (load != 0) {
 
-        vs_mainMenu_menu12Text = vs_main_allocHeapR(VS_MENU12_BIN_SIZE);
+        vs_mainMenu_menu12Text = VS_HEAP_BYTES_R(menu_text_file, VS_MENU12_BIN_SIZE);
         workshopTextSlot = vs_main_allocateAssetSlot(VS_MENU12_BIN_ASSET, VS_MENU12_BIN_SIZE);
         vs_main_cdEnqueue(workshopTextSlot, vs_mainMenu_menu12Text);
 

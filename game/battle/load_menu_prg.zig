@@ -60,7 +60,7 @@ pub fn loadMenuPrg(request: c_int) callconv(.c) c_int {
 
         if (subMenu == 0) {
             // The heap returns 16-byte aligned blocks, so the u32 view is aligned.
-            const buf: ?[*]u32 = @ptrCast(@alignCast(c.vs_main_allocHeapR(0xB400)));
+            const buf: ?[*]u32 = @ptrCast(@alignCast(common.heap.bytesR(c, "menu_prg_file", 0xB400)));
             v.g._menuBgUnpackedBuf().* = buf;
             c.vs_mainMenu_unpackMenubg(@ptrCast(buf));
         }

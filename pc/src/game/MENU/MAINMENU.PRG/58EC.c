@@ -120,7 +120,7 @@ void vs_mainMenu_addMenuActions(
     _itemActionCount = rowCount;
     vs_mainMenu_actionMenuState = 0;
 
-    _sortItemsTextBuf = vs_main_allocHeapR(rowCount * 128);
+    _sortItemsTextBuf = VS_HEAP_BYTES_R(text_rows, rowCount * 128);
 
     for (i = 0; i < rowCount; ++i) {
         char* text;
@@ -850,7 +850,7 @@ void* pc_snapshot_main_menu_sort_text(void)
 static u_short _pcItemsText[PC_LIST_ROWS * 64];
 static u_short* _allocItemsText(int rowCount)
 {
-    return rowCount <= PC_LIST_ROWS ? _pcItemsText : vs_main_allocHeapR(rowCount * 128);
+    return rowCount <= PC_LIST_ROWS ? _pcItemsText : VS_HEAP_BYTES_R(text_rows, rowCount * 128);
 }
 static void _freeItemsText(void)
 {
@@ -884,7 +884,7 @@ void pc_mainMenu_setCursorMemory(int subMenu, int row, int page)
     }
 }
 #else
-static u_short* _allocItemsText(int rowCount) { return vs_main_allocHeapR(rowCount * 128); }
+static u_short* _allocItemsText(int rowCount) { return VS_HEAP_BYTES_R(text_rows, rowCount * 128); }
 static void _freeItemsText(void) { vs_main_freeHeapR(_itemsText); }
 #endif
 

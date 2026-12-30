@@ -11,7 +11,7 @@ pub fn vs_actors_queueScriptedActorSpawn(arg0: c_uint, arg1: c_int, arg2: ?*v.vs
         const slots = v.g.vs_battle_actors();
         const slot: *?*v.vs_battle_actor = &slots[@as(usize, arg0)];
         if (slot.* == null) {
-            const temp: *v.vs_battle_actor_dat = @ptrCast(@alignCast(c.vs_main_allocHeap(@sizeOf(v.vs_battle_actor_dat)).?));
+            const temp: *v.vs_battle_actor_dat = @ptrCast(@alignCast(common.heap.new(c, v.vs_battle_actor_dat).?));
             const actor: *v.vs_battle_actor = &temp.actor.actorAndStats.record;
             slot.* = actor;
             psx.put(&actor.stats, &temp.actor.actorAndStats.stats);

@@ -38,7 +38,7 @@ pub fn vs_menu_frameworkOpenGameMenu(menuState: c_int, arg1: c_int) callconv(.c)
 
             _ = c.vs_content_acquireOverlayWorkspace(6);
 
-            const menuHeap: *MenuHeap = @ptrCast(@alignCast(c.vs_main_allocHeapR(@intCast(block.total)).?));
+            const menuHeap: *MenuHeap = @ptrCast(@alignCast(@import("common").heap.sizedR(c, MenuHeap, @intCast(block.total)).?));
             var var_a1: u16 = v.g.vs_main_settings().menuFlags;
             v.g.vs_battle_stringBuf().* = &menuHeap.stringBuf;
             v.g.vs_battle_menuItems().* = &menuHeap.menuItems[0];

@@ -18,7 +18,7 @@ pub fn vs_effects_loadEffectTimeline(arg0: ?*v.vs_effects_EffectInstance, arg1: 
     }
 
     const size: c_int = entry.count *% @as(c_int, @sizeOf(v.func_800D5780_t)) +% @as(c_int, @offsetOf(v.vs_effects_EffectTimeline, "tracks"));
-    psx.put(&owner.context.timeline, c.vs_main_allocHeapR(psx.conv(c_uint, size)));
+    psx.put(&owner.context.timeline, common.heap.bytesR(c, "effect_timeline_file", psx.conv(c_uint, size)));
     const p = psx.get(owner.context.timeline).?;
     p.trackCount = psx.conv(u8, entry.count);
     p.frame = 0;

@@ -9200,6 +9200,9 @@ static void heap_check_free(vs_main_HeapHeader* target, const void* caller)
         if (f == target) {
             heap_check_stop("heap check: a free of a block that is already free", target + 1, caller);
         }
+        if (f->kind != VS_HEAP_KIND_none) { /* (a free, a split and a merge leave a free block none) */
+            heap_check_stop("heap check: a free block with a kind", f + 1, caller);
+        }
     }
 }
 
@@ -9208,6 +9211,7 @@ void vs_main_freeHeapR(void* block)
     heap_check_free((vs_main_HeapHeader*)block - 1, __builtin_return_address(0));
     vs_main_HeapHeader* var_a1 = heapA.prev;
     vs_main_HeapHeader* target = (vs_main_HeapHeader*)block - 1;
+    target->kind = VS_HEAP_KIND_none; /* (a free block holds nothing) */
 
     for (; var_a1 >= target || target >= var_a1->next;
         var_a1 = var_a1->prev) {
@@ -9241,6 +9245,7 @@ void vs_main_freeHeap(void* block)
     heap_check_free((vs_main_HeapHeader*)block - 1, __builtin_return_address(0));
     vs_main_HeapHeader* var_a1 = heapA.next;
     vs_main_HeapHeader* target = (vs_main_HeapHeader*)block - 1;
+    target->kind = VS_HEAP_KIND_none; /* (a free block holds nothing) */
 
     for (; var_a1 >= target || target >= var_a1->next;
         var_a1 = var_a1->next) {
@@ -9274,10 +9279,10 @@ void vs_main_freeHeap(void* block)
  * only its size: its list links were the free list's places, which nothing reads until the block is freed and relinked
  * (and some owners write over them), so they go too, and no saved block holds an old address. Its last word goes as well:
  * a header cut from a free block's tail lies in that block's payload, which a save state holds as zero, so a resumed game
- * would hold zero there where the uninterrupted one kept the old bytes. */
-static void* heap_zeroed(vs_main_HeapHeader* block)
+ * would hold zero there where the uninterrupted one kept the old bytes. The header takes the block's kind. */
+static void* heap_zeroed(vs_main_HeapHeader* block, u_int kind)
 {
-    *block = (vs_main_HeapHeader){ .blockSz = block->blockSz };
+    *block = (vs_main_HeapHeader){ .blockSz = block->blockSz, .kind = kind };
     __builtin_memset(block + 1, 0, (block->blockSz - 1) * VS_HEAP_UNIT);
     return block + 1;
 }
@@ -9311,7 +9316,7 @@ static int _growHeap(u_int blockSz)
     return 1;
 }
 
-void* vs_main_allocHeapR(u_int size)
+void* vs_main_allocHeapKindR(u_int size, u_int kind)
 {
     vs_main_HeapHeader* var_a1;
     vs_main_HeapHeader* var_a2;
@@ -9331,17 +9336,17 @@ void* vs_main_allocHeapR(u_int size)
                 var_a1 += var_a1->blockSz;
                 var_a1->blockSz = blockSz;
             }
-            return heap_zeroed(var_a1);
+            return heap_zeroed(var_a1, kind);
         }
         var_a2 = var_a1;
         if (var_a1 == &heapA) {
-            return _growHeap(blockSz) ? vs_main_allocHeapR(size) : 0;
+            return _growHeap(blockSz) ? vs_main_allocHeapKindR(size, kind) : 0;
         }
         var_a1 = var_a1->prev;
     }
 }
 
-void* vs_main_allocHeap(u_int size)
+void* vs_main_allocHeapKind(u_int size, u_int kind)
 {
     u_int blockSz;
     vs_main_HeapHeader* var_a1;
@@ -9359,20 +9364,49 @@ void* vs_main_allocHeap(u_int size)
             } else {
                 vs_main_HeapHeader* temp_v1 = var_a1 + blockSz;
                 temp_v1->blockSz = var_a1->blockSz - blockSz;
+                temp_v1->kind = VS_HEAP_KIND_none; /* (the rest stays free: its header lies in bytes a block held) */
                 temp_v1->prev = var_a1->prev;
                 temp_v1->next = var_a1->next;
                 temp_v1->prev->next = temp_v1;
                 temp_v1->next->prev = temp_v1;
                 var_a1->blockSz = blockSz;
             }
-            return heap_zeroed(var_a1);
+            return heap_zeroed(var_a1, kind);
         }
         var_v1 = var_a1;
         if (var_a1 == &heapA) {
-            return _growHeap(blockSz) ? vs_main_allocHeap(size) : 0;
+            return _growHeap(blockSz) ? vs_main_allocHeapKind(size, kind) : 0;
         }
         var_a1 = var_a1->next;
     }
+}
+
+/* The original's two functions (their PS1 names, pc/names/symbols_ps1.tsv): a block of no kind, which the heap census
+ * reports. No source calls them (the pointer lint holds every site to a kind): a caller built without the kinds does. */
+void* vs_main_allocHeapR(u_int size) { return vs_main_allocHeapKindR(size, VS_HEAP_KIND_none); }
+void* vs_main_allocHeap(u_int size) { return vs_main_allocHeapKind(size, VS_HEAP_KIND_none); }
+
+/* The kinds' names, by id (game_heap_kinds.h). Two entries with one id are two equal case labels: the build stops. */
+static const char* const heap_kind_names[] = {
+#define HEAP_KIND_NAME(name, id, holds) [id] = #name,
+    VS_HEAP_KINDS(HEAP_KIND_NAME)
+#undef HEAP_KIND_NAME
+};
+static inline void heap_kind_ids_unique(u_int kind)
+{
+    switch (kind) {
+    case VS_HEAP_KIND_none:
+#define HEAP_KIND_CASE(name, id, holds) case id:
+        VS_HEAP_KINDS(HEAP_KIND_CASE)
+#undef HEAP_KIND_CASE
+        break;
+    }
+}
+const char* vs_main_heapKindName(u_int kind)
+{
+    if (kind == VS_HEAP_KIND_none)
+        return "none";
+    return kind < sizeof heap_kind_names / sizeof *heap_kind_names ? heap_kind_names[kind] : NULL;
 }
 
 /* The heap starts over at the original's capacity: everything in it is given up (the boot, a soft reset, INITBTL's
@@ -9394,6 +9428,7 @@ void vs_main_initHeap(void)
     node->prev = &heapA;
     node->next = &heapA;
     node->blockSz = vs_main_heapCapacity / VS_HEAP_UNIT - 1;
+    node->kind = VS_HEAP_KIND_none; /* (the first header was a block's) */
     heapB.prev = &heapB;
     heapB.next = &heapB;
     heapB.blockSz = 0;
@@ -9804,7 +9839,7 @@ int vs_main_loadMusicSlot(int id, int targetSlot)
                 if (vs_main_soundData.musicData[slot] != 0) {
                     vs_main_nop9(0x8E, 0);
                 }
-                vs_main_soundData.musicData[slot] = vs_main_allocHeapR(size);
+                vs_main_soundData.musicData[slot] = VS_HEAP_BYTES_R(music_file, size);
                 vs_main_cdEnqueue(vs_main_soundData.musicQueueSlot[slot],
                     vs_main_soundData.musicData[slot]);
                 vs_main_soundData.musicIds[slot] = id;
@@ -10278,7 +10313,7 @@ int vs_main_loadSfxSlot(int id, u_int slot)
             }
 
             vs_main_soundData.sfxIds[index] = id;
-            vs_main_soundData.sfxData[index] = vs_main_allocHeapR(size);
+            vs_main_soundData.sfxData[index] = VS_HEAP_BYTES_R(sfx_file, size);
             vs_main_cdEnqueue(vs_main_soundData.sfxQueueSlot[index],
                 vs_main_soundData.sfxData[index]);
 
@@ -10565,7 +10600,7 @@ static void _loadSoundFile(int file)
         vs_main_nop9(0x94, 0);
     }
     new_var = 1;
-    vs_main_soundData.soundData = vs_main_allocHeapR(size);
+    vs_main_soundData.soundData = VS_HEAP_BYTES_R(sound_file, size);
     vs_main_soundData.soundFileId = file;
     vs_main_cdEnqueue(
         vs_main_soundData.soundQueueSlot, vs_main_soundData.soundData);
@@ -10623,15 +10658,15 @@ static void _loadMenuSound(void)
 
     InitSound();
     vs_sound_setCdVol(0x7F);
-    buf = vs_main_allocHeapR(VS_WAVE0000_DAT_SIZE);
+    buf = VS_HEAP_BYTES_R(wave_file, VS_WAVE0000_DAT_SIZE);
     vs_main_diskLoadAsset(VS_WAVE0000_DAT_ASSET, VS_WAVE0000_DAT_SIZE, buf);
     vs_audio_samplesLoadBank(buf, 1);
     vs_main_freeHeapR(buf);
-    buf = vs_main_allocHeapR(VS_WAVE0005_DAT_SIZE);
+    buf = VS_HEAP_BYTES_R(wave_file, VS_WAVE0005_DAT_SIZE);
     vs_main_diskLoadAsset(VS_WAVE0005_DAT_ASSET, VS_WAVE0005_DAT_SIZE, buf);
     vs_audio_samplesLoadBank(buf, 1);
     vs_main_freeHeapR(buf);
-    buf = vs_main_allocHeapR(VS_WAVE0200_DAT_SIZE);
+    buf = VS_HEAP_BYTES_R(wave_file, VS_WAVE0200_DAT_SIZE);
     vs_main_diskLoadAsset(VS_WAVE0200_DAT_ASSET, VS_WAVE0200_DAT_SIZE, buf);
     vs_audio_samplesLoadSoundEffectBank(buf, 0, 1);
     vs_main_freeHeapR(buf);

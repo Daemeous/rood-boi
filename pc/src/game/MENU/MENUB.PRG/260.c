@@ -2205,7 +2205,7 @@ int vs_menuB_exec(u_char* state)
             vs_mainMenu_rebuildInventory(i);
         }
 
-        buf = vs_main_allocHeapR(
+        buf = VS_HEAP_BYTES_R(inventory_work,
             sizeof *_inventory + sizeof *_inventoryBackup + sizeof *_lootList * 160 * 2);
 
         _inventory = buf;

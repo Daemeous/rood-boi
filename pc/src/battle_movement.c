@@ -5,6 +5,7 @@
  * callers test them. */
 #include "psx_types.h"
 #include "game/BATTLE/BATTLE.PRG/ai_state.h"
+#include "game_heap.h" /* (the heap blocks the units on this module take: their kinds) */
 extern unsigned char* vs_battle_aiActorAiStates[];
 extern unsigned short (*vs_battle_roomNavigationPatrolRoutes)[8];
 extern void pc_unimplemented(const char*);
@@ -712,7 +713,6 @@ void vs_battle_aiRememberAiActionTarget(void* state);
 /* Room-entry and actor bookkeeping helpers from 7BDD4.s and 7E05C.s. */
 extern unsigned short (*vs_battle_roomNavigationFloorHeights)[32];
 extern void* vs_battle_aiArenaOrbit;
-extern void* vs_main_allocHeap(unsigned);
 extern void vs_core_memoryClearAlignedWords(void*, unsigned);
 
 /* 7BDD4.s: pick the first armed reaction from the packed bytes at 0x224:

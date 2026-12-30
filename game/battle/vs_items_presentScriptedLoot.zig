@@ -17,7 +17,7 @@ pub fn vs_items_presentScriptedLoot(id0: c_int, count0: c_int, id1: c_int, count
     comptime {
         _ = &pc_snapshot_loot_layout;
     }
-    const raw = c.vs_main_allocHeapR(@sizeOf(v.vs_battle_lootListNode));
+    const raw = common.heap.newR(c, v.vs_battle_lootListNode);
     if (raw) |p| {
         const node: *v.vs_battle_lootListNode = @ptrCast(@alignCast(p));
         c.vs_main_bzero(node, @sizeOf(v.vs_battle_lootListNode));

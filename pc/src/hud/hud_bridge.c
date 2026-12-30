@@ -2199,7 +2199,7 @@ void pc_hud_minimap(void* record, void* first, void* end)
 void pc_field_minimap_draw(int yaw, int slide);
 static void minimap_packets(const pc_hud_classic_cmd* c, int shadowed)
 {
-    char** base = &vs_scratch.depthOt;
+    void** base = &vs_scratch.depthOt;
     char* table = *base;
     if (shadowed) {
         *base = (char*)menu_shadow;

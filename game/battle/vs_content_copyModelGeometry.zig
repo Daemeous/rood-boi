@@ -10,7 +10,7 @@ const c = @import("c_30DB0");
 pub fn vs_content_copyModelGeometry(dst: [*c]c_int, src: ?*anyopaque, size: c_int) callconv(.c) ?*anyopaque {
     var out = dst;
     if (out == null) {
-        out = @ptrCast(@alignCast(c.vs_main_allocHeap(psx.conv(c_uint, size))));
+        out = @ptrCast(@alignCast(common.heap.bytes(c, "model_geometry", psx.conv(c_uint, size))));
     }
 
     _ = c.memcpy(out, src, psx.conv(usize, size));

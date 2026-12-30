@@ -8,7 +8,7 @@ const c = @import("c_5BF94");
 /// orig: vs_effects_createPrimaryEffectInstance (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// Allocates a list node, fills it from `arg0` and links it into the list in key order; returns the node.
 pub fn vs_effects_createPrimaryEffectInstance(arg0: ?*v.vs_effects_EffectSpawnRequest) callconv(.c) ?*v.vs_effects_EffectInstance {
-    const newNode: *v.vs_effects_EffectInstance = @ptrCast(@alignCast(c.vs_main_allocHeapR(@sizeOf(v.vs_effects_EffectInstance)).?));
+    const newNode: *v.vs_effects_EffectInstance = @ptrCast(@alignCast(common.heap.newR(c, v.vs_effects_EffectInstance).?));
 
     c.vs_effects_initEffectInstance(@ptrCast(arg0), @ptrCast(newNode));
 

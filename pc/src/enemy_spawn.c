@@ -373,7 +373,7 @@ int pc_enemy_spawn_request(int entry, const int cell[2], const int place[2], int
     if (!read)
         return snprintf(why, size, "%s could not be read", table[entry].zud), 0;
     /* (in the game's heap, as a room's ZUD is: the queue's places in it are state a save holds) */
-    unsigned char* zud = vs_main_allocHeapR(bytes);
+    unsigned char* zud = VS_HEAP_BYTES_R(zud_file, bytes);
     if (zud)
         memcpy(zud, read, bytes);
     free(read);

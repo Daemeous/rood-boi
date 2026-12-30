@@ -628,7 +628,7 @@ void vs_mainMenu_miscItemsShortcutMenu(int initialize)
         break;
 
     case initItemRows:
-        buf = vs_main_allocHeapR(0x1900 + 0x80 * sizeof(char*));
+        buf = VS_HEAP_BYTES_R(menu_text_rows, 0x1900 + 0x80 * sizeof(char*));
         rowCount = 0;
 
         vs_mainMenu_rebuildInventory(itemCategoryMisc);

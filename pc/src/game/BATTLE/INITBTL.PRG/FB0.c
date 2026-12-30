@@ -42,8 +42,8 @@ void vs_actors_actorTextureSlotIds(void)
         vs_actors_actorRecords[i] = NULL;
     }
 
-    vs_actors_primarySequenceBuffer = vs_main_allocHeap(0x7800);
-    vs_actors_sequenceWorkBuffer = vs_main_allocHeap(0x4800);
+    vs_actors_primarySequenceBuffer = VS_HEAP_BYTES(seq_file, 0x7800);
+    vs_actors_sequenceWorkBuffer = VS_HEAP_BYTES(sequence_work, 0x4800);
 
     for (i = 0; i < 20; ++i) {
         pc_nm_texture_slot place;
@@ -61,7 +61,7 @@ void vs_actors_actorTextureSlotIds(void)
 
     for (i = 0; i < 2; ++i) {
         vs_battle_commonWepBuffs[i] =
-            vs_main_allocHeap(sizeof *vs_battle_commonWepBuffs[i]);
+            VS_HEAP_NEW(_wepModelOffsets);
     }
 
     for (i = 0; i < 16; ++i) {

@@ -36,14 +36,14 @@ fn allocate(data: *v.vs_battle_charInitData) *v.vs_battle_actor {
     const records_at = @offsetOf(v.vs_battle_actor_dat, "modelSlots");
     const object_size = common.object.region(v.D_800F4538_t);
     if (two_part) {
-        const block = c.vs_main_allocHeap(@intCast(records_at + object_size)).?;
+        const block = common.heap.bytes(c, "two_part_actor", @intCast(records_at + object_size)).?;
         actor = @ptrCast(@alignCast(block));
         psx.put(&actor.stats, at(v.vs_battle_actor2, block, stats_at));
         actor.allocationKind = 2;
         psx.put(&actor.model, at(v.vs_actors_ModelInstance, block, object_at));
         psx.put(&actor.equipmentModels[0], at(v.vs_battle_actor4, block, records_at));
     } else {
-        const block = c.vs_main_allocHeap(@intCast(@sizeOf(v.vs_battle_actor_dat))).?;
+        const block = common.heap.new(c, v.vs_battle_actor_dat).?;
         actor = @ptrCast(@alignCast(block));
         psx.put(&actor.stats, at(v.vs_battle_actor2, block, stats_at));
         actor.allocationKind = 1;
@@ -85,7 +85,7 @@ pub fn begin(id: c_int, data: *v.vs_battle_charInitData) bool {
             c.vs_main_nop9(0xA7, 0);
         }
         zone.zudDiscRequest = c.vs_main_allocateDataSlot(@ptrCast(file));
-        psx.put(&zone.zudData, c.vs_main_allocHeapR(psx.conv(c_uint, file.size)));
+        psx.put(&zone.zudData, common.heap.bytesR(c, "zud_file", psx.conv(c_uint, file.size)));
         c.vs_main_cdEnqueuePriority(zone.zudDiscRequest, psx.get(zone.zudData));
         spawnPhase.ptr().* = @intFromEnum(Phase.zud_wait);
     }

@@ -17,10 +17,10 @@ pub fn loadGim(id: c_int, palette: c_int) callconv(.c) void {
         _ = &pc_snapshot_gim_layout;
     }
     if (v.g.vs_render_gimLayers().* == null) {
-        var gim: [*]v.gim_t = @ptrCast(@alignCast(c.vs_main_allocHeapR(@sizeOf(v.gim_t) * 3).?));
+        var gim: [*]v.gim_t = @ptrCast(@alignCast(common.heap.arrayR(c, v.gim_t, 3).?));
         v.g.vs_render_gimLayers().* = &gim[0];
         const file = psx.at(v.g._gimFiles(), id);
-        psx.put(&gim[0].data, @as(?*u16, @ptrCast(@alignCast(c.vs_main_allocHeapR(psx.conv(c_uint, file.size))))));
+        psx.put(&gim[0].data, @as(?*u16, @ptrCast(@alignCast(common.heap.bytesR(c, "gim_file", psx.conv(c_uint, file.size))))));
         var i: c_int = 0;
         while (i < 3) : (i += 1) { // i < 3
             @as(*u16, @ptrCast(&gim[0])).* = 0;

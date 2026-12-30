@@ -9,6 +9,6 @@ pub fn vs_effects_allocateWeatherParticles() callconv(.c) void {
     if (block.* != null) {
         c.vs_main_freeHeap(block.*);
     }
-    const raw: ?*align(2) anyopaque = @alignCast(c.vs_main_allocHeap(0x800));
+    const raw: ?*align(2) anyopaque = @alignCast(@import("common").heap.bytes(c, "weather_particles", 0x800));
     block.* = @ptrCast(raw);
 }

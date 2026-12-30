@@ -154,7 +154,7 @@ int _initCongratulationsScreen(void)
 
         vs_render_reserveTexturePages(0x1D, 3, 5);
 
-        timData = vs_main_allocHeapR(_disFiles[rankDis].size);
+        timData = VS_HEAP_BYTES_R(tim_file, _disFiles[rankDis].size);
         cdSlot = vs_main_allocateAssetFileSlot(&_disFiles[rankDis]);
 
         vs_main_cdEnqueue(cdSlot, timData);
@@ -286,7 +286,7 @@ int _initTimeAttackEnd(void)
 
         vs_render_reserveTexturePages(0x1D, 1, 5);
 
-        timData = vs_main_allocHeapR(_disFiles[timeDis].size);
+        timData = VS_HEAP_BYTES_R(tim_file, _disFiles[timeDis].size);
         cdSlot = vs_main_allocateAssetFileSlot(&_disFiles[1]);
 
         vs_main_cdEnqueue(cdSlot, timData);
@@ -393,7 +393,7 @@ int _initTimeAttackStart(void)
 
         vs_render_reserveTexturePages(0x1D, 2, 5);
 
-        timData = vs_main_allocHeapR(_disFiles[attackDis].size);
+        timData = VS_HEAP_BYTES_R(tim_file, _disFiles[attackDis].size);
         cdSlot = vs_main_allocateAssetFileSlot(&_disFiles[attackDis]);
 
         vs_main_cdEnqueue(cdSlot, timData);
@@ -2389,7 +2389,7 @@ int _initCubePuzzleStart(void)
 
         vs_render_reserveTexturePages(0x1D, 2, 5);
 
-        _iqDisData = vs_main_allocHeapR(_disFiles[iqDis].size);
+        _iqDisData = VS_HEAP_BYTES_R(tim_file, _disFiles[iqDis].size);
         _iqDisCdSlot = vs_main_allocateAssetFileSlot(&_disFiles[iqDis]);
 
         vs_main_cdEnqueue(_iqDisCdSlot, _iqDisData);
@@ -2479,7 +2479,7 @@ int _initCubePuzzleQuit(void)
 
         vs_render_reserveTexturePages(0x1D, 1, 5);
 
-        _escDisData = vs_main_allocHeapR(_disFiles[escDis].size);
+        _escDisData = VS_HEAP_BYTES_R(tim_file, _disFiles[escDis].size);
         _escDisCdSLot = vs_main_allocateAssetFileSlot(&_disFiles[escDis]);
 
         vs_main_cdEnqueue(_escDisCdSLot, _escDisData);

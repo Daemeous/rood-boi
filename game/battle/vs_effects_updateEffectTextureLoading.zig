@@ -37,7 +37,7 @@ pub fn vs_effects_updateEffectTextureLoading() callconv(.c) c_int {
     switch (temp_s1) {
         1 => {
             if (v.g.vs_effects_textureLoadBuffer().* == null) {
-                v.g.vs_effects_textureLoadBuffer().* = @ptrCast(@alignCast(c.vs_main_allocHeapR(32768)));
+                v.g.vs_effects_textureLoadBuffer().* = @ptrCast(@alignCast(common.heap.bytesR(c, "texture_load", 32768)));
             }
 
             const ctx = psx.at(&v.g.vs_effects_textureLoads().loadContexts, v.g.vs_effects_textureLoadIndex().*);

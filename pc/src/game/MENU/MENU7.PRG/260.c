@@ -381,7 +381,7 @@ static int _initMemcard(int init)
 
     if (init != 0) {
         vs_render_reserveTexturePages(0x1D, 3, 6);
-        _spmcimg = vs_main_allocHeap(VS_SPMCIMG_BIN_SIZE);
+        _spmcimg = VS_HEAP_BYTES(spmcimg_file, VS_SPMCIMG_BIN_SIZE);
         _mcData = (mcdata_t*)(_spmcimg + VS_SPMCIMG_FILE_MENU_OFFSET);
         _textTable = _mcData->textTable;
         _saveFileInfo = _pcFiles;
@@ -2214,7 +2214,7 @@ static int _loadIntroSaveFile(int action)
     }
 
     _opmcimgSlot = vs_main_allocateAssetSlot(asset, VS_OPMCIMG1_BIN_SIZE);
-    new_var2 = vs_main_allocHeapR(VS_OPMCIMG1_BIN_SIZE);
+    new_var2 = VS_HEAP_BYTES_R(opmcimg_file, VS_OPMCIMG1_BIN_SIZE);
     _opMcImg = new_var2;
     vs_main_cdEnqueue(_opmcimgSlot, _opMcImg);
     return 0;
@@ -2262,7 +2262,7 @@ static int _initGameOver(int arg0)
 
     if (arg0 != 0) {
         queueSlot = vs_main_allocateAssetSlot(VS_GAMEOVER_BIN_ASSET, VS_GAMEOVER_BIN_SIZE);
-        gameOverBin = vs_main_allocHeapR(VS_GAMEOVER_BIN_SIZE);
+        gameOverBin = VS_HEAP_BYTES_R(gameover_file, VS_GAMEOVER_BIN_SIZE);
         vs_main_cdEnqueue(queueSlot, gameOverBin);
         state = 0;
         return 0;

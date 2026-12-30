@@ -24,7 +24,9 @@ Two more checks find what the census sees only in a scene that holds it:
     words raw in the other, unless snapshot.c's idle_dead lists it with why it is dead there;
   - address_stores: an address stored as a number (`(uintptr_t)p`, `@intFromPtr(p)`) into a saved static, which the
     layout types as an integer and the pointer pass never sees, must be a codec's or registered word, or cleared after its
-    call; through a parameter, the field's words are checked in every saved static of that type."""
+    call; through a parameter, the field's words are checked in every saved static of that type.
+And one of the heap (heap_kind_sites): every allocation says what its block holds (pc/src/game_heap_kinds.h), so no
+source calls the kindless vs_main_allocHeap / vs_main_allocHeapR, and every kind has a site."""
 import argparse
 import pathlib
 import re
@@ -322,6 +324,32 @@ def load_reasons():
     return reasons
 
 
+KIND_TABLE = ROOT / "pc/src/game_heap_kinds.h"
+UNTYPED_ALLOC = re.compile(r"\bvs_main_allocHeapR?\s*\(")
+KIND_USE = re.compile(r"\bVS_HEAP_(?:NEW|ARRAY|SIZED|BYTES)(?:_R)?\(\s*(\w+)|\bheap\.(?:new|array|sized)R?\(c, (?:[\w]+\.)*(\w+)"
+                      r"|\bheap\.bytesR?\(c, \"(\w+)\"")
+COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
+
+
+def heap_kind_sites():
+    """A call of the kindless allocation (outside its definition, main.c) and a kind no site allocates."""
+    problems, used = [], set()
+    for path, text in source_files():
+        code = COMMENT.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+        for m in UNTYPED_ALLOC.finditer(code):
+            line = code[code.rfind("\n", 0, m.start()) + 1:code.find("\n", m.end())]
+            if re.match(r"\s*(?:extern\s+)?void\s*\*\s*vs_main_allocHeapR?\s*\(\s*(?:u_int|unsigned)", line):
+                continue  # (a declaration, or the definition)
+            problems.append(f"{path.relative_to(ROOT)}:{code.count(chr(10), 0, m.start()) + 1}: a heap block of no kind "
+                            f"(VS_HEAP_NEW / VS_HEAP_BYTES, game/common/heap.zig; pc/src/game_heap_kinds.h)")
+        if path != KIND_TABLE and path.name != "heap.zig":
+            used.update(next(g for g in m.groups() if g) for m in KIND_USE.finditer(code))
+    entries = re.findall(r"^\s*X\((\w+), (\d+),", KIND_TABLE.read_text(), re.M)
+    problems += [f"{KIND_TABLE.relative_to(ROOT)}: {name} has no allocation (remove it: its id is not used again)"
+                 for name, _ in entries if name not in used]
+    return problems
+
+
 def check(binary):
     """The problems as lines: [] when every pointer word is accounted for."""
     data = pathlib.Path(binary).read_bytes()
@@ -362,6 +390,7 @@ def check(binary):
     saved_names = {plain(name) for name, sym in table.syms.items()
                    if sym["kind"] == "d" and any(s <= sym["address"] < e for s, e in saved)}
     problems += kind_links()
+    problems += heap_kind_sites()
     stores, fields = address_stores(saved_names, codecs, source_registered_places())
     problems += [f"{path}:{line}: {static} holds an address as a number ({store}): a codec's or registered word, or "
                  f"cleared after its call in the same function"

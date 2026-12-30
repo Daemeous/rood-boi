@@ -58,7 +58,7 @@ void vs_menuD_initUiWeapon(vs_battle_uiWeapon* target, vs_main_inventoryWeapon* 
     vs_menu_containerData* container)
 {
     int i;
-    vs_battle_weaponIntermediate* temp = vs_main_allocHeapR(sizeof *temp);
+    vs_battle_weaponIntermediate* temp = VS_HEAP_NEW_R(vs_battle_weaponIntermediate);
     vs_main_bzero(temp, sizeof *temp);
 
     if (source != NULL) {
@@ -99,7 +99,7 @@ void vs_menuD_initUiShield(vs_battle_uiShield* target, vs_main_inventoryShield* 
     vs_menu_containerData* container)
 {
     int i;
-    vs_battle_shieldIntermediate* temp = vs_main_allocHeapR(sizeof *temp);
+    vs_battle_shieldIntermediate* temp = VS_HEAP_NEW_R(vs_battle_shieldIntermediate);
     vs_main_bzero(temp, sizeof *temp);
 
     if (source != NULL) {

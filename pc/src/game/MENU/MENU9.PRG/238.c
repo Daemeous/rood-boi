@@ -654,7 +654,7 @@ int _menuInput(void)
         } else if (selectedRow == -2) {
             _nextState = 1;
         } else if (selectedRow == 3) {
-            _monBinData = vs_main_allocHeapR(_monBinFile.size);
+            _monBinData = VS_HEAP_BYTES_R(mon_file, _monBinFile.size);
             _monBinCdQueueSlot = vs_main_allocateAssetFileSlot(&_monBinFile);
 
             vs_main_cdEnqueue(_monBinCdQueueSlot, _monBinData);

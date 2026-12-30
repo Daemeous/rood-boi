@@ -288,11 +288,11 @@ loop_1:
     case none:
     case init: {
 #ifdef _ITEMMENU
-        void* textBuf = vs_main_allocHeapR(0x1900 + 0x80 * sizeof(char*));
+        void* textBuf = VS_HEAP_BYTES_R(menu_text_rows, 0x1900 + 0x80 * sizeof(char*));
         rowTypes = textBuf + 0x1800;
         menuText = textBuf + 0x1900;
 #else
-        void* textBuf = vs_main_allocHeapR(64 * 96);
+        void* textBuf = VS_HEAP_BYTES_R(text_rows, 64 * 96);
 #endif
 
         vs_mainMenu_freezeTabArrows = 1;
@@ -450,11 +450,11 @@ loop_1:
                 }
 
 #ifdef _ITEMMENU
-                textBuf = vs_main_allocHeapR(0x1900 + 0x80 * sizeof(char*));
+                textBuf = VS_HEAP_BYTES_R(menu_text_rows, 0x1900 + 0x80 * sizeof(char*));
                 sp310 = textBuf + 0x1900;
                 rowTypes = textBuf + 0x1800;
 #else
-                textBuf = vs_main_allocHeapR(64 * 96);
+                textBuf = VS_HEAP_BYTES_R(text_rows, 64 * 96);
 #endif
 
                 count = _populateItemRows(itemCategory, sp310, rowTypes, textBuf);

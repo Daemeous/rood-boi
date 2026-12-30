@@ -34,7 +34,7 @@ fn startLoad(arg0: ?*v.vs_battle_objectData) c_int {
     }
     shpFileSize <<= 11;
 
-    const data = c.vs_main_allocHeapR(psx.conv(c_uint, shpFileSize));
+    const data = @import("common").heap.bytesR(c, "shp_file", psx.conv(c_uint, shpFileSize));
     v.g._shpData().* = data;
     obj.dataAddr = @intFromPtr(data);
     if (data == null) return -2;

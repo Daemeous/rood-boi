@@ -1082,7 +1082,7 @@ int vs_ending_exec(void)
             _startEnding();
             break;
         case endingQueueIllustration:
-            vs_ending_creditsIllustrationResources[_illustration] = vs_main_allocHeapR(_illustSizes[_illustration - 5]);
+            vs_ending_creditsIllustrationResources[_illustration] = VS_HEAP_BYTES_R(tim_file, _illustSizes[_illustration - 5]);
             _illustrationSlot = vs_main_allocateAssetSlot(_illustAssets[_illustration - 5], _illustSizes[_illustration - 5]);
             vs_main_cdEnqueuePriority(_illustrationSlot, vs_ending_creditsIllustrationResources[_illustration]);
             _endingFieldsRemaining = vs_main_beginGametimeFieldWait(0);
@@ -1679,7 +1679,7 @@ static int vs_ending_loadClearResultsStep(void)
 
     if (_submenuState == 0) {
 
-        timData = vs_main_allocHeapR(endScrDisFiles->size);
+        timData = VS_HEAP_BYTES_R(tim_file, endScrDisFiles->size);
         cdSlot = vs_main_allocateAssetFileSlot(endScrDisFiles);
 
         vs_main_cdEnqueue(cdSlot, timData);
@@ -1758,7 +1758,7 @@ static int vs_ending_loadClearResultsStep(void)
         _updateScore();
         _determineRank();
 
-        timData = vs_main_allocHeapR(endScrDisFiles[_rank + 1].size);
+        timData = VS_HEAP_BYTES_R(tim_file, endScrDisFiles[_rank + 1].size);
         cdSlot = vs_main_allocateAssetFileSlot(&endScrDisFiles[_rank + 1]);
         vs_main_cdEnqueue(cdSlot, timData);
         ++_submenuState;

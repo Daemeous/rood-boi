@@ -28,6 +28,9 @@ and stack where the system places them (as every boot: a value near one is nothi
 
 A census that lists a word, or refuses the state (a link that does not encode: the refusal names it), fails. So does
 a leg with a field outside the field wait (RPC snapshot kind's count: no state is taken there, C9 and D4).
+Each census also walks the heap by kind (RPC heap kinds, with ROOD_HEAP_CHECK on): a handed-out block of no kind (every
+leg boots, so every block is this build's), a free block with a kind or a kind no entry has fails; the kinds seen
+along the way are listed at the end.
 --burners loads the machine with CPU burners, varying where the host's threads are when the game steps.
 """
 import argparse
@@ -56,6 +59,7 @@ from ui_ashley_smoke import continue_game  # noqa: E402
 class Tally:
     def __init__(self, symbols, limit):
         self.symbols, self.limit, self.taken, self.bad = symbols, limit, 0, 0
+        self.kinds, self.heap_bad = {}, 0  # (the most blocks of each kind at one census; the heap walks that failed)
         self.stack = {}  # leg: the fields outside the field wait since boot (RPC snapshot kind's count)
 
     def fields(self, game, leg):
@@ -68,6 +72,14 @@ class Tally:
         if count:
             self.bad += count
             print("\n".join(lines), flush=True)
+        heap = game.call("heap", action="kinds")
+        for kind, blocks in heap["by_kind"].items():
+            self.kinds[kind] = max(self.kinds.get(kind, 0), blocks)
+        if heap["untyped"] or heap["free_with_kind"] or heap["unknown"] or not heap["whole"]:
+            self.heap_bad += 1
+            print(f"FAIL: {label}: the heap by kind: {heap['untyped']} blocks of no kind {heap['untyped_list']}, "
+                  f"{heap['free_with_kind']} free blocks with a kind, {heap['unknown']} of a kind no entry has, "
+                  f"whole {heap['whole']}", flush=True)
 
 
 def censused(game, tally, label):
@@ -249,6 +261,7 @@ def main():
         return 77
     os.environ["ROOD_TEST_SNAPSHOTS"] = "0"  # boot: a resumed state's stale words would hold the old addresses
     os.environ.pop("ROOD_SETTINGS", None)
+    os.environ["ROOD_HEAP_CHECK"] = "1"  # (a free block with a kind stops the game where it happens)
     rood_rpc.OUT.mkdir(parents=True, exist_ok=True)
     tally = Tally(snapshot_diff.Symbols(rood_rpc.BINARY), args.limit)
     legs = args.only.split(",")
@@ -286,8 +299,11 @@ def main():
     outside = sum(tally.stack.values())
     print(("FAIL: " if outside else "ok:   ") + "fields outside the field wait: "
           + ", ".join(f"{k} {v}" for k, v in tally.stack.items()))
-    failed = tally.bad or not arrived or outside
-    print("FAIL" if failed else "PASS", f"({tally.bad} raw pointers or refusals in {tally.taken} censuses)")
+    print("heap kinds seen (the most blocks at one census): "
+          + ", ".join(f"{k} {v}" for k, v in sorted(tally.kinds.items())), flush=True)
+    failed = tally.bad or not arrived or outside or tally.heap_bad
+    print("FAIL" if failed else "PASS", f"({tally.bad} raw pointers or refusals in {tally.taken} censuses, "
+          f"{tally.heap_bad} heap walks by kind failed)")
     return 1 if failed else 0
 
 

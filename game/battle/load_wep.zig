@@ -44,7 +44,7 @@ pub fn loadWep(arg0: ?*v.vs_battle_objectData) callconv(.c) c_int {
             // default: start the read of the model file.
             var wepFileSize: c_int = @as(c_int, psx.at(v.g._wepFileSectorOffsets(), obj.modelId).*);
             wepFileSize = wepFileSize << 11;
-            v.g._wepFileData().* = c.vs_main_allocHeapR(psx.conv(c_uint, wepFileSize));
+            v.g._wepFileData().* = @import("common").heap.bytesR(c, "wep_file", psx.conv(c_uint, wepFileSize));
             obj.dataAddr = @intFromPtr(v.g._wepFileData().*);
 
             if (v.g._wepFileData().* == null) {

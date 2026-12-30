@@ -71,7 +71,7 @@ static int load_shp(int model_id, int slot, const unsigned char* shp, int materi
 
 static void* copy_to_heap(const unsigned char* file, unsigned size)
 {
-    unsigned char* mem = vs_main_allocHeapR(size);
+    unsigned char* mem = VS_HEAP_BYTES_R(studio_file, size);
     if (mem)
         memcpy(mem, file, size);
     return mem;
@@ -108,7 +108,7 @@ int pc_studio_scene(const pc_studio_scene_cfg* c, pc_studio_scene_out* out)
             if (!actor_at(i))
                 base_slot = i;
         unsigned char* base = copy_to_heap(c->base, c->base_size);
-        void* base_buffer = vs_main_allocHeap(VS_OBJECT_REGION);
+        void* base_buffer = VS_HEAP_BYTES(model_objects, VS_OBJECT_REGION);
         if (base_slot < 0 || !base || !base_buffer || !load_shp(c->base_id, base_slot, base, 0, base_buffer)) {
             snprintf(out->message, sizeof out->message, "cannot load the model whose textures it shares (%d)", c->base_id);
             return -1;
@@ -117,7 +117,7 @@ int pc_studio_scene(const pc_studio_scene_cfg* c, pc_studio_scene_out* out)
     }
     unsigned char* file = copy_to_heap(c->file, c->size);
     unsigned char* rig = c->kind == PC_STUDIO_WEP && c->rig ? copy_to_heap(c->rig, c->rig_size) : NULL;
-    void* buffer = vs_main_allocHeap(VS_OBJECT_REGION + 2 * sizeof(vs_battle_wepModels_t));
+    void* buffer = VS_HEAP_BYTES(model_objects, VS_OBJECT_REGION + 2 * sizeof(vs_battle_wepModels_t));
     if (!file || !buffer || (c->kind == PC_STUDIO_WEP && !rig)) {
         snprintf(out->message, sizeof out->message, "the heap is full");
         return -1;

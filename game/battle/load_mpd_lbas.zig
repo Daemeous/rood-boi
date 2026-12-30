@@ -11,6 +11,6 @@ pub fn loadMpdLbas(arg0: ?*anyopaque, size: c_int) callconv(.c) void {
     if (size == 0) {
         c.vs_main_nop9(0x8B, 0);
     }
-    psx.put(&v.g._zoneContext().mpdFiles, c.vs_main_allocHeap(psx.conv(c_uint, size)));
+    psx.put(&v.g._zoneContext().mpdFiles, common.heap.bytes(c, "mpd_file_table", psx.conv(c_uint, size)));
     c.vs_main_memcpy(@ptrCast(psx.get(v.g._zoneContext().mpdFiles)), arg0, psx.conv(c_uint, size));
 }

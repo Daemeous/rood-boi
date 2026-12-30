@@ -12,7 +12,7 @@ pub fn vs_actors_allocateActorWithEquipment(arg0: c_int, arg1: c_int, bladeWepId
 
     if (arg0 >= 0xA) return null;
 
-    const temp: *v.vs_battle_actor_dat = @ptrCast(@alignCast(c.vs_main_allocHeap(@sizeOf(v.vs_battle_actor_dat)).?));
+    const temp: *v.vs_battle_actor_dat = @ptrCast(@alignCast(common.heap.new(c, v.vs_battle_actor_dat).?));
     c.vs_main_bzero(temp, @sizeOf(v.vs_battle_actor_dat2_actorAndStats));
     const actor: *v.vs_battle_actor = &temp.actor.actorAndStats.record;
 

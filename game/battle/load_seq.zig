@@ -42,7 +42,7 @@ pub fn loadSeq(object: ?*v.vs_battle_objectData) callconv(.c) c_int {
             const blk = seqBlock(file);
             actor.commonEntryCount = blk.head;
             const size = roundUp4(blk.size);
-            const alloc = c.vs_main_allocHeap(psx.conv(c_uint, size));
+            const alloc = common.heap.bytes(c, "seq_file", psx.conv(c_uint, size));
             if (alloc == null) return -2;
             const seq = seqOf(alloc);
             psx.put(&actor.commonSequence, seq);
@@ -51,7 +51,7 @@ pub fn loadSeq(object: ?*v.vs_battle_objectData) callconv(.c) c_int {
         if (obj.modelId == 0xFF) {
             const blk = seqBlock(file);
             const size = roundUp4(blk.size);
-            const alloc = c.vs_main_allocHeap(psx.conv(c_uint, size));
+            const alloc = common.heap.bytes(c, "seq_file", psx.conv(c_uint, size));
             if (alloc == null) return -2;
             const seq = seqOf(alloc);
             psx.put(&actor.ownedSequence, seq);
@@ -67,7 +67,7 @@ pub fn loadSeq(object: ?*v.vs_battle_objectData) callconv(.c) c_int {
                     seq = seqOf(v.g.vs_actors_primarySequenceBuffer().*);
                     doClone = true;
                 } else if (at == 0) {
-                    seq = seqOf(c.vs_main_allocHeap(0x7800));
+                    seq = seqOf(common.heap.bytes(c, "seq_file", 0x7800));
                     doClone = true;
                 }
                 if (doClone) c.vs_content_copyWeaponSequence(cSeq(seq), cSeq(psx.get(source.battleSequence)));
@@ -82,7 +82,7 @@ pub fn loadSeq(object: ?*v.vs_battle_objectData) callconv(.c) c_int {
         const size = roundUp4(blk.size);
         var seq: ?*align(1) v.func_8009C378_t = null;
         if (actor.instance.slot != 0) {
-            const alloc = c.vs_main_allocHeap(psx.conv(c_uint, size));
+            const alloc = common.heap.bytes(c, "seq_file", psx.conv(c_uint, size));
             if (alloc == null) return -2;
             seq = seqOf(alloc);
         } else {
@@ -100,7 +100,7 @@ pub fn loadSeq(object: ?*v.vs_battle_objectData) callconv(.c) c_int {
         const blk = seqBlock(file);
         actor.battleAnimationCount = blk.head;
         const size = roundUp4(blk.size);
-        const alloc = c.vs_main_allocHeap(psx.conv(c_uint, size));
+        const alloc = common.heap.bytes(c, "seq_file", psx.conv(c_uint, size));
         if (alloc == null) return -2;
         const seq = seqOf(alloc);
         psx.put(&actor.sharedSequences[3], seq);

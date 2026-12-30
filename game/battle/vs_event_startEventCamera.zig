@@ -23,7 +23,7 @@ pub fn vs_event_startEventCamera() callconv(.c) void {
     var sp20: v.VECTOR = undefined;
     var sp30: v.VECTOR = undefined;
 
-    psx.put(v.g.vs_event_camera(), c.vs_main_allocHeapR(@as(c_uint, @sizeOf(v.vs_event_CameraState))));
+    psx.put(v.g.vs_event_camera(), common.heap.newR(c, v.vs_event_CameraState));
     v.g.vs_event_skipNextFieldCameraRestore().* = 0;
 
     c.vs_battle_getCameraPosition(psx.cptr(c.VECTOR, &sp20));

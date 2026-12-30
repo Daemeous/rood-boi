@@ -62,7 +62,7 @@ pub fn initActorState(actor: ?*v.vs_battle_actor, options: c_int) callconv(.c) c
 
     if ((a.allegiance & 5) == 0) return 0;
 
-    const state: *v.vs_battle_aiState = @ptrCast(@alignCast(c.vs_main_allocHeap(@sizeOf(v.vs_battle_aiState)).?));
+    const state: *v.vs_battle_aiState = @ptrCast(@alignCast(common.heap.new(c, v.vs_battle_aiState).?));
     psx.at(v.g.vs_battle_aiActorAiStates(), id).* = @ptrCast(state);
     c.vs_core_memoryClearAlignedWords(state, @sizeOf(v.vs_battle_aiState));
     state.id = psx.conv(u8, id);

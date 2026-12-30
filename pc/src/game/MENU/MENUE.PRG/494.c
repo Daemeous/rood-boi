@@ -302,8 +302,8 @@ static int _showMenu(void)
                 _helpAssets = NULL;
             }
 
-            _helpText = vs_main_allocHeapR(_helpFileCdFiles[selectedRow * 2 + 1].size);
-            _helpAssets = vs_main_allocHeapR(_helpFileCdFiles[selectedRow * 2].size);
+            _helpText = VS_HEAP_BYTES_R(help_text_file, _helpFileCdFiles[selectedRow * 2 + 1].size);
+            _helpAssets = VS_HEAP_BYTES_R(help_image_file, _helpFileCdFiles[selectedRow * 2].size);
             _helpAssetsCdQueue =
                 vs_main_allocateAssetFileSlot(&_helpFileCdFiles[selectedRow * 2]);
             vs_main_cdEnqueue(_helpAssetsCdQueue, _helpAssets);

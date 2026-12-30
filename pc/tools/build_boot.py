@@ -197,7 +197,8 @@ def gcc_major(compiler):
     return int(re.match(r"\d+", version).group())
 
 
-c_only_flags = ["-std=gnu2x"]
+# (a typed heap block kept as another type does not build, -fpermissive or not: pc/src/game_heap.h VS_HEAP_NEW)
+c_only_flags = ["-std=gnu2x", "-Werror=incompatible-pointer-types"]
 if gcc_major("gcc") >= 14:
     c_only_flags.append("-fpermissive")
 flags += c_only_flags

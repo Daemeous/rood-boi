@@ -85,7 +85,7 @@ pub fn parseWep(object: *v.vs_battle_objectData) callconv(.c) c_int {
                     buf = v.g.vs_battle_commonWepBuffs()[@intCast(object.index)];
                     psx.put(&m.offsets, buf);
                 } else {
-                    buf = @ptrCast(@alignCast(c.vs_main_allocHeap(@sizeOf(v._wepModelOffsets))));
+                    buf = @ptrCast(@alignCast(@import("common").heap.new(c, v._wepModelOffsets)));
                     psx.put(&m.offsets, buf);
                 }
                 c.vs_main_memcpy(buf, source, @sizeOf(v._wepModelOffsets));
@@ -141,7 +141,7 @@ pub fn parseWep(object: *v.vs_battle_objectData) callconv(.c) c_int {
         buf = v.g.vs_battle_commonWepBuffs()[1];
     }
     var dst = buf;
-    if (dst == null) dst = @ptrCast(@alignCast(c.vs_main_allocHeap(psx.conv(c_uint, file.offsets_size))));
+    if (dst == null) dst = @ptrCast(@alignCast(@import("common").heap.sized(c, v._wepModelOffsets, psx.conv(c_uint, file.offsets_size))));
     _ = memcpy(dst, file.offsets(payload.file), intBits(file.offsets_size));
     psx.put(&m.offsets, dst);
     if (dst == null) return -2;

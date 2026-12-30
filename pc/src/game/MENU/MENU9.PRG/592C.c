@@ -160,7 +160,7 @@ void vs_menu9_loadZudFile(int id)
 
     zudId = id;
     _zudCdSlot = vs_main_allocateAssetSlot(_zudAssets[id], _zudSizes[id]);
-    _zudData = vs_main_allocHeapR(_zudSizes[id]);
+    _zudData = VS_HEAP_BYTES_R(zud_file, _zudSizes[id]);
 
     vs_main_cdEnqueuePriority(_zudCdSlot, _zudData);
 
@@ -175,9 +175,9 @@ void vs_menu9_loadZudFile(int id)
     }
 
     if (_modelVariant != 0) {
-        _zudBuffer = vs_main_allocHeap(2 * VS_OBJECT_REGION);
+        _zudBuffer = VS_HEAP_BYTES(model_objects, 2 * VS_OBJECT_REGION);
     } else {
-        _zudBuffer = vs_main_allocHeap(VS_OBJECT_REGION + 2 * sizeof(vs_battle_wepModels_t));
+        _zudBuffer = VS_HEAP_BYTES(model_objects, VS_OBJECT_REGION + 2 * sizeof(vs_battle_wepModels_t));
     }
 }
 

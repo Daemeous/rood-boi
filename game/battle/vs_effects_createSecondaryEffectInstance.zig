@@ -7,7 +7,7 @@ const c = @import("c_5BF94");
 /// orig: vs_effects_createSecondaryEffectInstance (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// Allocates a node, fills it from `arg0` and links it into the list in order of `arg0.unk10`.
 pub fn vs_effects_createSecondaryEffectInstance(arg0: ?*v.vs_effects_EffectSpawnRequest) callconv(.c) ?*v.vs_effects_EffectInstance {
-    const raw = c.vs_main_allocHeapR(@sizeOf(v.vs_effects_EffectInstance)).?;
+    const raw = common.heap.newR(c, v.vs_effects_EffectInstance).?;
     const temp: *v.vs_effects_EffectInstance = @ptrCast(@alignCast(raw));
     c.vs_effects_initEffectInstance(@ptrCast(arg0), @ptrCast(temp));
 

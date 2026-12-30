@@ -1,7 +1,6 @@
 /* Native translations of the room navigation setup in BATTLE/7E05C.s. */
 #include "psx_types.h"
-extern void* vs_main_allocHeap(unsigned);
-extern void* vs_main_allocHeapR(unsigned);
+#include "game_heap.h" /* (the heap blocks navigation_grid.zig takes: their kinds) */
 extern void vs_main_freeHeapR(void*);
 extern void vs_core_memoryClearAlignedWords(void*, unsigned);
 extern void vs_battle_aiBuildAiSpecialTerrainHeights(void);

@@ -4,6 +4,7 @@
 #include <string.h>
 #include "psx_types.h"
 #include "game/BATTLE/BATTLE.PRG/ai_state.h"
+#include "game_heap.h" /* (the heap blocks the units on this module take: their kinds) */
 extern unsigned char* vs_battle_aiActorAiStates[];
 extern D_800F58BC_t* vs_battle_aiRoomAiState;
 extern unsigned short (*vs_battle_roomNavigationFloorHeights)[32];
@@ -20,7 +21,6 @@ extern void vs_battle_aiDispatchAiLocomotionMode(void*, int, int);
 extern void vs_battle_aiSaveMovementRandomState(void);
 extern void vs_main_freeHeapR(void*);
 extern void vs_battle_aiUpdateNavigationAreaMovement(void*, int);
-extern void* vs_main_allocHeapR(unsigned);
 extern void vs_core_memoryClearAlignedWords(void*, unsigned);
 extern void vs_battle_aiDisengageActor(void*);
 extern void vs_battle_aiResetActorAwarenessIndicator(void*);

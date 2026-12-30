@@ -58,7 +58,7 @@ fn loadSpecial(object: *v.vs_battle_objectData, sectors: *c_uint, asset: *c_int)
         object.material = 2;
         object.modelId = 0;
     }
-    v.g.vs_content_legacySequenceFileBuffer().* = c.vs_main_allocHeapR(sectors.* << 11);
+    v.g.vs_content_legacySequenceFileBuffer().* = common.heap.bytesR(c, "seq_file", sectors.* << 11);
     object.dataAddr = @intFromPtr(v.g.vs_content_legacySequenceFileBuffer().*);
     if (v.g.vs_content_legacySequenceFileBuffer().* == null) return -2;
     const lba: c_int = @as(c_int, psx.at(psx.at(v.g.vs_content_legacyMaterialModelSequenceDiscOffsets(), object.material), object.modelId).*);
@@ -73,7 +73,7 @@ fn startLoad(object: *v.vs_battle_objectData, actor: ?*v.D_800F4538_t, sectors: 
             const record = actor.?;
             sectors.* = @as(c_uint, psx.at(&record.chainAttackAnimationIds, object.modelId).* >> 11);
             if (sectors.* == 0) return 0;
-            v.g.vs_content_legacySequenceFileBuffer().* = c.vs_main_allocHeapR(sectors.* << 11);
+            v.g.vs_content_legacySequenceFileBuffer().* = common.heap.bytesR(c, "seq_file", sectors.* << 11);
             object.dataAddr = @intFromPtr(v.g.vs_content_legacySequenceFileBuffer().*);
             if (v.g.vs_content_legacySequenceFileBuffer().* == null) return -2;
             psx.cptr(c.vs_main_FileSpan, v.g.vs_content_legacySequenceFileLocation()).* = c.vs_main_spanOfSector(psx.at(&record.btSeqLbas, object.modelId).*, 0);
@@ -93,7 +93,7 @@ fn startLoad(object: *v.vs_battle_objectData, actor: ?*v.D_800F4538_t, sectors: 
         1, 2 => {
             sectors.* = psx.at(v.g.vs_content_legacySequenceSectorCounts(), object.modelId).*;
             if (sectors.* == 0) return -2;
-            v.g.vs_content_legacySequenceFileBuffer().* = c.vs_main_allocHeap(sectors.* << 11);
+            v.g.vs_content_legacySequenceFileBuffer().* = common.heap.bytes(c, "seq_file", sectors.* << 11);
             object.dataAddr = @intFromPtr(v.g.vs_content_legacySequenceFileBuffer().*);
             if (v.g.vs_content_legacySequenceFileBuffer().* == null) return -2;
             const lba: c_int = @as(c_int, psx.at(v.g.vs_content_legacySequenceDiscOffsets(), object.modelId).*);
@@ -101,7 +101,7 @@ fn startLoad(object: *v.vs_battle_objectData, actor: ?*v.D_800F4538_t, sectors: 
         },
         3 => {
             sectors.* = psx.at(v.g.vs_content_legacyMaterialSequenceSectorCounts(), object.material).*;
-            v.g.vs_content_legacySequenceFileBuffer().* = c.vs_main_allocHeapR(sectors.* << 11);
+            v.g.vs_content_legacySequenceFileBuffer().* = common.heap.bytesR(c, "seq_file", sectors.* << 11);
             object.dataAddr = @intFromPtr(v.g.vs_content_legacySequenceFileBuffer().*);
             if (v.g.vs_content_legacySequenceFileBuffer().* == null) return -2;
             const lba: c_int = @as(c_int, psx.at(v.g.vs_content_legacyMaterialSequenceDiscOffsets(), object.material).*);
@@ -116,7 +116,7 @@ fn startLoad(object: *v.vs_battle_objectData, actor: ?*v.D_800F4538_t, sectors: 
             sectors.* = @as(c_uint, psx.at(lengths, object.modelId).* >> 11);
             if (sectors.* == 0) return -2;
             psx.cptr(c.vs_main_FileSpan, v.g.vs_content_legacySequenceFileLocation()).* = c.vs_main_spanOfSector(psx.at(&actor.?.spSeqLbas, object.modelId).*, 0);
-            v.g.vs_content_legacySequenceFileBuffer().* = c.vs_main_allocHeapR(sectors.* << 11);
+            v.g.vs_content_legacySequenceFileBuffer().* = common.heap.bytesR(c, "seq_file", sectors.* << 11);
             object.dataAddr = @intFromPtr(v.g.vs_content_legacySequenceFileBuffer().*);
             if (v.g.vs_content_legacySequenceFileBuffer().* == null) return -2;
         },

@@ -28,7 +28,7 @@ void vs_menu_frameworkCloneActorPreview(int arg0)
     void* temp_v0;
 
     temp_s2 = vs_actors_actorRecords[arg0];
-    temp_s3 = vs_main_allocHeap(VS_OBJECT_REGION);
+    temp_s3 = VS_HEAP_SIZED(D_800F4538_t, VS_OBJECT_REGION);
     sp10.dataType = 2;
     sp10.index = 1;
     sp10.modelId = temp_s2->modelId;
@@ -42,7 +42,7 @@ void vs_menu_frameworkCloneActorPreview(int arg0)
 
     if (temp_s2->companionSlot >= 2) {
         temp_s0 = vs_actors_actorRecords[temp_s2->companionSlot];
-        temp_v0 = vs_main_allocHeap(VS_OBJECT_REGION);
+        temp_v0 = VS_HEAP_SIZED(D_800F4538_t, VS_OBJECT_REGION);
         sp10.dataType = 2;
         sp10.index = 16;
         sp10.modelId = temp_s0->modelId;
@@ -60,7 +60,7 @@ void vs_menu_frameworkCloneActorPreview(int arg0)
         vs_battle_wepModels_t* temp_s0 =
             vs_battle_wepModels[(temp_s2->instance.slot * 2) + i];
         if (temp_s0 != 0) {
-            temp_v0 = vs_main_allocHeap(sizeof *temp_s0);
+            temp_v0 = VS_HEAP_NEW(vs_battle_wepModels_t);
             sp10.dataType = 4;
             sp10.index = i + 2;
             sp10.modelId = temp_s0->modelId;
@@ -79,7 +79,7 @@ void vs_menu_frameworkCloneActorPreview(int arg0)
     temp_s3->commonSequence = temp_s2->commonSequence;
 
     if (temp_s2->instance.slot == 0) {
-        temp_s3->battleSequence = vs_main_allocHeap(0x7800);
+        temp_s3->battleSequence = VS_HEAP_BYTES(seq_file, 0x7800);
 
         vs_content_copyWeaponSequence(temp_s3->battleSequence, temp_s2->battleSequence);
     } else {

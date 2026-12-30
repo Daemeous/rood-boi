@@ -16,6 +16,6 @@ pub fn loadMpd(id: c_int) callconv(.c) void {
     if (psx.get(zone.mpdData) != null) {
         c.vs_main_nop9(0x8A, 0);
     }
-    psx.put(&zone.mpdData, c.vs_main_allocHeapR(psx.conv(c_uint, file.size)));
+    psx.put(&zone.mpdData, @import("common").heap.bytesR(c, "mpd_file", psx.conv(c_uint, file.size)));
     c.vs_main_cdEnqueuePriority(zone.mpdCdFile, psx.get(zone.mpdData));
 }

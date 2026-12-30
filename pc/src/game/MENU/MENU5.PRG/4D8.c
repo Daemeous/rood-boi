@@ -258,7 +258,7 @@ static int _loadMapBackground(int arg0)
 
     if (arg0 != 0) {
         slot = vs_main_allocateAssetSlot(VS_MAPBG_BIN_ASSET, VS_MAPBG_BIN_SIZE);
-        buf = vs_main_allocHeapR(VS_MAPBG_BIN_SIZE);
+        buf = VS_HEAP_BYTES_R(map_background_file, VS_MAPBG_BIN_SIZE);
         vs_main_cdEnqueue(slot, buf);
         state = 0;
         return 0;
@@ -303,7 +303,7 @@ int vs_menu5_exec(u_char* state)
         _pcListLost = 0;
 #endif
         _currentMapRow = -1;
-        menuBgBackup = vs_main_allocHeapR(0xB600);
+        menuBgBackup = VS_HEAP_BYTES_R(vram_backup, 0xB600);
         menuBgBackRects[0].x = 768;
         menuBgBackRects[0].y = 227;
         menuBgBackRects[0].w = 256;
@@ -553,7 +553,7 @@ static int _loadArmFile(void)
         _uiAnimationState = 0;
         _isPaling = paling;
 
-        vs_battle_sceneBuffer = vs_main_allocHeapR(_sceneArmFiles[_currentScene].size);
+        vs_battle_sceneBuffer = VS_HEAP_BYTES_R(arm_file, _sceneArmFiles[_currentScene].size);
         _sceneCdQueueSlot = vs_main_allocateAssetFileSlot(&_sceneArmFiles[_currentScene]);
         vs_main_cdEnqueue(_sceneCdQueueSlot, vs_battle_sceneBuffer);
 
@@ -804,7 +804,7 @@ static int _menuManager(void)
             _currentScene = _sceneRowIdMap[new_var2];
             _menuState = initNewMap;
 
-            _armFileBuff = vs_main_allocHeapR(_sceneArmFiles[_currentScene].size);
+            _armFileBuff = VS_HEAP_BYTES_R(arm_file, _sceneArmFiles[_currentScene].size);
             _sceneCdQueueSlot =
                 vs_main_allocateAssetFileSlot(&_sceneArmFiles[_currentScene]);
             vs_main_cdEnqueue(_sceneCdQueueSlot, _armFileBuff);
@@ -840,7 +840,7 @@ static int _menuManager(void)
             _roomNamesTable = NULL; /* (in the scene file: set again once the next one is read) */
 
             vs_battle_sceneBuffer =
-                vs_main_allocHeapR(_sceneArmFiles[_currentScene].size);
+                VS_HEAP_BYTES_R(arm_file, _sceneArmFiles[_currentScene].size);
 
             vs_main_memcpy(
                 vs_battle_sceneBuffer, _armFileBuff, _sceneArmFiles[_currentScene].size);

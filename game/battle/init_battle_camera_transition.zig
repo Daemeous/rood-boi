@@ -12,7 +12,7 @@ pub fn initBattleCameraTransition() callconv(.c) void {
     var actor: v.func_8006EBF8_t = undefined;
     const transition = v.g.vs_battle_cameraTransition();
     if (transition.* == null) {
-        transition.* = @ptrCast(@alignCast(c.vs_main_allocHeapR(@sizeOf(v.vs_battle_cameraTransition_t))));
+        transition.* = @ptrCast(@alignCast(@import("common").heap.newR(c, v.vs_battle_cameraTransition_t)));
     }
     if (v.g.vs_battle_execMode().* != 7) {
         transition.*.?.fromCameraState = v.g.vs_view().camera;

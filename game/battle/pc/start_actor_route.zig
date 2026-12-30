@@ -35,7 +35,7 @@ pub fn startActorRoute(id: c_uint, x: c_int, z: c_int) callconv(.c) c_int {
     c.vs_battle_aiUnlinkEngagedActor(@ptrCast(state));
     var record = state.?;
     if (record.route == null) {
-        record = @ptrCast(@alignCast(c.vs_main_allocHeapR(@sizeOf(ai.vs_battle_aiState)) orelse return 0));
+        record = @ptrCast(@alignCast(@import("common").heap.newR(c, ai.vs_battle_aiState) orelse return 0));
         state.?.route = record;
         c.vs_core_memoryClearAlignedWords(record, @sizeOf(ai.vs_battle_aiState));
     }

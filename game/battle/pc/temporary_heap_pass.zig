@@ -6,7 +6,7 @@ const c = @import("c_navigation");
 /// host stack is used here, only the allocation order is kept), runs
 /// vs_battle_aiBuildAiSpecialTerrainHeights and frees the block. Nothing is run when the allocation fails.
 pub fn runWithTemporaryHeap() callconv(.c) void {
-    const temporary = c.vs_main_allocHeapR(0x8000) orelse return;
+    const temporary = @import("common").heap.bytesR(c, "temporary_pass", 0x8000) orelse return;
     c.vs_battle_aiBuildAiSpecialTerrainHeights();
     c.vs_main_freeHeapR(temporary);
 }

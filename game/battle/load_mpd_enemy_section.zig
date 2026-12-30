@@ -8,7 +8,7 @@ const c = @import("c_146C");
 pub fn loadMpdEnemySection(data: ?*anyopaque, dataLen: c_uint) callconv(.c) void {
     const ctx = v.g._zoneContext();
     if (dataLen != 0) {
-        const enemies: ?*v._mpdEnemy = @ptrCast(@alignCast(c.vs_main_allocHeap(dataLen)));
+        const enemies: ?*v._mpdEnemy = @ptrCast(@alignCast(@import("common").heap.sized(c, v._mpdEnemy, dataLen)));
         psx.put(&ctx.mpdEnemies, enemies);
         c.vs_main_memcpy(psx.get(ctx.mpdEnemies), data, dataLen);
         ctx.mpdEnemyCount = psx.conv(u32, dataLen / @sizeOf(v._mpdEnemy));

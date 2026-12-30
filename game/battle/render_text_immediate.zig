@@ -85,7 +85,7 @@ pub fn renderTextImmediate(arg0: ?*v.vs_battle_textBox, arg1_in: c_int) callconv
 
     const first_item: c_int = if (psx.weak(ItemCount, "pc_frame_count")) |count| count() else 0;
     const box_id: c_int = v.g.vs_render_activeTextBoxIndex().*;
-    const buf: ?[*]u16 = if (fadeBegin(box, box_id)) null else @ptrCast(@alignCast(c.vs_main_allocHeapR(@bitCast(width *% height *% 2))));
+    const buf: ?[*]u16 = if (fadeBegin(box, box_id)) null else @ptrCast(@alignCast(common.heap.bytesR(c, "text_image", @bitCast(width *% height *% 2))));
 
     if (buf == null) if (psx.weak(DialogueBegin, "pc_dialogue_text_begin")) |begin| begin(box_id, 0, 0);
     if ((arg1 >> 0x10) != 0) arg1 = 0x10000;
