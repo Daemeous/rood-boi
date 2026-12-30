@@ -716,7 +716,7 @@ follows `2026-10-18-lua-visible-layer.md` (F1-F3, done),
 
   0 mismatches, 0 skips, no packet waivers; the fallback (setting off, a raising draw, the plugin
   off) tested for each; state parity 120/120 vsyncs at the list at rest and as Display's rows come
-  in (masked too: `classic_options.c`'s `help.since`, the host's clock when a help box was set).
+  in (`classic_options.c`'s help boxes turn on game time, `help.since` a count of fields: nothing masked for them).
   Defaults on: `hud_classic_menu_row`, `hud_classic_menu_cursor`, `hud_classic_menu_command`,
   `hud_classic_option_value`.
 - **Our pages' value column (`51e3b9ac`):** `classic_options.c`'s draw_values records each visible

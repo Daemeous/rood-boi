@@ -121,7 +121,7 @@ def state_proof(TC, out, name, opener):
         opener(g)
         g.run(10)
         g.mark()
-        masks = [m for m in cp.state_masks(g) if m.get("path") != "pc_item_frame"] + [{"path": "help.since"}]
+        masks = [m for m in cp.state_masks(g) if m.get("path") != "pc_item_frame"]
         g.digest("record", ticks=120, masks=masks)
         g.until(lambda: g.digest("result")["recorded"] >= 120, guard=120, what="the digest recorded")
         g.rewind()
@@ -149,7 +149,7 @@ def host_proof(TC, out, name, opener, what, before, after):
         before(g)
         g.run(2)
         g.mark()
-        masks = cp.state_masks(g) + [{"path": "help.since"}]
+        masks = cp.state_masks(g)
         g.digest("record", ticks=120, masks=masks)
         g.until(lambda: g.digest("result")["recorded"] >= 120, guard=120, what="the digest recorded")
         g.rewind()

@@ -52,12 +52,14 @@
 #include "vs_encode.h"
 #include "../display_confirm.h"
 #include "../quit_options.h"
-#include "../host_format.h" /* pc_format, pc_log_line, pc_host_seconds */
+#include "../host_format.h" /* pc_format, pc_log_line */
+#include "../game_clock.h" /* game time: pc_clock_seconds */
 #include "../classic/classic_hook.h"
 #include "../menu_edges.h"
 #include "../widescreen.h"
 #include "../pad_input.h"
 #include <string.h>
+extern unsigned pc_vsync_count(void); /* boot_runtime.c: the game's fields, in the saved state */
 extern void pc_frame_text_host_begin(void); /* draw_items.h: our pages draw text as the host */
 extern void pc_frame_text_host_end(void);
 
@@ -221,7 +223,8 @@ static int text_width(const char* utf8)
  * when the sentences fit a line each ("Turn vibration mode ON." / "This is
  * the default setting."), else at the last word that fits. A help longer
  * than the box holds is shown a box at a time, in turn, for
- * classic_help_seconds each. */
+ * classic_help_seconds each of game time (the fields since the box was
+ * shown: a state put back puts its clock back too). */
 #define HELP_LINES 12
 #define GLYPH_NEWLINE 0xE8
 #define GLYPH_PERIOD 0xA0
@@ -229,7 +232,7 @@ static int text_width(const char* utf8)
 static struct {
     u_char glyphs[TEXT * 3];
     int start[HELP_LINES], end[HELP_LINES], lines, per_box, shown;
-    double since;
+    unsigned since; /* pc_vsync_count when the box shown was set */
 } help;
 static int help_boxes(void) { return (help.lines + help.per_box - 1) / help.per_box; }
 static void info_line(int k)
@@ -249,8 +252,8 @@ static void info_line(int k)
         n += len;
     }
     out[n] = GLYPH_END;
-    if (help.shown != k || !help.since)
-        help.since = pc_host_seconds();
+    if (help.shown != k)
+        help.since = pc_vsync_count();
     help.shown = k;
     vs_mainmenu_setInformationMessage((char*)message);
 }
@@ -293,7 +296,8 @@ static void info(const char* text)
         text = "";
     if (S.info_key[0] && !strncmp(S.info_key, (char*)text, sizeof S.info_key - 1)) {
         /* (set every frame, as the game's lists do: the box may have been re-opened meanwhile) */
-        if (help_boxes() > 1 && pc_host_seconds() - help.since >= pc_option_style_value(PC_STYLE_HELP_SECONDS))
+        if (help_boxes() > 1
+            && pc_clock_seconds(pc_vsync_count() - help.since) >= pc_option_style_value(PC_STYLE_HELP_SECONDS))
             info_line((help.shown + 1) % help_boxes());
         else
             info_line(help.shown < help_boxes() ? help.shown : 0);

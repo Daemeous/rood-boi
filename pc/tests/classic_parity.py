@@ -3891,9 +3891,8 @@ def run_menus(out, card, env, check, waivers, kinds):
         toured_kinds = [k for k in kinds if k in MENU_TOURED]
 
         def state_proof(label, expect):
-            """§3.4 from the mark: 120 vsyncs with rood.classic drawing, then with the game drawing. (Masked too: the
-            Option pages' help clock, classic_options.c's help.since: the host's seconds when a help box was set.)"""
-            masks = state_masks(g) + [{"path": "help.since"}]
+            """§3.4 from the mark: 120 vsyncs with rood.classic drawing, then with the game drawing."""
+            masks = state_masks(g)
             g.rewind()
             drawn = {k: g.call("hud", action="stats")["kinds"][k]["drawn"] for k in toured_kinds}
             g.digest("record", ticks=120, masks=masks)
