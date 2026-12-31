@@ -5,6 +5,7 @@ const psx = common.psx;
 const v = @import("views_573B8");
 const c = @import("c_573B8");
 const event_jump = @import("event_jump.zig");
+const script_actors = @import("script_actors.zig");
 
 const Op = *const fn ([*c]u8, c_short) callconv(.c) c_int;
 
@@ -42,6 +43,11 @@ pub fn vs_event_executeScriptThread(arg0: [*c][*c]u8, arg1: c_short) callconv(.c
     const table = psx.GlobalMany(?Op, "_opcodeFunctionTable").ptr();
     const scene = psx.Global(?[*]?Op, "vs_event_legacySkipHandlerCopy").ptr();
     while (true) {
+        // ROOD_PC: an opcode for an actor that isn't there does nothing.
+        if (script_actors.passesOver(script)) {
+            script = @ptrCast(psx.at(script, c.vs_event_opcodeSize(script)));
+            continue;
+        }
         // ROOD_PC: the opcode's callback must be native code (its whole address: the image loads anywhere).
         const callback: ?Op = if (v.g.vs_event_skipState().* != 2) table[script[0]] else scene.*.?[script[0]];
         c.pc_require_native_callback(@ptrCast(callback), "event opcode callback relocation", script[0]);

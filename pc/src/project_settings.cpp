@@ -234,7 +234,7 @@ extern "C" int pc_present_modern_phases(void)
 /* load_screen auto | always, load_screen_delay (seconds; T9, pc/docs/plans/2026-11-29-t9-disc-assets.md): the NOW LOADING picture and the waits
  * of the load paths (start-up, the restart from play, title into the game, and a room change: no picture there, the screen stays the transition's black). auto (default): the load completes as soon as its work is done
  * (a file is read when asked for; the game's per-vsync countdowns and the fixed waits are not slept through) and the picture appears only
- * when a load is still going after load_screen_delay (default 0.5 s); always: the original picture and waits, as main's. */
+ * when a load is still going after load_screen_delay (default 0.5 s; an image of the host's: the load's vblanks are the same); always: the original picture and waits, as main's. */
 int pc_load_screen = 0; /* 0 auto, 1 always */
 float pc_load_screen_delay = 0.5f;
 extern "C" int pc_pause_unfocused = 1; /* the game stands still while its window has lost the focus (boot_window.c, dev_rpc.c) */

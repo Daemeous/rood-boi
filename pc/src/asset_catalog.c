@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <stddef.h>
 #include <string.h>
+#include <time.h>
 
 extern void pc_unimplemented(const char*) __attribute__((noreturn));
 extern bool pc_disc_log_reads; /* project_settings.cpp */
@@ -137,6 +138,28 @@ static int read_file(int lba, unsigned char* out, unsigned n)
     return 1;
 }
 
+/* ROOD_TEST_DISC_STALL=file (tests: load_screen_smoke.py): while that file says "ms:text", a read of a disc file whose path contains `text`
+ * (empty: every one) takes `ms` longer, as a slow disc or a busy machine does. Each is logged. (A file, so a test slows the load it wants:
+ * the start-up reads every room.) */
+static void test_stall(const char* path)
+{
+    static const char* from;
+    static bool asked;
+    if (!asked)
+        from = getenv("ROOD_TEST_DISC_STALL"), asked = true;
+    FILE* f = from ? fopen(from, "r") : NULL;
+    if (!f)
+        return;
+    int ms = 0;
+    char text[64] = "";
+    if (fscanf(f, "%d:%63s", &ms, text) >= 1 && ms > 0 && strstr(path, text)) {
+        struct timespec at = { ms / 1000, (long)(ms % 1000) * 1000000L };
+        nanosleep(&at, NULL);
+        fprintf(stderr, "[test] disc read held %d ms: %s\n", ms, path);
+    }
+    fclose(f);
+}
+
 /* Read `size` bytes from sector `lba` (inside asset `asset`) into `dest`, across the assets that follow it (the main menu's read
  * takes MAINMENU.PRG and the background after it). The one reader of files; where the bytes come from is its business. */
 int pc_asset_read(int asset, int sector, unsigned int size, void* dest)
@@ -150,6 +173,7 @@ int pc_asset_read(int asset, int sector, unsigned int size, void* dest)
         pc_unimplemented("a read runs past the end of its file");
     }
     int lba = pc_assets[asset].lba + sector;
+    test_stall(pc_assets[asset].path);
     if (pc_disc_log_reads)
         fprintf(stderr, "[disc] %s LBA %d, %u bytes -> %p (%s)\n", pc_assets[asset].path, lba, size, dest,
             source() == FROM_FILES ? "extracted files" : source() == CHECK ? "image, checked against the files" : "image");

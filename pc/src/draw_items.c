@@ -1417,15 +1417,17 @@ void pc_loading_screen_show(const pc_ui_loading* loading, void (*refresh)(pc_ui_
     loading_shown = 1;
 }
 void pc_loading_screen_end(void) { loading_shown = 0; }
-/* A vsync with the loading screen up: the record in the vsync's frame (however many vsyncs the load waits without a frame of the game's). */
+/* A vsync with the loading screen up: the record in the vsync's frame (however many vsyncs the load waits without a frame of the game's). It goes
+ * to the renderer by itself, not through the frame's own records: the game may be building its first frame at that vsync, and a submit would take
+ * that frame's (its fade was lost, and the HUD under it showed for a frame). */
 void pc_loading_screen_vsync(void)
 {
     if (!loading_shown || !&pc_hw_active || !pc_hw_active)
         return;
     if (loading_refresh)
         loading_refresh(&loading_screen.loading);
-    pc_frame_ui_add_immediate(&loading_screen);
-    pc_frame_ui_submit();
+    loading_screen.order = pc_hwc_next_2d_order();
+    pc_hwc_ui(&loading_screen, 1);
 }
 
 /* Which 16 colours of the pulsed run (`pulsed`: the palette word of its first colour) an item reads: 0 the first, 1 the next; -1 for an item that

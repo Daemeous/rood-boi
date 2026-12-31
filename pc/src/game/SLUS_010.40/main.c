@@ -8002,7 +8002,7 @@ extern int vs_main_buttonsReleased;
 /* The load paths' state (host, not game state: a resumed save state is not in a load): 1 from a load's start (_loadBegin) until its end
  * (_loadEnd). While it runs and load_screen is auto, a wait for the next vertical blank (vs_main_gametimeUpdate(0): the game's
  * frame countdowns and its fixed waits) takes none: the loops run as often as before, so the game's counters are the same, they just
- * do not sleep. The picture (_showLoadingPicture) comes when the load has gone on for load_screen_delay. */
+ * do not sleep. A load that has gone on for load_screen_delay is presented by the host (_loadHeld), with no field of the game's. */
 extern int pc_load_screen_auto(void);
 extern void pc_load_clock_begin(void); /* boot_sdk.c: the load's start, kept in the host (no wall-clock value on the game's stack) */
 extern void pc_work_ticks_new_field(void); /* boot_runtime.c */
@@ -8010,12 +8010,13 @@ extern void pc_frame_kept_close(void); /* draw_items.c */
 extern void pc_frame_boundary(void); /* draw_items.c */
 extern void pc_audio_frame(void);       /* audio_libspu.c */
 extern int pc_load_clock_due(void);   /* 1 when load_screen_delay has passed since it */
+extern void pc_load_held_present(int picture); /* boot_runtime.c: the window's image while the load runs on */
 void pc_load_mark(const char*); /* boot_sdk.c: the ROOD_LOAD_TRACE log */
 static int _loadPhase __attribute__((section(".data.rood_host")));
 static int _loadShown __attribute__((section(".data.rood_host")));
 static int _loadSkipped __attribute__((section(".data.rood_host")));
 static int _loadRoom __attribute__((section(".data.rood_host"))); /* 1: a room-to-room load (pc_room_load_begin): no picture, the screen stays black */
-static void _showLoadingPicture(void);
+static void _loadHeld(void);
 #endif
 
 /* A program's start (TITLE, BATTLE, INITBTL, ENDING): its code and data are linked natively, so it is opened, not read; its
@@ -8092,7 +8093,7 @@ static void _loadBegin(void)
 /* A room change (battle_exec, after the screen transition has covered the screen, before the room is unloaded): the zone and room files, the
  * sound slots and the object-data queue's drain wait for vblanks as the PS1's reads did (about 22 vblanks per room entry). The same
  * load as the title's into the game: while it runs its waits are not slept (_loadSkipsVSync), it ends at the first field frame. Past
- * load_screen_delay the waits are real vblanks again so the window presents (the screen is still the transition's black: no picture). */
+ * load_screen_delay the window presents at the waits (_loadHeld; the screen is still the transition's black: no picture). */
 void pc_room_load_begin(void)
 {
     _loadBegin();
@@ -8106,26 +8107,19 @@ static void _loadEnd(int unmask)
         int was = _loadPhase;
 
         _loadPhase = 0;
-        if (unmask && !_loadShown && was == 1) {
+        if (unmask && was == 1) {
             vs_main_setDisplayOn(1);
         }
         pc_load_mark(_loadRoom ? "room load ended" : "load ended");
     }
 }
 
-/* One wait for a vertical blank during a load: 1 when it is not slept. */
+/* One wait for a vertical blank during a load: 1 when it is not slept. No wait is, however long the load takes on this machine: how many
+ * vblanks a load takes is the game's state (its first frame's vsync, the sound's), so the host's clock never decides it. The count is a
+ * guard against a loop that never ends. */
 static int _loadSkipsVSync(void)
 {
-    if (!_loadShown && pc_load_clock_due()) {
-        _loadShown = 1;
-        if (!_loadRoom) {
-            _showLoadingPicture();
-        }
-    }
-    /* once the picture is up (the load has outlasted the delay) every wait is a real vblank, the window presents; before that no wait is
-     * slept, whatever the host's timing: a load shorter than the delay takes the same vblanks on every run (a wall-clock rule here would
-     * make the vsync of the game's first frame vary with the machine's load). The count is a guard against a loop that never ends. */
-    if (_loadShown || ++_loadSkipped > 2000) {
+    if (++_loadSkipped > 2000) {
         return 0;
     }
     if (_loadRoom) {
@@ -8133,6 +8127,9 @@ static int _loadSkipsVSync(void)
     }
     pc_frame_kept_close(); /* the game frame closes at the wait, unslept: the draws at once kept as items drawn and given back (draw_items.c) */
     pc_work_ticks_new_field(); /* the vblank this wait stands for would have begun a new field's work budget (boot_runtime.c) */
+    if (pc_load_clock_due()) {
+        _loadHeld();
+    }
     return 1;
 }
 #endif
@@ -8165,7 +8162,7 @@ static void _displayLoadingScreen(void)
 #ifdef ROOD_PC
     if (pc_load_screen_auto()) {
         /* load_screen auto: the screen is black (the title's fade ends there; a restart has blanked the display) and the picture waits for
-         * load_screen_delay (_loadSkipsVSync). */
+         * load_screen_delay (_loadHeld). */
         _initScreen(0x140, 0xF0, vs_main_projectionDistance, 0, 0, 0);
         setRECT(&rect, 0, 0, 1024, 512);
         pc_surface_clear(&rect, 0, 0, 0);
@@ -8202,11 +8199,11 @@ static int _finishLoadingScreen(void)
     return 1;
 }
 
-static void _drawLoadingPicture(void)
+/* NOW LOADING as a record the present pass draws (ui_damage.h pc_ui_loading), not an upload into both frame buffers: shown through the
+ * load's vsyncs until the game draws its next frame. With the modern fonts and the player's NOWLOADING text pack its lines are text
+ * (pc/src/gim_text.cpp); else the picture's own texels. */
+static void _setLoadingPicture(void)
 {
-    /* NOW LOADING as a record the present pass draws (ui_damage.h pc_ui_loading), not an upload into both frame buffers: shown through the
-     * load's vsyncs until the game draws its next frame. With the modern fonts and the player's NOWLOADING text pack its lines are text
-     * (pc/src/gim_text.cpp); else the picture's own texels. */
     if (!pc_gim_text_loading_show(IMG_W(_nowLoading_header), IMG_H(_nowLoading_header))) {
         static pc_ui_loading picture __attribute__((section(".data.rood_host")));
         const int w = IMG_W(_nowLoading_header), h = IMG_H(_nowLoading_header);
@@ -8217,20 +8214,28 @@ static void _drawLoadingPicture(void)
             memcpy(picture.texel, (const char*)&_nowLoading_header + sizeof _nowLoading_header, (size_t)(w * h) * sizeof picture.texel[0]);
         pc_loading_screen_show(&picture, NULL);
     }
+}
+
+static void _drawLoadingPicture(void)
+{
+    _setLoadingPicture();
     vs_main_setDisplayOn(1);
     pc_load_mark("loading screen drawn");
 }
 
 #ifdef ROOD_PC
-static void _showLoadingPicture(void)
+/* A wait of a load that has outlasted load_screen_delay: the window's image (NOW LOADING; a room change stays black) and its events, the
+ * host's alone. The game's display, its fields and its texture memory stay as they are. */
+static void _loadHeld(void)
 {
-    RECT rect;
-
-    _initScreen(0x140, 0xF0, vs_main_projectionDistance, 0, 0, 0);
-    setRECT(&rect, 0, 0, 1024, 512);
-    pc_surface_clear(&rect, 0, 0, 0);
-    pc_load_mark("loading screen shown (delay)");
-    _drawLoadingPicture();
+    if (!_loadShown) {
+        _loadShown = 1;
+        if (!_loadRoom) {
+            _setLoadingPicture();
+        }
+        pc_load_mark(_loadRoom ? "room load held (delay)" : "loading screen shown (delay)");
+    }
+    pc_load_held_present(!_loadRoom);
 }
 #endif
 

@@ -2,6 +2,7 @@
 const psx = @import("common").psx;
 const v = @import("views_4A0A8");
 const c = @import("c_4A0A8");
+const script_actors = @import("script_actors.zig");
 
 /// A refused script (pc/src/event_scripts.h, which logged why) runs no step: the event goes on as one whose main thread
 /// finished at once, so it ends the way every event ends: the field camera given back (a refused chain too: the
@@ -44,6 +45,7 @@ pub fn vs_event_updateEventPlayback() callconv(.c) c_int {
         if (v.g.vs_event_isStartConfirmed().* != 0) {
             state.* = 2;
             v.g.vs_event_isStartConfirmed().* = 0;
+            script_actors.eventStarted();
             c.vs_event_startEventCamera();
             c.vs_actors_returnAllActorsToIdle();
             var i: usize = 0;
@@ -124,6 +126,7 @@ pub fn vs_event_updateEventPlayback() callconv(.c) c_int {
             v.g.vs_event_eventSource().* = 0;
         } else {
             c.vs_event_releaseScriptActorControl();
+            script_actors.eventEnded();
             state.* = 0;
         }
         v.g.vs_event_isMainThreadFinished().* = 0;

@@ -10,6 +10,9 @@ give the very same hashes. Before room_goto {hold}, the warp ran the game free u
 arrival and the next step paused it at whatever vsync the wall clock had reached: 1 to 3
 vsyncs of difference under load, the whole route after it from another state.
 
+The story scenes' runs differ in load_screen_delay (never passed, passed at once, the default): how long a load may go on before its
+picture shows is the host's clock, and a load that passed it used to take more vsyncs (evt-0001 at 3041 for 3020).
+
     python3 pc/tests/determinism_smoke.py --card pc/build/test-saves [--runs 5] [--out DIR]
 """
 import argparse
@@ -27,6 +30,7 @@ from checkpoints import launch_at  # noqa: E402
 
 ROOMS = ((9, 5), (15, 7), (24, 2), (25, 2), (32, 0))  # the platform rooms: actors collide with the map
 STORY = (("evt-0001", 0), ("evt-0069", 30))  # story scenes (pc/assets/cutscenes/story.json) and the vsyncs run before the first hash (build_compare's STORY_SETTLE)
+LOAD_DELAYS = (60, 0, 0.5)  # load_screen_delay of a story scene's runs, in turn (seconds)
 
 
 def one_run(card, out, socket, index):
@@ -71,6 +75,7 @@ def story_run(out, socket, scene, settle, index):
             os.environ["ROOD_TEST_SNAPSHOTS"] = saved
     trace = []
     try:
+        game.call("settings", apply=f"load_screen_delay {LOAD_DELAYS[index % len(LOAD_DELAYS)]}")
         game.call("cutscene", action="start", scene=scene)
         last, still = game.status()["vsync"], time.monotonic()
         while True:
@@ -148,7 +153,7 @@ def main():
         for i, trace in enumerate(traces[1:], 1):
             bad = next((k for k, (a, b) in enumerate(zip(traces[0], trace)) if a != b), None)
             same = bad is None and len(trace) == len(traces[0])
-            print(("ok:   " if same else "FAIL: ") + f"story {scene}: run {i} against run 0: {len(trace)} steps (state and VRAM stream digest)"
+            print(("ok:   " if same else "FAIL: ") + f"story {scene}: run {i} (load_screen_delay {LOAD_DELAYS[i % len(LOAD_DELAYS)]}) against run 0 ({LOAD_DELAYS[0]}): {len(trace)} steps (state and VRAM stream digest)"
                   + ("" if same else f", first difference at step {bad}: {traces[0][bad] if bad is not None else '-'} against {trace[bad] if bad is not None else '-'}"))
             failures += not same
     print("FAIL" if failures else "PASS")

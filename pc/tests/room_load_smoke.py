@@ -10,13 +10,15 @@ warped (RPC room_goto: the door's own path) through rooms of the same zone and o
   - auto (default): every room entry takes at most MAX_TICKS vblanks and MAX_MS of wall time (the waits are not slept; the loops
     around them iterate as often as before);
   - always: the original's waits (one entry takes MIN_TICKS vblanks or more, SUM_TICKS in all), so the check above measures something;
-  - auto with load_screen_delay 0: the delay has passed at once, so the load keeps presenting (the original's vblanks) and no NOW
-    LOADING picture is drawn over a room change.
+  - auto with load_screen_delay 0: the delay has passed at once, as in a load slower than the delay: the window presents at the waits, the
+    vblanks are auto's (the load's length on this machine never changes the game) and no NOW LOADING picture is drawn over a room change.
   - the same sound: the mix recorded across a room change that changes the music and one that continues it is the same bytes under
     always and auto (a skipped wait runs the field's sound as its vblank would have: the fades and the sound slots' loads play out);
   - the same state: from one checkpoint (RPC snapshot mark / rewind) a room entered under always and under auto reaches the same
     game state (every field of RPC battle_state: the rng, every actor, object and AI field) at the first frame and at 2, 8, 60 and 120
     vsyncs after it, which proves the loops iterate as often and nothing the game reads depends on the waits (the AI's work budget did);
+  - the same memory however slow the load: the room entered with the delay passed at once and with it never passed takes the same
+    vblanks and leaves the game's whole memory (RPC snapshot hash) the same at each of those vsyncs;
 Each entry ends in the new room (the game's zone and room), and the run ends alive with no crash logged."""
 import argparse
 import os
@@ -108,11 +110,13 @@ def same_state(card, out):
     def ended():
         return sum(1 for l in log.read_text(errors="replace").splitlines() if "room load ended" in l)
 
-    def enter(mode, room):
+    def enter(mode, room, delay=0.5, memory=False):
         game.rewind()
         game.call("settings", apply=f"load_screen {mode}")
+        game.call("settings", apply=f"load_screen_delay {delay}")
+        start = game.status()["vsync"]
         done = ended()
-        game.call("room_goto", zone=room[0], room=room[1], scripts=False, enemies=True)
+        game.call("room_goto", hold=True, zone=room[0], room=room[1], scripts=False, enemies=True)
         for _ in range(600):
             game.run(1)
             if ended() > done:
@@ -124,21 +128,26 @@ def same_state(card, out):
         for off in STATE_OFFSETS:
             game.run(off - at)
             at = off
-            states.append(fields(game.call("battle_state")))
-        return states
+            if memory:
+                h = game.call("snapshot", action="hash")
+                states.append((h["encoded"], h["state"], h["heap"], h["overlays"]))
+            else:
+                states.append(fields(game.call("battle_state")))
+        return (end - start, states) if memory else states
 
-    result = []
+    result, slow = [], []
     try:
         game.mark()
         for room in STATE_ROOMS:
             a, b = enter("always", room), enter("auto", room)
             result.append((room, [[f for f in x if x.get(f) != y.get(f)] for x, y in zip(a, b)]))
+            slow.append((room, enter("auto", room, 0, True), enter("auto", room, 30, True)))
     finally:
         try:
             game.close()
         except (OSError, RpcError):
             pass
-    return result
+    return result, slow, log
 
 
 def recorded(card, out, mode, hops):
@@ -223,6 +232,7 @@ def main():
         check(all(arrived) and len(arrived) == len(ROOMS) and len(got) == len(ROOMS) and alive and "[crash]" not in log.read_text(errors="replace"),
               f"{name}: every room entry reaches its room ({len(got)} loads traced), the game alive, no crash")
         if name == "auto":
+            fast = [t for t, _ in got]
             check(all(t <= MAX_TICKS for t, _ in got), f"auto: every room entry takes at most {MAX_TICKS} vblanks")
             check(all(ms <= MAX_MS for _, ms in got), f"auto: every room entry takes at most {MAX_MS} ms")
             check("loading screen shown (delay)" not in labels, "auto: no NOW LOADING picture over a room change")
@@ -230,8 +240,8 @@ def main():
             check(max((t for t, _ in got), default=0) >= MIN_TICKS and sum(t for t, _ in got) >= SUM_TICKS,
                   f"always: the room entries wait the original's vblanks (one of at least {MIN_TICKS}, {SUM_TICKS} in all)")
         else:
-            check(max((t for t, _ in got), default=0) >= MIN_TICKS and sum(t for t, _ in got) >= SUM_TICKS,
-                  f"delay 0: the loads keep presenting (one of at least {MIN_TICKS}, {SUM_TICKS} in all)")
+            check([t for t, _ in got] == fast, f"delay 0: every room entry takes auto's vblanks ({[t for t, _ in got]}, {fast})")
+            check(labels.count("room load held (delay)") >= 3, "delay 0: the window presents at the loads' waits")
             check("loading screen shown (delay)" not in labels, "delay 0: no NOW LOADING picture over a room change")
     arrived, alive, log = run_case(args.card, out, "device", {"load_screen": "auto"}, device=True)
     got, _ = entries(log)
@@ -242,7 +252,13 @@ def main():
         check(all(arrived) and len(got) == len(ROOMS) and alive, "device: every room entry reaches its room")
         check(all(t == 0 for t, _ in got), "device: a room entry keeps no real vblank")
     if not args.report:
-        for room, diffs in same_state(args.card, out):
+        states, slow, log = same_state(args.card, out)
+        for room, (ticks_0, held), (ticks_30, never) in slow:
+            check(ticks_0 == ticks_30 and held == never and all(h[0] for h in held),
+                  f"zone {room[0]} room {room[1]}: a load past the delay takes the vblanks of one that never passes it ({ticks_0}, {ticks_30}) and leaves"
+                  f" the same memory at {STATE_OFFSETS} vsyncs" + ("" if held == never else f" (differs at {[o for o, a, b in zip(STATE_OFFSETS, held, never) if a != b]})"))
+        check(log.read_text(errors="replace").count("room load held (delay)") == len(STATE_ROOMS), "each of the loads past the delay presented at its waits")
+        for room, diffs in states:
             check(not any(diffs), f"auto: zone {room[0]} room {room[1]} reaches the state always does at {STATE_OFFSETS} vsyncs after the load"
                   + ("" if not any(diffs) else f" (differ: {[d[:4] for d in diffs if d][:1]})"))
     if not args.report:
@@ -252,7 +268,7 @@ def main():
     if failures:
         print(f"FAIL: {len(failures)} check(s)")
         return 1
-    print("PASS: room entries load straight through, always is the original, a passed delay presents")
+    print("PASS: room entries load straight through, always is the original, a slow load is the same game")
     return 0
 
 

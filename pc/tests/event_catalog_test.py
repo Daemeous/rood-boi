@@ -57,6 +57,22 @@ def test_handlers_exist():
     assert not missing, f"handled opcodes missing from the catalog: {missing}"
 
 
+def test_actor_operands():
+    """game/battle/script_actors.zig knows where every opcode's actors are, or leaves the opcode alone on purpose."""
+    text = (ROOT / "game/battle/script_actors.zig").read_text()
+    body = text[text.index("fn operands("):text.index("else => null")]
+    known = {}
+    for codes, fields in re.findall(r"((?:0x[0-9a-f]{2},?\s*)+)=> \.\{([^}]*)\}", body):
+        at = [int(n) for n in re.findall(r"\.(?:first|second) = (\d+)", fields)]
+        known.update({int(code, 16): at for code in re.findall(r"0x[0-9a-f]{2}", codes)})
+    named = {int(op["code"], 16): [a["segments"][0]["offset"] for a in op["args"] if a["kind"] == "actor"] for op in catalog()}
+    named = {code: at for code, at in named.items() if at}
+    alone = {0x10, 0x13, 0x1f, 0x20, 0x2f, 0x5b, 0xa0, 0xb2, 0xb6}
+    assert not alone & set(known), "listed as left alone, and looked up"
+    wrong = {f"{code:#04x}": (known.get(code), at) for code, at in named.items() if code not in alone and known.get(code) != at}
+    assert not wrong and set(known) <= set(named), (wrong, set(known) - set(named))
+
+
 def scripts():
     """Every EVT and room entry script story_scan reads: (name, bytes)."""
     import story_scan

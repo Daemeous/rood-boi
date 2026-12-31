@@ -1768,14 +1768,15 @@ queue's frame countdowns, the `VSync(2)` / `VSync(3)` / `VSync(10)` calls and th
 (about 4, 14 and 48 vblanks: 0.07, 0.23 and 0.8 s at the display's pace). `auto`: a wait for the next vblank during one of
 those loads takes none (the loops run as often as before, so the game's own counters and the queue's order are the same), the
 screen is black (the title's fade ends there; the restart has blanked the display) until the game's first frame, and the
-picture appears only if the load is still going after `load_screen_delay` seconds, with the window presenting meanwhile.
+picture appears only if the load is still going after `load_screen_delay` seconds, with the window presenting meanwhile
+(the host's images: the load takes the same vblanks however long it lasts, so the game's state never depends on the machine's speed).
 `always` is the original: the picture, the fixed waits. A file is read when the game asks for it and is loaded at once (the
 original's queue took two fields a file, one file a field): every menu and room load wait finds its files in. Dev tools panel
 (Graphics), settings RPC (`load_screen`, `load_screen_delay`), `ROOD_LOAD_TRACE=1` logs the marks and the vblanks that took over 40 ms. Test:
 `pc/tests/load_screen_smoke.py`. A room change (a door, the Room Browser's warp) is the same load: after the screen transition has
 covered the screen and the two cover frames are shown, its waits (the sound slots, the object-data queue's drain and the game's
 own fixed waits: 5 to 13 vblanks, the files being read when asked for) are not slept in auto and it ends at the new room's first frame; past `load_screen_delay`
-the waits are real vblanks again (no picture over a room change). Each skipped wait runs the field's sound, so a recording of a room change is the same bytes as the original's waits; with an audio device (its own thread, by the clock) the waits under the old music's fade-out stay real vblanks (none on the disc's rooms: the zone file is ready at once). Test: `pc/tests/room_load_smoke.py`.
+the window presents at the waits, which stay unslept (no picture over a room change). Each skipped wait runs the field's sound, so a recording of a room change is the same bytes as the original's waits; with an audio device (its own thread, by the clock) the waits under the old music's fade-out stay real vblanks (none on the disc's rooms: the zone file is ready at once). Test: `pc/tests/room_load_smoke.py`.
 
 **Text boxes' band and header (`info_box_*`).** The battle's text boxes (the scene message "No target in
 range!" / "This command cannot be used when Silenced." with its CAUTION header, the other bands across the top

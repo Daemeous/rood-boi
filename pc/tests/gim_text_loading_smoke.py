@@ -30,12 +30,12 @@ from checkpoints import launch_at  # noqa: E402
 
 
 def loading_frame(work, text, pack, wide, card, extra="", live=None):
-    """The presented frame of the loading screen (Load from the title's Continue: the card's first save) as an array. load_screen_delay 0: the
-    picture comes at the load's first wait, as for a slow load; with the default 0.5 s a load that finishes sooner (it does on a fast machine)
-    never shows it, and the frame this looks for would depend on the host's speed."""
+    """The presented frame of the loading screen (Load from the title's Continue: the card's first save) as an array. load_screen always: the
+    picture stays up for the original's vblanks, so a dump armed at any of them takes it (auto shows it only over a slow load, with no field
+    of the game's: load_screen_smoke)."""
     work.mkdir(parents=True, exist_ok=True)
     (work / "prefabs").mkdir(exist_ok=True)
-    (work / "settings.cfg").write_text(f"ui_menus 0\nui_text {text}\ninterpolate 0\nload_screen auto\nload_screen_delay 0\nwidescreen {1 if wide else 0}\naspect 0\n{extra}")
+    (work / "settings.cfg").write_text(f"ui_menus 0\nui_text {text}\ninterpolate 0\nload_screen always\nwidescreen {1 if wide else 0}\naspect 0\n{extra}")
     env = {"ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_WINDOW": "1280x720" if wide else "1280x960", "ROOD_AUDIO": "none", "ROOD_OUT": str(work),
            "ROOD_LIGHTS": str(work / "lights"), "ROOD_PREFABS": str(work / "prefabs"), "ROOD_GIM_TEXT": str(pack), "ROOD_GIM_TEXT_GENERATED": "", "ROOD_SCALE": "1"}
     if wide:

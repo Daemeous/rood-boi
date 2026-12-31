@@ -415,8 +415,9 @@ int pc_room_block_tinted(unsigned offset)
  * vs_field_updateMovingPlatforms), a swing (a door, a tilt, a swinging piece: the kind 6 records of the texture effects
  * section, their geometryOffset: vs_field_updateRoomRotationEffect) and a section D script's objects (their ids:
  * vs_field_writeRoomEffectTransform). Worked out once per loaded room; 1 when group `index` is one of them. */
-static u_char moving_groups[4096];
-static unsigned moving_for; /* the room it was worked out for: a hash of its geometry block's first words and its sections' lengths */
+/* (the host's, not saved state: worked out from the room's data at the first question, which the renderer's work decides the time of) */
+static u_char moving_groups[4096] __attribute__((section(".data.rood_host")));
+static unsigned moving_for __attribute__((section(".data.rood_host"))); /* the room it was worked out for: a hash of its geometry block's first words and its sections' lengths */
 int pc_room_group_moves(unsigned index)
 {
     const unsigned char* geometry = (const unsigned char*)vs_battle_roomData.geometrySection;

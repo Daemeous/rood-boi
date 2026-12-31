@@ -11,6 +11,8 @@ extern u_char vs_event_opcodeSizes[256]; /* the size of each event opcode, by op
 extern int (*const _opcodeFunctionTable[])(u_char*, short);
 /* Where a jumping opcode handler sends the script (game/battle/event_jump.zig): the handlers return an int, which cannot hold an address; read in the same step. */
 u_char* vs_event_jumpTarget;
+/* The opcodes the running event passed over because their actor isn't there (game/battle/script_actors.zig). */
+int vs_event_absentActorOps;
 extern unsigned char vs_event_scriptControlledActors[17];
 extern vs_main_DiscRead vs_event_eventFileDiscRequest;
 extern vs_main_AssetFile vs_event_eventFileDiscLocation;

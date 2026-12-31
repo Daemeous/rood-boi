@@ -54,10 +54,14 @@ ap.add_argument("--words-against", help="words lane: also read its words with an
                 "moved): the same words read there are equal")
 args = ap.parse_args() if __name__ == "__main__" else ap.parse_args([])  # (imported for its tables: the defaults)
 if args.binary:
-    os.environ["ROOD_BINARY"] = str(pathlib.Path(args.binary).resolve())
+    os.environ["ROOD_BINARY"] = os.environ["ROOD_SYMBOLS"] = str(pathlib.Path(args.binary).resolve())
 # Every game boots to the title: a resumed checkpoint has the game's memory but not all of the host units' statics a
 # boot has (the sound driver's counters), and the recording on main's binary booted.
 os.environ["ROOD_TEST_SNAPSHOTS"] = "0"
+# The states compared hold pointers into the heap and the host's data: two runs put them at the same addresses. (Not for a suite that
+# imports this one's tables: snapshot_cast_windows_smoke resumes with the heap elsewhere.)
+if __name__ == "__main__":
+    os.environ["ROOD_NO_ASLR"] = "1"
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import rood_rpc  # noqa: E402
@@ -284,17 +288,19 @@ class Symbols:
             what = f"str:{self.rodata_bytes[at:end if end >= 0 else len(self.rodata_bytes)].hex()}"
         return what
 
-    def normal(self, data, start):
-        """The range at `start` with every aligned word that may be an address of the game's (one in its code, its read-only
+    def normal(self, data, start, bias=0):
+        """The range at `start` (a link address; the words hold addresses where the process loaded the image, `bias` past
+        them) with every aligned word that may be an address of the game's (one in its code, its read-only
         data or its saved sections) zeroed and listed as a word of its own: [byte offset in the range, value, what it names
         or None] (see the class)."""
         import numpy as np
         whole = len(data) // 8 * 8
         words = np.frombuffer(data[:whole], dtype=np.uint64).copy()
-        section = np.searchsorted(self.held[:, 0], words, side="right") - 1
+        linked = words - np.uint64(bias)  # (a word below the bias wraps: no address of the game's)
+        section = np.searchsorted(self.held[:, 0], linked, side="right") - 1
         held = section >= 0
-        held[held] &= words[held] < self.held[section[held], 1]
-        address = held | ((words >= self.text[0]) & (words < self.text[1])) | ((words >= self.rodata[0]) & (words < self.rodata[1]))
+        held[held] &= linked[held] < self.held[section[held], 1]
+        address = held | ((linked >= self.text[0]) & (linked < self.text[1])) | ((linked >= self.rodata[0]) & (linked < self.rodata[1]))
         for low, size in self.masks:
             low, high = max(low, start), min(low + size, start + whole)
             if low < high:
@@ -302,7 +308,7 @@ class Symbols:
                 address[(low - start) // 8:(high - start + 7) // 8] = False
         listed = []
         for i in np.nonzero(address)[0]:
-            listed.append([8 * int(i), int(words[i]), self.name(int(words[i]))])
+            listed.append([8 * int(i), int(linked[i]), self.name(int(linked[i]))])
             words[i] = 0
         return words.tobytes() + data[whole:], listed
 
@@ -321,12 +327,12 @@ class Symbols:
             return static if value == first else f"{static}+{value - first}"
         return None
 
-    def split(self, data, start):
-        """The range at `start` (normal) as {name: hash}: each static in it under its name, the bytes between them (any there
+    def split(self, data, start, bias=0):
+        """The range at `start` (normal, bias too) as {name: hash}: each static in it under its name, the bytes between them (any there
         are: which there are depends on the layout alone, never on what they hold) under the name of the static before
         ("+after"), and a range that holds no static (the heap) whole, under "*"."""
         import bisect
-        data, listed = self.normal(data, start)
+        data, listed = self.normal(data, start, bias)
         end = start + len(data)
         first = bisect.bisect_left(self.static_list, start) if len(self.statics) else 0
         out, at, before = {}, start, "*"
@@ -362,6 +368,8 @@ class StateHasher:
     def __init__(self, session, dump_dir):
         self.session, self.dump = session, dump_dir / "range.bin"
         self.symbols = Symbols(rood_rpc.BINARY)
+        known = "vs_main_heapCapacity"  # (the image is where this process loaded it: one bias for every address)
+        self.bias = session.game.field(known).address - rood_rpc.layout().symbol(known)["address"]
         self.cache = {}
 
     def frame(self):
@@ -375,8 +383,10 @@ class StateHasher:
             if raw not in self.cache:
                 self.dump.unlink(missing_ok=True)
                 game.call("snapshot", action="ranges", dump=index, path=str(self.dump))
-                self.cache[raw] = self.symbols.split(self.dump.read_bytes(), r["start"])
+                self.cache[raw] = self.symbols.split(self.dump.read_bytes(), r["start"] - self.bias, self.bias)
             out[name] = self.cache[raw]
+        if not any(k.endswith(":vs_main_stateFlags#0") for r in out.values() for k in r):
+            raise RpcError("the saved ranges hold none of the executable's statics: their addresses are not the ones it names")
         out["images"] = game.call("snapshot", action="hash", images=True)["images_by_name"]  # (by image name; "unnamed": the rest)
         return out
 

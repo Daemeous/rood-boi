@@ -12,6 +12,8 @@
 #include "psx_types.h"
 #include "platform.h" /* pc_replace_file */
 #include "frame_cost.h" /* ROOD_PERF sections */
+#include "game_clock.h"
+#include "host_format.h" /* pc_host_seconds */
 #include "hw_meter.h"
 #include "tex_provider.h" /* pc_renderer_tex_view */
 #include "image_table.h" /* the owners of the texture space (T5) */
@@ -2798,6 +2800,33 @@ int pc_capture_display(const char* path, int* width, int* height)
 }
 /* Present the current frame again (paused developer view). */
 void pc_window_redraw(void) { pc_window_frame(&display); }
+/* A load past load_screen_delay (main.c _loadHeld), at one of its waits: the window's events and its image, at most one a field's time, as
+ * the RPC's held loop redraws a paused game. No field passes and nothing of the game's changes: when this is called is the host's timing.
+ * `picture`: the loading screen's record over the blanked display. */
+extern int pc_display_masked __attribute__((weak)); /* boot_sdk.c (the studio links without it, and loads nothing) */
+extern void pc_window_tick(void); /* boot_window.c */
+void pc_loading_screen_vsync(void); /* draw_items.c */
+static double held_at __attribute__((section(".data.rood_host")));
+void pc_load_held_present(int picture)
+{
+    extern int pc_present_burst __attribute__((weak));
+    const double now = pc_host_seconds();
+    if (now - held_at < pc_clock_seconds(1))
+        return;
+    held_at = now;
+    pc_window_tick();
+    if (!picture && &pc_present_burst && pc_present_burst > 0)
+        return; /* (an armed present_dump burst takes the fields' images only) */
+    const int masked = pc_display_masked;
+    if (picture) {
+        pc_loading_screen_vsync();
+        pc_display_masked = 0;
+    }
+    pc_hwc_vsync_boundary();
+    pc_hwc_post();
+    pc_window_redraw();
+    pc_display_masked = masked;
+}
 /* Battle charging skip (charge_skip.c): this vsync judged (before its pacing),
  * and whether it is presented. */
 extern void pc_charge_skip_vsync(void) __attribute__((weak));

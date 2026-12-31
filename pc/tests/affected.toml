@@ -325,6 +325,12 @@ paths = ["pc/src/event_scripts.*", "pc/src/event_import.*", "pc/src/event_codec.
          "pc/tests/event_seam_smoke.py"]
 suites = ["event_seam_smoke", "cutscene_viewer_smoke", "cutscene_player_smoke"]
 
+# ---- event opcodes whose actor isn't there ----
+[[rule]]
+paths = ["game/battle/script_actors.zig", "game/battle/vs_event_executeScriptThread.zig",
+         "game/battle/vs_event_updateEventPlayback.zig", "pc/tests/absent_actor_smoke.py"]
+suites = ["absent_actor_smoke", "event_catalog", "cutscene_player_smoke", "room_entry_sound_smoke"]
+
 # ---- settings (settings.cfg, the Option and System pages' storage) ----
 [[rule]]
 paths = ["pc/src/project_settings.cpp", "pc/src/blend_style.h"]
