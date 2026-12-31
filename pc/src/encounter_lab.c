@@ -30,6 +30,7 @@
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h"
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "../../pc/src/game/SLUS_010.40/main.h"
+#include "game_heap.h" /* VS_HEAP_SIZED: the heap block says what it holds */
 
 extern void pc_log(const char*);
 /* Pointers are real pointers now (the psx_ helpers are gone upstream) */
@@ -144,7 +145,7 @@ void pc_encounter_room_loaded(void)
         }
     }
 
-    table = vs_main_allocHeap(TABLE * RECORD);
+    table = VS_HEAP_SIZED(_mpdEnemy, TABLE * RECORD);
     vs_main_bzero(table, TABLE * RECORD);
     out = (u_char*)table;
     used = sprintf(status, "\"zone\":%d,\"room\":%d,\"arrival\":%d,\"rejected\":[", lab.zone, lab.room, arrivals);
