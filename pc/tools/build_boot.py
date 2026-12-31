@@ -2232,7 +2232,11 @@ def check_read_only_tables(path, tool_prefix=""):
             section = (head.group(1), int(head.group(3), 16), int(head.group(2), 16))
         elif "ALLOC" in line and "READONLY" in line:
             readonly.append(section)
-    if not tool_prefix:
+    # RELRO is an ELF segment: a PE (rood.exe) has none. The tool prefix does not tell them apart: an MSYS2 build on
+    # Windows links rood.exe with unprefixed tools.
+    with open(path, "rb") as f:
+        elf = f.read(4) == b"\x7fELF"
+    if elf:
         for line in query(["readelf", "-lW", str(path)]).splitlines():
             parts = line.split()
             if parts and parts[0] == "GNU_RELRO":
