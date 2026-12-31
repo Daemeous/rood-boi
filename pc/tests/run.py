@@ -489,6 +489,11 @@ def suites(args, mode="egl"):
         Suite("replace_file_test", [PY, str(TESTS / "replace_file_test.py")], 300, binary=None,
               note="saves replace their file again and again (pc_replace_file), natively and as a "
                    "Windows build under Wine when installed"),
+        Suite("windows_smoke", [PY, str(TESTS / "windows_smoke.py"), "--card", str(args.save)], 400,
+              note="the Windows build (pc/build/win64/rood.exe) under Wine, no display or sound: the title, the save's room, a "
+                   "walk, status 0; the RPC's readings, a plugin's player and the pictures equal the Linux build's; "
+                   "skipped without Wine or a Windows build as new as the sources",
+              sources=[ROOT / "pc/tools/shared_cache.py"]),
         Suite("window_smoke", [PY, str(TESTS / "window_smoke.py")], 180, binary="rood_boot",
               note="X11 events on Xvfb"),
         Suite("focus_pause_smoke", [PY, str(TESTS / "focus_pause_smoke.py")], 300,

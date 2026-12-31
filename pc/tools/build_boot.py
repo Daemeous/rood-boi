@@ -2867,14 +2867,25 @@ if win:
                 raise SystemExit(f"{path.name}: section {name} starts at {address:#x}, not a multiple of {alignment:#x}: "
                                  "Windows would refuse to start it")
 
+    def check_absent_weak_names(path, objs):
+        """A weak name nothing defines is 0 in the exe as it runs."""
+        defined = {parts[2] for parts in (line.split() for line in query([MINGW + "nm", "--defined-only", str(path)]).splitlines())
+                   if len(parts) == 3}
+        names, why = coff_weak_refs.absent(objs, defined), coff_weak_refs.reaches_zero(path)
+        if names and why:
+            raise SystemExit(f"{path.name}: {why}, and {sum(names.values())} references to {len(names)} absent weak names "
+                             f"would not be 0: {', '.join(sorted(names))}")
+
     run_long([
         MINGW_GXX,
         "-static",
         "-mconsole",
-        # Position-independent (base relocations), loaded where the system
-        # places it, above 4 GB too (T17-S3: a save state names its places).
-        "-Wl,--dynamicbase",
-        "-Wl,--high-entropy-va",
+        # At a fixed place below 2 GB, never moved: the code model needs it. The objects reach every name by a 32-bit offset
+        # (-mcmodel=small: a .refptr stub does not survive the overlays' renames), an absent weak function's 0 too. From
+        # an image placed higher, or moved, that offset gives another address, `if (pc_engine_start)` is true and the game
+        # calls it (coff_weak_refs.reaches_zero, checked below). Linux is placed by the system (-pie: its GOT holds the 0).
+        # The heap and the port arena are placed by the system on both.
+        "-Wl,--image-base=0x400000", "-Wl,--disable-dynamicbase", "-Wl,--disable-high-entropy-va",
         "-Wl,--gc-sections",
         # Reproducible: no link time in the PE header, so an incremental and a clean build match.
         "-Wl,--no-insert-timestamp",
@@ -2898,6 +2909,8 @@ if win:
     if len(marks) != 2 or marks["pointer_fields_stop"] - marks["pointer_fields_start"] < 32 * 8:
         raise SystemExit(f"rood.exe: the save states' pointer registry is empty or missing ({marks})")
     check_pe_sections(exe)
+    check_absent_weak_names(exe, [*map(twin, objects), twin(out / "traps.o"), twin(out / "overlay_modules_table.o"),
+                                  twin(out / "asset_catalog_table.o")])
     check_read_only_tables(exe, MINGW)
     # rood-studio.exe: the host's objects alone (see the Linux link below: M4b)
     studio_host = out / "rood_studio_host.o"
@@ -2917,6 +2930,7 @@ if win:
         "-o", str(out / "rood-studio.exe"),
     ], out / "link_studio.rsp")
     check_pe_sections(out / "rood-studio.exe")
+    check_absent_weak_names(out / "rood-studio.exe", [twin(o) for o in studio_objects])
     print(f"Built {exe}: {len(assign)} data imports, {len(traps)} fail-fast function imports")
     # The linked objects, for pc/tools/decl_mismatch.py --windows (it reads their COFF twins)
     (out / "objects.txt").write_text("".join(f"{o.relative_to(root)}\n" for o in objects))

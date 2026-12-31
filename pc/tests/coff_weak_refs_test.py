@@ -1,9 +1,12 @@
-"""The Windows build's check on a unit's references to its own weak definitions (pc/tools/coff_weak_refs.py).
+"""The Windows build's checks on weak names (pc/tools/coff_weak_refs.py).
 
 With MinGW-w64: units with the fault are refused (data and functions, from code and from a table of pointers, in a
 plain and a big object), and those without it pass (a strong definition, a weak one alone at the start of its section,
 a weak one no reference names, a weak reference to another unit). The linked file shows why: the faulty unit and
-another one address different places for the same name, the fixed one the same."""
+another one address different places for the same name, the fixed one the same.
+
+A weak function nothing defines is named and its references counted, and the linked file is refused where its address
+would not be 0: at MinGW's own base above 4 GB, or low but movable. The code of each file shows the address it takes."""
 import pathlib
 import re
 import shutil
@@ -13,7 +16,7 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
-from coff_weak_refs import misplaced  # noqa: E402
+from coff_weak_refs import absent, misplaced, reaches_zero  # noqa: E402
 
 MINGW = "x86_64-w64-mingw32-"
 if not shutil.which(MINGW + "gcc"):
@@ -82,6 +85,24 @@ with tempfile.TemporaryDirectory(prefix="rood-coff-weak-") as scratch:
     # (an assembler that writes neutral references would make this unit right as well: the check is stricter then, not wrong)
     print(f"note faulty: the owner writes {sorted(written)}, the other unit reads {sorted(read)}"
           + ("" if written <= read else ": two places for one name"))
+
+    caller = build("caller", f"extern void missing(void) {WEAK};\nextern int present(void) {WEAK};\n"
+                   "int main(void) { if (missing) missing(); return present ? present() : 1; }\n", *sections)
+    owner = build("owner", "int present(void) { return 0; }\n", *sections)
+    for name, options, right in (
+            ("high", [], False),
+            ("movable", ["-Wl,--image-base=0x400000", "-Wl,--dynamicbase", "-Wl,--disable-high-entropy-va"], False),
+            ("low", ["-Wl,--image-base=0x400000", "-Wl,--disable-dynamicbase", "-Wl,--disable-high-entropy-va"], True)):
+        exe = scratch / f"{name}.exe"
+        subprocess.run([MINGW + "gcc", str(caller), str(owner), *options, "-o", str(exe)], check=True)
+        listed = subprocess.run([MINGW + "nm", "--defined-only", str(exe)], check=True, capture_output=True, text=True).stdout
+        missing = absent([caller, owner], {line.split()[2] for line in listed.splitlines() if len(line.split()) == 3})
+        check(set(missing) == {"missing"} and missing["missing"] >= 2, f"{name}: the absent weak name is found, the present one not ({missing})")
+        why = reaches_zero(exe)
+        check(not why if right else bool(why), f"{name}: {'passes' if right else 'refused: ' + why}")
+        code = subprocess.run([MINGW + "objdump", "-d", "--disassemble=main", str(exe)], check=True, capture_output=True, text=True).stdout
+        taken = {int(a, 16) for a in re.findall(r"lea.*\(%rip\).*# ([0-9a-f]+)", code)}
+        check((0 in taken) == (name != "high"), f"{name}: the addresses its code takes, as linked: {sorted(map(hex, taken))}")
 
 print(f"{len(failures)} failures" if failures else "coff_weak_refs: all passed")
 raise SystemExit(1 if failures else 0)

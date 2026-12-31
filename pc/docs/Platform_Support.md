@@ -92,6 +92,14 @@ analysis on them, with no ELF twins.
   `.data.rood_host`) has a second place only its own unit uses. The build
   stops at such a reference (`pc/tools/coff_weak_refs.py`); the unit has to
   see the name strong (`psx_types.h`, `ROOD_ARENA_OWNER`).
+- **Absent weak names.** A weak function nothing defines (the engine library's
+  `pc_engine_start`, in a build without one) is tested as `if (name)`: its
+  address must be 0, and the small code model reaches 0 only from an image
+  that lies below 2 GB and never moves. From MinGW's default base, or with
+  ASLR, the test is true and the game calls a place with no code (every
+  Windows build from 2026-12-29 to 2026-12-30 ended so in `main`). The build
+  stops when the exe has such names and an image they are not 0 in
+  (`coff_weak_refs.py`).
 - **Runtime libraries.** `-static` (libstdc++, libgcc, winpthreads), SDL 3
   built for Windows (`pc/build/sdl3_win`), and `binmode.o`, so files open in
   binary mode unless `"t"` is given, as on Linux.
@@ -156,6 +164,18 @@ analysis on them, with no ELF twins.
   same for every host), so DXC runs once, on Linux. MathLib calls `abs()` on
   floats, which MinGW's headers leave ambiguous: a force-included header
   brings `std::abs` in.
+
+### Running it from Linux
+
+`python3 pc/tests/run.py windows_smoke` runs `rood.exe` under Wine, from the
+start to a room of the pinned saves, and compares what the RPC reads, what a
+plugin reads and the pictures with the Linux build's; `pc/tools/verify.sh
+--windows` builds it and runs this. The RPC is the TCP one, SDL's driver the
+offscreen one: no window, no display, no sound. It finds what the MinGW-w64
+build itself gets wrong (a weak variable in two places, a wrong structure
+layout, a missing import, the CRT's differences). It says nothing about the
+Windows graphics drivers, WASAPI, windows and focus, gamepads, or anything
+else that Wine does in place of Windows.
 
 ### Not on Windows
 

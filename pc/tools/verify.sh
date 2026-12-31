@@ -25,7 +25,7 @@
 #                                        elsewhere main
 #   pc/tools/verify.sh --changed [BASE]  quick, against BASE (default main)
 #   pc/tools/verify.sh --full            full
-#   pc/tools/verify.sh --windows         also the Windows cross build in quick
+#   pc/tools/verify.sh --windows         also the Windows cross build in quick, and its run under Wine
 #   pc/tools/verify.sh --no-windows      skip it in full
 #   pc/tools/verify.sh -- ARGS...        more run.py options for every suite
 #                                        (e.g. -- -j 4 --gpu-jobs 3)
@@ -114,7 +114,9 @@ step() {  # step build|test|cpu NAME COMMAND...: run it (under its lock), print 
     return "$status"
 }
 
+built=0
 if step build build-64 python3 pc/tools/build_boot.py --arch 64; then
+    built=1
     # End options before fixed suite names: --changed takes an optional BASE.
     step cpu suite-64null $(cap) python3 pc/tests/run.py --arch 64 --renderer null --out "$out/t64null" \
         "${select[@]}" "${budget_null[@]}" "${extra[@]}" -- "${null_suites[@]}"
@@ -124,7 +126,16 @@ else
     # Failed builds preserve old binaries; never test those as this build.
     printf 'SKIP  %-12s build-64 failed\n' suite-64null suite-64vk
 fi
-[ $windows = 1 ] && step build windows nice -n 19 python3 pc/tools/build_boot.py --target windows
+if [ $windows = 1 ] && step build windows nice -n 19 python3 pc/tools/build_boot.py --target windows; then
+    # The suites above ran before this build: its run under Wine comes now, beside the Linux build's.
+    if [ $built = 0 ]; then
+        printf 'SKIP  %-12s build-64 failed\n' windows-run
+    elif command -v wine > /dev/null; then
+        step test windows-run $(cap) python3 pc/tests/run.py --arch 64 --renderer vulkan --out "$out/t64win" windows_smoke
+    else
+        printf 'SKIP  %-12s no Wine: the Windows build was not run\n' windows-run
+    fi
+fi
 if [ $lane = quick ]; then
     deferred=$(cat "$out"/t64*/deferred.txt 2>/dev/null | sort -u | tr '\n' ' ')
     [ -n "$deferred" ] && echo "deferred to the full lane: $deferred"

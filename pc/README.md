@@ -162,7 +162,8 @@ renderer, UI, editor, Lua host, platform glue, the runtime's code) resumes
 exactly. A change to the game's code, or to the layout of the saved state (a
 host unit's saved static added or resized), cannot: the snapshot's keys
 (`snapshot {action:"hash"}` shows this build's `code_key` and `layout_key`)
-differ, and it is refused with the reason. Save states are Linux-only.
+differ, and it is refused with the reason. Save states work on
+Linux and on 64-bit Windows.
 
 ### Build caches, worktrees and disk space
 
@@ -177,7 +178,7 @@ the main checkout and every worktree, under `$ROOD_BUILD_CACHE` (default
 | `third-party/nrd-<key>/` | NVIDIA NRD (`pc/tools/nrd.py`): its pruned build tree (DXC deleted, ~40 MB) | the pinned `pc/tools/nrd/CMakeLists.txt`, the compilers and CMake |
 | `third-party/nrd_win-<key>/` | NRD's libraries compiled by MinGW-w64 | the NRD entry and MinGW-w64 |
 | `objects/` | the object cache: `manifests/` and content-addressed `blobs/` | below |
-| `wine/<version>/prefix` | the Wine prefix of `replace_file_test` | the Wine version |
+| `wine/<version>/prefix` | the Wine prefix of `replace_file_test` and `windows_smoke` | the Wine version |
 
 A different key is a different entry: nothing is rebuilt in place, so a
 checkout never sees another's half-built or changed entry. An entry is built
@@ -188,7 +189,9 @@ when complete; builds only read entries. A failed NRD build is remembered
 stay until you delete them (an unused one is never read again). The Wine
 prefix holds absolute paths, so it is made in place under its lock and
 published by a marker; Wine runs any number of processes in one prefix
-(they share its wineserver), so concurrent tests share it.
+(they share its wineserver), so concurrent tests share it; the last test to
+use it leaves no wineserver behind (`wine_session`). Tests run Wine without a
+display, a sound driver or menu entries (`wine_env`).
 
 **Object cache.** Every compile of `build_boot.py` gets
 `-ffile-prefix-map=<checkout>=.` (debug information and `__FILE__` name

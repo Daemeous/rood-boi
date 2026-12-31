@@ -197,12 +197,12 @@ struct json {
     char* p;
     char* end;
 };
-static void put(struct json* j, const char* key, long value)
+static void put(struct json* j, const char* key, long long value) /* (not %ld: Windows' prints 4 bytes, and an unsigned word came out negative) */
 {
     if (j->p + 48 < j->end)
-        j->p += sprintf(j->p, "\"%s\":%ld,", key, value);
+        j->p += sprintf(j->p, "\"%s\":%lld,", key, value);
 }
-#define F(j, o, field) put(j, #field, (long)(o)->field)
+#define F(j, o, field) put(j, #field, (long long)(o)->field)
 /* The gimmick's leading fields as read by battle_state. Keep the RPC's
  * original key names and raw packed flags for comparisons with older builds. */
 typedef struct {
@@ -261,7 +261,7 @@ static void effect_nodes(struct json* j)
             break;
         j->p += sprintf(j->p, "{");
         /* Keep the existing JSON keys for build_compare across builds. */
-        put(j, "unk8", (long)n->particleCount); put(j, "unk9", (long)n->priority);
+        put(j, "unk8", (long long)n->particleCount); put(j, "unk9", (long long)n->priority);
         put(j, "unkA", n->cursor);
         put(j, "word14", *(unsigned*)(n->registers + 4));
         for (int i = 0; i < 4; ++i)
@@ -309,16 +309,16 @@ void pc_rpc_battle_state(char* out, unsigned size)
         if (a) {
             j.p += sprintf(j.p, "\"actor\":{");
             F(&j, a, id);
-            put(&j, "unk8", (long)a->commandState);
-            put(&j, "unk9", (long)a->commandOpcode);
-            put(&j, "unkA", (long)a->commandTarget);
-            put(&j, "unkB", (long)a->commandFlags);
-            put(&j, "unkC", (long)a->commandArg0);
+            put(&j, "unk8", (long long)a->commandState);
+            put(&j, "unk9", (long long)a->commandOpcode);
+            put(&j, "unkA", (long long)a->commandTarget);
+            put(&j, "unkB", (long long)a->commandFlags);
+            put(&j, "unkC", (long long)a->commandArg0);
             put(&j, "unk10", a->commandArg1.s32);
-            put(&j, "unk14", (long)a->commandArg2);
-            put(&j, "unk18", (long)a->modelId); F(&j, a, subType); put(&j, "unk1C", (long)a->allegiance);
-            F(&j, a, weaponDrawn); F(&j, a, defeated); put(&j, "flags30", a->flags30.raw); put(&j, "unk34", (long)a->spawnAiSettings);
-            put(&j, "unk38", (long)a->aiSettings); put(&j, "unk40", (long)a->allocationKind);
+            put(&j, "unk14", (long long)a->commandArg2);
+            put(&j, "unk18", (long long)a->modelId); F(&j, a, subType); put(&j, "unk1C", (long long)a->allegiance);
+            F(&j, a, weaponDrawn); F(&j, a, defeated); put(&j, "flags30", a->flags30.raw); put(&j, "unk34", (long long)a->spawnAiSettings);
+            put(&j, "unk38", (long long)a->aiSettings); put(&j, "unk40", (long long)a->allocationKind);
             const vs_battle_actor2* t = vs_battle_actorStats(a);
             if (pc_game_pointer_ok(t, sizeof *t)) {
                 F(&j, t, currentHP); F(&j, t, currentMP); F(&j, t, statuses);
@@ -335,8 +335,8 @@ void pc_rpc_battle_state(char* out, unsigned size)
             put(&j, "tileX", instance->currentTileX); put(&j, "tileZ", instance->currentTileZ);
             put(&j, "flags8", draw->motionFlags); put(&j, "flagsC", draw->supportFlags);
             put(&j, "flags5AC", appearance->poseFlags); F(&j, o, animationId); put(&j, "unk5B9", appearance->runSpeed); put(&j, "unk5BA", appearance->walkSpeed);
-            put(&j, "unk5BC", appearance->animationFrameCount); put(&j, "unk6E6", (long)o->modelId); F(&j, o, companionSlot); put(&j, "unk18D2", appearance->pendingTargetX); put(&j, "unk18D4", appearance->pendingTargetZ);
-            F(&j, &o->pose, frame); put(&j, "unk542", (long)o->pose.nextEventFrame); F(&j, &o->blendPose, frame); put(&j, "unk542", (long)o->blendPose.nextEventFrame);
+            put(&j, "unk5BC", appearance->animationFrameCount); put(&j, "unk6E6", (long long)o->modelId); F(&j, o, companionSlot); put(&j, "unk18D2", appearance->pendingTargetX); put(&j, "unk18D4", appearance->pendingTargetZ);
+            F(&j, &o->pose, frame); put(&j, "unk542", (long long)o->pose.nextEventFrame); F(&j, &o->blendPose, frame); put(&j, "unk542", (long long)o->blendPose.nextEventFrame);
             put(&j, "unk6EE", appearance->platformOffsetX); put(&j, "unk6EF", appearance->platformOffsetZ);
             j.p += sprintf(j.p, "\"end\":0},");
         }

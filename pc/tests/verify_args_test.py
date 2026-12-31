@@ -34,6 +34,9 @@ class VerifyArgsTest(unittest.TestCase):
                             "    f.write(json.dumps(sys.argv[1:]) + '\\n')\n"
                             "sys.exit(7 if sys.argv[1:] in json.loads(os.environ['FAIL_CALLS']) else 0)\n")
             stub.chmod(0o755)
+            wine = root / "wine"  # found, never run: run.py is a stub too
+            wine.write_text("#!/bin/sh\nexit 9\n")
+            wine.chmod(0o755)
             log = root / "argv.jsonl"
             # A failed build may leave a stale binary. Verify must not remove it.
             stale = root / "pc/build/boot64/rood"
@@ -70,7 +73,7 @@ class VerifyArgsTest(unittest.TestCase):
                                   and "--wait-cool" not in c])
                 skipped = [line.split()[1] for line in result.stdout.splitlines()
                            if line.startswith("SKIP")]
-                self.assertEqual(skipped, ["suite-64null", "suite-64vk"])
+                self.assertEqual(skipped, ["suite-64null", "suite-64vk"] + (["windows-run"] if windows else []))
                 self.assertIn("1 failed", result.stdout)
 
     def test_independent_failures_are_counted(self):
@@ -89,6 +92,20 @@ class VerifyArgsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn([build, "--target", "windows"], calls)
         self.assertIn("2 failed", result.stdout)
+
+    def test_the_windows_build_is_run_after_it_is_built(self):
+        build = [["pc/tools/build_boot.py", "--target", "windows"]]
+        for options, runs in [(["--full"], True), (["--windows"], True), ([], False), (["--full", "--no-windows"], False)]:
+            with self.subTest(options=options):
+                result, calls = self.invoke_verify(options)
+                calls = [c for c in calls if "--wait-cool" not in c]
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual([c[-1] for c in calls].count("windows_smoke"), int(runs))
+                if runs:
+                    self.assertEqual(calls[-1][-1], "windows_smoke")
+                    self.assertEqual(calls[-2], build[0])
+        result, calls = self.invoke_verify(["--full"], build)  # a failed build leaves the last one: not run
+        self.assertNotIn("windows_smoke", [c[-1] for c in calls])
 
     def test_changed_null_patterns(self):
         # Outside a checkout with a public branch (this scratch tree) the
@@ -151,8 +168,9 @@ class VerifyArgsTest(unittest.TestCase):
 
     def test_full_lane_runs_every_suite(self):
         calls = self.verify_calls(["--full"])
-        self.assertEqual(len(calls), 2)
-        for argv in calls:
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(calls[2][-1], "windows_smoke")  # (the Windows build's own run)
+        for argv in calls[:2]:
             args = run.make_parser().parse_args(argv)
             self.assertIsNone(args.changed)
             self.assertFalse(args.quick)

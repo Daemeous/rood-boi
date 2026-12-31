@@ -50,10 +50,9 @@ def main():
             if run([MINGW, "-O2", "-Wall", "-Werror", "-D_WIN32_WINNT=0x0A00", "-include",
                     str(ROOT / "pc/src/win_compat.h"), "-I" + str(ROOT / "pc/src"), str(PROBE), "-o", str(exe)]):
                 return 1
-            prefix = shared_cache.wine_prefix()
-            env = shared_cache.wine_env(prefix)
             try:
-                failed |= run(["wine", str(exe), "."], cwd=scratch, env=env, timeout=240) != 0
+                with shared_cache.wine_session() as (_, env):
+                    failed |= run(["wine", str(exe), "."], cwd=scratch, env=env, timeout=240) != 0
             except subprocess.TimeoutExpired:
                 print("FAIL: the probe did not finish under Wine within 240 s")
                 failed = 1

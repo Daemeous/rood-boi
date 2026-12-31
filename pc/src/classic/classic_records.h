@@ -48,7 +48,7 @@ typedef struct {
 struct pc_classic_list {
     pc_classic_record* out;
     int n, max, lost;           /* lost: how many did not fit (a list that lost any equals no other: classic_parity.c) */
-    long mode, window;
+    long long mode, window;     /* (not long: the game units that make a list are built with 8 bytes for it, the host units that fill one have Windows' 4) */
     signed char anchor;
     unsigned short at;
     int item1;

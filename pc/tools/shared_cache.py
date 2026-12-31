@@ -10,7 +10,7 @@ $ROOD_BUILD_CACHE (default $XDG_CACHE_HOME/rood-boi, else ~/.cache/rood-boi):
     third-party/<name>-<key>.lock    held while that entry is built
     objects/                    the object cache (build_cache.ObjectCache)
     analysis/                   content-addressed build queries and preprocessing
-    wine/<version>/             the Wine prefix of pc/tests/replace_file_test.py
+    wine/<version>/             the Wine prefix of the tests that run Windows programs
 
 <key> is a digest of everything that makes the output differ: the source
 (the vendored tree's git tree id plus any uncommitted edits in it, or a pin),
@@ -33,6 +33,7 @@ import json
 import os
 import pathlib
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -183,27 +184,84 @@ def wine_prefix():
     version = subprocess.run([wine, "--version"], capture_output=True, text=True).stdout.strip() or "unknown"
     home = base() / "wine" / "".join(c if c.isalnum() or c in "-." else "_" for c in version)
     prefix, marker = home / "prefix", home / COMPLETE
-    if marker.exists():
+    offscreen = home / ".offscreen"
+    if marker.exists() and offscreen.exists():
         return prefix
     with locked(home.with_name(home.name + ".lock"), f"the Wine prefix in {home}"):
-        if marker.exists():
-            return prefix
-        shutil.rmtree(prefix, ignore_errors=True)  # an interrupted init
-        prefix.mkdir(parents=True)
-        env = wine_env(prefix)
-        subprocess.run([wine, "wineboot", "--init"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                       timeout=600)
-        server = shutil.which("wineserver")
-        if server:  # wait until it has written the registry
-            subprocess.run([server, "-w"], env=env, timeout=600)
-        marker.write_text(version + "\n")
+        if not marker.exists():
+            _wine_init(wine, version, prefix, marker)
+        if not offscreen.exists():
+            # Wine keeps SDL_VIDEO_DRIVER of the Linux environment from the programs it runs; the prefix's own
+            # environment has it, so no program of the prefix makes a window whatever display it finds.
+            subprocess.run([wine, "reg", "add", r"HKCU\Environment", "/v", "SDL_VIDEO_DRIVER", "/d", "offscreen", "/f"],
+                           env=wine_env(prefix), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600, check=True)
+            subprocess.run([shutil.which("wineserver"), "-w"], env=wine_env(prefix), timeout=600)
+            offscreen.write_text("")
     return prefix
 
 
+def _wine_init(wine, version, prefix, marker):
+    shutil.rmtree(prefix, ignore_errors=True)  # an interrupted init
+    prefix.mkdir(parents=True)
+    env = wine_env(prefix)
+    subprocess.run([wine, "wineboot", "--init"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                   timeout=600)
+    server = shutil.which("wineserver")
+    if server:  # wait until it has written the registry
+        subprocess.run([server, "-w"], env=env, timeout=600)
+    marker.write_text(version + "\n")
+
+
 def wine_env(prefix):
-    """The environment the tests run Wine with (no Mono/Gecko installers, no display)."""
-    return dict(os.environ, WINEPREFIX=str(prefix), WINEDEBUG="-all", WINEDLLOVERRIDES="mscoree,mshtml=",
-                DISPLAY="")
+    """The environment the tests run Wine with: nothing of it reaches the desktop. No display (Wine takes a missing
+    WAYLAND_DISPLAY for wayland-0, so both name one nobody has), no sound driver, no menu entries or file types
+    (winemenubuilder), no Mono or Gecko installers, no crash debugger (a crash ends the process)."""
+    env = dict(os.environ, WINEPREFIX=str(prefix), WINEDEBUG="-all", DISPLAY="", WAYLAND_DISPLAY="rood-test-none",
+               WINEDLLOVERRIDES="mscoree,mshtml=;winemenubuilder.exe=;winedbg.exe=;winepulse.drv,winealsa.drv,wineoss.drv=")
+    env.pop("WAYLAND_SOCKET", None)
+    return env
+
+
+def wine_server_pid(prefix):
+    """The pid of the wineserver that serves `prefix`, None when none does: the holder of its lock file."""
+    import fcntl
+
+    place = os.stat(prefix)
+    lock = pathlib.Path(f"/tmp/.wine-{os.getuid()}/server-{place.st_dev:x}-{place.st_ino:x}/lock")
+    try:
+        with open(lock, "r+b") as f:
+            asked = struct.pack("hhqqi4x", fcntl.F_WRLCK, os.SEEK_SET, 0, 0, 0)
+            kind, _, _, _, pid = struct.unpack("hhqqi4x", fcntl.fcntl(f, fcntl.F_GETLK, asked))
+    except OSError:
+        return None
+    return None if kind == fcntl.F_UNLCK else pid
+
+
+@contextlib.contextmanager
+def wine_session():
+    """The shared prefix in use: yields (prefix, environment). At the end the prefix's wineserver is gone if this
+    session started it and no other test uses the prefix: it is given 10 s to end by itself, then told to."""
+    import fcntl
+
+    prefix = wine_prefix()
+    with open(prefix.parent / "in-use.lock", "w") as users:
+        fcntl.flock(users, fcntl.LOCK_SH)
+        found = wine_server_pid(prefix)
+        env = wine_env(prefix)
+        try:
+            yield prefix, env
+        finally:
+            if found is None:
+                try:
+                    fcntl.flock(users, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except OSError:
+                    pass  # another test's by now
+                else:
+                    server = shutil.which("wineserver")
+                    try:
+                        subprocess.run([server, "-w"], env=env, timeout=10)
+                    except subprocess.TimeoutExpired:
+                        subprocess.run([server, "-k"], env=env, timeout=30)
 
 
 def _size(path):

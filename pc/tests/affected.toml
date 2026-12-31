@@ -161,6 +161,11 @@ suites = ["function_tables_check", "string_headers_check"]
 paths = ["pc/tools/build_boot.py", "pc/tools/import_tables.py", "pc/names/import_*.tsv", "pc/tests/import_tables_check.py"]
 suites = ["import_tables_check"]
 
+[[rule]]  # what only the Windows build uses, and the Wine it is run with (any other change: verify.sh --windows runs it)
+paths = ["pc/tools/build_boot.py", "pc/tools/coff_weak_refs.py", "pc/tools/shared_cache.py", "pc/tests/windows_smoke.py", "pc/src/win_compat.h", "pc/src/platform.h",
+         "pc/src/psx_types.h", "pc/src/rpc_transport.c", "pc/src/host_thread.c"]
+suites = ["windows_smoke"]
+
 [[rule]]  # the Windows objects' references to their own weak definitions
 paths = ["pc/tools/build_boot.py", "pc/tools/coff_weak_refs.py"]
 suites = ["ctest"]

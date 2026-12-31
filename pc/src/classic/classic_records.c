@@ -33,25 +33,25 @@ static pc_classic_record* add(pc_classic_list* s, int prim)
 static void set_mode(pc_classic_list* s, unsigned value)
 {
     value &= 0xFFFFFFu;
-    if (s->mode == (long)value)
+    if (s->mode == (long long)value)
         return;
-    s->mode = (long)value;
+    s->mode = (long long)value;
     add(s, PC_CLASSIC_REC_MODE)->value = value;
 }
 /* The window as its box (tex_window.h). */
 static void set_window(pc_classic_list* s, pc_tex_window window)
 {
     const unsigned value = window.box;
-    if (s->window == (long)value)
+    if (s->window == (long long)value)
         return;
-    s->window = (long)value;
+    s->window = (long long)value;
     add(s, PC_CLASSIC_REC_WINDOW)->value = value;
 }
 /* A textured polygon draws with its own page: the mode's page bits are its from then on. */
 static void polygon_page(pc_classic_list* s, unsigned page)
 {
     if (s->mode >= 0)
-        s->mode = (long)(((unsigned long)s->mode & ~0x1FFul) | (page & 0x1FFu));
+        s->mode = (long long)(((unsigned long long)s->mode & ~0x1FFull) | (page & 0x1FFu));
 }
 static int sign11(unsigned v) { return (int)(v & 0x7FFu) - (v & 0x400u ? 0x800 : 0); }
 

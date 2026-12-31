@@ -252,7 +252,7 @@ sudo pacman -S --needed base-devel git cmake ninja python python-numpy \
   `ROOD_ZIG=/usr/bin/zig` (the build accepts an existing install of exactly
   the pinned version). Otherwise use
   `python3 pc/tools/zig_toolchain.py --fetch` instead.
-- `wine` is only used by the Windows tests (`replace_file_test`); leave it
+- `wine` is only used by the Windows tests (`replace_file_test`, `windows_smoke`); leave it
   out if you do not run them.
 - **Hyprland and Wayland:** nothing to set. SDL picks native Wayland when the
   compositor supports it and X11 (XWayland) otherwise; set
