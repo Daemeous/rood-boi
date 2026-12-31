@@ -65,7 +65,7 @@ def main():
         lines = said()
         check(lines == [NOTICE, NOTICE], f"F5 twice with save states off: the notice once a press ({lines})")
         after = slot.stat().st_mtime_ns if slot.exists() else None
-        check(after == before, f"no save state written ({slot.relative_to(ROOT)}: {before} -> {after})")
+        check(after == before, f"no save state written ({slot.name}: {before} -> {after})")
         vsync = game.status()["vsync"]
         game.call("system", key="f9", down=True)
         game.run(4)

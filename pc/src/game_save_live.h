@@ -3,6 +3,7 @@
 
 #include "game_save.h"
 #include "room_state.h"
+#include "save_auto.h"
 #include "save_place.h"
 #include "ui/container_resident.h"
 
@@ -62,6 +63,7 @@ static inline void pc_game_save_apply_state(const pc_game_save* save)
     pc_game_save_write_location(&vs_state_savedEntryDoor, &save->location);
     pc_save_place_stage(&save->place);
     pc_room_state_stage(&save->roomState);
+    pc_save_auto_loaded();
     vs_main_scoredata = save->score;
     vs_state_currentRoomStateSlot = save->roomCacheSlot;
     pc_game_save_write_rooms(vs_state_recentRoomEnemyStates, save->roomCache);

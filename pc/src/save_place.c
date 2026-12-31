@@ -8,6 +8,8 @@
 #include "save_safe.h"
 #include "ui/vs_encode.h"
 
+extern int snprintf(char*, __SIZE_TYPE__, const char*, ...);
+
 /* Game state: a save state taken between the load and the room keeps it. */
 static pc_saved_place staged;
 
@@ -29,13 +31,22 @@ int pc_save_anywhere_ok(void)
         && status.enabled;
 }
 
-const unsigned char* pc_save_room_text(int zone, int room)
+const unsigned char* pc_save_room_text(int zone, int room, unsigned char text[PC_SAVE_ROOM_TEXT])
 {
-    static unsigned char text[64];
     char area[64], name[64];
     if (!pc_game_query_room_names || !pc_game_query_room_names(zone, room, area, sizeof area, name, sizeof name))
         name[0] = 0;
-    vs_encode(name, text, sizeof text, NULL);
+    vs_encode(name, text, PC_SAVE_ROOM_TEXT, NULL);
+    return text;
+}
+
+const unsigned char* pc_save_auto_text(int file, unsigned char text[PC_SAVE_AUTO_TEXT])
+{
+    char name[PC_SAVE_AUTO_TEXT];
+    if (!pc_native_save_is_auto(file))
+        return NULL;
+    snprintf(name, sizeof name, "Auto %d", file - PC_NATIVE_SAVE_AUTO_BASE);
+    vs_encode(name, text, PC_SAVE_AUTO_TEXT, NULL);
     return text;
 }
 

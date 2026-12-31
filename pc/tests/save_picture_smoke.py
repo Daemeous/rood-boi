@@ -322,8 +322,8 @@ def own_picture_checks(cards, out, check):
     if not r["picture"]:
         return check(False, "a save with a picture to copy")
     source, size = r["picture"].with_suffix(".json").read_bytes(), Image.open(r["picture"]).size
-    for path in slot1.iterdir():
-        path.unlink()
+    shutil.rmtree(slot1)
+    slot1.mkdir()
     for number, colour in enumerate(((220, 0, 0), (0, 220, 0), (0, 0, 220)), 1):
         (slot1 / f"BASLUS-01040VAG{number}.json").write_bytes(source)
         Image.new("RGB", size, colour).save(slot1 / f"BASLUS-01040VAG{number}.png")

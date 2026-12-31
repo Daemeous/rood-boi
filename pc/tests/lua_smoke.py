@@ -330,7 +330,7 @@ try:
           + ("" if args.tests_only else "; runaway scripts, memory, failing hooks, capabilities, hot reload and "
                                         "settings checked in the same game"))
 finally:
-    game.close()
+    game.close(wait=60)  # (two texts may be on their way, each held 2.5 s: the quit waits for both)
 
 if not args.tests_only:
     settings_writer_quit(b_last, game.log)

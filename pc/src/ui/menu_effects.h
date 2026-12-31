@@ -11,6 +11,8 @@
  *   "container.fetch"           {category, index}  a stored item into the bag (a stored weapon whole: its blade, grip and gems)
  *   "workshop.assemble"         {index: blade, second: grip, gems}  a weapon assembled from a blade and a grip (the name blank: the blade's)
  *   "equip.weapon"              {index}            the weapon equipped (the Equipment screen's own step)
+ * and, at any time (it only asks: save_auto.h):
+ *   "save.auto"                 {slots: 1..20}     an autosave of this room among that many files, once the game can be saved; 0: none
  * The container is the journey's, held while the game plays (container_resident.h): every save writes it. The game build only. */
 #ifndef ROOD_UI_MENU_EFFECTS_H
 #define ROOD_UI_MENU_EFFECTS_H

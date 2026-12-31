@@ -20,5 +20,8 @@ return {
     drops = "Take the loot first.",
     room_state = "Save in another room or at a save point.",
   },
+  -- an autosave's notice
+  saved = "Saved",
+  failed = "Autosave failed",
   other = "Saving is not possible now.",
 }

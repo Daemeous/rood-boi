@@ -2239,6 +2239,19 @@ int api_look(lua_State* L)
     return 1;
 }
 
+// rood.hud.notice(text): one line at the top of the picture for a moment, in either look (the "notice" kind draws it).
+extern "C" void pc_savestate_notice_say(const char* text) __attribute__((weak)); // savestate_slots.c (the Lua probes do not link it)
+int api_notice(lua_State* L)
+{
+    size_t length = 0;
+    const char* text = luaL_checklstring(L, 1, &length);
+    if (length == 0 || length >= PC_HUD_TEXT)
+        return luaL_error(L, "rood.hud.notice: 1 to %d bytes of text", PC_HUD_TEXT - 1);
+    if (pc_savestate_notice_say)
+        pc_savestate_notice_say(text);
+    return 0;
+}
+
 // rood.hud.kinds([flavour]): the kinds a claim draws (name_window: an event only) in the modern look (the
 // default; a claim for both flavours may take each), or with "classic" those of the classic look (the
 // gauges: the classic look's only; not travel or notice, the port's own).
@@ -2718,6 +2731,11 @@ void fill_menu(lua_State* L, const pc_hud_fields& f, bool clear)
         lua_setfield(L, -2, "empty");
         codes(e.fresh, (int)sizeof e.fresh, 0xE7);
         lua_setfield(L, -2, "fresh");
+        if (e.auto_name[0]) {
+            codes(e.auto_name, (int)sizeof e.auto_name, 0xE7);
+            lua_setfield(L, -2, "auto_name");
+            set_int(L, "auto_x", e.auto_x);
+        }
         lua_createtable(L, 2, 0);
         for (int i = 0; i < 2; ++i) { // (the CLUTs as d.image_load takes them: 2 bytes a pixel, little-endian)
             char bytes[512];
@@ -3355,6 +3373,7 @@ void open_hud(lua_State* L, Plugin* p)
     set_cfunction(L, -1, "kinds", api_kinds);
     set_cfunction(L, -1, "honoured", api_honoured);
     set_cfunction(L, -1, "look", api_look);
+    set_cfunction(L, -1, "notice", api_notice);
     set_cfunction(L, -1, "typography", api_typography);
     set_cfunction(L, -1, "view", api_view);
     set_cfunction(L, -1, "look_data", api_look_data);
@@ -4033,8 +4052,9 @@ bool claimed_classic(int kind)
 }
 } // namespace hud
 
+extern "C" int pc_savestate_notice(char* text, int size, int* slot, int* age, int* life) __attribute__((weak)); // savestate_slots.c
 // RPC hud (dev_rpc.c; pc/src/hud/hud.h):
-//   list                          the elements (live and recent) and the claims
+//   list                          the elements (live and recent) and the notice shown now (null: none)
 //   show {kind, timing, variant, age, hold}   as rood.dev.show
 //   clear {kind}                  as rood.dev.clear (every kind without kind)
 //   fill_audit                    every kind's fields filled into a new table: the keys one branch set and a later one cleared
@@ -4067,7 +4087,12 @@ extern "C" int pc_hud_rpc(const char* params, char* out, int size)
                 reply += (first ? "" : ",") + rl::element_json(hud::pool()[i]);
                 first = false;
             }
-        reply += "],\"vsync\":" + std::to_string(hud::vsync()) + "}";
+        Json notice;
+        char text[PC_HUD_TEXT];
+        int slot, age, life;
+        if (pc_savestate_notice && pc_savestate_notice(text, sizeof text, &slot, &age, &life))
+            notice = Json::str(text);
+        reply += "],\"notice\":" + prefab::json_write(notice) + ",\"vsync\":" + std::to_string(hud::vsync()) + "}";
     } else if (action == "show") {
         hud::ShowArgs args;
         const Json* t = p.get("timing");

@@ -12,6 +12,7 @@
 #include "ui/ui_draw_internal.h"
 #include "ui/data_frame.h"
 #include "button_prompts.h"
+#include "game_save_io.h"
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -202,7 +203,7 @@ float journey(const Frame& f, const ui::Theme& t, const pc_ui_data_model& d, flo
 
 bool selectable(const pc_ui_data_model& d, const pc_ui_data_file& file)
 {
-    return d.op == 1 ? file.state != 0 : file.state >= 3;
+    return d.op == 1 ? file.state != 0 && !pc_native_save_is_auto(file.file) : file.state >= 3;
 }
 
 // One row of the list of saves.
@@ -235,7 +236,10 @@ void save_card(const Frame& f, const ui::Theme& t, const pc_ui_data_model& d, in
         f.dl->AddRectFilled(f.p(x, y), f.p(x + w, y + h), fade(0xFFFFFFFFu, 0.5f * k), f.s(6));
     }
     char no[16];
-    std::snprintf(no, sizeof no, "No. %d", file.file);
+    if (pc_native_save_is_auto(file.file))
+        std::snprintf(no, sizeof no, "Auto %d", file.file - PC_NATIVE_SAVE_AUTO_BASE);
+    else
+        std::snprintf(no, sizeof no, "No. %d", file.file);
     text(f, fonts.data, 15, x + 16, y + 12, fade(t.ash, a), no);
     float nx = x + 84;
     // chips (right to left)

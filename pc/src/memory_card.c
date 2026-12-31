@@ -2,6 +2,7 @@
  * The game's file pickers use JSON directly. Card directories and blocks
  * only exist in the local import/export image. */
 #include <errno.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,7 +10,9 @@
 #include <sys/stat.h>
 #include "platform.h"
 #include "save_store.h"
+#include "autosave_writer.h"
 #include "game_save_io.h"
+#include "ui/container_store.h"
 #include "memory_card.h"
 
 #define CARD_SIZE 0x20000
@@ -40,7 +43,7 @@ static struct save_slot {
 } slots[2];
 
 /* Card RPC diagnostics and failure simulation. */
-static unsigned card_writes;
+static atomic_uint card_writes; /* (an autosave is written off the game's thread) */
 static int fail_writes, unformatted;
 unsigned pc_card_write_count(void) { return card_writes; }
 void pc_card_test_flags(int fail, int new_card)
@@ -321,10 +324,15 @@ static void mark_imported(const char* dir, const char* source)
     }
 }
 
-static void native_path(const char* dir, int file, char path[640])
+static int is_file(int slot, int file) { return (file >= 1 && file <= PC_NATIVE_SAVE_FILES) || (slot == 0 && pc_native_save_is_auto(file)); }
+static void file_path(const char* dir, int file, const char* suffix, char path[640])
 {
-    snprintf(path, 640, "%s/BASLUS-01040VAG%d.json", dir, file);
+    snprintf(path, 640, "%s/BASLUS-01040%s%d.%s", dir, pc_native_save_is_auto(file) ? "AUTO" : "VAG",
+        pc_native_save_is_auto(file) ? file - PC_NATIVE_SAVE_AUTO_BASE : file, suffix);
 }
+static void native_path(const char* dir, int file, char path[640]) { file_path(dir, file, "json", path); }
+/* A save's picture is a PNG beside its JSON: the JSON's "picture" block says it is there. */
+static void picture_path(const char* dir, int file, char path[640]) { file_path(dir, file, "png", path); }
 
 static int exists(const char* path)
 {
@@ -335,10 +343,10 @@ static int exists(const char* path)
 static int native_count(const char* dir)
 {
     int count = 0;
-    for (int file = 1; file <= PC_NATIVE_SAVE_FILES; ++file) {
+    for (int file = 1; file <= PC_NATIVE_SAVE_AUTO_BASE + PC_NATIVE_SAVE_AUTO_FILES; ++file) {
         char path[640];
         native_path(dir, file, path);
-        count += exists(path);
+        count += is_file(0, file) && exists(path);
     }
     return count;
 }
@@ -360,7 +368,7 @@ static int native_read(const char* path, pc_game_save* save, pc_store* storage)
 int pc_native_save_read_storage(int slot, int file, pc_game_save* save, pc_store* storage)
 {
     struct save_slot* folder = save_slot(slot);
-    if (!folder || file < 1 || file > PC_NATIVE_SAVE_FILES)
+    if (!folder || !is_file(slot, file))
         return -1;
     char path[640];
     native_path(folder->path, file, path);
@@ -370,15 +378,16 @@ int pc_native_save_read_storage(int slot, int file, pc_game_save* save, pc_store
 /* The saves the list screens offer: every file of both folders, slot one's first. Returns how many (up to max). */
 int pc_native_save_list(unsigned char* slots, unsigned char* files, int max)
 {
+    pc_autosave_wait(); /* (one being written is in the list, and a save made from it is newer) */
     int count = 0;
     for (int slot = 0; slot < 2; ++slot) {
         struct save_slot* folder = save_slot(slot);
         if (!folder)
             continue;
-        for (int file = 1; file <= PC_NATIVE_SAVE_FILES && count < max; ++file) {
+        for (int file = 1; file <= PC_NATIVE_SAVE_AUTO_BASE + PC_NATIVE_SAVE_AUTO_FILES && count < max; ++file) {
             char path[640];
             native_path(folder->path, file, path);
-            if (!exists(path))
+            if (!is_file(slot, file) || !exists(path))
                 continue;
             slots[count] = (unsigned char)slot;
             files[count++] = (unsigned char)file;
@@ -402,16 +411,10 @@ int pc_native_save_next_file(int slot)
     return 0;
 }
 
-/* A save's picture is a PNG beside its JSON (BASLUS-01040VAGn.png): the JSON's "picture" block says it is there. */
-static void picture_path(const char* dir, int file, char path[640])
-{
-    snprintf(path, 640, "%s/BASLUS-01040VAG%d.png", dir, file);
-}
-
 int pc_native_save_picture_read(int slot, int file, unsigned char** bytes, size_t* size)
 {
     struct save_slot* folder = save_slot(slot);
-    if (!folder || file < 1 || file > PC_NATIVE_SAVE_FILES)
+    if (!folder || !is_file(slot, file))
         return -1;
     char path[640];
     picture_path(folder->path, file, path);
@@ -421,7 +424,7 @@ int pc_native_save_picture_read(int slot, int file, unsigned char** bytes, size_
 /* Replaces the picture; no bytes removes it (a save made without one has none). */
 int pc_native_save_picture_write(int slot, int file, const void* bytes, size_t size)
 {
-    if (file < 1 || file > PC_NATIVE_SAVE_FILES || !pc_native_save_can_write(slot))
+    if (!is_file(slot, file) || !pc_native_save_can_write(slot))
         return -1;
     char path[640];
     picture_path(slots[slot].path, file, path);
@@ -445,7 +448,7 @@ int pc_native_save_can_write(int slot)
 
 int pc_native_save_write(int slot, int file, const pc_game_save* save, const pc_store* storage)
 {
-    if (file < 1 || file > PC_NATIVE_SAVE_FILES || !pc_native_save_can_write(slot))
+    if (!is_file(slot, file) || !pc_native_save_can_write(slot))
         return -1;
     struct save_slot* folder = &slots[slot];
     char path[640];
@@ -463,6 +466,124 @@ int pc_native_save_write(int slot, int file, const pc_game_save* save, const pc_
         ++card_writes;
     else
         fprintf(stderr, "[save] cannot publish %s: %s\n", path, strerror(errno));
+    return result;
+}
+
+static void room_picture_path(const char* dir, int zone, int room, char path[640])
+{
+    snprintf(path, 640, "%s/rooms/z%d_r%d.png", dir, zone, room);
+}
+
+int pc_native_save_room_picture_write(int zone, int room, const void* bytes, size_t size)
+{
+    char dir[600], path[640];
+    if (!pc_native_save_can_write(0))
+        return -1;
+    snprintf(dir, sizeof dir, "%s/rooms", slots[0].path);
+    room_picture_path(slots[0].path, zone, room, path);
+    return ss_mkdirs(dir) ? -1 : ss_payload_write(path, bytes, size);
+}
+
+int pc_native_save_auto_dir(char* dir, size_t size)
+{
+    if (!pc_native_save_can_write(0))
+        return -1;
+    return (size_t)snprintf(dir, size, "%s", slots[0].path) < size ? 0 : -1;
+}
+
+static int comparable(const pc_game_save* save, const pc_store* storage, unsigned char** json, size_t* size)
+{
+    pc_game_save* bare = pc_game_save_copy(save);
+    int result;
+    if (!bare)
+        return -1;
+    pc_game_save_forget_moment(bare);
+    result = pc_game_save_encode_storage(bare, storage, json, size);
+    free(bare);
+    return result;
+}
+
+static int same_saves(const pc_game_save* a, const pc_store* a_storage, const pc_game_save* b, const pc_store* b_storage)
+{
+    unsigned char *x = NULL, *y = NULL;
+    size_t x_size = 0, y_size = 0;
+    int same = !comparable(a, a_storage, &x, &x_size) && !comparable(b, b_storage, &y, &y_size) && x_size == y_size && !memcmp(x, y, x_size);
+    free(x);
+    free(y);
+    return same;
+}
+
+int pc_native_save_auto_write(const char* dir, int files, pc_game_save* save, const pc_store* storage, int* file)
+{
+    pc_game_save* other = pc_game_save_copy(NULL);
+    pc_store* other_storage = malloc(sizeof *other_storage);
+    unsigned newest = pc_game_save_generation(save), newest_auto = 0, oldest = 0; /* (the journey's: slot two's saves too) */
+    int target = 0, vacant = 0, last = 0, result = PC_AUTOSAVE_FAILED;
+    char path[640], picture[640], from[640];
+
+    for (int number = 1; other && other_storage && number <= PC_NATIVE_SAVE_AUTO_BASE + PC_NATIVE_SAVE_AUTO_FILES; ++number) {
+        if (!is_file(0, number))
+            continue;
+        int mine = pc_native_save_is_auto(number) && number <= PC_NATIVE_SAVE_AUTO_BASE + files;
+        native_path(dir, number, path);
+        if (!exists(path)) {
+            if (mine && !vacant)
+                vacant = number;
+            continue;
+        }
+        if (native_read(path, other, NULL)) /* (another version's, or damaged: not this game's to replace) */
+            continue;
+        unsigned generation = pc_game_save_generation(other);
+        if (generation > newest)
+            newest = generation;
+        if (pc_native_save_is_auto(number) && generation >= newest_auto)
+            newest_auto = generation, last = number;
+        if (mine && (!target || generation < oldest))
+            oldest = generation, target = number;
+    }
+    if (vacant)
+        target = vacant;
+    if (!target)
+        goto done;
+    if (last) {
+        native_path(dir, last, path);
+        if (!native_read(path, other, other_storage) && same_saves(save, storage, other, other_storage)) {
+            result = PC_AUTOSAVE_UNCHANGED;
+            goto done;
+        }
+    }
+
+    unsigned char *bytes = NULL, *old = NULL, *json = NULL;
+    size_t size = 0, old_size = 0, length = 0;
+    int zone, room;
+    pc_game_save_room(save, &zone, &room);
+    room_picture_path(dir, zone, room, from);
+    picture_path(dir, target, picture);
+    int had = exists(picture) && !ss_payload_read(picture, PC_GAME_SAVE_LIMIT, &old, &old_size);
+    int has = exists(from) && !ss_payload_read(from, PC_GAME_SAVE_LIMIT, &bytes, &size);
+    pc_game_save_as_auto(save, newest == (unsigned)-1 ? newest : newest + 1, has ? bytes : NULL, size);
+    native_path(dir, target, path);
+    if ((!exists(picture) || had) && !ss_mkdirs(dir) && !pc_game_save_encode_storage(save, storage, &json, &length)) {
+        /* the picture goes first: the JSON says it is there */
+        int shown = has ? ss_payload_write(picture, bytes, size) : had ? remove(picture) : 0;
+        if (!shown && !ss_payload_write(path, json, length)) {
+            result = PC_AUTOSAVE_WRITTEN;
+            *file = target;
+            ++card_writes;
+        } else {
+            fprintf(stderr, "[save] cannot publish %s: %s\n", path, strerror(errno));
+            if (had)
+                ss_payload_write(picture, old, old_size);
+            else
+                remove(picture);
+        }
+    }
+    free(json);
+    free(bytes);
+    free(old);
+done:
+    free(other);
+    free(other_storage);
     return result;
 }
 
@@ -696,10 +817,13 @@ pc_save_card_status pc_save_card_get_status(int slot)
 int pc_save_card_format(int slot)
 {
     struct save_slot* folder = save_slot(slot);
+    pc_autosave_wait();
     if (!folder || saving_blocked("format", folder->path) || ss_mkdirs(folder->path))
         return 0;
-    for (int file = 1; file <= PC_NATIVE_SAVE_FILES; ++file) {
+    for (int file = 1; file <= PC_NATIVE_SAVE_AUTO_BASE + PC_NATIVE_SAVE_AUTO_FILES; ++file) {
         char path[640];
+        if (!is_file(slot, file))
+            continue;
         native_path(folder->path, file, path);
         if (exists(path) && remove(path))
             return 0;

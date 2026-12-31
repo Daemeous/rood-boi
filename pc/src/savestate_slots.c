@@ -36,9 +36,16 @@ int pc_save_states;
 enum { ACTION_SAVE = 1, ACTION_LOAD = 2, ACTION_PREV = 4, ACTION_NEXT = 8 }; /* PC_BIND_STATE_* order */
 static int slot = 1;
 static enum { NONE, SAVE, LOAD } request;
-static char notice[32]; /* fits the HUD's element text (hud.h PC_HUD_TEXT) */
-static double notice_time; /* wall clock: the vsync count is the game's (a load moves it) */
-static int notice_slot;
+/* A line and how long it has shown. Wall clock: the vsync count is the game's (a load moves it). */
+struct line {
+    char text[32]; /* fits the HUD's element text (hud.h PC_HUD_TEXT) */
+    double shown, last; /* seconds; when it was last looked at */
+    int slot;
+};
+static struct line notice; /* what a save state key did: at once, a menu open or not */
+static struct line news;   /* the field's (rood.hud.notice): waits, its time stopped, while a menu is open or a notice shows */
+extern int pc_battle_field_menu_open(void) __attribute__((weak)); /* weapon_slots.c */
+extern int pc_ui_menu_active(void) __attribute__((weak));         /* menu_bridge.c */
 
 static double now_seconds(void)
 {
@@ -49,10 +56,20 @@ static double now_seconds(void)
 
 static void say(const char* fmt, int n)
 {
-    snprintf(notice, sizeof notice, fmt, n);
-    notice_time = now_seconds();
-    notice_slot = n;
-    fprintf(stderr, "[savestate] %s\n", notice);
+    snprintf(notice.text, sizeof notice.text, fmt, n);
+    notice.shown = 0;
+    notice.last = now_seconds();
+    notice.slot = n;
+    fprintf(stderr, "[savestate] %s\n", notice.text);
+}
+
+/* A line of the port's own news, from elsewhere (rood.hud.notice). */
+void pc_savestate_notice_say(const char* text)
+{
+    snprintf(news.text, sizeof news.text, "%s", text);
+    news.shown = 0;
+    news.last = now_seconds();
+    fprintf(stderr, "[notice] %s\n", news.text);
 }
 
 static void slot_path(char* out, size_t size)
@@ -148,17 +165,28 @@ void pc_savestate_poll(void)
     say("Slot %d not loaded", slot);
 }
 
-/* savestate_notice.cpp: the notice shown now (1), its text, slot, age and life in fields. */
-int pc_savestate_notice(char* text, int size, int* notice_slot_out, int* age, int* life)
+/* Whether a line shows now; its time goes on unless it waits. */
+static int shows(struct line* l, int waits)
 {
-    /* A HUD element's age and life are in fields (game_clock.h); the notice's are its real seconds counted so. */
-    double elapsed = pc_clock_fields(now_seconds() - notice_time);
-    int lifetime = (int)(pc_clock_fields(NOTICE_SECONDS) + 0.5);
-    if (!notice[0] || elapsed < 0 || elapsed >= lifetime)
+    double now = now_seconds();
+    if (!waits)
+        l->shown += now - l->last;
+    l->last = now;
+    return l->text[0] && !waits && l->shown < NOTICE_SECONDS;
+}
+
+/* savestate_notice.cpp, every presented frame: the notice shown now (1), its text, slot, age and life in fields. */
+int pc_savestate_notice(char* text, int size, int* slot_out, int* age, int* life)
+{
+    int menu = (pc_battle_field_menu_open && pc_battle_field_menu_open()) || (pc_ui_menu_active && pc_ui_menu_active());
+    int state = shows(&notice, 0);
+    if (!shows(&news, menu || state) && !state)
         return 0;
-    snprintf(text, (size_t)size, "%s", notice);
-    *notice_slot_out = notice_slot;
-    *age = (int)elapsed;
-    *life = lifetime;
+    const struct line* l = state ? &notice : &news;
+    snprintf(text, (size_t)size, "%s", l->text);
+    *slot_out = l->slot;
+    /* A HUD element's age and life are in fields (game_clock.h); the notice's are its real seconds counted so. */
+    *age = (int)pc_clock_fields(l->shown);
+    *life = (int)(pc_clock_fields(NOTICE_SECONDS) + 0.5);
     return 1;
 }

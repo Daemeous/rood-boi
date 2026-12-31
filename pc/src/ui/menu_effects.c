@@ -5,6 +5,7 @@
 #include "container_resident.h"
 #include "loot_storage.h"
 #include "menu_effects.h"
+#include "../save_auto.h"
 
 int pc_ui_equip_busy(void); /* equip_bridge.c */
 
@@ -120,6 +121,14 @@ static int effect(const char* name, const pc_effect_args* a, int run)
                     : pc_workshop_check_assemble(a->index, a->second, a->gems);
         else
             r = run ? pc_ui_equip_weapon_apply(a->index) : pc_ui_equip_weapon_check(a->index);
+    } else if (same(name, "save.auto")) {
+        if (!run || !pc_save_auto_request)
+            return pc_save_auto_request ? PC_MOVE_OK : PC_EFFECT_REFUSED;
+        if (a->index == 0)
+            pc_save_auto_cancel();
+        else if (!pc_save_auto_request(a->index))
+            return PC_EFFECT_REFUSED;
+        return PC_MOVE_OK; /* (no menu's item moved) */
     } else
         return PC_EFFECT_UNKNOWN;
     if (run && r == PC_MOVE_OK)

@@ -435,6 +435,13 @@ extern "C" void pc_save_picture_cache_clear(void)
         pc_hw_picture_set(cell, nullptr, 0, 0);
 }
 
+extern "C" void pc_save_picture_keep_for_room(int token, int zone, int room)
+{
+    if (pending.have && token && (unsigned)token == pending.token
+        && pc_native_save_room_picture_write(zone, room, pending.png.data(), pending.png.size()))
+        fprintf(stderr, "[save] could not keep the picture of room %d/%d\n", zone, room);
+}
+
 /* What the picture file was before the commit, to put back when the save's JSON then fails to write. */
 static struct { int slot = -1, file = 0; bool had = false; std::vector<unsigned char> png; } previous;
 

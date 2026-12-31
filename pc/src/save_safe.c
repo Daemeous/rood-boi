@@ -7,6 +7,7 @@
 #include "fast_travel.h"
 #include "room_state.h"
 #include "room_warp.h"
+#include "save_auto.h"
 #include "save_safe.h"
 
 extern int snprintf(char*, __SIZE_TYPE__, const char*, ...);
@@ -123,18 +124,21 @@ void pc_save_safe_field_poll(void)
     if (vs_event_playbackPhase == 0 && vs_event_roomChangeState == 0 && vs_battle_screenTransitionStep == 0)
         pc_room_state_settled();
     pc_save_safe(&field_reason);
+    pc_save_auto_field(field_reason == PC_SAVE_OK);
 }
 
 void pc_save_safe_room_loaded(void)
 {
     field_reason = PC_SAVE_EVENT; /* until the room's first field frame */
     pc_room_state_room_loaded();
+    pc_save_auto_new_room();
 }
 
 void pc_save_safe_reset(void)
 {
     field_reason = PC_SAVE_NO_ROOM;
     pc_room_state_room_loaded();
+    pc_save_auto_new_room();
 }
 
 static int put_names(char* out, int size, const char* name, unsigned bits, const char* (*of)(unsigned))
@@ -159,8 +163,8 @@ int pc_save_safe_json(char* out, int size)
     pc_save_safe_field(&field);
     fill(&s, 1);
     n = snprintf(out, (__SIZE_TYPE__)size, "{\"ok\":%s,\"code\":\"%s\",\"field_code\":\"%s\",\"hostiles\":%d,\"room\":[%d,%d],"
-        "\"save_point\":%d", ok ? "true" : "false", pc_save_reason_code(now), pc_save_reason_code(field), s.hostiles,
-        vs_field_pendingDestinationDoor.zndId, vs_field_pendingDestinationDoor.mpdId, s.no_room ? 0 : vs_field_currentSavePointId());
+        "\"save_point\":%d,\"autosave\":%d", ok ? "true" : "false", pc_save_reason_code(now), pc_save_reason_code(field), s.hostiles,
+        vs_field_pendingDestinationDoor.zndId, vs_field_pendingDestinationDoor.mpdId, s.no_room ? 0 : vs_field_currentSavePointId(), pc_save_auto_pending());
     if (n < size)
         n += put_names(out + n, size - n, "kinds", s.kinds, pc_room_kind_name);
     if (n < size)

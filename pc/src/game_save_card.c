@@ -147,6 +147,57 @@ void pc_game_save_no_room_state(pc_game_save* save)
     save->roomState = (pc_saved_room_state) { .zone = save->place.zone, .room = save->place.room };
 }
 
+pc_game_save* pc_game_save_copy(const pc_game_save* from)
+{
+    pc_game_save* copy = malloc(sizeof *copy);
+    if (copy)
+        *copy = from ? *from : (pc_game_save){0};
+    return copy;
+}
+
+unsigned pc_game_save_generation(const pc_game_save* save) { return save->fileIdentity.generation; }
+
+void pc_game_save_room(const pc_game_save* save, int* zone, int* room)
+{
+    *zone = save->place.zone;
+    *room = save->place.room;
+}
+
+void pc_game_save_as_auto(pc_game_save* save, unsigned generation, const unsigned char* png, size_t size)
+{
+    save->fileIdentity.generation = save->settings.saveFileGeneration = generation;
+    save->picture = (pc_saved_picture){0};
+    if (png && size >= 24) /* (its header's width and height) */
+        save->picture = (pc_saved_picture){ .present = 1, .width = png[18] << 8 | png[19], .height = png[22] << 8 | png[23] };
+}
+
+static int room_order(const void* a, const void* b)
+{
+    const pc_saved_room *x = a, *y = b;
+    return (x->zone << 16 | x->room) - (y->zone << 16 | y->room);
+}
+
+void pc_game_save_forget_moment(pc_game_save* save)
+{
+    const pc_saved_enemy nobody[8] = {0};
+    save->playTime = (vs_Gametime_t){0};
+    save->fileIdentity.key = save->settings.key = 0;
+    save->fileIdentity.generation = save->settings.saveFileGeneration = 0;
+    save->fileIdentity.cumulativeSaveCount = save->settings.cumulativeSaveCount = 0;
+    save->settings.currentGameSaveCount = 0;
+    save->picture = (pc_saved_picture){0};
+    save->cardArt = (pc_saved_card_art){0};
+    save->roomCacheSlot = 0;
+    for (int i = 0; i < 4; ++i) {
+        pc_saved_room* room = &save->roomCache[i];
+        room->recency = 0;
+        room->nextSlot = 0;
+        if (!memcmp(room->actors, nobody, sizeof nobody))
+            *room = (pc_saved_room){0};
+    }
+    qsort(save->roomCache, 4, sizeof save->roomCache[0], room_order);
+}
+
 static unsigned checksum(const unsigned char* bytes)
 {
     unsigned value = 0;

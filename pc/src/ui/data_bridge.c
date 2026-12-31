@@ -429,7 +429,7 @@ void pc_ui_data_frame_publish(const pc_ui_data_game* g)
             f->location = s->location, f->clear = s->clear, f->map = s->map;
             f->current = g->current == i + 1;
             f->newest = s->state >= 3 && g->newest == i;
-            decode(s->state >= 3 && s->location == PC_SAVE_LOCATION_ROOM ? pc_save_room_text(s->zone, s->room) : s->name, 64,
+            decode(s->state >= 3 && s->location == PC_SAVE_LOCATION_ROOM ? pc_save_room_text(s->zone, s->room, (unsigned char[PC_SAVE_ROOM_TEXT]) { 0 }) : s->name, 64,
                 f->name, sizeof f->name);
         }
         m->current = g->current;

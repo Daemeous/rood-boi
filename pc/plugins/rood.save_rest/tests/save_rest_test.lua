@@ -24,3 +24,15 @@ t.case("the words fit the menu's line", function()
     t.ok(#line > 0 and #line <= 50, code)
   end
 end)
+
+t.case("autosave is off, three files", function()
+  t.eq(rood.settings.get("plugin:rood.save_rest/autosave"), false)
+  t.eq(rood.settings.get("plugin:rood.save_rest/auto_slots"), 3)
+  t.ok(#words.saved < 32 and #words.failed < 32, "a notice's line")
+end)
+
+t.case("save.auto takes how many files", function()
+  t.ok(rood.game.effect.check("save.auto", { slots = 20 }))
+  t.ok(not pcall(rood.game.effect.check, "save.auto", { slots = 21 }))
+  t.ok(not pcall(rood.game.effect.check, "save.auto", {}))
+end)

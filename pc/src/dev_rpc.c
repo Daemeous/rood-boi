@@ -2771,7 +2771,7 @@ static void handle_method(int peer, const char* request)
         reply(peer, id, result);
     } else if (!strcmp(method, "save_safe")) {
         /* {}: whether the game can be saved now and why not (save_safe.c): {ok, code, field_code (the field a menu is open
-         * over), hostiles, room, save_point, kinds (the room's state), changes (what makes it
+         * over), hostiles, room, save_point, autosave (how many files the one asked for and not yet written may use, 0 none), kinds (the room's state), changes (what makes it
          * "mechanisms"), supported (what a save records of it)}. */
         if (!pc_save_safe_json || pc_save_safe_json(result, (int)sizeof result) < 0) {
             fail(peer, id, -32000, "save_safe needs the battle build");

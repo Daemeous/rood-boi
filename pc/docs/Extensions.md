@@ -255,7 +255,7 @@ checks are not a defense against another process racing filesystem changes.
 | `rood.log/warn/error(...)` | to the log and the console |
 | `rood.version`, `rood.api_version` | |
 | `rood.plugin` | `id, name, version, dir, data_dir, shipped, capabilities, granted, missing, elevated` |
-| `rood.on(event, fn) -> handle`, `rood.off(handle)`, `rood.emit(event, payload) -> count` | `fn(payload, sender)`: sender is the emitting plugin's id (nil for the core's events), since a plugin may emit in another's namespace (a request); plugins emit namespaced events (`my.plugin/changed`); core events: `tick {vsync, game_time}`, `frame {dt, real_time}`, `plugin.loaded/unloaded {id}`, `registry.changed {kind, id, action}`, `unload` (to the plugin itself), `battle.targets {count, action, hidden, direct}` (the battle's target list is ready: "Battle targeting"), `input.action {name, device}` (a port action's button pressed, whatever captures the input: `photo`, bind_key_photo F12 / bind_pad_photo back+dpup; `fps_camera`, bind_key_fps_camera / bind_pad_fps_camera, none by default; device `keyboard` or `pad`), `plugin.recovered {reason, by}` (to a plugin loaded again after a fault disable), `photo.released {what, reason}` (to its owner: below) |
+| `rood.on(event, fn) -> handle`, `rood.off(handle)`, `rood.emit(event, payload) -> count` | `fn(payload, sender)`: sender is the emitting plugin's id (nil for the core's events), since a plugin may emit in another's namespace (a request); plugins emit namespaced events (`my.plugin/changed`); core events: `tick {vsync, game_time}`, `frame {dt, real_time}`, `plugin.loaded/unloaded {id}`, `registry.changed {kind, id, action}`, `unload` (to the plugin itself), `battle.targets {count, action, hidden, direct}` (the battle's target list is ready: "Battle targeting"), `room.clear {zone, room, cause}` (no enemy is left in the room: cause `cleared`, the last one fell; `entered`, none was there as its entry ended; `loaded`, the same after a save was loaded), `save.written {file}` and `save.failed` (an autosave ended: `save.auto`), `input.action {name, device}` (a port action's button pressed, whatever captures the input: `photo`, bind_key_photo F12 / bind_pad_photo back+dpup; `fps_camera`, bind_key_fps_camera / bind_pad_fps_camera, none by default; device `keyboard` or `pad`), `plugin.recovered {reason, by}` (to a plugin loaded again after a fault disable), `photo.released {what, reason}` (to its owner: below) |
 | `rood.timer.after/every(seconds, fn[, {clock = "real"}]) -> id`, `rood.timer.cancel(id)` | game time by default (stops while paused) |
 | `rood.clock.game()`, `rood.clock.real()` | seconds |
 | `rood.clock.seconds(fields)` | the game seconds a count of game fields lasts (a HUD element's `age` and `life` are in fields) |
@@ -1703,6 +1703,7 @@ changes nothing; every workshop effect refuses with `busy` while a reload runs. 
 | `container.fetch {category, index}` | a stored item into the bag (`pc_move_to_bag`); a stored weapon comes whole, its blade, grip and gems with it, so a stored weapon's blade is fetched through the weapon (`rood.game.storage()` lists its `weapon`); the last item out sets the saved `containerEmpty` flag, as MENUD's exit does |
 | `workshop.assemble {blade, grip, gems}` | a weapon assembled from an unassembled blade and grip in the first free weapon slot, the name blank (the blade's) |
 | `equip.weapon {record}` | the weapon equipped as the Equipment screen does (`equip_hands`), models reloading |
+| `save.auto {slots}` | asks for an autosave of this room among that many files (1 to 20), at any time, not only in an action: written off the game's thread on the first field frame `rood.game.save_safe()` allows, into the first missing of them, else over the oldest; one not yet written is dropped by a newer one, by leaving the room, by `slots = 0` and as the plugin unloads. Nothing is written when the newest autosave holds the same but for the time played. The player's own files are never written. Then the event `save.written` or `save.failed` |
 | `container.store_loot_row {category, record}` | a loot row into the container (a copy of the loot's inventory is what is emptied, the loot's records stay as Take leaves them); the menu then claims the row as a Take claims it |
 
 The C side is `pc/src/ui/menu_ext.h` (the menus' view: defs, state, run, the Take all hook, placement among the core rows), the
@@ -1723,6 +1724,11 @@ rood.options (the C++ fallback) there is no page: the Lua console's table and RP
 DATA > Save in any room without enemies (`menu.data_save`): the setting `save_anywhere` (off by default) on its Option page, Save and rest.
 Whether a moment is safe is the core's answer (`rood.game.save_safe`); the words for each reason are the plugin's `M.words`. Loading such a
 save needs no plugin.
+
+Autosaves: `autosave` (off by default) asks for `save.auto` on each `room.clear` but a loaded save's, among `auto_slots` files (3), and says "Saved" when one is
+written (`rood.hud.notice`: while a menu is open it waits for the field), "Autosave failed" when it could not be (once, until one is written again). The lists show them as Auto 1, Auto 2..., newest first among the other
+saves; DATA > Save greys them. Their files are `BASLUS-01040AUTO<n>.json` in slot one's folder, with the newest picture any save took of the
+room (`rooms/`).
 
 ### rood.storage (shipped, off)
 

@@ -17,8 +17,13 @@ enum { PC_SAVE_LOCATION_ROOM = 0x7F };
 int pc_save_anywhere_status(pc_ext_status* out);
 int pc_save_anywhere_ok(void); /* off a save point, offered and enabled */
 
-/* A room's name in the game's text encoding (a static buffer, valid until the next call). */
-const unsigned char* pc_save_room_text(int zone, int room);
+enum { PC_SAVE_ROOM_TEXT = 64, PC_SAVE_AUTO_TEXT = 16 }; /* the caller's bytes: a label drawn is nothing a save state keeps */
+/* A room's name in the game's text encoding, in `text`, which it returns. */
+const unsigned char* pc_save_room_text(int zone, int room, unsigned char text[PC_SAVE_ROOM_TEXT]);
+
+enum { PC_SAVE_AUTO_TEXT_X = -40 }; /* from the row's left edge, over its picture */
+/* An autosave's mark in its row, in place of "NO." and the number: "Auto 1", in `text`; NULL: not an autosave's file. */
+const unsigned char* pc_save_auto_text(int file, unsigned char text[PC_SAVE_AUTO_TEXT]);
 
 /* A load: which way Ashley looked, kept until his room is up (pc_game_save_apply_state, room_warp.c). */
 void pc_save_place_stage(const pc_saved_place* place);

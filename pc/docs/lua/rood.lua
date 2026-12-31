@@ -35,10 +35,10 @@
 ---@alias rood.ItemCategory "weapon" | "blade" | "grip" | "shield" | "armor" | "gem" | "misc"
 
 ---What a core effect answers: `ok`, or why not.
----@alias rood.EffectCode "ok" | "full" | "no_item" | "assembled" | "equipped" | "no_store" | "key"
+---@alias rood.EffectCode "ok" | "full" | "no_item" | "assembled" | "equipped" | "no_store" | "key" | "refused"
 
 ---The core's named effects a menu action may request (Extensions.md, "Menu extensions").
----@alias rood.EffectName "container.store_bag_item" | "container.store_loot_row"
+---@alias rood.EffectName "container.store_bag_item" | "container.store_loot_row" | "save.auto"
 
 ---The kinds of `rood.registry` the core itself reads.
 ---@alias rood.RegistryKind "menu.page" | "menu.item_action" | "menu.loot_organize" | "menu.take_all_hook" | "menu.data_save" | "menu.workshop_screen" | string
@@ -723,9 +723,10 @@ function rood.menu.style(style) end
 ---@field close? fun()
 
 ---@class rood.EffectArgs
----@field category rood.ItemCategory
+---@field category? rood.ItemCategory The storage effects take it.
 ---@field slot? integer For `container.store_bag_item`.
 ---@field record? integer For `container.store_loot_row`.
+---@field slots? integer For `save.auto`: how many files, 1 to 20; 0 drops the one asked for.
 
 -- ---- game queries ----------------------------------------------------------------------------
 
@@ -1134,7 +1135,7 @@ function rood.game.workshop_screen.sort_criteria(kind) end
 
 ---@class rood.GameEffects
 ---Core effects a menu action may request. `check` only asks; `run` works only inside an
----action's `run` or a hook's `apply` (elsewhere it raises).
+---action's `run` or a hook's `apply` (elsewhere it raises), but for `save.auto`, which only asks.
 rood.game.effect = {}
 
 ---@param name rood.EffectName

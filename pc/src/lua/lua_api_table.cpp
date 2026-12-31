@@ -76,6 +76,7 @@ const Entry TABLE[] = {
     G("rood.game.effect.run"), G("rood.game.workshop_screen.*"),
     // rood.hud, rood.draw (lua_api_hud.cpp): the HUD pass reads the claims during the field; draws need its draw
     R("rood.hud.kinds"), R("rood.hud.honoured"), R("rood.hud.look"), R("rood.hud.look_data"), R("rood.hud.view"),
+    W("rood.hud.notice", ""),
     G("rood.hud.claim"), G("rood.hud.release"), G("rood.hud.typography"), G("rood.draw.*"),
     // rood.imgui (lua_api_imgui.cpp), rood.dev (lua_dev_tools.cpp, lua_bench.cpp, lua_api_hud.cpp's moments)
     G("rood.imgui.*"), G("rood.dev.*"),

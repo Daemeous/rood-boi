@@ -172,6 +172,10 @@ function rood.hud.honoured(kind) end
 ---@return "classic" | "modern"
 function rood.hud.look() end
 
+---One line at the top of the picture for a moment ("Saved"), in either look. While a menu is open it waits, and shows once it is closed.
+---@param text string 1 to 31 bytes
+function rood.hud.notice(text) end
+
 ---The classic look's data, `pc/assets/ui/classic_<name>.json`, as a table (nil when missing): the
 ---values the plugin and the renderer's UI pass share.
 ---@param name string Lowercase letters and `_`, e.g. "damage".

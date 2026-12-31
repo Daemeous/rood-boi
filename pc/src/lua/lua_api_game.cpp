@@ -216,6 +216,28 @@ int api_first_person(lua_State* L)
 }
 
 extern "C" const char* pc_save_reason_code(int) __attribute__((weak)); // save_safe_rules.c (the Lua probes do not link it)
+
+// save_auto.c, inside the field's frame.
+extern "C" void pc_lua_room_clear(int zone, int room, const char* cause)
+{
+    if (!initialized())
+        return;
+    Value v = Value::new_table();
+    v.set("zone", Value::integer(zone));
+    v.set("room", Value::integer(room));
+    v.set("cause", Value::str(cause));
+    emit("room.clear", v);
+}
+extern "C" void pc_lua_autosave_ended(int file)
+{
+    if (!initialized())
+        return;
+    Value v = Value::new_table();
+    if (file)
+        v.set("file", Value::integer(file));
+    emit(file ? "save.written" : "save.failed", v);
+}
+
 int api_save_safe(lua_State* L)
 {
     int reason = PC_SAVE_NO_ROOM;

@@ -51,9 +51,9 @@ From the spec's Anti-goals, verbatim (each is a failure even if it "works"):
 
 Five failure modes the spec implies but its test list does not exercise, most likely first. Each has a test in its owning task.
 
-1. **A write that fails during an autosave** (saving blocked, a full or read-only disk). The player expects the previous autosaves to survive, no "Saved" notice, and the rotation to stay where it was. Test: Task 5 `autosave_write_fails`.
-2. **An autosave still pending when it stops applying.** If the plugin or its Autosave switch is turned off, or Ashley dies, before the room becomes safe, nothing may be written afterwards. Test: Task 5 `autosave_pending_dropped`.
-3. **The last kill leaves loot.** (The game puts nothing on the floor: the loot waits in a list, `_lootListHead`, until its menu opens and closes.) The pending autosave must wait until the loot is taken or left and then write; save anywhere must refuse with `drops` meanwhile. Test: Task 1 `drops` case, Task 5 `autosave_waits_for_drop`.
+1. **A write that fails during an autosave** (saving blocked, a full or read-only disk). The player expects the previous autosaves to survive, no "Saved" notice, and the rotation to stay where it was. Test: Task 5 `autosave_smoke fails`.
+2. **An autosave still pending when it stops applying.** If the plugin or its Autosave switch is turned off, or Ashley dies, before the room becomes safe, nothing may be written afterwards. Test: Task 5 `autosave_smoke dropped`.
+3. **The last kill leaves loot.** (The game puts nothing on the floor: the loot waits in a list, `_lootListHead`, until its menu opens and closes.) The pending autosave must wait until the loot is taken or left and then write; save anywhere must refuse with `drops` meanwhile. Test: Task 1 `drops` case, Task 5 `autosave_smoke fight`.
 4. **A room save loaded with the plugin off**, or by a player who never enabled it. The save must still restore the room, cell and facing, because loading never depends on the plugin. Test: Task 3 `load_plugin_off`.
 5. **Rest with a status effect active.** Only HP, MP and Risk change. Statuses, their timers, limb HP and inventory stay exactly as they were. Test: Task 6 `rest_keeps_statuses`.
 
@@ -225,95 +225,32 @@ The rest of spec step 2: the plugin and its first switch, DATA > Save off a save
 - [ ] **Step 7: Landing gate** with the Step 5 suites.
 - [ ] **Step 8: Commit** with `git commit -m "Save anywhere (rood.save_rest, off by default): DATA > Save in any safe room, the room's name and picture in the list"`.
 
-### Task 4: The field save writer and the autosave slots
+### Task 4: The autosave files
 
-Spec step 3, part one. The capture DATA uses moves out of the MENU7 overlay, so a save can be written from the field through the same code. The effect `save.write` writes manual or auto saves. Autosave files get their own number range, which no manual save can take or be shown as.
+Spec step 3, part one. Autosaves are files of their own that no manual save can take or be shown as.
 
-**Files:**
-- Create: `pc/src/save_write.h`, `pc/src/save_write.c` (battle build)
-- Create: `pc/tests/save_write_smoke.py`
-- Modify: `pc/src/game/MENU/MENU7.PRG/260.c:259-320` (`_packageGameSaveData` calls `pc_save_package`), `:359-381` (`_saveFile` unchanged in behaviour), `:1391-1440` (list: Auto rows), `:175` (`PC_LIST_MAX 220`), `:1006` (Auto rows show `A<n>`), the `_initMemcard` load (hand the file icons to `pc_save_icons_set`)
-- Modify: `pc/src/game/TITLE/TITLE.PRG/22C.c:155,1405-1450` and the matching draw line (the same, for title Continue)
-- Modify: `pc/src/game_save_io.h` (auto range constants; the room-picture cache), `pc/src/memory_card.c:323-466` (paths, list, read and write accept the auto range; `pc_native_save_next_file` never returns it; card export skips it; the room-picture cache files)
-- Modify: `pc/src/save_picture.cpp:430-460` (`pc_save_picture_commit` also refreshes the room's cached picture)
-- Modify: `pc/src/ui/menu_effects.h`, `pc/src/ui/menu_effects.c:100-165` (effect `"save.write"`; save reason codes)
-- Modify: `pc/src/lua/lua_api_menu_ext.cpp:303-366` (args `{kind = "manual"|"auto", slots}`; `save.write` may run outside a menu action because it only queues)
-- Modify: `pc/docs/lua/rood.lua:37`, `pc/docs/Extensions.md`, `pc/tools/build_boot.py:953`, `pc/tests/run.py`, `pc/tests/affected.toml`
+**As built** (it differs from the first plan: a manual save from the field had no user, so only the automatic one exists and the capture in MENU7 stays where it is; the file is written on a thread of its own, since the write and its fsync would hold a frame):
+- `pc/src/game_save_io.h`, `pc/src/memory_card.c`: files 101 to 120, `BASLUS-01040AUTO<n>.json` and `.png` in slot one's folder. `pc_native_save_auto_write(dir, files, save, storage, &file)` takes the first missing file of the first `files`, else the oldest. A file it cannot read, or a newer version's, is never replaced. `PC_AUTOSAVE_UNCHANGED` when the newest autosave holds the same but for the moment (`pc_game_save_forget_moment`: play time, identity, counters). `pc_native_save_next_file` and the card export never see an autosave.
+- The picture: `rooms/z<zone>_r<room>.png` holds the newest picture any save took of the room; an autosave copies it, and has none otherwise. No picture is taken for one.
+- `pc/src/autosave_writer.{h,c}` (host): one job at a time in buffers of its own. `pc_autosave_open`, `_start`, `_take`, `_wait`. The save lists, a card format and the end of the program wait for it.
+- The live game's save counters and settings are not touched: the generation is the file's.
+- MENU7 and TITLE: 220 rows, `Auto <n>` in place of `NO.` and the number; DATA > Save greys them, Circle on one is invalid, and the hand starts on NEW when the newest save is one. The modern list (`rood.classic/main.lua`) alike.
 
-**Interfaces:**
-- Consumes: `pc_game_save_capture_live` (Task 2), `pc_save_safe`, `pc_save_reason_code` (Task 1), `pc_native_save_*` (`game_save_io.h`), `pc_resident_save_begin`, `pc_resident_saved` (`ui/container_resident.h`).
-- Produces:
-  ```c
-  enum { PC_NATIVE_SAVE_AUTO_BASE = 100, PC_NATIVE_SAVE_AUTO_MAX = 20 };  /* files 101..120: slot one's folder,
-                                                                             BASLUS-01040AUTO<n>.json / .png */
-  enum { PC_SAVE_KIND_MANUAL = 0, PC_SAVE_KIND_AUTO = 1 };
-  void pc_save_package(pc_game_save* save, const pc_store** storage, int location, int file, unsigned generation);
-  unsigned pc_save_generation_next(void);   /* scans the folders once a session, then tracks writes and list builds */
-  void pc_save_icons_set(const void* palettes, const void* bitmaps); /* the file icons, once a file screen loads them */
-  int pc_save_auto_file(int slots);         /* the first missing of 101..100+slots, else the oldest by generation */
-  int pc_save_write_field(int kind, int slots); /* 0 written; -1 failed (nothing changed on disk) */
-  /* game_save_io.h / memory_card.c: slot one's folder, rooms/z<zone>_r<room>.png */
-  int pc_native_save_room_picture_read(int zone, int room, unsigned char** bytes, size_t* size);
-  int pc_native_save_room_picture_write(int zone, int room, const void* bytes, size_t size);
-  int pc_save_auto_unchanged(const pc_game_save* candidate); /* 1: equal to the newest autosave, ignoring playTime,
-                                     fileIdentity, settings.key / saveFileGeneration / cumulativeSaveCount /
-                                     currentGameSaveCount, picture */
-  ```
-  Effect `"save.write"`, args `{kind, slots 1..20}`. Check returns `PC_EFFECT_SAVE_BASE + reason` (`PC_EFFECT_SAVE_BASE = 32`). `pc_effect_code` gives the save reason codes, plus `"full"` for a manual save with no free file. In this task a run writes at once when it is safe.
-  Field saves keep blank card icons until a file screen has loaded them this session, and do not advance the old cipher's RNG (my call; see the report). An autosave takes no new picture. It copies the newest picture of the same room from the per-room cache `rooms/z<zone>_r<room>.png` that every pictured save in that folder refreshes, and has none otherwise.
-
-- [ ] **Step 1: Write the failing smoke.** `save_write_smoke.py` runs from `save_room` with the plugin enabled, driving the effect through `game.lua(..., plugin="rood.save_rest")`. Cases:
-  - `manual_field`: `save.write {kind="manual"}` writes the next free `VAGn.json`. It decodes, and its state equals what DATA > Save writes in the same frame, apart from the counters and the card icons.
-  - `auto_rotates`: four autosaves with `slots = 3` (Ashley moved between them) produce `AUTO1..3`, and the fourth replaces the oldest. All manual files are byte-identical before and after. This is the **negative control** for "never touches manual saves".
-  - `auto_unchanged_skips`: a second autosave with nothing changed writes nothing.
-  - `list_auto_rows`: the Continue list shows the autosaves marked Auto, newest first, among the manual saves by generation. DATA > Save lists them greyed, so they cannot be overwritten.
-  - `slots_lowered`: with `AUTO1..5` present and slots set to 3, the writes rotate within 1..3 and `AUTO4..5` stay untouched.
-- [ ] **Step 2: Run** `python3 pc/tests/run.py --play -j 1 --save pc/build/test-card1.mcd save_write_smoke`. Expected: FAIL (unknown effect).
-- [ ] **Step 3: Implement** the interfaces above. `_packageGameSaveData` keeps its signature and becomes `pc_save_package` plus the MENU7-only parts: the card title glyphs from the template, the icons, and the RNG advance.
-- [ ] **Step 4: Run** `save_write_smoke save_native_smoke save_picture_smoke save_menu_smoke file_cue_smoke ctest`. Expected: PASS. DATA saves are unchanged.
-- [ ] **Step 5: Real-play capture** in the owner's settings: the Continue list with Auto rows (room name, cached picture or fallback icon) and DATA > Save with the Auto rows greyed.
-- [ ] **Step 6: Landing gate** with the Step 4 suites.
-- [ ] **Step 7: Commit** with `git commit -m "Saves: the field save writer, autosave files of their own (rotating, never a manual file), Auto rows in the list"`.
+**Tests:** `save_store_test` (rotation, a lowered count, an unreadable and a newer file kept, unchanged, a failed write), `autosave_smoke lists`.
 
 ### Task 5: Autosave
 
 Spec step 3, part two: the room-clear event, the pending rule, the plugin's switch, the notice.
 
-**Files:**
-- Create: `pc/tests/autosave_smoke.py`
-- Modify: `pc/src/save_safe.c` (emit `room.clear`; the pending request; emit `save.written`)
-- Modify: `pc/src/save_write.c` (`pc_save_auto_request`, `pc_save_auto_cancel`)
-- Modify: `pc/src/savestate_slots.c:36-55` (`pc_savestate_notice_say`; the notice buffer is shared)
-- Modify: `pc/src/lua/lua_api_hud.cpp` (`rood.hud.notice(text)`), `pc/src/lua/lua_api_menu_ext.cpp:303-366` (`save.write` with `kind="auto"` queues instead of writing; a plugin's unload cancels its request)
-- Modify: `pc/plugins/rood.save_rest/main.lua`, `pc/plugins/rood.save_rest/tests/save_rest_test.lua`
-- Modify: `pc/docs/lua/rood_hud.lua`, `pc/docs/lua/rood.lua`, `pc/docs/Extensions.md` ("Events and timers": `room.clear`, `save.written`), `pc/tests/run.py`, `pc/tests/affected.toml`
+**As built:**
+- `pc/src/save_auto.{h,c}` (battle build). Its statics are game state: a save state keeps what is asked for.
+- Event `room.clear {zone, room, cause}`, at most once a room entry and once a clear, never while an event or a transition runs: `cleared`, the last enemy fell; `entered`, none was there as the entry ended; `loaded`, the same after a save was loaded (the plugin leaves that one: what was just loaded is a save already).
+- Effect `save.auto {slots}` (0 drops the request), allowed outside a menu's action since it only asks. The request is written on the first field frame `pc_save_safe` passes. Leaving the room, the switch, the plugin's unload and a replaced state drop it.
+- Events `save.written {file}` and `save.failed`; `rood.hud.notice(text)`; the plugin says "Saved" or "Autosave failed".
+- Settings `autosave` (`false`) and `auto_slots` (3, 1 to 20).
+- RPC `save_safe` tells `autosave`, the count of files asked for and not yet written.
 
-**Interfaces:**
-- Consumes: `pc_save_hostiles`, `pc_save_safe`, `pc_save_safe_field_poll`, `pc_save_safe_room_loaded` (Task 1); `pc_save_write_field`, `pc_save_auto_unchanged` (Task 4); `pc_lua_emit_json` (`lua/lua_runtime.h`).
-- Produces:
-  - Event `room.clear {zone, room, cause = "cleared" | "entered"}`. `"cleared"` fires on the field frame the hostile count goes from above 0 to 0. `"entered"` fires on the first field frame after a room load (enemies spawned) with the count at 0, rooms with no enemies included. Each fires at most once per room entry.
-  - `int pc_save_auto_request(int slots);` sets one pending request for the current room. `pc_save_safe_field_poll` writes it on the first frame `pc_save_safe` passes. A room change, `pc_save_safe_reset`, game over, or `void pc_save_auto_cancel(void);` (the plugin unloaded, or its switch turned off) drops it.
-  - Event `save.written {kind = "auto", file}` after a successful write only.
-  - `void pc_savestate_notice_say(const char* text);` and Lua `rood.hud.notice(text)`.
-  - Plugin settings: `autosave` (`boolean`, `false`), `auto_slots` (`number`, min 1, max 20, step 1, default 3). Words: `M.words.saved = "Saved"`.
-
-- [ ] **Step 1: Write the failing Lua test:** the `autosave` and `auto_slots` settings and their defaults, and handlers registered for `room.clear` and `save.written`.
-- [ ] **Step 2: Write the failing smoke.** `autosave_smoke.py` cases:
-  - `off_nothing`: plugin on, Autosave off. A room is entered and a spawned enemy killed: no AUTO file appears and no notice shows. This is the **negative control**.
-  - `on_clear`: switch on, a non-passive spawned enemy is killed. The autosave writes after the kill, once safe, not during the attack, and the notice shows.
-  - `on_enter`: entering a clear room writes one autosave. Walking out and back with nothing changed writes nothing more.
-  - `never_unsafe`: a pending autosave held through an event or a menu writes only after it ends. No write ever has a live reason other than `ok`.
-  - `leave_drops`: pending in room A, then a door to room B. A writes nothing and B's own trigger takes over.
-  - `autosave_waits_for_drop`: a kill that drops loot leaves the request pending until the loot is picked up, then it writes (Review Focus 3).
-  - `autosave_write_fails`: `card {fail_writes: 1}` and a trigger. No new file, the earlier AUTO files are byte-identical, no notice, and the next autosave after `fail_writes: 0` takes the slot the failed one would have (Review Focus 1).
-  - `autosave_pending_dropped`: pending, then the switch turned off, or the plugin disabled, or Ashley killed. Nothing is written afterwards (Review Focus 2).
-  - `manual_untouched`: across all cases, every `VAGn.json` stays byte-identical.
-- [ ] **Step 3: Run** `lua_smoke autosave_smoke` through run.py. Expected: FAIL.
-- [ ] **Step 4: Implement** the interfaces above. The plugin's `room.clear` handler runs `save.write {kind="auto", slots=auto_slots}` when the switch is on. Its `save.written` handler calls `rood.hud.notice(M.words.saved)`. The notice's look within the classic HUD is the builder's (spec "Left to the builder"). It reuses the save-state notice path in `savestate_notice.cpp`.
-- [ ] **Step 5: Run** `lua_smoke lua_stub_test autosave_smoke save_write_smoke golden_frames snapshot_equivalence`. Expected: PASS.
-- [ ] **Step 6: Real-play capture** in the owner's settings: a fight ending in an autosave with the "Saved" notice.
-- [ ] **Step 7: Landing gate** with the Step 5 suites.
-- [ ] **Step 8: Commit** with `git commit -m "Autosave (rood.save_rest switch): on a room's clear and on entering a clear room, pending until safe, a Saved notice"`.
+**Tests:** `autosave_smoke` (`off` is the negative control of `enter`; `fight`, `dropped`, `fails`, `lists`), `save_rest_test.lua`.
 
 ### Task 6: Rest and the main-menu row hook
 

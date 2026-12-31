@@ -1928,8 +1928,12 @@ M.draw.file_element = function(e, d)
   end
   d.image_restore()
   local ids = c.info.ids
-  file_info(d, c, (f.x - 22) | y, ids.number)
-  file_integer(d, c, (f.x - 9) | y, f.number, 10)
+  if f.auto_name then
+    arrow = file_string(d, font, f.auto_name, f.x + f.auto_x, f.y - 2, f.unavailable and 3 or 0, arrow)
+  else
+    file_info(d, c, (f.x - 22) | y, ids.number)
+    file_integer(d, c, (f.x - 9) | y, f.number, 10)
+  end
   if state == 0 then
     arrow = file_string(d, font, f.in_use, f.x + 6, f.y + 10, 3, arrow)
   elseif state == 1 then
@@ -1937,7 +1941,7 @@ M.draw.file_element = function(e, d)
     else arrow = file_string(d, font, f.fresh, f.x + 6, f.y + 10, 0, arrow) end
   else
     y = y + (4 << 16)
-    arrow = file_string(d, font, f.place, f.x + 6, f.y + 4, 0, arrow)
+    arrow = file_string(d, font, f.place, f.x + 6, f.y + 4, f.unavailable and 3 or 0, arrow)
     if f.map >= 0 then -- (-1: a room's name in its place)
       file_info(d, c, y | 172, ids.map)
       file_info(d, c, y | 189, ids.colon)

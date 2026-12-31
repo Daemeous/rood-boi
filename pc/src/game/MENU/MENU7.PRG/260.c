@@ -168,7 +168,7 @@ static saveFileInfo_t* _saveFileInfo;
 PC_SNAPSHOT_POINTERS(_saveFileInfo, 1); /* (_pcFiles: a static) */
 
 
-#define PC_LIST_MAX 200
+#define PC_LIST_MAX 220 /* (99 files a folder, 20 autosaves and a NEW row) */
 /* The list the file screens show: one row per save, the newest first, and in save mode a NEW row before them. A row's
  * info, and where its file is (the folder, the file number). The rows' pictures are the saves' own, one
  * picture cell (save_picture.h pc_save_picture_bind) for each of the five row elements. */
@@ -246,11 +246,11 @@ static void _nativeSaveSummary(saveFileInfo_t* info, const pc_game_save* save)
 
 
 /* Where a save was made, as its row says it: the save point's or the container's text, or the room's name. */
-static char* _saveLocationText(const saveFileInfo_t* info)
+static char* _saveLocationText(const saveFileInfo_t* info, unsigned char room[PC_SAVE_ROOM_TEXT])
 {
     int location = info->summary.stats.saveLocation;
     if (location == PC_SAVE_LOCATION_ROOM)
-        return (char*)pc_save_room_text(info->zone, info->room);
+        return (char*)pc_save_room_text(info->zone, info->room, room);
     return (char*)&_textTable[_textTable[location + VS_MCMAN_BIN_INDEX_saveLocations]];
 }
 
@@ -391,6 +391,7 @@ static int _saveFile(int portFile)
         return -1;
     }
     pc_resident_saved();
+    pc_save_picture_keep_for_room(_pcPictureToken, _nativePendingSave.place.zone, _nativePendingSave.place.room);
     return 1;
 }
 
@@ -990,8 +991,12 @@ static void _drawFileMenuElement(fileMenuElements_t* element)
                 _drawSprt(xy, uvClut, vs_getWH(64, 32), v0 | var_a3);
             }
             pc_image_write(palette, 0, 0, 256, 1, clut);
-            _drawSaveInfoUI((element->x - 22) | y, vs_uiids_number);
-            _renderInteger((element->x - 9) | y, _pcFileNo[var2], 0xAU);
+            if (pc_native_save_is_auto(_pcFileNo[var2])) {
+                _printString((char*)pc_save_auto_text(_pcFileNo[var2], (unsigned char[PC_SAVE_AUTO_TEXT]) { 0 }), element->x + PC_SAVE_AUTO_TEXT_X, element->y - 2, element->slotUnavailable != 0 ? 3 : 0);
+            } else {
+                _drawSaveInfoUI((element->x - 22) | y, vs_uiids_number);
+                _renderInteger((element->x - 9) | y, _pcFileNo[var2], 0xAU);
+            }
             slotState = saveInfo->summary.base.slotState;
             if (slotState == slotStateUnavailable) {
                 _printString((char*)(_textTable + VS_MCMAN_BIN_OFFSET_inUse),
@@ -1006,7 +1011,7 @@ static void _drawFileMenuElement(fileMenuElements_t* element)
                 }
             } else {
                 y += 4 << 16;
-                _printString(_saveLocationText(saveInfo), element->x + 6, element->y + 4, 0);
+                _printString(_saveLocationText(saveInfo, (unsigned char[PC_SAVE_ROOM_TEXT]) { 0 }), element->x + 6, element->y + 4, element->slotUnavailable != 0 ? 3 : 0);
                 if (element->saveLocation != PC_SAVE_LOCATION_ROOM) { /* (a room's name can reach over the column) */
                     _drawSaveInfoUI(y | 172, vs_uiids_map);
                     _drawSaveInfoUI(y | 189, vs_uiids_colon);
@@ -1134,7 +1139,7 @@ static void _pcFileElement(fileMenuElements_t* element)
             (char*)(_textTable + VS_MCMAN_BIN_OFFSET_new), vs_char_terminator);
         if (record.slot_state != slotStateUnavailable
             && record.slot_state != slotStateAvailable) /* (a temporary file's too) */
-            _pcCodes(record.place, sizeof record.place, _saveLocationText(info), vs_char_terminator);
+            _pcCodes(record.place, sizeof record.place, _saveLocationText(info, (unsigned char[PC_SAVE_ROOM_TEXT]) { 0 }), vs_char_terminator);
         memcpy(record.cluts, _mcData->locationCluts, sizeof record.cluts);
     }
     pc_ui_window_now_begin(element, element->x, element->y); /* (a panel sliding, or its colours stepping: drawn at each image) */
@@ -1150,6 +1155,9 @@ static void _pcFileElement(fileMenuElements_t* element)
     record.slot = slot < PC_LIST_MAX ? slot : -1;
     if (slot < PC_LIST_MAX) {
         record.number = _pcFileNo[slot];
+        record.auto_x = PC_SAVE_AUTO_TEXT_X;
+        if (pc_native_save_is_auto(record.number))
+            _pcCodes(record.auto_name, sizeof record.auto_name, (char*)pc_save_auto_text(record.number, (unsigned char[PC_SAVE_AUTO_TEXT]) { 0 }), vs_char_terminator);
     }
     if (element->picture != 0 && _pcBindCell(element->picture - 1, element)) {
         record.picture = element->picture;
@@ -1484,7 +1492,7 @@ static void _pcBindRows(int page)
                 5 + j, vs_getXY(64, (row - page) * 40 + 72), vs_getWH(256, 32), 0);
             element->slotId = row;
             element->slotUnavailable = _isSaving != 0
-                ? _pcFiles[row].summary.base.slotState == slotStateUnavailable
+                ? _pcFiles[row].summary.base.slotState == slotStateUnavailable || pc_native_save_is_auto(_pcFileNo[row])
                 : _pcFiles[row].summary.base.slotState < slotStateInUse;
             element->saveLocation = _pcFiles[row].summary.stats.saveLocation;
         }
@@ -1662,6 +1670,9 @@ static int _showSaveFilesMenu(int initFlag)
 
     if (initFlag != 0) {
         int current = _findCurrentSaveOnActiveMemcard();
+        if (current != 0 && pc_native_save_is_auto(_pcFileNo[current - 1])) {
+            current = 0; /* (the journey goes on from an autosave: a file of the player's own) */
+        }
         _pcPlace(current != 0 ? current - 1 : 0, &page, &slot);
         saveSuccessful = -1;
         leaveTimer = 0;
@@ -1683,7 +1694,7 @@ static int _showSaveFilesMenu(int initFlag)
             _pcBindRows(page);
             val = slot + page;
             if (vs_main_buttonsPressed.all & PAD_CIRCLE) {
-                if (_saveFileInfo[val].summary.base.slotState != slotStateUnavailable) {
+                if (_PC_ELEMENT(val)->slotUnavailable == 0) { /* (in use, or an autosave) */
                     vs_main_playSfxDefault(0x7E, VS_SFX_MENUSELECT);
                     _PC_ELEMENT(val)->selected = 1;
                     _selectCursorXy = 0;

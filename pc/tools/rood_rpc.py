@@ -668,7 +668,8 @@ class Game:
         instance.display = env.get("DISPLAY")
         return instance
 
-    def close(self):
+    def close(self, wait=5):
+        """Quit the game; one that is still running after `wait` seconds is killed."""
         # The renderer thread in mode 2 (async): a renderer hook the game thread called directly is a race the mailbox does not cover (the goal
         # is none), so a run that ends with one fails: the message is printed and the process exits 1 when the test script ends (atexit).
         try:
@@ -685,8 +686,9 @@ class Game:
             pass
         for p in self.processes:
             try:
-                p.wait(timeout=5)
+                p.wait(timeout=wait)
             except subprocess.TimeoutExpired:
+                print(f"the game had not quit {wait} s after it was asked to: killed", flush=True)
                 p.kill()
         for p in self.processes[1:]:
             p.terminate()

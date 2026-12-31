@@ -17,6 +17,8 @@
 // core moves anything, with the game's own logic (menu_effects.h). An entry whose plugin is not loaded is not listed.
 #include "rl_internal.h"
 #include "button_prompt_ids.h" /* PC_PROMPT_NAMES */
+#include "game_save_io.h"
+#include "save_auto.h"
 #include "ui/menu_effects.h"
 #include "ui/menu_ext.h"
 #include "ui/workshop_screen.h"
@@ -61,6 +63,7 @@ const char* const KIND_DATA_SAVE = "menu.data_save";
 const char* const KIND_SCREEN = "menu.workshop_screen";
 const char* const CATEGORY[7] = { "weapon", "blade", "grip", "shield", "armor", "gem", "misc" };
 
+std::string autosaves_for; // the plugin whose autosave the core holds
 int acting; // > 0: inside an action's run or a hook's apply (rood.game.effect.run is allowed)
 
 struct Row {
@@ -349,9 +352,16 @@ int effect_call(lua_State* L, bool run)
 {
     const char* name = luaL_checkstring(L, 1);
     pc_effect_args args;
-    if (run && acting == 0)
+    if (std::strcmp(name, "save.auto") == 0) { // (it only asks, so at any time)
+        luaL_checktype(L, 2, LUA_TTABLE);
+        args = { -1, integer_field(L, 2, "slots"), -1, 0 };
+        if (args.index < 0 || args.index > PC_NATIVE_SAVE_AUTO_FILES)
+            return luaL_error(L, "rood.game.effect: save.auto takes slots, 0 to %d", (int)PC_NATIVE_SAVE_AUTO_FILES);
+        if (run)
+            autosaves_for = plugin_of(L)->id();
+    } else if (run && acting == 0)
         return luaL_error(L, "rood.game.effect.run: effects run only inside a menu action's run or a Take all hook's apply");
-    if (!effect_args(L, 2, &args)) {
+    else if (!effect_args(L, 2, &args)) {
         lua_pushboolean(L, 0);
         lua_pushstring(L, "no_item");
         return 2;
@@ -636,6 +646,20 @@ int api_screen_open(lua_State* L)
     lua_pushboolean(L, pc_ws_screen_open && pc_ws_screen_open());
     return 1;
 }
+
+namespace {
+void drop_autosave(Plugin* p)
+{
+    if (!autosaves_for.empty() && autosaves_for == p->id()) {
+        autosaves_for.clear();
+        if (pc_save_auto_cancel)
+            pc_save_auto_cancel();
+    }
+}
+struct RegisterAutosave {
+    RegisterAutosave() { unload_hooks().push_back(drop_autosave); }
+} register_autosave;
+} // namespace
 
 void open_game_screen(lua_State* L)
 {

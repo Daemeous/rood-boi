@@ -179,8 +179,8 @@ typedef struct {
         int id, x, y, w, h, selected, unavailable, outer, inner, slot, location, saving, arrow;
         int slot_state, map, saves, clears, hours, minutes, seconds, hp, hp_max, mp, mp_max;
         int progress, progress_x, progress_colour, edge;
-        int number, picture, picture_page, picture_u, picture_v;
-        unsigned char text[32], place[48], in_use[32], empty[32], fresh[32];
+        int number, auto_x, picture, picture_page, picture_u, picture_v;
+        unsigned char text[32], place[48], in_use[32], empty[32], fresh[32], auto_name[16];
         unsigned short cluts[2][256];
         char palette[24], location_palette[24];
     } file;                                           /* file_element: pc_classic_file_element's */

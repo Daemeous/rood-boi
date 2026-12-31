@@ -4,12 +4,15 @@
 #include <assert.h>
 #include <ftw.h>
 #include <stdint.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include "platform.h"
+#include "autosave_writer.h"
 #include "memory_card.h"
 #include "game_save.h"
 #include "room_warp.h"
@@ -18,6 +21,7 @@
 
 void pc_memory_card_set_path(int slot, const char* path);
 void pc_memory_card_reload(int slot);
+void pc_card_test_flags(int fail, int new_card);
 int pc_save_export_card(int slot, const char* path, char* msg, unsigned size);
 int pc_save_import_card(int slot, const char* path, char* msg, unsigned size);
 
@@ -358,6 +362,158 @@ static void test_cards(void)
     CHECK(pc_save_card_get_status(1) == PC_SAVE_CARD_ABSENT);
 }
 
+/* The autosaves: files of their own, rotated by age, which no save of the player's is touched for. */
+static int auto_write(const pc_game_save* from, int files, int* file)
+{
+    pc_game_save* save = pc_game_save_copy(from);
+    char dir[512];
+    int result;
+    *file = 0;
+    CHECK(save && !pc_native_save_auto_dir(dir, sizeof dir));
+    result = pc_native_save_auto_write(dir, files, save, NULL, file);
+    free(save);
+    return result;
+}
+
+static void test_autosaves(void)
+{
+    char folder[600], slot1[640], path[900], manual_path[900];
+    unsigned char rows[250], files[250], *manual, *back;
+    unsigned char png[32] = { [18] = 1, [19] = 64, [23] = 160 }; /* (a header's width 320 and height 160) */
+    pc_game_save save = placed(), read;
+    size_t manual_size, back_size, still_size;
+    int file, i;
+
+    path_of(folder, sizeof folder, "auto");
+    use_native(folder, NULL);
+    snprintf(slot1, sizeof slot1, "%s/slot1", folder);
+    save.fileIdentity.generation = 40;
+    CHECK(!pc_native_save_write(0, 1, &save, NULL));
+    snprintf(manual_path, sizeof manual_path, "%s/BASLUS-01040VAG1.json", slot1);
+    manual = read_all(manual_path, &manual_size);
+
+    /* the missing files first, each newer than every other save, then over the oldest */
+    for (i = 0; i < 5; ++i) {
+        save.place.facing = 100 + i;
+        CHECK(auto_write(&save, 3, &file) == PC_AUTOSAVE_WRITTEN);
+        CHECK(file == PC_NATIVE_SAVE_AUTO_BASE + 1 + i % 3);
+        CHECK(!pc_native_save_read(0, file, &read) && read.fileIdentity.generation == 41u + i && read.settings.saveFileGeneration == 41u + i);
+        CHECK(read.place.facing == 100 + i && !read.picture.present);
+    }
+    CHECK(pc_native_save_next_file(0) == 2);
+    CHECK(pc_native_save_list(rows, files, 250) == 4 && files[0] == 1 && files[1] == 101 && files[3] == 103);
+
+    /* the same moment later: nothing written; another heading: written (the control) */
+    save.playTime.t.h = 9;
+    save.settings.cumulativeSaveCount = save.fileIdentity.cumulativeSaveCount = 77;
+    save.roomCacheSlot = 2;
+    CHECK(auto_write(&save, 3, &file) == PC_AUTOSAVE_UNCHANGED && !file);
+    save.roomCache[1].zone = 9;
+    save.roomCache[1].actors[0].currentHp = 5;
+    CHECK(auto_write(&save, 3, &file) == PC_AUTOSAVE_WRITTEN && file == 103);
+    save.roomCache[3] = save.roomCache[1];
+    save.roomCache[1] = (pc_saved_room) { 0 };
+    CHECK(auto_write(&save, 3, &file) == PC_AUTOSAVE_UNCHANGED);
+
+    /* fewer files: the others stay; a damaged or newer version's file is not replaced */
+    save.place.facing = 200;
+    snprintf(path, sizeof path, "%s/BASLUS-01040AUTO3.json", slot1);
+    back = read_all(path, &back_size);
+    CHECK(auto_write(&save, 2, &file) == PC_AUTOSAVE_WRITTEN && file == 101);
+    unsigned char* still = read_all(path, &still_size);
+    CHECK(still_size == back_size && !memcmp(still, back, back_size));
+    free(still);
+    free(back);
+    snprintf(path, sizeof path, "%s/BASLUS-01040AUTO2.json", slot1);
+    CHECK(!ss_payload_write(path, "{}", 2));
+    save.place.facing = 201;
+    CHECK(auto_write(&save, 2, &file) == PC_AUTOSAVE_WRITTEN && file == 101);
+    save.place.facing = 202;
+    CHECK(auto_write(&save, 2, &file) == PC_AUTOSAVE_WRITTEN && file == 101);
+    CHECK(!remove(path));
+
+    /* the room's picture goes beside it, another room's does not */
+    CHECK(!pc_native_save_room_picture_write(9, 18, png, sizeof png));
+    save.place.facing = 203;
+    CHECK(auto_write(&save, 2, &file) == PC_AUTOSAVE_WRITTEN && file == 102);
+    CHECK(!pc_native_save_read(0, file, &read) && read.picture.present && read.picture.width == 320 && read.picture.height == 160);
+    CHECK(!pc_native_save_picture_read(0, file, &back, &back_size) && back_size == sizeof png && !memcmp(back, png, sizeof png));
+    free(back);
+
+    /* a folder that cannot be written: failed, and every file as it was */
+    if (geteuid() != 0) {
+        snprintf(path, sizeof path, "%s/BASLUS-01040AUTO1.json", slot1);
+        back = read_all(path, &back_size);
+        CHECK(!chmod(slot1, 0555));
+        save.place.facing = 204;
+        CHECK(auto_write(&save, 2, &file) == PC_AUTOSAVE_FAILED && !file);
+        CHECK(!chmod(slot1, 0755));
+        still = read_all(path, &still_size);
+        CHECK(still_size == back_size && !memcmp(still, back, back_size));
+        free(still);
+        free(back);
+        CHECK(auto_write(&save, 2, &file) == PC_AUTOSAVE_WRITTEN && file == 101);
+    }
+
+    /* a disk that fills up on the way (a file's size limit: a write breaks off): the picture is written and the save is not, and both
+     * are as they were */
+    {
+        struct rlimit old, small;
+        unsigned char *json, *shown;
+        size_t json_size, shown_size;
+        char picture[720];
+        void (*handler)(int) = signal(SIGXFSZ, SIG_IGN);
+        CHECK(!pc_native_save_read(0, 102, &read) && read.picture.present); /* (the oldest: the next to go) */
+        snprintf(path, sizeof path, "%s/BASLUS-01040AUTO2.json", slot1);
+        snprintf(picture, sizeof picture, "%s/BASLUS-01040AUTO2.png", slot1);
+        json = read_all(path, &json_size);
+        shown = read_all(picture, &shown_size);
+        CHECK(json_size > 65536 && shown_size < 65536 && !getrlimit(RLIMIT_FSIZE, &old));
+        small = old;
+        small.rlim_cur = 65536;
+        save.place.facing = 206;
+        png[31] = 1; /* (the room has another picture by now) */
+        CHECK(!pc_native_save_room_picture_write(9, 18, png, sizeof png));
+        CHECK(!setrlimit(RLIMIT_FSIZE, &small));
+        int full = auto_write(&save, 2, &file);
+        CHECK(!setrlimit(RLIMIT_FSIZE, &old));
+        signal(SIGXFSZ, handler);
+        CHECK(full == PC_AUTOSAVE_FAILED && !file);
+        back = read_all(path, &back_size);
+        CHECK(back_size == json_size && !memcmp(back, json, json_size));
+        free(back);
+        back = read_all(picture, &back_size);
+        CHECK(back_size == shown_size && !memcmp(back, shown, shown_size));
+        free(back);
+        free(json);
+        free(shown);
+    }
+
+    /* the writer's thread: one at a time, its result once; the save it is given is the caller's to fill */
+    pc_game_save* job;
+    pc_store* storage;
+    int result;
+    CHECK(!pc_autosave_take(&result, &file) && pc_autosave_open(&job, &storage));
+    *job = save;
+    job->place.facing = 205;
+    pc_store_clear(storage);
+    pc_autosave_start(2);
+    CHECK(!pc_autosave_open(&job, &storage));
+    pc_autosave_wait();
+    CHECK(pc_autosave_take(&result, &file) && result == PC_AUTOSAVE_WRITTEN && file == 102);
+    CHECK(!pc_autosave_take(&result, &file) && pc_autosave_open(&job, &storage));
+    pc_card_test_flags(1, -1); /* (the card RPC's fail_writes) */
+    pc_autosave_start(2);
+    CHECK(pc_autosave_take(&result, &file) && result == PC_AUTOSAVE_FAILED && !file);
+    pc_card_test_flags(0, -1);
+
+    /* through all of it the player's own save */
+    back = read_all(manual_path, &back_size);
+    CHECK(manual_size == back_size && !memcmp(back, manual, manual_size));
+    free(back);
+    free(manual);
+}
+
 static int remove_entry(const char* path, const struct stat* st, int type, struct FTW* entry)
 {
     (void)st;
@@ -380,6 +536,7 @@ int main(void)
     test_place();
     test_room_state();
     test_cards();
+    test_autosaves();
     if (nftw(root, remove_entry, 8, FTW_DEPTH | FTW_PHYS))
         return 1;
     puts("save_store_test: ok");

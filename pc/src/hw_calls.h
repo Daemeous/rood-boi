@@ -30,6 +30,7 @@ void pc_hw_picture_set(int layer, const unsigned char* rgba, int width, int heig
 void pc_hw_text_overlay_stats(long* held, long* baked, long* presented, long* own);
 void pc_hw_display_rect(int r[4]);
 void pc_hw_recorded_frames(int counts[2][PC_FRAME_COUNT + 1]); /* RPC graphics: the newest frame's ops by frame */
+void pc_hw_arrivals(unsigned at[2]); /* RPC graphics: the vsyncs the two newest frames arrived at, those posted before it counted */
 /* Editor picking at native VRAM (vram_x, vram_y): the depth and normal of the target pixel there, and `at` the centre of that pixel (what it
  * shows: unprojected from anywhere else in it, its depth lands on a part of the surface it did not draw). */
 int pc_hw_pick(float vram_x, float vram_y, float* sz, float normal[3], float at[2]);

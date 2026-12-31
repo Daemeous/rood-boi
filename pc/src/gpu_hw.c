@@ -6793,7 +6793,10 @@ static int recording_index, newest = 1, previous = 2;
 static uint32_t recording_serial;
 static unsigned arrival[3]; /* vsync each finished frame was presented at */
 /* RPC graphics arrivals: the vsyncs the two newest game frames arrived at (tests: where a burst's first image falls in its frame). */
-void pc_hw_arrivals(unsigned* out) { out[0] = arrival[previous], out[1] = arrival[newest]; }
+void pc_hw_arrivals_now(unsigned* out)
+{ PC_HW_METER(arrivals);
+    out[0] = arrival[previous], out[1] = arrival[newest];
+}
 static int display_rect[4]; /* the display area (pc_hw_set_display) */
 static int shown_rect[4];   /* the area presented: the display area, or B's area for its replay */
 /* Widescreen: a picture the game loads straight into a frame buffer (the

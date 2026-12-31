@@ -57,6 +57,8 @@ void pc_save_picture_clear(void);
  * earlier save there is removed): the picture taken for `token` (pc_save_picture_begin's; 0: none). */
 int pc_save_picture_commit(int token, int slot, int file, unsigned short* width, unsigned short* height);
 
+/* The save was written: its picture is the room's, for its autosaves (game_save_io.h pc_native_save_room_picture_write). */
+void pc_save_picture_keep_for_room(int token, int zone, int room);
 /* The save's JSON then failed to write: the picture file as it was before the commit comes back. */
 void pc_save_picture_revert(void);
 
