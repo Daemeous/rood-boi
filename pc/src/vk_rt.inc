@@ -75,7 +75,7 @@ static struct {
     int mover_capacity[2], motion_capacity, mover_slot, mover_triangles;
     struct {
         VkDeviceAddress address;
-        int base;
+        int base, rigid; /* rigid: a room group the room's data moves (TLAS mask 4, not the characters' and props' 2) */
     } movers[VRT_MAX_MOVERS];
     int mover_count;
     unsigned updates; /* scene updates (one per traced present) */
@@ -98,7 +98,7 @@ static struct {
     /* Diagnostics (RPC gi_dump): this update's eye, whether it shaded a
      * replay (interpolated) frame; a burst of dumps of the next updates. */
     float eye[3];
-    int replay, dump_left, dump_index;
+    int replay, dump_left, dump_index, dump_motion;
     unsigned prog_signature; /* progressive rendering: what the view is of; prog_count the frames traced of it (-1: the frame that showed a change) */
     int prog_count;
     unsigned run_signature; /* what the last update was of (vrt_run): the same again is a repeat of the picture, not a new frame */
@@ -167,7 +167,7 @@ static VkPipeline vrt_compute(VkShaderModule module, VkPipelineLayout layout)
 }
 /* rt_skin.comp's push block */
 typedef struct {
-    uint32_t polygons, bones, has_previous, override_color, color, override_texture, tpage, clut;
+    uint32_t polygons, bones, has_previous, override_color, color, override_texture, tpage, clut, room;
 } vrt_skin_push;
 static int vrt_init(void)
 {
@@ -511,8 +511,15 @@ static int vrt_room(void)
     }
     pc_tex_resources_room_begin(serial);
     triangle_count = 0;
+    /* scene triangle -> its triangle here (-1: a moving group's, which the movers draw where it is now) */
+    int* built = malloc((size_t)(room_count ? room_count : 1) * sizeof *built);
+    if (!built)
+        return 0;
     for (int i = 0; i < room_count; i++) {
         const scene_triangle* t = &room[i];
+        built[i] = t->moving ? -1 : triangle_count;
+        if (t->moving)
+            continue;
         float p[3][3];
         uint8_t rgb[3][3], uv[3][2];
         for (int j = 0; j < 3; j++) {
@@ -529,8 +536,10 @@ static int vrt_room(void)
     /* Opaque first (stable within each part). */
     pc_tex_view view = pc_renderer_tex_view(0);
     gpu_triangle* sorted = malloc((size_t)(room_triangles ? room_triangles : 1) * sizeof *sorted);
-    if (!sorted)
+    if (!sorted) {
+        free(built);
         return 0;
+    }
     int opaque = 0, cutout = 0;
     int* where = malloc((size_t)(room_triangles ? room_triangles : 1) * sizeof *where);
     for (int pass = 0; pass < 2; pass++)
@@ -545,12 +554,22 @@ static int vrt_room(void)
     if (recheck && opaque == vrt.room_opaque) {
         free(sorted);
         free(where);
+        free(built);
         vrt.room_checks = 2;
         return 1;
     }
     free(vrt_room_map);
-    vrt_room_map = where; /* (room triangle i is scene triangle i) */
-    vrt_room_map_count = where ? room_triangles : 0;
+    vrt_room_map = NULL;
+    vrt_room_map_count = 0;
+    if (where) { /* scene triangle -> its record in room_tris */
+        for (int i = 0; i < room_count; i++)
+            built[i] = built[i] >= 0 ? where[built[i]] : -1;
+        vrt_room_map = built;
+        vrt_room_map_count = room_count;
+        built = NULL;
+    }
+    free(built);
+    free(where);
     vrt_uv_serial = pc_ph_scene_uv_serial(); /* the records have this serial's UVs */
     VkDeviceSize bytes = (VkDeviceSize)(room_triangles ? room_triangles : 1) * sizeof(gpu_triangle);
     vk_buffer_destroy_later(&vrt.room_tris);
@@ -612,10 +631,21 @@ typedef struct {
     int base; /* first triangle in that update's mover slot */
     int slot;
     unsigned built; /* vrt.updates when last fully built */
+    /* A rigid mover (a room group the room's data moves) standing still costs a copy: its triangles and their motion
+     * (none: skinned once more after it stopped, its previous place its current one) are kept, copied into the
+     * update's slot, and its structure is neither refit nor rebuilt. `place` is the palette it was skinned with and
+     * `source` the vertices; `kept` 1 while the copies hold them. */
+    float place[12];
+    VkBuffer source;
+    VkDeviceSize source_offset;
+    uint32_t contents, look[5]; /* (look: its colour and page overrides) */
+    int kept, reused;
+    vk_buffer keep, keep_motion;
 } vrt_mover_entry;
 static vrt_mover_entry vrt_entries[VRT_MAX_MOVERS];
 static int vrt_entry_count;
 extern int pc_hw_present_lists(uint32_t* lists, int max, float* t);
+extern uint32_t pc_hw_present_room_list(void);
 static vrt_mover_entry* vrt_entry(uint32_t mesh, int occurrence, int polygons)
 {
     vrt_mover_entry* free_entry = NULL;
@@ -634,6 +664,8 @@ static vrt_mover_entry* vrt_entry(uint32_t mesh, int occurrence, int polygons)
     }
     vrt_destroy_later(&free_entry->blas);
     vk_buffer_destroy_later(&free_entry->buffer);
+    vk_buffer_destroy_later(&free_entry->keep);
+    vk_buffer_destroy_later(&free_entry->keep_motion);
     memset(free_entry, 0, sizeof *free_entry);
     free_entry->mesh = mesh;
     free_entry->occurrence = occurrence;
@@ -649,7 +681,8 @@ static int vrt_mover_buffers(int slot, int triangles)
         vk_buffer_destroy_later(&vrt.mover_tris[slot]);
         if (!vk_buffer_create(&vrt.mover_tris[slot], (VkDeviceSize)capacity * sizeof(gpu_triangle),
                 VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
-                    | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR,
+                    | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR
+                    | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                 0)) {
             vrt.mover_capacity[slot] = 0;
             return 0;
@@ -658,7 +691,8 @@ static int vrt_mover_buffers(int slot, int triangles)
     }
     if (vrt.motion_capacity < triangles) {
         vk_buffer_destroy_later(&vrt.motion);
-        if (!vk_buffer_create(&vrt.motion, (VkDeviceSize)capacity * 64, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, 0)) {
+        if (!vk_buffer_create(&vrt.motion, (VkDeviceSize)capacity * 64,
+                VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, 0)) {
             vrt.motion_capacity = 0;
             return 0;
         }
@@ -677,6 +711,11 @@ static void vrt_movers(void)
     int count = 0;
     for (int i = 0; i < list_count && count < VRT_MAX_MOVERS; i++)
         count += pc_vk_movers(lists[i], t, movers + count, VRT_MAX_MOVERS - count);
+    /* The room's moving groups (platforms, doors, scripted objects): left out of the room's structure (vrt_room), drawn
+     * where the room list has them this frame. */
+    uint32_t room_list = pc_hw_present_room_list();
+    if (room_list && count < VRT_MAX_MOVERS)
+        count += pc_vk_movers(room_list, t, movers + count, VRT_MAX_MOVERS - count);
     if (!count)
         return;
     int slot = (int)(vrt.updates & 1), other = slot ^ 1;
@@ -705,6 +744,41 @@ static void vrt_movers(void)
         if (!e)
             continue;
         int has_previous = e->used && e->used == vrt.updates - 1 && e->slot == other;
+        VkDeviceSize bytes = (VkDeviceSize)m->polygons * 2 * sizeof(gpu_triangle);
+        vrt_skin_push push = { (uint32_t)m->polygons, (uint32_t)(m->bones > 0 ? m->bones : 1), (uint32_t)has_previous,
+            (uint32_t)m->override_color, m->color, (uint32_t)m->override_texture, m->tpage, m->clut, 0 };
+        const uint32_t* look = &push.override_color; /* (its colour and page overrides: 5 words) */
+        int same = m->rigid && m->bones == 1 && e->source == m->buffer && e->source_offset == m->offset
+                && e->contents == m->contents && !memcmp(e->look, look, sizeof e->look) && !memcmp(e->place, m->palette[0], sizeof e->place);
+        e->reused = same && e->kept && e->blas;
+        if (e->reused) { /* standing still: its kept triangles and motion, no skinning */
+            vkCmdCopyBuffer(cmd, e->keep.buffer, vrt.mover_tris[slot].buffer, 1,
+                &(VkBufferCopy) { 0, (VkDeviceSize)base * sizeof(gpu_triangle), bytes });
+            vkCmdCopyBuffer(cmd, e->keep_motion.buffer, vrt.motion.buffer, 1,
+                &(VkBufferCopy) { 0, (VkDeviceSize)base * 64, (VkDeviceSize)m->polygons * 2 * 64 });
+            e->used = vrt.updates;
+            e->slot = slot;
+            e->base = base;
+            base += m->polygons * 2;
+            continue;
+        }
+        /* Kept after this skinning when it stood still since the last one (then its motion is none). */
+        e->kept = 0;
+        if (m->rigid && same && has_previous && !e->keep.buffer) {
+            if (!vk_buffer_create(&e->keep, bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT
+                    | VK_BUFFER_USAGE_TRANSFER_DST_BIT, 0)
+                || !vk_buffer_create(&e->keep_motion, (VkDeviceSize)m->polygons * 2 * 64,
+                    VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, 0)) {
+                vk_buffer_destroy_later(&e->keep);
+                vk_buffer_destroy_later(&e->keep_motion);
+            }
+        }
+        e->kept = m->rigid && same && has_previous && e->keep.buffer ? -1 : 0; /* (-1: to copy once skinned) */
+        memcpy(e->place, m->palette[0], sizeof e->place);
+        e->source = m->buffer;
+        e->source_offset = m->offset;
+        e->contents = m->contents;
+        memcpy(e->look, look, sizeof e->look);
         vk_slice palette = vk_arena((VkDeviceSize)m->bones * 48, ssbo_alignment);
         if (!palette.data) {
             entries[i] = NULL;
@@ -716,7 +790,6 @@ static void vrt_movers(void)
             (VkDeviceSize)m->polygons * 4 * VK_MESH_VERTEX_BYTES);
         vk_descriptors_buffer(&d, 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, palette.buffer, palette.offset,
             (VkDeviceSize)m->bones * 48);
-        VkDeviceSize bytes = (VkDeviceSize)m->polygons * 2 * sizeof(gpu_triangle);
         vk_descriptors_buffer(&d, 2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, vrt.mover_tris[slot].buffer,
             (VkDeviceSize)base * sizeof(gpu_triangle), bytes);
         if (has_previous)
@@ -728,8 +801,7 @@ static void vrt_movers(void)
         vk_descriptors_buffer(&d, 4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, vrt.motion.buffer, (VkDeviceSize)base * 64,
             (VkDeviceSize)m->polygons * 2 * 64);
         vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_COMPUTE, vrt.skin_layout);
-        vrt_skin_push push = { (uint32_t)m->polygons, (uint32_t)(m->bones > 0 ? m->bones : 1), (uint32_t)has_previous,
-            (uint32_t)m->override_color, m->color, (uint32_t)m->override_texture, m->tpage, m->clut };
+        push.room = m->rigid ? (same && has_previous ? 2u : 1u) : 0u;
         vkCmdPushConstants(cmd, vrt.skin_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof push, &push);
         vkCmdDispatch(cmd, (uint32_t)(m->polygons + 63) / 64, 1, 1);
         e->used = vrt.updates;
@@ -738,7 +810,21 @@ static void vrt_movers(void)
         base += m->polygons * 2;
     }
     vk_barrier();
-    /* Build new BLASes, refit the others (rebuilt every VRT_REBUILD_FRAMES). */
+    /* The rigid movers that stood still since their last skinning: kept from now on. */
+    int keeping = 0;
+    for (int i = 0; i < count; i++)
+        if (entries[i] && entries[i]->kept == -1) {
+            vrt_mover_entry* e = entries[i];
+            VkDeviceSize n = (VkDeviceSize)e->polygons * 2;
+            vkCmdCopyBuffer(cmd, vrt.mover_tris[slot].buffer, e->keep.buffer, 1,
+                &(VkBufferCopy) { (VkDeviceSize)bases[i] * sizeof(gpu_triangle), 0, n * sizeof(gpu_triangle) });
+            vkCmdCopyBuffer(cmd, vrt.motion.buffer, e->keep_motion.buffer, 1, &(VkBufferCopy) { (VkDeviceSize)bases[i] * 64, 0, n * 64 });
+            e->kept = 1;
+            keeping = 1;
+        }
+    if (keeping)
+        vk_barrier();
+    /* Build new BLASes, refit the others (rebuilt every VRT_REBUILD_FRAMES); a kept one stays as it is. */
     static vrt_build builds[VRT_MAX_MOVERS];
     int build_count = 0;
     VkDeviceSize scratch = 0;
@@ -746,7 +832,7 @@ static void vrt_movers(void)
                                                | VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR;
     for (int i = 0; i < count; i++) {
         vrt_mover_entry* e = entries[i];
-        if (!e)
+        if (!e || e->reused)
             continue;
         int update = e->blas && vrt.updates - e->built < VRT_REBUILD_FRAMES;
         VkAccelerationStructureGeometryKHR geometry = vrt_geometry(
@@ -768,6 +854,7 @@ static void vrt_movers(void)
             continue;
         vrt.movers[vrt.mover_count].address = vrt_address(entries[i]->blas);
         vrt.movers[vrt.mover_count].base = bases[i];
+        vrt.movers[vrt.mover_count].rigid = movers[i].rigid;
         ++vrt.mover_count;
     }
     vrt.mover_triangles = base;
@@ -789,7 +876,7 @@ static int vrt_tlas(void)
         VkAccelerationStructureInstanceKHR* x = &in[count++];
         x->transform.matrix[0][0] = x->transform.matrix[1][1] = x->transform.matrix[2][2] = 1;
         x->instanceCustomIndex = i == 0 ? 0 : i == 1 ? (uint32_t)vrt.room_opaque : VRT_MOVER_BIT | (uint32_t)vrt.movers[i - 2].base;
-        x->mask = i < 2 ? 1 : 2;
+        x->mask = i < 2 ? 1 : vrt.movers[i - 2].rigid ? 4 : 2;
         x->flags = VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR
                  | (i == 0 ? VK_GEOMETRY_INSTANCE_FORCE_OPAQUE_BIT_KHR : 0);
         x->accelerationStructureReference = address;
@@ -1526,10 +1613,12 @@ static void vrt_run(const float to_image[16], const float eye[3], float footprin
 }
 
 int pc_vk_gi_dump(const char* path);
+int pc_vk_gi_dump_motion(const char* path);
 /* RPC gi_dump with a count: dump the next `count` updates to
- * path-000.bin, path-001.bin, ... (pairs with present_dump bursts). */
-void pc_vk_gi_dump_burst(const char* path, int count)
+ * path-000.bin, path-001.bin, ... (pairs with present_dump bursts); `motion`: as pc_vk_gi_dump_motion. */
+void pc_vk_gi_dump_burst(const char* path, int count, int motion)
 {
+    vrt.dump_motion = motion;
     snprintf(vrt.dump_path, sizeof vrt.dump_path, "%s", path);
     vrt.dump_left = count;
     vrt.dump_index = 0;
@@ -1635,7 +1724,10 @@ int pc_vk_gi_update(int x, int y, int w, int h, int replay)
         char path[420];
         snprintf(path, sizeof path, "%s-%03d.bin", vrt.dump_path, vrt.dump_index++);
         vrt.dump_left--;
-        pc_vk_gi_dump(path);
+        if (vrt.dump_motion)
+            pc_vk_gi_dump_motion(path);
+        else
+            pc_vk_gi_dump(path);
     }
     return 1;
 }
@@ -1731,6 +1823,32 @@ int pc_vk_gi_dump(const char* path)
     free(result);
     free(raw_extra);
     free(extra);
+    return ok ? 0 : -1;
+}
+/* RPC gi_dump {motion: true}: the last update's surface motion to `path`. Header line "rood-gi-motion W H frame\n",
+ * then per GI pixel, row by row, 8 floats: world position and kind (0 none, 1 surface, 2 moving), then the
+ * previous world position and 1 when known (the surface pass's motion image, what the temporal filter and NRD take). */
+int pc_vk_gi_dump_motion(const char* path)
+{
+    if (vrt.state <= 0 || !vrt.history_valid || !vrt.size[0])
+        return -1;
+    int w = vrt.size[0], h = vrt.size[1];
+    size_t n = (size_t)w * h;
+    float *position = malloc(n * 16), *motion = malloc(n * 16);
+    int ok = position && motion && vk_read_image(&vrt.images[POSITION], VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, w, h, position, 16)
+        && vk_read_image(&vrt.images[VRT_MOTION], VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, w, h, motion, 16);
+    FILE* f = ok ? fopen(path, "wb") : NULL;
+    if (f) {
+        fprintf(f, "rood-gi-motion %d %d %u\n", w, h, vrt.frame);
+        for (size_t i = 0; i < n; i++) {
+            fwrite(position + i * 4, 16, 1, f);
+            fwrite(motion + i * 4, 16, 1, f);
+        }
+        ok = !fclose(f);
+    } else
+        ok = 0;
+    free(position);
+    free(motion);
     return ok ? 0 : -1;
 }
 /* RPC gi_dump {light: true}: the last update's indirect light to `path`

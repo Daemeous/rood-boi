@@ -28,6 +28,9 @@ const unsigned char* pc_room_effects(unsigned* length)
     *length = 0;
     return 0;
 }
+int pc_room_block_tinted(unsigned offset) { (void)offset; return 0; } /* (no moving platforms on the stage) */
+unsigned pc_room_tint_signature(void) { return 0; }
+int pc_room_group_moves(unsigned index) { (void)index; return 0; }
 const unsigned* pc_room_light_table(int* enabled)
 {
     *enabled = room_block != 0;

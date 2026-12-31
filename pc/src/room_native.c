@@ -40,6 +40,49 @@
 extern float pc_gte_view_ofx(void);
 extern int pc_hw_active;
 extern const void* pc_scene_room_data(void) __attribute__((weak));
+extern int pc_room_block_tinted(unsigned offset) __attribute__((weak)); /* dev_state.c: the moving platforms' frozen tint */
+extern int pc_room_group_moves(unsigned index) __attribute__((weak)); /* dev_state.c: a group the room's data moves */
+extern int pc_scene_group_motion(unsigned group, float rotation[3][3], float translation[3]) __attribute__((weak));
+extern int pc_scene_serial(void) __attribute__((weak));
+
+/* A moving group moves now: its record's place changed in the last game frames, or it stands away from where the scene
+ * capture has it (scene_capture.c pc_scene_group_motion: the baked lighting and the room's other readers have it there). */
+static int group_moving_now(const unsigned char* data, unsigned index)
+{
+    enum { GROUPS = 4096 };
+    static struct {
+        int place[6];
+        uint8_t still;
+    } seen[GROUPS];
+    static int seen_for = -1; /* the scene capture (pc_scene_serial) it follows: a new room starts again */
+    int serial = pc_scene_serial ? pc_scene_serial() : 0;
+    if (seen_for != serial) {
+        seen_for = serial;
+        memset(seen, 0, sizeof seen);
+        for (unsigned i = 0; i < GROUPS; i++)
+            seen[i].still = 255;
+    }
+    if (index >= GROUPS)
+        return 1;
+    const unsigned char* group = data + 4 + index * 0x40;
+    int place[6];
+    memcpy(place, group + 4, sizeof place); /* position int[3], then the angles at 0x10 */
+    if (memcmp(place, seen[index].place, sizeof place)) {
+        memcpy(seen[index].place, place, sizeof place);
+        seen[index].still = seen[index].still == 255 ? 2 : 0; /* (the first look: not a move) */
+    } else if (seen[index].still < 2)
+        ++seen[index].still;
+    if (seen[index].still < 2)
+        return 1;
+    float rotation[3][3], translation[3];
+    if (!pc_scene_group_motion || !pc_scene_group_motion(index, rotation, translation))
+        return 0;
+    float away = fabsf(translation[0]) + fabsf(translation[1]) + fabsf(translation[2]);
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 3; c++)
+            away += fabsf(rotation[r][c] - (float)(r == c)) * 1000.0f;
+    return away > 0.5f;
+}
 /* scene_capture.c (scene_capture.h): the loaded room block, group geometry. */
 extern const void* pc_scene_room_block(unsigned* length) __attribute__((weak));
 extern const unsigned* pc_room_group_geometry(
@@ -69,6 +112,7 @@ typedef struct {
     unsigned* snapshot; /* its words when the mesh was written */
     uint32_t checked; /* frame serial of the last comparison (mesh_follow) */
     unsigned savelight; /* the save light setting (pc_room_savelight) the mesh was written under */
+    int tinted; /* the moving platforms' frozen tint (pc_room_block_tinted) the mesh was written with */
     /* Animated materials (room_effects.c): the effects' generation the mesh was tagged with, and its polygons' effects (NULL: none). */
     unsigned generation;
     uint8_t* tags;
@@ -161,7 +205,7 @@ static uint8_t* tag_mesh(const void* data, unsigned offset, const unsigned* geom
  * out of memory). */
 extern float pc_stage_crease; /* studio_stage.c */
 static int decode_polygons(const unsigned* geometry, unsigned shift, render_polygon** out_polygons, int16_t* map,
-    const uint8_t* tags)
+    const uint8_t* tags, int tinted)
 {
     unsigned tris = geometry[0], quads = geometry[1], total = tris + quads;
     render_polygon* polygons = calloc(total, sizeof *polygons);
@@ -193,8 +237,8 @@ static int decode_polygons(const unsigned* geometry, unsigned shift, render_poly
             out->position[k][0] = (float)(short)vx;
             out->position[k][1] = (float)(short)vy;
             out->position[k][2] = (float)(short)vz;
-            out->rgb[k][0] = colors[k] & 0xff;
-            out->rgb[k][1] = (colors[k] >> 8) & 0xff;
+            out->rgb[k][tinted] = colors[k] & 0xff; /* (the frozen tint: red and green swapped) */
+            out->rgb[k][!tinted] = (colors[k] >> 8) & 0xff;
             out->rgb[k][2] = (colors[k] >> 16) & 0xff;
             out->uv[k][0] = uv[k] & 0xff;
             out->uv[k][1] = (uv[k] >> 8) & 0xff;
@@ -235,12 +279,14 @@ static group_mesh* mesh_for(room_block* b, unsigned offset, unsigned shift)
     int16_t* map = NULL;
     uint8_t* tags = NULL;
     unsigned total = 0;
+    int tinted = 0;
     if (words) {
         total = geometry[0] + geometry[1];
         render_polygon* polygons = NULL;
         map = malloc(total * sizeof *map);
         tags = b->room ? tag_mesh(b->data, offset, geometry) : NULL;
-        int count = map ? decode_polygons(geometry, shift, &polygons, map, tags) : 0;
+        tinted = b->room && pc_room_block_tinted && pc_room_block_tinted(offset);
+        int count = map ? decode_polygons(geometry, shift, &polygons, map, tags, tinted) : 0;
         if (count && b->room && savelight_serial)
             savelight_apply(b->data, polygons, count);
         if (count)
@@ -282,6 +328,7 @@ static group_mesh* mesh_for(room_block* b, unsigned offset, unsigned shift)
     g->generation = pc_uv_effects_generation();
     g->checked = render_frame_serial();
     g->savelight = b->room ? savelight_serial : 0;
+    g->tinted = tinted;
     return g;
 }
 /* Room texture animations move polygons' textures with no write to the
@@ -311,12 +358,14 @@ static void mesh_follow(room_block* b, group_mesh* g)
         g->tags = tags;
     }
     unsigned light = b->room ? savelight_serial : 0;
-    if (!retag && !memcmp(g->snapshot, geometry, (size_t)g->words * sizeof *geometry) && light == g->savelight)
+    int tinted = b->room && pc_room_block_tinted && pc_room_block_tinted(g->offset);
+    if (!retag && !memcmp(g->snapshot, geometry, (size_t)g->words * sizeof *geometry) && light == g->savelight && tinted == g->tinted)
         return;
     g->savelight = light;
+    g->tinted = tinted;
     memcpy(g->snapshot, geometry, (size_t)g->words * sizeof *geometry); /* (a failed update is not retried) */
     render_polygon* polygons = NULL;
-    int count = decode_polygons(geometry, g->shift, &polygons, NULL, g->tags);
+    int count = decode_polygons(geometry, g->shift, &polygons, NULL, g->tags, tinted);
     if (count && light)
         savelight_apply(b->data, polygons, count);
     if (count)
@@ -591,6 +640,10 @@ static group_mesh* room_instance(const unsigned char* group, unsigned gp, render
     }
     instance.bias = (int)gp >> 16;
     instance.subdivision_level = (int)((gp >> 13) & 3);
+    instance.rigid_mover = list_block->room && pc_room_group_moves
+                        && pc_room_group_moves((unsigned)(group - (const unsigned char*)list_block->data - 4) / 0x40);
+    instance.rigid_moving = instance.rigid_mover
+                         && group_moving_now(list_block->data, (unsigned)(group - (const unsigned char*)list_block->data - 4) / 0x40);
     *out = instance;
     return m;
 }

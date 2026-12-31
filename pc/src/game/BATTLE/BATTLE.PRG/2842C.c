@@ -65,40 +65,6 @@ typedef struct {
     char unkF;
 } func_800962E4_t;
 
-typedef struct {
-    u_char unk0[0xC];
-    u_char red1;
-    u_char green1;
-    u_char unkE;
-    u_char unkF;
-    u_char red2;
-    u_char green2;
-    u_char unk12;
-    u_char unk13;
-    u_char red3;
-    u_char green3;
-    u_char unk16[0xA];
-} vs_field_MpdTriangleColorView;
-
-typedef struct {
-    u_char unk0[0xC];
-    u_char red1;
-    u_char green1;
-    u_char unkE;
-    u_char unkF;
-    u_char red2;
-    u_char green2;
-    u_char unk12;
-    u_char unk13;
-    u_char red3;
-    u_char green3;
-    u_char unk16[0xE];
-    u_char red4;
-    u_char green4;
-    u_char unk26;
-    u_char unk27;
-} vs_field_MpdQuadColorView;
-
 /* The two effects that move a polygon's texture (kinds 0 and 2) hold its offset here; the room's renderer draws the polygon's base UVs
  * plus that offset (pc/src/room_effects.c), and nothing writes the polygon. `unstepped` is the record's first byte after the polygon's
  * offset, which vs_field_initializeRoomEffects sets for every kind (vs_field_SwingEffectRecord.needsReset): until the effect's first
@@ -366,7 +332,6 @@ void vs_field_finishRoomTiltRotation(int arg0);
 
 void vs_field_duckRoomEffectSound(int arg0);
 
-void vs_field_swapRoomGeometryRedGreen(int arg0);
 
 void vs_field_restoreRoomEffectSoundVolume(void);
 

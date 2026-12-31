@@ -87,8 +87,8 @@ path tracer (`gi_method path`, Ultra) stays the reference.
 
 | Trace | Scene |
 | --- | --- |
-| Ray queries (backend 1): `probe_trace_rq.comp` | a TLAS over vk_rt.inc's room BLASes (opaque, forced opaque; cut-outs with the per-texel test) |
-| No ray queries (backend 2; `ROOD_VK_RT=0`, or `ROOD_PROBE_TRACE=bvh`): `probe_trace_bvh.comp` | ptgi.c's binned-SAH BVH of the room, built on the CPU once per room capture, uploaded |
+| Ray queries (backend 1): `probe_trace_rq.comp` | a TLAS over vk_rt.inc's room BLASes (opaque, forced opaque; cut-outs with the per-texel test) and the room's moving groups where they are (the path tracer's rigid movers, its scene built for them when it did not run; the TLAS rebuilt each update while there are any) |
+| No ray queries (backend 2; `ROOD_VK_RT=0`, or `ROOD_PROBE_TRACE=bvh`): `probe_trace_bvh.comp` | ptgi.c's binned-SAH BVH of the room, built on the CPU once per room capture, uploaded (moving groups where they were captured) |
 
 A BVH rather than a voxel/SDF scene: ptgi.c already builds it and it is exact (cut-outs, thin walls).
 `pc_probe_gi_available()` reports probes on Vulkan; the presets (`lighting_quality.cpp`) fall back to `off`
@@ -118,6 +118,8 @@ largest part (bound by per-probe fixed costs, not by the ray loops). The path tr
 the surface pass). Against the path tracer the probes' indirect light is a little brighter (probe interpolation
 spreads light further, and characters neither occlude nor bounce probe light), steady frame to frame, and leaks
 little light through walls when the spacing is coarse.
+A moving group lights what is near it where it is now (zone 9 room 5's platform beside a pillar, stopped: the pillar's
+mean colour 39/62/21 with probes, 39.3/63.8/21.4 path traced; the same with the probes relocated around the platform).
 
 Test: `pc/tests/probe_gi_smoke.py` (run.py suite `probe_gi_smoke`): backend, grid, classification,
 convergence (field mean within 3 % over 40 vsyncs), energy vs path traced, stability (< 3 %), the wall leak
@@ -127,4 +129,5 @@ convergence (field mean within 3 % over 40 vsyncs), energy vs path traced, stabi
 
 - Blend cost on integrated GPUs: update a rotating subset of probes per frame, or a compacted active list.
 - Characters as probe blockers (optional mover BLASes) if their light leak through them shows in play.
+- The CPU BVH (backend 2) keeps the room's moving groups where they were captured.
 - Open-air probes leak the sky a little more than the path tracer.

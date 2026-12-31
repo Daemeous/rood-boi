@@ -473,6 +473,10 @@ static mesh_slot* vk_use_instance(vk_draw_state* s, const draw_list* list, const
         return NULL;
     native_ubo* u = &s->ubo;
     u->detail[3] = 0;
+    /* A room group the room's data moves, while it moves or stands away from where the room was captured
+     * (render_instance.rigid_moving): its pixels are marked moving, so the surface pass takes their previous place from
+     * the mover's motion, as for characters (vk_rt.inc vrt_movers), and nothing baked from the captured room is applied. */
+    u->surface = surface_material(list->rules.objects || in->rigid_moving);
     if (rest_bones) {
         vk_slice grown = vk_arena((VkDeviceSize)in->bones * 80, s->ssbo_alignment);
         if (!grown.data)
@@ -1262,12 +1266,14 @@ _Static_assert(sizeof(mesh_vertex) == VK_MESH_VERTEX_BYTES, "vk_hw.h VK_MESH_VER
 int pc_vk_movers(uint32_t id, float t, vk_mover* out, int max)
 {
     draw_list* list = find_list(id);
-    if (!list || !list->rules.objects)
+    if (!list)
         return 0;
     int n = 0;
     render_transform palette[RENDER_MAX_BONES];
     for (int i = 0; i < list->count && n < max; i++) {
         const list_instance* in = &list->instances[i];
+        if (!list->rules.objects && !in->rigid_mover)
+            continue; /* (a room list: its moving groups only) */
         mesh_slot* mesh = lookup(in->mesh);
         render_polygon* cpu = mesh ? mesh->cpu : NULL; /* (one load: the game thread may swap it for a new array, the old one stays until this frame is done) */
         VkBuffer buffer;
@@ -1292,6 +1298,8 @@ int pc_vk_movers(uint32_t id, float t, vk_mover* out, int max)
         m->color = in->color[0] | (uint32_t)in->color[1] << 8 | (uint32_t)in->color[2] << 16;
         m->tpage = in->tpage;
         m->clut = in->clut;
+        m->rigid = in->rigid_mover;
+        m->contents = __atomic_load_n(&mesh->contents, __ATOMIC_ACQUIRE);
         unsigned last_tpage = ~0u, last_clut = ~0u; /* (each polygon's page and palette as the skin shader forms them, made resources) */
         for (int p = 0; p < mesh->polygons; p++) {
             unsigned tpage = effective_tpage(in, &cpu[p]), clut = effective_clut(in, &cpu[p]);

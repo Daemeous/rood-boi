@@ -391,6 +391,99 @@ const unsigned char* pc_room_effects(unsigned* length)
     *length = vs_battle_roomData.header.textureEffectsSectionLen;
     return (const unsigned char*)vs_battle_roomData.textureEffectsSection;
 }
+/* The frozen tint of moving platforms (vs_field_setPlatformFreezeAppearance, 146C.c): while vs_field_isPlatformFreezeTintActive is
+ * set, each section 12 entry with swapsColorsWhenFrozen shows its scene object's geometry with red and green swapped. The game kept
+ * it by swapping the bytes of the block the group draws (vs_field_swapRoomGeometryRedGreen, retired): groups that share a block
+ * shared the swap, and two entries naming one block undid each other. The renderers read it here: 1 when the geometry block at
+ * byte `offset` of the room's geometry section is drawn tinted. */
+extern char vs_field_isPlatformFreezeTintActive;
+_Static_assert(sizeof(_mpdRoomSection12) == 184, "a section 12 entry is 184 bytes, as the game counts them");
+int pc_room_block_tinted(unsigned offset)
+{
+    const unsigned char* geometry = (const unsigned char*)vs_battle_roomData.geometrySection;
+    const _mpdRoomSection12* platform = vs_battle_roomData.section12;
+    if (!vs_field_isPlatformFreezeTintActive || !geometry || !platform)
+        return 0;
+    unsigned groups = *(const unsigned*)geometry, entries = vs_battle_roomData.header.section12Len / sizeof *platform, odd = 0;
+    for (unsigned i = 0; i < entries; i++)
+        if (platform[i].swapsColorsWhenFrozen && platform[i].sceneObjectId < groups
+            && *(const unsigned*)(geometry + 4 + platform[i].sceneObjectId * 0x40 + 0x1c) == offset)
+            odd ^= 1;
+    return (int)odd;
+}
+/* Which room groups the room's own data moves, by their three writers: a moving platform (section 12, its sceneObjectId:
+ * vs_field_updateMovingPlatforms), a swing (a door, a tilt, a swinging piece: the kind 6 records of the texture effects
+ * section, their geometryOffset: vs_field_updateRoomRotationEffect) and a section D script's objects (their ids:
+ * vs_field_writeRoomEffectTransform). Worked out once per loaded room; 1 when group `index` is one of them. */
+static u_char moving_groups[4096];
+static unsigned moving_for; /* the room it was worked out for: a hash of its geometry block's first words and its sections' lengths */
+int pc_room_group_moves(unsigned index)
+{
+    const unsigned char* geometry = (const unsigned char*)vs_battle_roomData.geometrySection;
+    if (!geometry || vs_battle_roomData.isLoaded != 1)
+        return 0;
+    unsigned groups = *(const unsigned*)geometry, key = 2166136261u;
+    for (unsigned i = 0; i < 8 && i * 4 + 4 <= vs_battle_roomData.header.geometrySectionLen; i++)
+        key = (key ^ ((const unsigned*)geometry)[i]) * 16777619u;
+    key = (key ^ vs_battle_roomData.header.textureEffectsSectionLen) * 16777619u;
+    key = (key ^ vs_battle_roomData.header.sectionDLen) * 16777619u;
+    key = ((key ^ vs_battle_roomData.header.section12Len) * 16777619u) | 1;
+    if (moving_for != key) {
+        moving_for = key;
+        for (unsigned i = 0; i < sizeof moving_groups; i++)
+            moving_groups[i] = 0;
+        const _mpdRoomSection12* platform = vs_battle_roomData.section12;
+        for (unsigned i = 0; platform && i < vs_battle_roomData.header.section12Len / sizeof *platform; i++)
+            if (platform[i].sceneObjectId < groups && platform[i].sceneObjectId < 4096)
+                moving_groups[platform[i].sceneObjectId] = 1;
+        static const int sizes[7] = { 24, 20, 32, 0, 0, 0, 36 }; /* (vs_field_initializeRoomEffects) */
+        const unsigned char* effect = (const unsigned char*)vs_battle_roomData.textureEffectsSection;
+        for (unsigned at = 0, length = vs_battle_roomData.header.textureEffectsSectionLen; effect && at + 8 <= length;) {
+            unsigned kind = effect[at + 6];
+            if (kind >= 7 || !sizes[kind])
+                break;
+            int offset = *(const int*)(effect + at);
+            if (kind == 6 && offset >= 4 && (offset - 4) % 0x40 == 0 && (unsigned)(offset - 4) / 0x40 < groups)
+                moving_groups[(offset - 4) / 0x40] = 1;
+            at += (unsigned)sizes[kind];
+        }
+        const unsigned char* script = (const unsigned char*)vs_battle_roomData.sectionD;
+        for (unsigned at = 0, length = vs_battle_roomData.header.sectionDLen; script && at + 4 <= length;) {
+            unsigned count = script[at];
+            for (unsigned k = 0; k < count && at + 4 + k < length; k++) {
+                int id = (signed char)script[at + 4 + k];
+                if (id >= 0 && (unsigned)id < groups)
+                    moving_groups[id] = 1;
+            }
+            at += count & 3 ? count + 8 - (count & 3) : count + 4;
+            for (;;) { /* its commands, to the empty one (opcode 11's size is its header's) */
+                if (at + 4 > length)
+                    return index < 4096 && moving_groups[index];
+                short size = *(const short*)(script + at), opcode = *(const short*)(script + at + 2);
+                if (opcode == 11)
+                    size = 4;
+                if (size <= 0)
+                    break;
+                at += (unsigned)size;
+            }
+            at += 4;
+        }
+    }
+    return index < 4096 && moving_groups[index];
+}
+/* Changes when any block's tint does (a capture or mesh follows it). */
+unsigned pc_room_tint_signature(void)
+{
+    const unsigned char* geometry = (const unsigned char*)vs_battle_roomData.geometrySection;
+    const _mpdRoomSection12* platform = vs_battle_roomData.section12;
+    if (!vs_field_isPlatformFreezeTintActive || !geometry || !platform)
+        return 0;
+    unsigned groups = *(const unsigned*)geometry, entries = vs_battle_roomData.header.section12Len / sizeof *platform, hash = 2166136261u;
+    for (unsigned i = 0; i < entries; i++)
+        if (platform[i].swapsColorsWhenFrozen && platform[i].sceneObjectId < groups)
+            hash = (hash ^ *(const unsigned*)(geometry + 4 + platform[i].sceneObjectId * 0x40 + 0x1c)) * 16777619u;
+    return hash;
+}
 const unsigned* pc_room_light_table(int* enabled)
 {
     *enabled = (signed char)vs_battle_roomData.isLoaded;

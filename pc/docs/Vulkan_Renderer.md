@@ -235,8 +235,21 @@ with acceleration structures instead of the CPU BVH:
   previous traced frame. Each instance (mesh, occurrence) keeps its own
   BLAS: built once, refit while the topology stays, rebuilt every 32
   updates.
+  The room's own moving groups are movers too: the groups the room's data
+  moves (section 12 platforms, the texture effects' kind 6 swings, section
+  D scripts' objects: `dev_state.c` `pc_room_group_moves`) leave the room
+  BLASes and come from the presented room list (`pc_hw_present_room_list`,
+  `render_instance.rigid_mover`), one bone, their semi-transparent polygons
+  kept as the room's are. Their pixels are marked moving in the G-buffer.
+  One that stood still since its last skinning is kept: its triangles and
+  (zero) motion are copied into the slot, its BLAS neither refit nor
+  rebuilt, until its place, mesh contents (`mesh_slot.contents`) or
+  overrides change. RPC `gi_dump {motion: true}` (also with `count`) dumps
+  the surface pass's positions and previous positions;
+  `room_mover_motion_smoke` reads a platform, a door and a script's object.
 - **TLAS** per update: room opaque (mask 1), room cut-outs (mask 1), one
-  instance per mover (mask 2, custom index `MOVER_BIT` | first triangle).
+  instance per mover (custom index `MOVER_BIT` | first triangle): characters
+  and props mask 2, the room's moving groups mask 4.
   Shading triangles are 64 bytes whose first three vec4s are the
   positions, so BLASes read them in place (stride 16, indices 4t..4t+2).
 
@@ -312,7 +325,10 @@ single samples (no history). See "NRD" below.
 Without ray tracing (`ROOD_VK_RT=0`, or a device without ray queries), or
 with traced shadows off, lights use shadow maps (`vk_shadows.c`):
 `shadows.c`'s cube maps of the room and casters as an atlas of four slots of six 512x512 faces, looked up as a
-cube sampler does (8 taps on a small cone).
+cube sampler does (8 taps on a small cone). The room's moving groups are casters: their captured triangles drawn
+where each group is now (`pc_ph_scene_motions`, the present header's copy of `scene_capture.c` `pc_scene_motions`),
+a map redrawn when one moves. RPC `scene` reports each moving group's captured centre where captured and now;
+`room_group_follow_smoke` follows a platform through its loop.
 
 Editor: the inspector's GI probe reads the last result back (RPC `gi_probe {u, v}` too), the CPU trace behind
 its source list traces the room and casters by brute force. The free camera drives the live view, which has

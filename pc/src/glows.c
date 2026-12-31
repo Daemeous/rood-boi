@@ -127,6 +127,9 @@ typedef struct {
      * can stand inside it (the save point). */
     float column_centre[3], column[4];
     int has_column, encloses;
+    /* The room group (scene_triangle.group) the room's data moves that all its triangles are of, else -1: its light goes
+     * where the group is now (pc_scene_moved_point), unsmoothed (-2 while it is built: none seen yet). */
+    int scene_group;
 } room_group;
 static room_group groups[MAX_GROUPS];
 static int group_count, groups_serial = -1, save_point_room;
@@ -338,10 +341,12 @@ static void build_groups(void)
                 memset(&groups[g], 0, sizeof groups[g]);
                 memcpy(groups[g].centre, c, sizeof c); /* the seed, until the members average it */
                 groups[g].signature = 2166136261u;
+                groups[g].scene_group = -2;
                 group_count++;
             }
             done[b] = 1;
             triangle_group[glowing[b]] = g;
+            groups[g].scene_group = !t->moving ? -1 : groups[g].scene_group == -2 || groups[g].scene_group == t->group ? t->group : -1;
             /* tag: the members' polygon offsets (the same every visit) */
             groups[g].signature = (groups[g].signature ^ (t->polygon * 2 + t->quad)) * 16777619u;
             groups[g].triangles++;
@@ -817,6 +822,8 @@ static void observe(const pc_glow_fragment* f, int count, const uint32_t* owner)
             /* room groups sit at their fixed centre */
             t->obs_pos[j] = t->group >= 0 ? groups[t->group].centre[j] : sum_p[k][j] / sum_w[k];
         }
+        if (t->group >= 0 && groups[t->group].scene_group >= 0) /* (a moving group's: where it is now) */
+            pc_scene_moved_point((unsigned)groups[t->group].scene_group, groups[t->group].centre, t->obs_pos);
         t->obs_size = t->group >= 0 ? groups[t->group].size : emitting_size(sum_a[k]);
         t->obs_area = sum_a[k];
         t->obs_reach = reach[k];
@@ -855,6 +862,10 @@ static void smooth(float dt, int snap)
         t->seen += t->observed ? dt : 0;
         if (t->observed) {
             int first = !t->ever;
+            int carried = t->origin == PC_GLOW_ORIGIN_ROOM && t->group >= 0 && t->group < group_count
+                       && groups[t->group].scene_group >= 0; /* (on a moving group: it keeps up with it) */
+            if (carried)
+                memcpy(t->pos, t->obs_pos, sizeof t->pos);
             if (first || dist2(t->obs_pos, t->pos) > SNAP_DISTANCE * SNAP_DISTANCE || a >= 1.0f) {
                 memcpy(t->pos, t->obs_pos, sizeof t->pos);
                 if (first || a >= 1.0f) {
@@ -1135,6 +1146,8 @@ int pc_glows_update(const pc_glow_fragment* fragments, int count, const float (*
         if (pc_glow_shapes > 0 && group && group->has_column
             && (shape == PC_GLOW_SHAPE_COLUMN || (shape == PC_GLOW_SHAPE_AUTO && group->encloses))) {
             memcpy(t->out_centre, group->column_centre, sizeof t->out_centre);
+            if (group->scene_group >= 0)
+                pc_scene_moved_point((unsigned)group->scene_group, group->column_centre, t->out_centre);
             memcpy(t->out_shape, group->column, sizeof t->out_shape);
             if (size_override > 0)
                 t->out_shape[3] = copysignf(size_override, t->out_shape[3]);

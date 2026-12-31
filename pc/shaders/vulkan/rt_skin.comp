@@ -17,6 +17,7 @@ layout(std430, binding = 4) writeonly buffer Motion { vec4 p[]; } motion; // pre
 layout(push_constant) uniform Push {
     uint polygons, bones, has_previous, override_color;
     uint color, override_texture, tpage, clut;
+    uint room; // a room group the room's data moves: its semi-transparent polygons stay, as in the room's own structure (vk_rt.inc vrt_room); 2: standing still (flag 16: not a moving blocker)
 } pc;
 const float NAN = uintBitsToFloat(0x7fc00000u);
 vec3 skin(uint v, out uint rgb, out uint uv) {
@@ -56,8 +57,9 @@ void main() {
     uint code = mesh.words[w + 6u] >> 24, polygon_flags = (mesh.words[w + 7u] >> 16) & 255u;
     uint tpage = mesh.words[w + 8u] & 0xffffu, clut = mesh.words[w + 8u] >> 16;
     if (pc.override_texture != 0u) { tpage |= pc.tpage; clut = (pc.clut + clut) & 0xffffu; }
-    bool caster = (code & 2u) == 0u && (polygon_flags & 8u) == 0u; // opaque, not a sprite
-    uint flags = ((code & 4u) != 0u ? 1u : 0u) | ((code & 1u) != 0u ? 2u : 0u) | 8u;
+    bool caster = (pc.room != 0u || (code & 2u) == 0u) && (polygon_flags & 8u) == 0u; // opaque (or a room polygon), not a sprite
+    uint flags = ((code & 4u) != 0u ? 1u : 0u) | ((code & 1u) != 0u ? 2u : 0u) | (pc.room != 0u && (code & 2u) != 0u ? 4u : 0u) | 8u
+        | (pc.room == 2u ? 16u : 0u);
     put(poly * 2u, p, rgb, uv, ivec3(0, 1, 2), tpage, clut, code, flags, caster);
     put(poly * 2u + 1u, p, rgb, uv, ivec3(1, 3, 2), tpage, clut, code, flags, caster && (polygon_flags & 1u) != 0u);
 }

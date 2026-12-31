@@ -797,6 +797,19 @@ static void raster_floor(const view_t* v, const vec3f q[3], const float* w[3], f
 
 /* A floor triangle of the play space: a group the mask never cuts (low byte 0xFF), not hidden or black, facing up
  * (within about 45 degrees). */
+/* A triangle where this frame has it: a group the room's data moves (scene_triangle.moving: a door, a script's object, a
+ * platform under the play floor) where it is now, not where the room was captured (pc_scene_moved_point); any other as
+ * captured. Nothing changes while nothing moves. */
+static void placed(const scene_triangle* t, float w[3][3])
+{
+    for (int k = 0; k < 3; k++) {
+        if (t->moving)
+            pc_scene_moved_point(t->group, t->vertex[k].position, w[k]);
+        else
+            memcpy(w[k], t->vertex[k].position, sizeof w[k]);
+    }
+}
+
 static int floor_triangle(const void* data, unsigned count, const scene_triangle* t)
 {
     if (t->group >= count || piece_of[t->group] >= 0 || (t->code & 2))
@@ -965,13 +978,15 @@ int pc_gameplay_walls_frame(const void* data, unsigned facing, int yaw)
             const scene_triangle* tri = &tris[t];
             if (!floor_triangle(data, count, tri))
                 continue;
-            float y = (tri->vertex[0].position[1] + tri->vertex[1].position[1] + tri->vertex[2].position[1]) / 3;
+            float place[3][3];
+            placed(tri, place);
+            float y = (place[0][1] + place[1][1] + place[2][1]) / 3;
             if (fabsf(y - (float)s.y) > 384)
                 continue;
             vec3f q[3];
             const float* w[3];
             for (int k = 0; k < 3; k++) {
-                w[k] = tri->vertex[k].position;
+                w[k] = place[k];
                 q[k] = to_view(&v, w[k]);
             }
             raster_floor(&v, q, w, (float)s.x, (float)s.z, play_radius);
@@ -1007,9 +1022,11 @@ int pc_gameplay_walls_frame(const void* data, unsigned facing, int yaw)
             play_token++; /* a new piece */
         if (mount_joined[tri->group])
             continue; /* a mount follows its wall: its faces decide nothing */
+        float place[3][3];
+        placed(tri, place);
         vec3f q[3];
         for (int k = 0; k < 3; k++)
-            q[k] = to_view(&v, tri->vertex[k].position);
+            q[k] = to_view(&v, place[k]);
         /* Both faces: a wall the mask cuts is drawn with its back faces (RENDER_SEE_SOLID), but never its dark
          * outside (pc_gameplay_walls_outside). */
         if (outside_polygon(tri))

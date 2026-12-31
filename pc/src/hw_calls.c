@@ -161,6 +161,14 @@ int pc_hw_present_all_lists(uint32_t* lists, int max)
     return a.result;
 }
 static void lists_call(void* p) { lists_args* a = p; a->result = pc_hw_present_lists_now(a->lists, a->max, a->t); }
+extern uint32_t pc_hw_present_room_list_now(void);
+static void room_list_call(void* p) { *(uint32_t*)p = pc_hw_present_room_list_now(); }
+uint32_t pc_hw_present_room_list(void)
+{
+    uint32_t room = 0;
+    call(room_list_call, &room);
+    return room;
+}
 int pc_hw_present_lists(uint32_t* lists, int max, float* t)
 {
     lists_args a = { lists, max, 0, t };

@@ -455,7 +455,6 @@ pub const vs_field_isRoomEffectActive = @import("vs_field_isRoomEffectActive.zig
 pub const vs_field_finishRoomDoorRotation = @import("vs_field_finishRoomDoorRotation.zig");
 pub const vs_field_finishRoomTiltRotation = @import("vs_field_finishRoomTiltRotation.zig");
 pub const vs_field_duckRoomEffectSound = @import("vs_field_duckRoomEffectSound.zig");
-pub const vs_field_swapRoomGeometryRedGreen = @import("vs_field_swapRoomGeometryRedGreen.zig");
 pub const vs_field_restoreRoomEffectSoundVolume = @import("vs_field_restoreRoomEffectSoundVolume.zig");
 pub const vs_field_restartRoomEffectSound = @import("vs_field_restartRoomEffectSound.zig");
 pub const vs_battle_queueWorldLockedLabel = @import("vs_battle_queueWorldLockedLabel.zig");

@@ -406,6 +406,8 @@ def suites(args, mode="egl"):
         Suite("gi_smoke", [PY, str(TESTS / "gi_smoke.py")], 300),
         Suite("rt_camera_smoke", [PY, str(TESTS / "rt_camera_smoke.py")], 300,
               note="ray-traced surfaces follow the picture's camera (Vulkan)"),
+        Suite("renderer_readback_smoke", [PY, str(TESTS / "renderer_readback_smoke.py")], 300,
+              note="read-backs asked from the game thread (gi_dump, gi_probe) run on the renderer thread: 200 while it draws (Vulkan)"),
         Suite("nrd_smoke", [PY, str(TESTS / "nrd_smoke.py")], 300,
               note="NVIDIA NRD denoises the indirect light (Vulkan built with NRD)"),
         Suite("window_light_shadow_smoke", [PY, str(TESTS / "window_light_shadow_smoke.py")], 600,
@@ -680,6 +682,15 @@ def suites(args, mode="egl"):
             Suite("platform_shadow_smoke", [PY, str(TESTS / "platform_shadow_smoke.py"), "--card", str(args.save)],
                   300, note="a moving platform's square shadow (Rue Vermillion, zone 32 room 3) darkens the water "
                             "under it like the packet path, not black"),
+            Suite("platform_tint_smoke", [PY, str(TESTS / "platform_tint_smoke.py"), "--card", str(args.save)],
+                  240, note="a moving platform's frozen tint (red and green swapped) reaches the raster draw and the "
+                            "ray-traced scene, writes no polygons and survives a save state"),
+            Suite("room_mover_motion_smoke", [PY, str(TESTS / "room_mover_motion_smoke.py"), "--card", str(args.save)],
+                  300, note="the room's moving groups (a platform, a door, a script's object) are where the raster draw has "
+                            "them in the path tracer, with their motion, and none once they stop"),
+            Suite("room_group_follow_smoke", [PY, str(TESTS / "room_group_follow_smoke.py"), "--card", str(args.save)],
+                  240, note="a moving room group's captured triangles follow its record through a full travel (what the "
+                            "shadow maps and the probe field draw it with)"),
             Suite("two_model_enemy_smoke", [PY, str(TESTS / "two_model_enemy_smoke.py"), "--card", str(args.save)],
                   300, note="a Ghost (two-model enemy, zone 13 room 4) through _zoneContext.zndEnemies; leaving a "
                             "room frees its spawn table (game heap steady); the LP64 import aliases"),
@@ -875,6 +886,8 @@ def suites(args, mode="egl"):
         Suite("menu_open_scale_smoke", [PY, str(TESTS / "menu_open_scale_smoke.py")], 900,
               note="16:9 (1760x1216, the dev64 split build): the menu's emblem keeps its size through the open of a screen "
                    "(plain / original fade, classic claims; 4:3 control)"),
+        Suite("camera_moving_groups_smoke", [PY, str(TESTS / "camera_moving_groups_smoke.py")], 300,
+              note="the room's moving groups do not stop the camera's arms: zone 24 room 2's risen lift left no ghost that pulls the eye view in"),
         Suite("camera_stick_close_smoke", [PY, str(TESTS / "camera_stick_close_smoke.py")], 600,
               note="the follow camera does not pull out and ease back when COMMAND closes (Cross on the virtual gamepad) with the right stick's zoom away from 1"),
         Suite("camera_stick_action_smoke", [PY, str(TESTS / "camera_stick_action_smoke.py")], 2100,
@@ -2036,7 +2049,7 @@ def stale_binaries(selected):
 # while snapshot_equivalence makes the save states, so it runs first beside
 # a suite that does not.
 CHECKPOINT_SUITES = {
-    "render_ids_parity_smoke", "item_frame_settings_smoke",
+    "render_ids_parity_smoke", "item_frame_settings_smoke", "platform_tint_smoke", "room_mover_motion_smoke", "room_group_follow_smoke", "camera_moving_groups_smoke",
     "frame_space_smoke", "hw_calls_smoke", "probe_gi_smoke", "animation_smoke", "editor_cutaway_smoke", "editor_undo_smoke", "editor_selection_smoke", "editor_schema_smoke", "editor_transform_smoke", "barn_doors_smoke", "editor_handles_smoke", "facing_cutaway_smoke",
     "camera_stick_smoke", "camera_stick_menus_smoke", "field_heal_smoke", "editor_snap_smoke", "editor_roomload_smoke", "editor_roomload_auto_smoke", "room_browser_smoke", "room_entry_sound_smoke", "room_load_smoke", "etm_load_fail_smoke", "determinism_smoke", "route_continuation_smoke", "ending_smoke", "stream_smoke",
     "light_actors_smoke", "fixture_lighting_smoke", "sky_smoke", "game_sky_smoke", "sky_native_smoke", "weather_native_smoke", "prims_native_smoke", "effects_world_smoke", "effects_world_attached_smoke", "effects_stage_native_smoke", "effects_particles_native_smoke", "actor_action_smoke", "effects_native_census_smoke", "weather_box_smoke", "bubbles_native_smoke", "glow_stability_smoke", "lighting_presets_smoke",
@@ -2055,6 +2068,7 @@ CHECKPOINT_SUITES = {
     "repl_smoke", "lua_imgui_smoke", "photo_foundation_smoke", "photo_engine_reload_smoke", "photo_mode_smoke", "photo_pose_smoke", "photo_firstmove_smoke", "photo_savepoint_smoke", "photo_pace_smoke", "photo_full_room_smoke", "photo_equipment_smoke", "studio_smoke", "studio_window_smoke", "studio_locate_smoke",
     "cutscene_player_smoke", "cutscene_viewer_smoke", "cutscene_sequencer_smoke", "cutscene_freecam_smoke",
     "text_fade_smoke", "menu_fade_smoke", "ui_text_msdf_smoke", "ui_text_darken_smoke",
+    "renderer_readback_smoke",
 }
 
 
@@ -2066,7 +2080,7 @@ CHECKPOINT_SUITES = {
 HEAVY_SUITES = {
     "rood_studio_smoke", "mesh_race_stress_test", "studio_lights_smoke", "studio_ghost_smoke", "studio_orient_smoke", "material_agent_hints_smoke",
     "glow_stability_smoke", "save_point_glow_smoke", "probe_gi_smoke", "gi_smoke", "gi_repeat_smoke", "gi_lag_smoke", "nrd_smoke", "window_light_shadow_smoke",
-    "rt_camera_smoke", "vk_validation_menu_smoke", "aa_flip_smoke", "studio_smoke", "studio_locate_smoke", "open_in_studio_smoke", "sky_smoke", "game_sky_smoke", "lighting_presets_smoke", "emissive_smoke", "ui_ashley_stability_smoke",
+    "rt_camera_smoke", "renderer_readback_smoke", "vk_validation_menu_smoke", "aa_flip_smoke", "studio_smoke", "studio_locate_smoke", "open_in_studio_smoke", "sky_smoke", "game_sky_smoke", "lighting_presets_smoke", "emissive_smoke", "ui_ashley_stability_smoke",
 }
 
 

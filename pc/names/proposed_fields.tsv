@@ -692,20 +692,6 @@ vs_event_TripleTween	unk1A	reserved1a	short	medium	VS-NativePort:T00477.014	pc/s
 vs_event_TripleTween	unk8	reserved08	short	medium	VS-NativePort:T00477.005	pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c declaration; ledger member name and type class agree
 vs_event_WeatherTween	unk0	reserved00	char	medium	VS-NativePort:T00258.000	pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c declaration; ledger member name and type class agree
 vs_event_WeatherTween	unk1	reserved01	char	medium	VS-NativePort:T00258.001	pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c declaration; ledger member name and type class agree
-vs_field_MpdQuadColorView	unk0	positions	char[12]	medium	VS-NativePort:T00458.000	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
-vs_field_MpdQuadColorView	unk12	blue2	char	medium	VS-NativePort:T00458.007	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
-vs_field_MpdQuadColorView	unk13	u3	char	medium	VS-NativePort:T00458.008	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
-vs_field_MpdQuadColorView	unk16	middle	char[14]	medium	VS-NativePort:T00458.011	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
-vs_field_MpdQuadColorView	unk26	blue4	char	medium	VS-NativePort:T00458.014	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
-vs_field_MpdQuadColorView	unk27	v4	char	medium	VS-NativePort:T00458.015	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
-vs_field_MpdQuadColorView	unkE	blue1	char	medium	VS-NativePort:T00458.003	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
-vs_field_MpdQuadColorView	unkF	-	char	unknown	VS-NativePort:T00458.004	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; unresolved ledger candidate type
-vs_field_MpdTriangleColorView	unk0	positions	char[12]	medium	VS-NativePort:T00457.000	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
-vs_field_MpdTriangleColorView	unk12	blue2	char	medium	VS-NativePort:T00457.007	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
-vs_field_MpdTriangleColorView	unk13	u3	char	medium	VS-NativePort:T00457.008	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
-vs_field_MpdTriangleColorView	unk16	remainder	char[10]	medium	VS-NativePort:T00457.011	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
-vs_field_MpdTriangleColorView	unkE	blue1	char	medium	VS-NativePort:T00457.003	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
-vs_field_MpdTriangleColorView	unkF	-	char	unknown	VS-NativePort:T00457.004	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; unresolved ledger candidate type
 vs_field_RoomEffectCommand	unk0	-	int	unknown	VS-NativePort:T00456.000	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; unresolved ledger candidate reserved00
 vs_field_RoomTint	unk3	reserved03	char	medium	VS-NativePort:T00231.003	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
 vs_field_TextureScrollEffect	unk13	reserved13	char	low	VS-NativePort:T00449.014	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree

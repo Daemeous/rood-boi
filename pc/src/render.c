@@ -87,6 +87,7 @@ typedef struct {
     float (*rest)[3]; /* per bone: its place in the bind pose (render_mesh_rest; NULL: none) */
     int rest_bones;
     int retiring; /* a destroyed mesh whose parts the renderer thread has yet to free: the slot is not reused until then */
+    uint32_t contents; /* bumped with each new vertex range (render_mesh_update, mesh_rebuild): the path tracer's kept movers compare it */
 } mesh_slot;
 /* The slots live in pages that never move: the renderer thread looks a handle up while the game thread creates meshes, and a growing
  * array (realloc) moved under it. A page is published before the count that covers it. */
@@ -425,6 +426,7 @@ int render_mesh_update(render_mesh mesh, const render_polygon* polygons, int cou
         /* new polygons and a new vertex range, the old ones freed once the frames posted before this have run */
         mesh_retire(&(mesh_retired) { .part = { __atomic_exchange_n(&slot->cpu, fresh, __ATOMIC_ACQ_REL) }, .vbo = slot->vbo });
         __atomic_store_n(&slot->vbo, vbo, __ATOMIC_RELEASE);
+        __atomic_add_fetch(&slot->contents, 1, __ATOMIC_RELEASE);
         ++mesh_updates;
         return 1;
     }
@@ -472,6 +474,7 @@ static int mesh_rebuild(mesh_slot* slot)
             return 0;
         mesh_retire(&(mesh_retired) { .vbo = slot->vbo });
         __atomic_store_n(&slot->vbo, vbo, __ATOMIC_RELEASE);
+        __atomic_add_fetch(&slot->contents, 1, __ATOMIC_RELEASE);
         return 1;
     }
 #endif
@@ -653,6 +656,7 @@ typedef struct {
     float blend_offset, blend_scale; /* render_instance's (scale 1 when 0) */
     float cut, cut_previous; /* render_instance's dithered share left out (see-through walls: the region's share) */
     int see_faces, blend_effect;
+    int rigid_mover, rigid_moving; /* render_instance's */
     int wave; /* render_instance.wave: its index in the list's waves, -1 none */
     float rim[4], rim_offset[4]; /* render_instance's rim light */
 } list_instance;
@@ -1495,6 +1499,8 @@ static void list_add_instance(draw_list* list, const render_instance* instance, 
     in->cut_previous = instance->cut_previous;
     in->see_faces = instance->see_faces;
     in->blend_effect = instance->blend_effect;
+    in->rigid_mover = instance->rigid_mover;
+    in->rigid_moving = instance->rigid_moving;
     memcpy(in->rim, instance->rim, sizeof in->rim);
     memcpy(in->rim_offset, instance->rim_offset, sizeof in->rim_offset);
     in->blend_scale = instance->blend_scale > 0 ? instance->blend_scale : 1.0f;

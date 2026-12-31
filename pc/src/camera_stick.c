@@ -990,11 +990,18 @@ void pc_camera_stick_first_person(int* yaw, int* pitch)
 
 /* Room triangles the camera may not pass beyond: drawn under this frame's
  * facing mask (the cutaway walls are not drawn, so passing them shows
- * nothing wrong), not disabled (0x1100) and not the alternate set. */
+ * nothing wrong), not disabled (0x1100) and not the alternate set.
+ *
+ * None of the room's moving groups (a lift, a door, a script's object: scene_triangle.moving) stops any of the camera's
+ * arms (the follow camera's, the framing's, the eye view's). Their captured triangles stay where the room was captured: a
+ * lift that rose left its ghost under Ashley (zone 24 room 2: the eye view pulled in by up to 122 units in a frame, to
+ * nothing). Taken where they are, they never reached the follow camera's arm (zoomed all the way out) or the eye view's
+ * in the 29 rooms with platforms, turning a full turn; and one that did would push the camera in with a jump as it
+ * passed. camera_moving_groups_smoke. */
 static int solid(const scene_triangle* t, unsigned facing)
 {
     unsigned flags = t->flags;
-    if (flags & 0x9100)
+    if ((flags & 0x9100) || t->moving)
         return 0;
     return (facing >> 16) || !((flags ^ 255) & facing & 255);
 }
@@ -1272,7 +1279,7 @@ static float free_arm_hit(const float origin[3], const float direction[3], float
     float best = -1;
     for (int i = 0; t && i < count; i++) {
         unsigned g = t[i].group;
-        if ((t[i].flags & 0x9100) || (int)g >= groups || !drawn[g])
+        if ((t[i].flags & 0x9100) || t[i].moving || (int)g >= groups || !drawn[g]) /* (moving groups: solid) */
             continue;
         if (!(facing >> 16) && ((t[i].flags ^ 255) & facing & 255)) /* the mask cuts it */
             continue;
@@ -1285,15 +1292,15 @@ static float free_arm_hit(const float origin[3], const float direction[3], float
 }
 
 /* ---- camera collision (the eye view) ---- */
-/* Camera collision: the nearest enabled room triangle (any group: cut walls too) along origin + t * direction, t in
- * (from, to]; -1 when none. */
+/* Camera collision: the nearest enabled room triangle (any group: cut walls too; not the moving groups, as solid) along
+ * origin + t * direction, t in (from, to]; -1 when none. */
 static float room_hit(const float origin[3], const float direction[3], float from, float to)
 {
     int count = 0;
     const scene_triangle* t = pc_scene_triangle_data ? pc_scene_triangle_data(&count) : NULL;
     float best = -1;
     for (int i = 0; t && i < count; i++) {
-        if (t[i].flags & 0x9100) /* disabled, the void's shells, the alternate set */
+        if ((t[i].flags & 0x9100) || t[i].moving) /* disabled, the void's shells, the alternate set; moving groups */
             continue;
         float hit = pc_camera_stick_ray_triangle(origin, direction, t[i].vertex[0].position, t[i].vertex[1].position,
             t[i].vertex[2].position, from, best > 0 ? best : to);

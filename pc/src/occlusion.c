@@ -101,19 +101,44 @@ typedef struct {
     float a[3], e1[3], e2[3], lo[3], hi[3];
     uint16_t group;
     uint32_t flags;
-    uint8_t opaque;
+    uint8_t opaque, moving;
 } ray_triangle;
 static ray_triangle* tris;
 static int tri_count, tri_capacity, tri_serial = -1;
 static unsigned char drawn[4096];
 static int drawn_count;
 
+static void place_triangle(ray_triangle* c, const float* a, const float* b, const float* d)
+{
+    for (int k = 0; k < 3; k++) {
+        c->a[k] = a[k], c->e1[k] = b[k] - a[k], c->e2[k] = d[k] - a[k];
+        c->lo[k] = fminf(a[k], fminf(b[k], d[k]));
+        c->hi[k] = fmaxf(a[k], fmaxf(b[k], d[k]));
+    }
+}
+
+static void place_moving(const scene_triangle* t)
+{
+    for (int i = 0; t && i < tri_count; i++)
+        if (tris[i].moving) {
+            float w[3][3];
+            for (int k = 0; k < 3; k++)
+                pc_scene_moved_point(t[i].group, t[i].vertex[k].position, w[k]);
+            place_triangle(&tris[i], w[0], w[1], w[2]);
+        }
+}
+
+/* The room's triangles for the rays: copied once per capture; those of a group the room's data moves
+ * (scene_triangle.moving) placed where the group is now at every call (pc_scene_moved_point), so a lift that rose
+ * leaves no ghost in the way. */
 static void cache_triangles(void)
 {
     int count = 0;
     const scene_triangle* t = pc_scene_triangle_data(&count);
-    if (pc_scene_serial() == tri_serial && count == tri_count)
+    if (pc_scene_serial() == tri_serial && count == tri_count) {
+        place_moving(t);
         return;
+    }
     tri_serial = pc_scene_serial();
     if (count > tri_capacity) {
         ray_triangle* grown = realloc(tris, (size_t)count * sizeof *tris);
@@ -127,16 +152,13 @@ static void cache_triangles(void)
     tri_count = t ? count : 0;
     for (int i = 0; i < tri_count; i++) {
         ray_triangle* c = &tris[i];
-        const float *a = t[i].vertex[0].position, *b = t[i].vertex[1].position, *d = t[i].vertex[2].position;
-        for (int k = 0; k < 3; k++) {
-            c->a[k] = a[k], c->e1[k] = b[k] - a[k], c->e2[k] = d[k] - a[k];
-            c->lo[k] = fminf(a[k], fminf(b[k], d[k]));
-            c->hi[k] = fmaxf(a[k], fmaxf(b[k], d[k]));
-        }
+        place_triangle(c, t[i].vertex[0].position, t[i].vertex[1].position, t[i].vertex[2].position);
+        c->moving = t[i].moving;
         c->group = t[i].group;
         c->flags = t[i].flags;
         c->opaque = !(t[i].code & 2);
     }
+    place_moving(t);
 }
 
 /* How many of the rays from `eye` to `ends` are blocked before the last

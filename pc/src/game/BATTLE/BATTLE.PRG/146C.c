@@ -627,7 +627,6 @@ void vs_battle_queueWorldLockedLabel(void*);
 void vs_battle_queueActorValueLabel(int arg0, int arg1, int arg2, int arg3);
 int vs_battle_renderBattleAbilityTimingResult(int);
 void vs_battle_queueActorStatusLabels(int, int, int, int);
-void vs_field_swapRoomGeometryRedGreen(int);
 void vs_battle_setActorMarker(int, int);
 void vs_battle_queueEquipmentStatChangeLabel(int, int, int);
 void vs_battle_showAbilityTimingCue(int);

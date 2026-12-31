@@ -11523,6 +11523,15 @@ int pc_hw_present_lists_now(uint32_t* lists, int max, float* t)
     }
     return n;
 }
+/* The room list of the frame being presented (0: none): its moving groups are the path tracer's rigid movers (vk_rt.inc). */
+uint32_t pc_hw_present_room_list_now(void)
+{ PC_HW_METER(present_lists);
+    if (photo_studio_lists[0])
+        return 0;
+    int replayed;
+    uint32_t room = 0;
+    return shown_recording(&replayed, &room) ? room : 0;
+}
 /* Every native list of the frame being presented (room, other room blocks,
  * objects; not effects): the editor's texture picking (emissive_editor.cpp). */
 int pc_hw_present_all_lists_now(uint32_t* lists, int max)

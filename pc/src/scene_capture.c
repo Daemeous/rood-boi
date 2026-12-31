@@ -39,6 +39,10 @@ typedef struct {
 /* dev_state.c: the loaded room and its geometry block */
 extern int pc_room_loaded(void) __attribute__((weak));
 extern const unsigned char* pc_room_geometry(unsigned* length) __attribute__((weak));
+/* dev_state.c: the moving platforms' frozen tint (red and green swapped) of the block at a byte offset, and a signature of it */
+extern int pc_room_block_tinted(unsigned offset) __attribute__((weak));
+extern unsigned pc_room_tint_signature(void) __attribute__((weak));
+extern int pc_room_group_moves(unsigned index) __attribute__((weak)); /* dev_state.c: a group the room's data moves */
 #define ROOM_GROUPS_MAX 4096
 
 static scene_triangle* triangles;
@@ -162,6 +166,83 @@ const unsigned* pc_room_group_geometry(
     return geometry;
 }
 
+/* Each group's place when it was captured (world = rotation * local + position), for the groups the room's data moves:
+ * where they are now against it (pc_scene_group_motion). */
+static float captured_rotation[ROOM_GROUPS_MAX][3][3], captured_position[ROOM_GROUPS_MAX][3];
+static uint8_t captured_moving[ROOM_GROUPS_MAX], captured_tinted[ROOM_GROUPS_MAX];
+static unsigned captured_tint; /* pc_room_tint_signature as the triangles' colours have it */
+static unsigned captured_groups;
+static void group_place(const unsigned char* group, float rotation[3][3], float position[3])
+{
+    const int* at = (const int*)(group + 4);
+    const int* angles = (const int*)(group + 0x10);
+    pc_svector turn = { (short)angles[0], (short)angles[1], (short)angles[2], 0 };
+    pc_matrix m;
+    rotation_yxz(&turn, &m);
+    for (int r = 0; r < 3; r++) {
+        for (int c = 0; c < 3; c++)
+            rotation[r][c] = m.m[r][c] / 4096.0f;
+        position[r] = (float)at[r];
+    }
+}
+int pc_scene_group_motion(unsigned group, float rotation[3][3], float translation[3])
+{
+    for (int r = 0; r < 3; r++) {
+        for (int c = 0; c < 3; c++)
+            rotation[r][c] = r == c;
+        translation[r] = 0;
+    }
+    const unsigned char* live = pc_scene_room_data();
+    if (!live || group >= captured_groups || !captured_moving[group])
+        return 0;
+    float now[3][3], position[3];
+    group_place(live + 4 + group * 0x40, now, position);
+    /* now * captured^-1 (a rotation's inverse is its transpose) */
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 3; c++)
+            rotation[r][c] = now[r][0] * captured_rotation[group][c][0] + now[r][1] * captured_rotation[group][c][1]
+                           + now[r][2] * captured_rotation[group][c][2];
+    for (int r = 0; r < 3; r++)
+        translation[r] = position[r] - (rotation[r][0] * captured_position[group][0] + rotation[r][1] * captured_position[group][1]
+                                        + rotation[r][2] * captured_position[group][2]);
+    return 1;
+}
+int pc_scene_motions(uint16_t groups[], float motion[][12], int max, unsigned* signature)
+{
+    unsigned sig = 2166136261u ^ (unsigned)scene_serial;
+    int n = 0;
+    for (unsigned g = 0; g < captured_groups && n < max; g++) {
+        float r[3][3], t[3];
+        if (!captured_moving[g] || !pc_scene_group_motion(g, r, t))
+            continue;
+        groups[n] = (uint16_t)g;
+        for (int k = 0; k < 3; k++) {
+            motion[n][k * 4] = r[k][0], motion[n][k * 4 + 1] = r[k][1], motion[n][k * 4 + 2] = r[k][2];
+            motion[n][k * 4 + 3] = t[k];
+        }
+        sig = (sig ^ g) * 16777619u;
+        for (int k = 0; k < 12; k++) {
+            unsigned bits;
+            memcpy(&bits, &motion[n][k], sizeof bits);
+            sig = (sig ^ bits) * 16777619u;
+        }
+        n++;
+    }
+    *signature = sig;
+    return n;
+}
+void pc_scene_moved_point(unsigned group, const float in[3], float out[3])
+{
+    float r[3][3], t[3];
+    if (!pc_scene_group_motion(group, r, t)) {
+        memcpy(out, in, 3 * sizeof *out);
+        return;
+    }
+    float p[3] = { in[0], in[1], in[2] };
+    for (int k = 0; k < 3; k++)
+        out[k] = r[k][0] * p[0] + r[k][1] * p[1] + r[k][2] * p[2] + t[k];
+}
+
 /* Called by vs_render_drawRoomGeometry with the room geometry block before it is drawn. */
 void pc_scene_room(const void* data)
 {
@@ -169,13 +250,38 @@ void pc_scene_room(const void* data)
     unsigned length = 0;
     if (!data || live_block(&length) != bytes)
         return; /* not the game's loaded room block */
-    unsigned count = *(const unsigned*)bytes, sig;
-    sig = signature(bytes);
-    if (data == captured_data && sig == captured_signature && length == captured_length)
+    unsigned count = *(const unsigned*)bytes, sig = signature(bytes);
+    if (data == captured_data && sig == captured_signature && length == captured_length) {
+        /* A moving platform's frozen tint (red and green swapped) is a change of its triangles' colours alone: no new
+         * capture (its serial stays, so nothing built from the capture is rebuilt for a blink). */
+        unsigned tint = pc_room_tint_signature ? pc_room_tint_signature() : 0;
+        if (tint == captured_tint)
+            return;
+        captured_tint = tint;
+        for (unsigned g = 0; g < captured_groups; ++g) {
+            unsigned tris, quads;
+            const unsigned* geometry = captured_moving[g] ? pc_room_group_geometry(bytes, length, g, &tris, &quads) : NULL;
+            int tinted = geometry && pc_room_block_tinted && pc_room_block_tinted((unsigned)((const unsigned char*)geometry - bytes));
+            if (!geometry || tinted == captured_tinted[g])
+                continue;
+            captured_tinted[g] = (uint8_t)tinted;
+            for (int i = 0; i < triangle_count; ++i)
+                if (triangles[i].group == g)
+                    for (int j = 0; j < 3; ++j) {
+                        uint8_t red = triangles[i].vertex[j].rgb[0];
+                        triangles[i].vertex[j].rgb[0] = triangles[i].vertex[j].rgb[1];
+                        triangles[i].vertex[j].rgb[1] = red;
+                    }
+        }
         return;
+    }
+    captured_tint = pc_room_tint_signature ? pc_room_tint_signature() : 0;
     captured_data = data;
     captured_signature = sig;
     captured_length = length;
+    captured_groups = count < ROOM_GROUPS_MAX ? count : ROOM_GROUPS_MAX;
+    memset(captured_moving, 0, sizeof captured_moving);
+    memset(captured_tinted, 0, sizeof captured_tinted);
     triangle_count = 0;
     ++scene_serial;
     int bad = 0;
@@ -197,6 +303,13 @@ void pc_scene_room(const void* data)
             continue;
         }
         const unsigned* poly = geometry + 2;
+        int tinted = pc_room_block_tinted && pc_room_block_tinted((unsigned)((const unsigned char*)geometry - bytes));
+        int moving = pc_room_group_moves && pc_room_group_moves(g);
+        if (g < ROOM_GROUPS_MAX) {
+            captured_moving[g] = (uint8_t)moving;
+            captured_tinted[g] = (uint8_t)tinted;
+            group_place(group, captured_rotation[g], captured_position[g]);
+        }
         for (unsigned i = 0; i < tris + quads; ++i) {
             int quad = i >= tris, local[4][3];
             decode(poly, shift, local, quad);
@@ -211,8 +324,8 @@ void pc_scene_room(const void* data)
                                            + world.m[r][2] * (float)local[j][2])
                                            / 4096.0f
                                      + (float)position[r];
-                v[j].rgb[0] = colors[j] & 0xff;
-                v[j].rgb[1] = (colors[j] >> 8) & 0xff;
+                v[j].rgb[tinted] = colors[j] & 0xff;
+                v[j].rgb[!tinted] = (colors[j] >> 8) & 0xff;
                 v[j].rgb[2] = (colors[j] >> 16) & 0xff;
                 v[j].u = uv[j] & 0xff;
                 v[j].v = (uv[j] >> 8) & 0xff;
@@ -224,6 +337,7 @@ void pc_scene_room(const void* data)
             t.flags = flags;
             t.code = (uint8_t)(poly[3] >> 24);
             t.quad = quad ? 1 : 0;
+            t.moving = (uint8_t)moving;
             t.polygon = (uint32_t)((const unsigned char*)poly - bytes);
             t.vertex[0] = v[0], t.vertex[1] = v[1], t.vertex[2] = v[2];
             add_triangle(&t);

@@ -149,6 +149,11 @@ typedef struct {
     float low_haze, baked_scale, traced_haze, photo_aspect;
     /* scene_capture.c's serials and the animated triangles' indices (the room's UV effects) */
     int scene_serial, scene_uv_serial, animated_count, animated_capacity;
+    /* the room's moving groups where they are this frame (scene_capture.c pc_scene_motions) */
+    int scene_motion_count;
+    unsigned scene_motion_signature;
+    uint16_t scene_motion_group[PC_SCENE_MOTIONS_MAX];
+    float scene_motion[PC_SCENE_MOTIONS_MAX][12];
     int* animated;
     /* every light of the list whatever the projection (the Vulkan trace's), and the full count */
     /* the last gather's keys and importance (lights.cpp pc_lights_output): the renderer's shadow pick reads them */
@@ -218,6 +223,8 @@ int pc_ph_scene_projection(float* h, float* ofx, float* ofy);
 int pc_ph_scene_serial(void);
 int pc_ph_scene_uv_serial(void);
 const int* pc_ph_scene_animated(int* count);
+/* The room's moving groups' motions (pc_scene_motions) as the present in progress has them; *signature changes when one moves. */
+int pc_ph_scene_motions(const uint16_t** groups, const float (**motion)[12], unsigned* signature);
 int pc_ph_lights_list(pc_light_gpu* out, int max);
 /* Shadow maps for the most important casters (the renderer's: its hysteresis state is its own; the inputs are the header's). */
 void pc_ph_lights_shadow_pick(int count, int* wants, int slots);

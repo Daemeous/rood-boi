@@ -36,6 +36,7 @@ int pc_hw_pick(float vram_x, float vram_y, float* sz, float normal[3], float at[
 float pc_hw_native_per_output(void);
 int pc_hw_present_all_lists(uint32_t* lists, int max);
 int pc_hw_present_lists(uint32_t* lists, int max, float* t);
+uint32_t pc_hw_present_room_list(void); /* the presented frame's room list (0: none) */
 /* The shadow casters' world triangles and their surfaces as of the renderer's last table: copies (refreshed when the serial changed), the editors read
  * them without touching the renderer's arrays. */
 const float* pc_hw_casters(int* count, int* serial);

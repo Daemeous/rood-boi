@@ -148,6 +148,8 @@ typedef struct {
     int override_color, override_texture;
     uint32_t color; /* r | g << 8 | b << 16 */
     uint32_t tpage, clut;
+    int rigid; /* a room group the room's data moves (render_instance.rigid_mover): kept while it stands still */
+    uint32_t contents; /* its mesh's vertex range's count (render.c mesh_slot.contents): new contents, skinned again */
 } vk_mover;
 /* The opaque instances of object list `list` at palette blend t (blended
  * instances are translucent: not casters); returns how many were written. */

@@ -244,6 +244,12 @@ typedef struct {
      * at most it are the wall's outside and are never drawn (gameplay_walls_outside_shade). */
     int see_faces;
     int blend_effect; /* pc_blend_effect for native translucent draws (0: global settings) */
+    /* A room group the room's data moves (a platform, a door, a scripted object: pc_room_group_moves): the path tracer
+     * takes it as a rigid moving instance of a room list (vk_rt.inc's movers), not as part of the static room. */
+    int rigid_mover;
+    /* Such a group while it moves (its place changed in the last game frames) or stands away from where the scene capture
+     * has it: its pixels are marked moving (room_native.c group_moving_now); at its captured place it is lit as the room. */
+    int rigid_moving;
     /* With `previous`: the bones are a wave grid's points, which an in-between image evaluates from the two frames' states blended at t (the
      * waves keep their height) in place of blending the palettes. The palettes stay the frames' own points (copied by render_list_add). */
     const render_wave* wave;

@@ -11,6 +11,7 @@
 #include "platform.h"
 #include "vk_shaders_digest.h"
 #include "frame_cost.h" /* ROOD_PERF: fence waits */
+#include "render_thread.h" /* read-backs run on the renderer thread */
 
 #define VK_DEFINE(name) PFN_##name name;
 VK_GLOBAL_FUNCTIONS(VK_DEFINE)
@@ -2467,9 +2468,31 @@ void vk_descriptors_push(vk_descriptors* d, VkPipelineBindPoint point, VkPipelin
 
 /* ---- readback ---- */
 
+typedef struct {
+    const vk_image* image;
+    VkImageAspectFlags aspect;
+    int x, y, w, h;
+    void* out;
+    size_t texel_bytes;
+    int result;
+} read_image_args;
+static void read_image_call(void* p)
+{
+    read_image_args* a = p;
+    a->result = vk_read_image(a->image, a->aspect, a->x, a->y, a->w, a->h, a->out, a->texel_bytes);
+}
+/* A read-back records into the frame's command buffer and submits it, which only the renderer may do: asked from another thread
+ * while the renderer thread runs (the RPC readers on the game thread: gi_dump, gi_probe, probe_dump, particles), it runs there,
+ * after everything posted before it. Recorded from the game thread, it went into the buffer the renderer was recording or had
+ * just submitted (a SIGSEGV in the driver: rt_camera_smoke's gi_dump under load). */
 int vk_read_image(const vk_image* image, VkImageAspectFlags aspect, int x, int y, int w, int h, void* out,
     size_t texel_bytes)
 {
+    if (pc_rt_active() && !pc_rt_on_thread()) {
+        read_image_args a = { image, aspect, x, y, w, h, out, texel_bytes, 0 };
+        pc_rt_call(read_image_call, &a);
+        return a.result;
+    }
     if (!image->image || w <= 0 || h <= 0)
         return 0;
     vk_buffer staging;

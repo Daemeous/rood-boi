@@ -38,7 +38,7 @@ bool previous_of(vec3 p, out vec3 was) {
     d /= max(dist, 1e-3);
     float slack = 12.0 + dist * 0.01;
     rayQueryEXT q;
-    rayQueryInitializeEXT(q, tlas, gl_RayFlagsNoneEXT, 2u, eye, max(dist - slack, 0.0), d, dist + slack);
+    rayQueryInitializeEXT(q, tlas, gl_RayFlagsNoneEXT, 6u, eye, max(dist - slack, 0.0), d, dist + slack);
     while (rayQueryProceedEXT(q))
         if (rayQueryGetIntersectionTypeEXT(q, false) == gl_RayQueryCandidateIntersectionTriangleEXT)
             rayQueryConfirmIntersectionEXT(q);

@@ -224,7 +224,10 @@
  *                                area (0, 0, w, h); the game's next frame resets
  *                                the area
  *   scene                        captured room: triangle count, bounds, camera
- *                                (the camera the presented picture was drawn with)
+ *                                (the camera the presented picture was drawn with);
+ *                                moving: the room's moving groups (at most 32):
+ *                                group, the centre of its captured triangles where
+ *                                captured and where the group is now
  *   gi_dump {path, count, light} Vulkan: the last GI update's world position,
  *                                normal and shadow visibility per GI pixel
  *                                (vk_rt.inc pc_vk_gi_dump; header: eye,
@@ -232,6 +235,8 @@
  *                                to path-000.bin, path-001.bin, ...;
  *                                light: the indirect light instead (raw,
  *                                displayed, NRD history; pc_vk_gi_dump_light)
+ *                                motion: the surface motion instead (position
+ *                                and previous position; pc_vk_gi_dump_motion)
  *   probe_gi {dump}              probe GI (gi_method probes, probe_gi.inc):
  *                                grid, probe count, active probes, backend
  *                                (1 Vulkan ray queries, 2 Vulkan compute BVH,
@@ -408,6 +413,10 @@
  *                                search's again), "save" (the corrections file); "search"
  *                                {at: [x, y, z]}: the wick search at that position ({wick}
  *                                or {wick: null})
+ *   room_effect {start}          starts the current room's effect `start` as
+ *                                the game does (vs_field_startRoomEffect: a
+ *                                texture effect below 64, a section D script
+ *                                from 64); returns ok (0: no such effect)
  *   room_groups {hide, show, show_all}  the current room's groups (flags,
  *                                polygons, black shell, hidden, cutaway,
  *                                drawn in the latest frame) and the facing
@@ -578,6 +587,7 @@
 #include "state_diff.h"
 #include <limits.h>
 #include "room_effects.h"
+#include "scene_capture.h" /* scene: the moving groups */
 #include "render.h"
 #include "renderer_rq.h"
 #include "room_editor.h"
@@ -734,6 +744,8 @@ extern float pc_lights_baked __attribute__((weak));
 extern int pc_scene_serial(void) __attribute__((weak));
 extern int pc_scene_dump(const char*) __attribute__((weak));
 extern void pc_scene_bounds(float*, float*) __attribute__((weak));
+extern int pc_scene_motions(uint16_t*, float (*)[12], int, unsigned*) __attribute__((weak));
+extern const scene_triangle* pc_scene_triangle_data(int*) __attribute__((weak));
 extern int pc_scene_camera_get(float (*)[3], float*, float*, float*, float*) __attribute__((weak));
 extern void pc_rpc_state(char* out, unsigned size) __attribute__((weak)); /* dev_state.c */
 extern void pc_rpc_battle_state(char* out, unsigned size) __attribute__((weak)); /* dev_state.c */
@@ -1755,7 +1767,7 @@ static const struct rpc_method {
     CUT("occlusion"), CUT("options"), CUT("particles"), CUT("pause"), CUT("perf"), CUT("photo"), CUT("post"),
     CUT("prefabs"), CUT("present_dump"), CUT("present_dump_scene"), CUT("present_stats"), CUT("prims"), CUT("probe_gi"),
     CUT("quit"), CUT("record"), CUT("redraw"), CUT("release"), CUT("reload"), CUT("render_stats"),
-    CUT("render_thread"), CUT("replay"), CUT("resident"), CUT("restart"), CUT("room_goto"), CUT("room_groups"), CUT("rooms"),
+    CUT("render_thread"), CUT("replay"), CUT("resident"), CUT("restart"), CUT("room_effect"), CUT("room_goto"), CUT("room_groups"), CUT("rooms"),
     CUT("room_settings"), CUT("rumble"), CUT("save_picture_view"), CUT("save_safe"), CUT("scene"), CUT("scene_dump"), CUT("screenshot"),
     CUT("see_player"), CUT("settings"), CUT("sfx"), CUT("shaders"), CUT("skip_charging"), CUT("sky"), CUT("snapshot"),
     CUT("spawn_enemy"), CUT("spu"), CUT("spu_banks"), CUT("spu_sample_dump"), CUT("state"), CUT("state_flag"), CUT("status"),
@@ -5151,6 +5163,20 @@ static void handle_method(int peer, const char* request)
             return;
         }
         reply(peer, id, out);
+    } else if (!strcmp(method, "room_effect")) {
+        extern int vs_field_startRoomEffect(int) __attribute__((weak));
+        long long n = -1;
+        if (!params || !number_value(member(params, "start"), &n) || n < 0 || n >= 96) {
+            fail(peer, id, -32602, "start: an effect index (0-95)");
+            return;
+        }
+        if (!vs_field_startRoomEffect) {
+            fail(peer, id, -32000, "needs the field");
+            return;
+        }
+        char result[32];
+        snprintf(result, sizeof result, "{\"ok\":%d}", vs_field_startRoomEffect((int)n));
+        reply(peer, id, result);
     } else if (!strcmp(method, "room_groups")) {
         extern int pc_room_editor_groups(pc_room_group_info*, int) __attribute__((weak));
         extern void pc_room_editor_set_hidden(int, int) __attribute__((weak));
@@ -5592,7 +5618,7 @@ static void handle_method(int peer, const char* request)
         /* Vulkan: the last GI update's world positions and shadow
          * visibility per GI pixel (vk_rt.inc pc_vk_gi_dump). */
         extern int pc_vk_gi_dump(const char* path) __attribute__((weak));
-        extern void pc_vk_gi_dump_burst(const char* path, int count) __attribute__((weak));
+        extern void pc_vk_gi_dump_burst(const char* path, int count, int motion) __attribute__((weak));
         char path[400];
         snprintf(path, sizeof path, "%s", pc_out_path("gi-dump.bin"));
         if (params)
@@ -5604,13 +5630,22 @@ static void handle_method(int peer, const char* request)
         int light = 0;
         if (params)
             bool_value(member(params, "light"), &light);
-        if (light) {
+        extern int pc_vk_gi_dump_motion(const char* path) __attribute__((weak));
+        int motion = 0;
+        if (params)
+            bool_value(member(params, "motion"), &motion);
+        if (motion && count <= 0) {
+            if (!pc_vk_gi_dump_motion || pc_vk_gi_dump_motion(path)) {
+                fail(peer, id, -32000, "no GI result (needs Vulkan ray tracing)");
+                return;
+            }
+        } else if (light) {
             if (!pc_vk_gi_dump_light || pc_vk_gi_dump_light(path)) {
                 fail(peer, id, -32000, "no GI result (needs Vulkan ray tracing)");
                 return;
             }
         } else if (count > 0 && pc_vk_gi_dump_burst)
-            pc_vk_gi_dump_burst(path, (int)count);
+            pc_vk_gi_dump_burst(path, (int)count, motion);
         else if (!pc_vk_gi_dump || pc_vk_gi_dump(path)) {
             fail(peer, id, -32000, "no GI result (needs Vulkan ray tracing)");
             return;
@@ -5688,6 +5723,31 @@ static void handle_method(int peer, const char* request)
             pc_scene_serial(), pc_scene_triangles(), lo[0], lo[1], lo[2], hi[0], hi[1], hi[2],
             camera ? "" : "null,\"_\":", rot[0][0], rot[0][1], rot[0][2], rot[1][0], rot[1][1],
             rot[1][2], rot[2][0], rot[2][1], rot[2][2], t[0], t[1], t[2], h, ox, oy);
+        enum { MOVING_MAX = 32 };
+        uint16_t groups[MOVING_MAX];
+        float motion[MOVING_MAX][12];
+        unsigned signature;
+        int moving = pc_scene_motions(groups, motion, MOVING_MAX, &signature), count = 0;
+        const scene_triangle* tris = pc_scene_triangle_data(&count);
+        size_t at = strlen(result) - 1; /* (before the closing brace) */
+        at += (size_t)snprintf(result + at, sizeof result - at, ",\"moving\":[");
+        for (int g = 0; g < moving && at < sizeof result; g++) {
+            double sum[3] = { 0 };
+            int n = 0;
+            for (int i = 0; i < count; i++)
+                if (tris[i].moving && tris[i].group == groups[g])
+                    for (int j = 0; j < 3; j++, n++)
+                        for (int k = 0; k < 3; k++)
+                            sum[k] += tris[i].vertex[j].position[k];
+            float c[3] = { 0 }, now[3];
+            for (int k = 0; n && k < 3; k++)
+                c[k] = (float)(sum[k] / n);
+            pc_scene_motion_apply(motion[g], c, now); /* (as the renderer's readers do: pc_ph_scene_motions) */
+            at += (size_t)snprintf(result + at, sizeof result - at, "%s{\"group\":%d,\"captured\":[%g,%g,%g],\"now\":[%g,%g,%g]}",
+                g ? "," : "", groups[g], c[0], c[1], c[2], now[0], now[1], now[2]);
+        }
+        if (at + 3 < sizeof result)
+            snprintf(result + at, sizeof result - at, "]}");
         reply(peer, id, result);
     } else if (!strcmp(method, "room_settings")) {
         /* The room's lighting and atmosphere settings (room_settings.cpp): {key: value} overrides

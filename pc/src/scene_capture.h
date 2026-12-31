@@ -15,6 +15,8 @@ typedef struct {
     uint32_t flags; /* group flags: 0x8000 alternate set, low byte camera-facing cutaway mask */
     uint8_t code; /* GPU polygon command (bit 1 semi-transparent, bit 0 raw texture) */
     uint8_t quad; /* 0 a triangle; a quad's halves: 1 (vertex 1-2 is its diagonal), 2 (vertex 0-2) */
+    uint8_t moving; /* its group is one the room's data moves (pc_room_group_moves): captured where it was then; the
+                     * path tracer takes the group from the draw instead (vk_rt.inc's movers) */
     uint32_t polygon; /* the polygon's byte offset in the room data block */
 } scene_triangle;
 
@@ -36,6 +38,22 @@ const void* pc_scene_room_data(void);
 const unsigned* pc_room_group_geometry(
     const void* data, unsigned length, unsigned index, unsigned* tris, unsigned* quads);
 int pc_scene_serial(void);
+/* Where a group the room's data moves (scene_triangle.moving) is now against where it was captured: world_now =
+ * rotation * world_captured + translation, from its record in the loaded room block (the game's side; identity and 0
+ * for any other group). pc_scene_moved_point: a captured point of the group where it is now. */
+int pc_scene_group_motion(unsigned group, float rotation[3][3], float translation[3]);
+void pc_scene_moved_point(unsigned group, const float in[3], float out[3]);
+/* Every moving group's motion (as pc_scene_group_motion, row-major 3x4: rotation | translation), groups ascending, at most
+ * `max`; *signature changes when any of them does (and with the room). Returns how many. */
+enum { PC_SCENE_MOTIONS_MAX = 256 };
+int pc_scene_motions(uint16_t groups[], float motion[][12], int max, unsigned* signature);
+/* A point through one of those motions. */
+static inline void pc_scene_motion_apply(const float m[12], const float in[3], float out[3])
+{
+    float p[3] = { in[0], in[1], in[2] };
+    for (int r = 0; r < 3; r++)
+        out[r] = m[r * 4] * p[0] + m[r * 4 + 1] * p[1] + m[r * 4 + 2] * p[2] + m[r * 4 + 3];
+}
 /* Room texture effects (room_effects.c) animate some triangles' UVs: the
  * triangles' UVs follow the drawn frame (updated once per game frame), the
  * indices of those triangles, and a serial that changes whenever one did

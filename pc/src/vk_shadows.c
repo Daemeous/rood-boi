@@ -26,8 +26,14 @@ static VkPipelineLayout layout;
 static VkPipeline pipeline;
 static vk_buffer room;
 static int room_serial = -1, room_vertices;
+/* The room's moving groups' opaque triangles (scene_triangle.moving): where they were captured and their groups; drawn
+ * each time where they are now (pc_ph_scene_motions), with the characters and props. */
+static float* moving_room;
+static uint16_t* moving_group;
+static int moving_count;
 static float cached[SLOTS][4];
 static int cached_serial[SLOTS], cached_casters[SLOTS];
+static unsigned cached_motion[SLOTS];
 
 static void init(void)
 {
@@ -106,17 +112,30 @@ static int shadow_room(int serial)
     const scene_triangle* triangles = pc_ph_scene_triangle_data(&count);
     if (!triangles || !count)
         return 0;
-    int opaque = 0;
+    int opaque = 0, moving = 0;
     for (int i = 0; i < count; i++)
-        opaque += !(triangles[i].code & 2); /* translucent surfaces do not cast */
+        if (!(triangles[i].code & 2)) { /* translucent surfaces do not cast */
+            opaque += !triangles[i].moving;
+            moving += triangles[i].moving;
+        }
     if (!opaque)
         return 0;
+    free(moving_room), free(moving_group);
+    moving_room = moving ? malloc((size_t)moving * 9 * sizeof *moving_room) : NULL;
+    moving_group = moving ? malloc((size_t)moving * sizeof *moving_group) : NULL;
+    moving_count = 0;
+    for (int i = 0; i < count && moving_room && moving_group; i++)
+        if (!(triangles[i].code & 2) && triangles[i].moving) {
+            for (int j = 0; j < 3; j++)
+                memcpy(moving_room + moving_count * 9 + j * 3, triangles[i].vertex[j].position, 3 * sizeof(float));
+            moving_group[moving_count++] = triangles[i].group;
+        }
     vk_buffer_destroy_later(&room);
     if (!vk_buffer_create(&room, (VkDeviceSize)opaque * 9 * sizeof(float), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, 1))
         return 0;
     float* positions = room.mapped;
     for (int i = 0; i < count; i++) {
-        if (triangles[i].code & 2)
+        if ((triangles[i].code & 2) || triangles[i].moving)
             continue;
         for (int j = 0; j < 3; j++) {
             memcpy(positions, triangles[i].vertex[j].position, 3 * sizeof(float));
@@ -128,21 +147,54 @@ static int shadow_room(int serial)
     return 1;
 }
 
+/* This frame's casters besides the room's still part: the characters' and props' (pc_hw_casters) and the room's moving
+ * groups where they are now. Returns the triangles in *out (an arena slice); *motion: the moving groups' signature. */
+static int casters_now(const float* caster_positions, int casters, vk_slice* out, unsigned* motion)
+{
+    const uint16_t* groups;
+    const float(*moves)[12];
+    int moves_count = pc_ph_scene_motions(&groups, &moves, motion);
+    int total = casters + moving_count;
+    *out = (vk_slice) { 0 };
+    if (!total)
+        return 0;
+    *out = vk_arena((VkDeviceSize)total * 36, 16);
+    if (!out->data)
+        return 0;
+    float* dst = out->data;
+    if (casters)
+        memcpy(dst, caster_positions, (size_t)casters * 36);
+    dst += casters * 9;
+    for (int i = 0, lo = 0; i < moving_count; i++, dst += 9) {
+        int k = lo; /* (triangles in capture order: groups ascending, as the motions are) */
+        while (k < moves_count && groups[k] < moving_group[i])
+            k++;
+        lo = k;
+        for (int j = 0; j < 3; j++) {
+            if (k < moves_count && groups[k] == moving_group[i])
+                pc_scene_motion_apply(moves[k], moving_room + i * 9 + j * 3, dst + j * 3);
+            else
+                memcpy(dst + j * 3, moving_room + i * 9 + j * 3, 3 * sizeof(float));
+        }
+    }
+    return total;
+}
+
 static void render(int slot, const float light[4])
 {
     int serial = pc_ph_scene_serial(), casters, caster_serial;
     const float* caster_positions = pc_hw_casters(&casters, &caster_serial);
-    if (cached_serial[slot] == serial && cached_casters[slot] == caster_serial
+    const uint16_t* groups;
+    const float(*moves)[12];
+    unsigned motion;
+    pc_ph_scene_motions(&groups, &moves, &motion);
+    if (cached_serial[slot] == serial && cached_casters[slot] == caster_serial && cached_motion[slot] == motion
         && !memcmp(cached[slot], light, sizeof cached[slot]))
         return;
     if (!shadow_room(serial))
         return;
-    vk_slice moving = { 0 };
-    if (casters) {
-        moving = vk_arena((VkDeviceSize)casters * 36, 16);
-        if (moving.data)
-            memcpy(moving.data, caster_positions, (size_t)casters * 36);
-    }
+    vk_slice moving;
+    casters = casters_now(caster_positions, casters, &moving, &motion);
     vk_attachments a = { .colors = { atlas.view }, .color_count = 1, .depth = depth.view, .width = ATLAS_W,
         .height = ATLAS_H };
     vk_begin_rendering(&a);
@@ -178,6 +230,7 @@ static void render(int slot, const float light[4])
     memcpy(cached[slot], light, sizeof cached[slot]);
     cached_serial[slot] = serial;
     cached_casters[slot] = caster_serial;
+    cached_motion[slot] = motion;
 }
 
 /* As shadows.c pc_shadows_update: slots for the lights that want shadows
@@ -204,6 +257,7 @@ int pc_vk_shadows_update(int count, const float world[][4], const int* wants, in
 void pc_shadow_sun_matrix(const float dir[3], float out[16], float light[4]); /* shadows.c */
 static float sun_cached[4];
 static int sun_serial = -1, sun_casters = -1;
+static unsigned sun_motion;
 int pc_vk_shadows_sun(const float dir[3], float matrix[16], float light[4], float tile[4])
 {
     if (!ready)
@@ -215,16 +269,16 @@ int pc_vk_shadows_sun(const float dir[3], float matrix[16], float light[4], floa
     int serial = pc_ph_scene_serial(), casters, caster_serial;
     const float* caster_positions = pc_hw_casters(&casters, &caster_serial);
     float key[4] = { dir[0], dir[1], dir[2], light[3] };
-    if (sun_serial == serial && sun_casters == caster_serial && !memcmp(sun_cached, key, sizeof key))
+    const uint16_t* groups;
+    const float(*moves)[12];
+    unsigned motion;
+    pc_ph_scene_motions(&groups, &moves, &motion);
+    if (sun_serial == serial && sun_casters == caster_serial && sun_motion == motion && !memcmp(sun_cached, key, sizeof key))
         return 1;
     if (!shadow_room(serial))
         return 0;
-    vk_slice moving = { 0 };
-    if (casters) {
-        moving = vk_arena((VkDeviceSize)casters * 36, 16);
-        if (moving.data)
-            memcpy(moving.data, caster_positions, (size_t)casters * 36);
-    }
+    vk_slice moving;
+    casters = casters_now(caster_positions, casters, &moving, &motion);
     vk_attachments a = { .colors = { atlas.view }, .color_count = 1, .depth = depth.view, .width = ATLAS_W,
         .height = ATLAS_H };
     vk_begin_rendering(&a);
@@ -258,6 +312,7 @@ int pc_vk_shadows_sun(const float dir[3], float matrix[16], float light[4], floa
     memcpy(sun_cached, key, sizeof key);
     sun_serial = serial;
     sun_casters = caster_serial;
+    sun_motion = motion;
     return 1;
 }
 /* How many lights get shadow maps (the most important: light_list.h). */

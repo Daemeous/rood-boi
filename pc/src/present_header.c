@@ -341,6 +341,7 @@ int pc_present_header_fill(void)
     h->baked_scale = pc_lighting_baked_scale(h->lights_baked, h->light_count);
     h->traced_haze = pc_lighting_traced_haze_density();
     h->scene_serial = pc_scene_serial(), h->scene_uv_serial = pc_scene_uv_serial();
+    h->scene_motion_count = pc_scene_motions(h->scene_motion_group, h->scene_motion, PC_SCENE_MOTIONS_MAX, &h->scene_motion_signature);
     const int* animated = pc_scene_animated(&h->animated_count);
     if (h->animated_count > h->animated_capacity) {
         int* copy = realloc(h->animated, (size_t)h->animated_count * sizeof *copy);
@@ -593,6 +594,19 @@ int pc_ph_scene_projection(float* h, float* ofx, float* ofy)
     if (!pc_present_header_now.projection_ok)
         return 0;
     return pc_ph_scene_camera_get(r, t, h, ofx, ofy);
+}
+int pc_ph_scene_motions(const uint16_t** groups, const float (**motion)[12], unsigned* signature)
+{
+    if (pc_present_inside) {
+        const pc_present_header* p = &pc_present_header_now;
+        *groups = p->scene_motion_group, *motion = (const float(*)[12])p->scene_motion, *signature = p->scene_motion_signature;
+        return p->scene_motion_count;
+    }
+    static uint16_t live_groups[PC_SCENE_MOTIONS_MAX];
+    static float live[PC_SCENE_MOTIONS_MAX][12];
+    int n = pc_scene_motions(live_groups, live, PC_SCENE_MOTIONS_MAX, signature);
+    *groups = live_groups, *motion = (const float(*)[12])live;
+    return n;
 }
 int pc_ph_scene_serial(void) { return pc_present_inside ? pc_present_header_now.scene_serial : pc_scene_serial(); }
 int pc_ph_scene_uv_serial(void) { return pc_present_inside ? pc_present_header_now.scene_uv_serial : pc_scene_uv_serial(); }

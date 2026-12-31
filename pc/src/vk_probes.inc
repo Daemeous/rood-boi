@@ -28,6 +28,7 @@ static struct {
     VkAccelerationStructureKHR tlas;
     vk_buffer tlas_buffer;
     VkDeviceAddress tlas_room, tlas_cutout;
+    int tlas_movers; /* rigid movers (the room's moving groups) in it: rebuilt each update while there are any */
     /* Compute: the room's BVH (nodes; triangles in leaf order). */
     vk_buffer bvh_nodes, bvh_tris;
     int bvh_serial, bvh_root, bvh_triangles;
@@ -121,27 +122,39 @@ static int probe_vk_resources(void)
     return 1;
 }
 /* Ray queries: a TLAS over the room's BLASes (vk_rt.inc vrt_room), rebuilt
- * when they change. */
-static int probe_vk_tlas(void)
+ * when they change, and its moving groups' (rebuilt each update while there are any). */
+static int probe_vk_tlas(int traced)
 {
-    if (!vrt_room())
-        return 0;
-    if (pvk.tlas && pvk.tlas_room == vrt.room_address && pvk.tlas_cutout == vrt.cutout_address)
+    /* The room's moving groups are left out of its structures (vrt_room): they come in as the path tracer's rigid movers,
+     * where they are this frame (its scene, built now when it did not run this frame). */
+    if (!traced) {
+        if (!vrt_scene())
+            return 0;
+        pvk.seen_updates = vrt.updates; /* (not the path tracer's update) */
+    }
+    int movers = 0;
+    for (int i = 0; i < vrt.mover_count; i++)
+        movers += vrt.movers[i].rigid;
+    if (pvk.tlas && pvk.tlas_room == vrt.room_address && pvk.tlas_cutout == vrt.cutout_address && !movers && !pvk.tlas_movers)
         return 1;
-    vk_slice instances = vk_arena(2 * sizeof(VkAccelerationStructureInstanceKHR), 16);
+    int max = 2 + movers;
+    vk_slice instances = vk_arena((VkDeviceSize)max * sizeof(VkAccelerationStructureInstanceKHR), 16);
     if (!instances.data || !instances.address)
         return 0;
     VkAccelerationStructureInstanceKHR* in = instances.data;
-    memset(in, 0, 2 * sizeof *in);
+    memset(in, 0, (size_t)max * sizeof *in);
     uint32_t count = 0;
-    for (int i = 0; i < 2; i++) {
-        VkDeviceAddress address = i == 0 ? vrt.room_address : vrt.cutout_address;
+    for (int i = 0, m = 0; i < 2 + vrt.mover_count; i++) {
+        if (i >= 2 && !vrt.movers[i - 2].rigid)
+            continue; /* (characters and props stay out of the probes) */
+        VkDeviceAddress address = i == 0 ? vrt.room_address : i == 1 ? vrt.cutout_address : vrt.movers[i - 2].address;
+        m += i >= 2;
         if (!address)
             continue;
         VkAccelerationStructureInstanceKHR* x = &in[count++];
         x->transform.matrix[0][0] = x->transform.matrix[1][1] = x->transform.matrix[2][2] = 1;
-        x->instanceCustomIndex = i == 0 ? 0 : (uint32_t)vrt.room_opaque;
-        x->mask = 1;
+        x->instanceCustomIndex = i == 0 ? 0 : i == 1 ? (uint32_t)vrt.room_opaque : VRT_MOVER_BIT | (uint32_t)vrt.movers[i - 2].base;
+        x->mask = i < 2 ? 1 : 4;
         x->flags = VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR
                  | (i == 0 ? VK_GEOMETRY_INSTANCE_FORCE_OPAQUE_BIT_KHR : 0);
         x->accelerationStructureReference = address;
@@ -158,7 +171,7 @@ static int probe_vk_tlas(void)
         .geometryCount = 1,
         .pGeometries = &geometry };
     VkAccelerationStructureBuildSizesInfoKHR sizes = { .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR };
-    uint32_t capacity = 2;
+    uint32_t capacity = VRT_MAX_MOVERS + 2;
     vkGetAccelerationStructureBuildSizesKHR(vk.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &build, &capacity,
         &sizes);
     if (!vrt_structure(&pvk.tlas, &pvk.tlas_buffer, sizes.accelerationStructureSize,
@@ -176,6 +189,7 @@ static int probe_vk_tlas(void)
     vk_barrier();
     pvk.tlas_room = vrt.room_address;
     pvk.tlas_cutout = vrt.cutout_address;
+    pvk.tlas_movers = movers;
     return 1;
 }
 /* Compute: the room's triangles and BVH (ptgi.c's builder), uploaded once
@@ -344,7 +358,7 @@ int pc_vk_probes_update(int x, int y, int w, int h, int replay)
         return 0;
     vk_section("gi probe scene");
     probe_fit();
-    if (pvk.bvh ? !probe_vk_bvh() : !probe_vk_tlas())
+    if (pvk.bvh ? !probe_vk_bvh() : !probe_vk_tlas(traced))
         return 0;
     pc_tex_resources_refresh(); /* (the room's flagged pages and palettes: as vrt_scene) */
     if (!probe_vk_resources())
@@ -364,7 +378,7 @@ int pc_vk_probes_update(int x, int y, int w, int h, int replay)
         vk_descriptors_structure(&d, 1, pvk.tlas);
         vk_descriptors_buffer(&d, 2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, vrt.room_tris.buffer, 0,
             (VkDeviceSize)(room_triangles ? room_triangles : 1) * sizeof *triangles);
-        vk_descriptors_buffer(&d, 9, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, vrt.room_tris.buffer, 0, sizeof(gpu_triangle));
+        vrt_bind_movers(&d, 9, -1); /* (the rigid movers' triangles: this update's slot) */
     }
     vk_descriptors_image(&d, 3, vk_hw.vram.view, vk.nearest);
     vk_descriptors_storage_image(&d, 4, pvk.rays.view);

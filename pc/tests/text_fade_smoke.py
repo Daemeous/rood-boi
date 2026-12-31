@@ -31,7 +31,8 @@ every block):
     own): the check sees the rectangle (BLOCK_BUG and more).
 
   - a field message box (CAUTION: "No target in range!", a band box: its text fades out as it closes and its band shrinks back down the
-    screen) closing, on a simulated 144 Hz display (ROOD_PRESENT_SIM_HZ), render thread 2, in 1440x1080, 1920x1080, 2520x1080 and 1760x1216 windows: the bottom of the picture (text and band) changes on
+    screen) closing, on a simulated 144 Hz display (ROOD_PRESENT_SIM_HZ), render thread 2, in 1440x1080, 1920x1080, 2520x1080 and 1760x1216 windows: the bottom of the picture (text and band; its left 0.6,
+    without the area map that slides in at its right) changes on
     at least 0.9 of the adjacent image pairs of the close, and the game's memory is the same vsync by vsync when the close is played again
     at the game's rate (interpolation off).
 
@@ -167,6 +168,10 @@ def fade_case(s, b, k):
 
 CAUTION_STEP = 0.1  # (the ramp's slope is a few tenths of a level an image over the picture's bottom)
 CAUTION_AT_LEAST = 0.9  # the share of adjacent image pairs that change while the CAUTION box closes at 144 Hz
+# The left of the picture's bottom, where the band and its text are and the area map is not: the map is held to the right edge (at most
+# 0.33 of the width in these windows, 4:3 the most) and slides in as the box closes, at the display's rate, a little each image, so with it
+# the close would run on into the field's lighting coming back, which steps with the game.
+CAUTION_LEFT = 0.6
 
 
 def caution_run(out, card, window, wide):
@@ -217,6 +222,7 @@ def caution_closing(out, card):
 def caution_closing_at(out, card, window, wide):
     import present_steps as PS
     on, same_memory, state = caution_run(out, card, window, wide)
+    on = [f[:, :int(CAUTION_LEFT * f.shape[1])] for f in on]
     # The box's own close is the ramp from the dark band (its low) to the picture: until the first image that repeats the one before. The
     # field's lighting returning after it steps at the game's frames (slice 2 of the fade sweep makes it a ramp too), so the run is cut there.
     mean = [float(f.astype("float32").mean()) for f in on]

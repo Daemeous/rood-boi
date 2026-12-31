@@ -34,6 +34,9 @@ vec3 hit_albedo(Tri tri, vec2 bc, out vec3 baked) {
 // A moving blocker (character, prop) shadowed this pixel's visibility or
 // baked-light visibility: its history is kept short (signature bit 31).
 bool touched = false;
+// A hit that makes the pixel's lighting one a moving blocker touches (short history): a character or prop, or a room group
+// the room's data moves while it is not standing still (rt_skin.comp flag 16).
+bool moving_blocker(int hit) { return hit >= MOVER_BIT && (movers[hit - MOVER_BIT].info.w & 16u) == 0u; }
 vec3 cosine_direction(vec3 n) {
     float r1 = rand(), r2 = rand(), phi = 6.2831853 * r1, s = sqrt(r2);
     vec3 t = normalize(cross(abs(n.y) < 0.9 ? vec3(0, 1, 0) : vec3(1, 0, 0), n)), b = cross(n, t);
@@ -72,7 +75,7 @@ vec3 emitted(vec3 p, vec3 n) {
     float a = emitter_falloff(i, p, n, l, d);
     if (a <= 0.0) return vec3(0.0);
     if (glow_shadows != 0 && glow_casts_shadow(i) && shadow_reach > 2.0 && trace(p + n * 1.5, shadow_dir, shadow_reach - 2.0, true, n, 0.0, th, hit, bc)) {
-        touched = touched || hit >= MOVER_BIT;
+        touched = touched || moving_blocker(hit);
         return vec3(0.0);
     }
     return emitter_col[i].rgb * a * emitter_light * all_ / weights[i];
@@ -127,7 +130,7 @@ float shadow_ray(int i, vec3 p, vec3 n) {
     float th; int hit; vec2 bc;
     if (dot(n, l) <= 0.0) return 0.0;
     if (trace(p, l, d - max(3.0, lup(i).w), true, n, 16.0, th, hit, bc)) {
-        touched = touched || hit >= MOVER_BIT;
+        touched = touched || moving_blocker(hit);
         return 0.0;
     }
     return 1.0;
@@ -225,7 +228,7 @@ uint lighting_signature(vec3 p, vec3 n) {
         bool reaches = d < lpos(i).w && dot(n, to) > 0.0;
         if (reaches) {
             if (!trace(p, to / max(d, 1e-3), d - max(3.0, lup(i).w), true, n, 16.0, th, hit, bc)) sig |= 1u << bit;
-            else touched = touched || hit >= MOVER_BIT;
+            else touched = touched || moving_blocker(hit);
         }
         if (reaches || light_count <= 12) bit++;
     }
@@ -279,7 +282,7 @@ float sun_visibility(vec3 p, vec3 n) {
         float th; int hit; vec2 bc;
         if (dot(n, l) <= 0.0) continue;
         if (trace(p, l, ENV_SUN_DISTANCE, true, n, 16.0, th, hit, bc)) {
-            touched = touched || hit >= MOVER_BIT;
+            touched = touched || moving_blocker(hit);
             continue;
         }
         lit += 1.0;
@@ -303,7 +306,7 @@ uint sun_signature(vec3 p, vec3 n) {
     if (env_sun_col.w < 0.5 || !env_sun_on() || dot(n, env_sun_dir.xyz) <= 0.0) return 0u;
     float th; int hit; vec2 bc;
     if (trace(p, env_sun_dir.xyz, ENV_SUN_DISTANCE, true, n, 16.0, th, hit, bc)) {
-        touched = touched || hit >= MOVER_BIT;
+        touched = touched || moving_blocker(hit);
         return 0u;
     }
     return 1u << 19;
