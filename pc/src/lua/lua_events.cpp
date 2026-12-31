@@ -213,8 +213,8 @@ int api_clock_real(lua_State* L)
     lua_pushnumber(L, real_clock());
     return 1;
 }
-/* What is left of the running call's budget, in seconds on the budget's own clock (budget_now: the thread's CPU time; Windows, the
- * monotonic clock), the host's work excluded as the budget excludes it: a handler that does its work in pieces stops before a piece
+/* What is left of the running call's budget, in seconds on the budget's own clock (budget_now: the thread's CPU time, or the
+ * monotonic clock without one), the host's work excluded as the budget excludes it: a handler that does its work in pieces stops before a piece
  * would not fit. nil outside a budgeted call. */
 int api_clock_budget(lua_State* L)
 {

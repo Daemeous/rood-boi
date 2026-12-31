@@ -430,9 +430,16 @@ def run(out, card):
 
         def still_ranges():
             """The hash of each range a save state holds that the sound driver does not live in: the sound driver's state (the music
-            channels and sequences, the I/O block) is native game statics (state_bss) and moves while Music keep runs it in real time."""
+            channels and sequences, the I/O block) is native game statics and moves while Music keep runs it in real time. They are
+            in state_bss on Linux; the Windows build has one range for all the statics, state_data."""
             return [(r["name"], r["hash"]) for r in g.call("snapshot", action="ranges")["ranges"]
-                    if r["name"] not in ("heap", "state_bss")]
+                    if r["name"] not in ("heap", sound_range)]
+
+        windows = g.status()["platform"] == "windows"
+        named = {r["name"] for r in g.call("snapshot", action="ranges")["ranges"]}
+        sound_range = "state_data" if windows else "state_bss"
+        check("state_data" in named and ("state_bss" in named) != windows,
+              f"the statics' ranges: {'state_data alone' if windows else 'state_data and state_bss'}")
 
         def nothing_held(p):
             return (p["phase"] == "running" and not p["owners"] and p["camera"] is None and p["hidden"] == 0
@@ -811,24 +818,46 @@ def run(out, card):
             # its own Lua made slow: host work counted (host_budget_ms 0), every draw's fit 2 ms
             g.call("lua", action="budget", host_budget_ms=0, slow_call={"name": "fit", "ms": 2, "plugin": PLUGIN})
             press("f12")
+            if clock == "wall":
+                return
             until("over its budget every frame: disabled by the fault policy", lambda: state() == "disabled", 60)
-            g.call("lua", action="budget", host_budget_ms=100, slow_call={"name": "", "ms": 0})
+            fast()
             until("everything given back by the disable", lambda: nothing_held(photo()))
 
+        def fast():
+            g.call("lua", action="budget", host_budget_ms=100, slow_call={"name": "", "ms": 0})
+
+        # The clock the budgets are on: the thread's CPU time, or on a Windows without a usable cycle count (Wine) the wall clock,
+        # where a call that took too long is stopped but does not count toward the disable (Extensions.md, "Budgets").
+        budget = g.call("lua", action="budget", reset_stats=True)
+        clock, limit = budget["clock"], int(budget["config"]["fault_limit"])
+        check(clock == "thread" or (windows and clock == "wall"), f"the budgets' clock: {clock}")
         overrun()
-        g.wait_presents(10)
-        check(state() == "disabled", "it stays disabled until asked for (cool-down 20 s)")
-        press("f12")
-        until("F12: re-enabled and open at once, with a notice",
-              lambda: state() == "loaded" and value("M.state.active") is True
-              and value("M.state.notice and M.state.notice.text") == value("M.look.recovered_notice"))
-        press("f12")
-        until("F12 leaves", lambda: nothing_held(photo()) and value("M.state.active") is False)
-        g.call("lua", action="budget", fault_cooldown_s=1)
-        overrun()
-        until("the cool-down (1 s) re-enables it by itself", lambda: state() == "loaded", 30)
-        check(value("M.state.active") is False and nothing_held(photo()), "closed after a cool-down revival")
-        g.call("lua", action="budget", fault_cooldown_s=20)
+        if clock == "wall":
+            until(f"over its budget every frame: stopped each time ({4 * limit} times and more)",
+                  lambda: g.lua_plugins()[PLUGIN]["kills"] >= 4 * limit, 60)
+            check(state() == "loaded", "and not disabled for it: the wall clock cannot tell its time from another process's")
+            fast()
+            g.wait_presents(4)
+            before = g.lua_plugins()[PLUGIN]["kills"]
+            g.wait_presents(30)
+            check(g.lua_plugins()[PLUGIN]["kills"] == before, "no call is stopped once it is fast again")
+            press("f12")
+            until("F12 leaves", lambda: nothing_held(photo()) and value("M.state.active") is False)
+        else:
+            g.wait_presents(10)
+            check(state() == "disabled", "it stays disabled until asked for (cool-down 20 s)")
+            press("f12")
+            until("F12: re-enabled and open at once, with a notice",
+                  lambda: state() == "loaded" and value("M.state.active") is True
+                  and value("M.state.notice and M.state.notice.text") == value("M.look.recovered_notice"))
+            press("f12")
+            until("F12 leaves", lambda: nothing_held(photo()) and value("M.state.active") is False)
+            g.call("lua", action="budget", fault_cooldown_s=1)
+            overrun()
+            until("the cool-down (1 s) re-enables it by itself", lambda: state() == "loaded", 30)
+            check(value("M.state.active") is False and nothing_held(photo()), "closed after a cool-down revival")
+            g.call("lua", action="budget", fault_cooldown_s=20)
     finally:
         g.close()
     check(settings.read_text() == settings_before, "settings.cfg unchanged after the exit")

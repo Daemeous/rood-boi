@@ -27,7 +27,10 @@ On a simulated display, every presented image from the held black to the reveal 
 
 - the black is reached and the reveal comes (the picture's mean passes 1);
 - no image before the reveal lights Ashley's place (the picture's middle: no channel above 24 there; a wipe's edge comes in at a corner);
-- at 144 and 60 Hz.
+- at 144 and 60 Hz, with the nearest filter; 9/4 also with the box filter (the default). In that black the target holds Ashley over the emptied
+  frame, which counts as drawn flat (depth 0: the grade pass does not fade it). A window pixel on his outline whose own texel is the emptied
+  frame's took his texels into its average and was shown as flat, his colour unfaded: a filter takes only the texels on the side of the
+  pixel's own (scaled.frag base_of).
 
 SKIP (77) without the pinned test card."""
 import argparse
@@ -49,6 +52,7 @@ ROOMS = {  # zone/room: (zone, room, the story step before the first visit)
 BLACK = 0.3  # a picture this dark (mean, 0..255) is the held black
 REVEAL = 1.0  # the cutscene has shown its picture once the mean passes this
 MIDDLE = (0.25, 0.15, 0.75, 0.85)  # Ashley's place (x0, y0, x1, y1 as fractions of the picture)
+FILTERS = {"9/4": (0, 2)}  # the presenter's filters a room is entered with (video filter: 0 nearest, 2 box); else nearest alone
 LIT = 24  # a channel above this in the middle is something shown
 
 
@@ -58,10 +62,8 @@ def check(ok, what, failures):
         failures.append(what)
 
 
-def play(out, card, hz, zone, room, step):
-    # filter 0 (nearest, the owner's): under the box filter (2) a few of Ashley's edge pixels (about 10, up to 127) stay lit under the held
-    # black of this load in both the fixed and the earlier builds, with or without lighting, dust, emissive or AA: not this cut's picture.
-    r = PS.Run(out, card, hz, True, settings="filter 0\n", tag=f"cutscene_entry_{zone}_{room}_{int(hz)}", window="960x540")
+def play(out, card, hz, zone, room, step, taps):
+    r = PS.Run(out, card, hz, True, settings=f"filter {taps}\n", tag=f"cutscene_entry_{zone}_{room}_{int(hz)}_{taps}", window="960x540")
     try:
         g = r.g
         named = [x for x in g.call("rooms")["rooms"] if (x["zone"], x["room"]) == (zone, room)]
@@ -96,10 +98,10 @@ def main():
     out = (pathlib.Path(args.out) if args.out else pathlib.Path("pc/build/cutscene_entry")).resolve()
     out.mkdir(parents=True, exist_ok=True)
     failures = []
-    for name, hz in ((n, float(x)) for n in args.rooms.split(",") for x in args.hz.split(",")):
+    for name, hz, taps in ((n, float(x), f) for n in args.rooms.split(",") for x in args.hz.split(",") for f in FILTERS.get(n, (0,))):
         zone, room, step = ROOMS[name]
-        label = f"{name} at {hz:g} Hz"
-        frames = play(out, args.card, hz, zone, room, step)
+        label = f"{name} at {hz:g} Hz" + (", box filter" if taps == 2 else "")
+        frames = play(out, args.card, hz, zone, room, step, taps)
         check(frames is not None, f"{label}: the room loads behind the door's black (the transition held)", failures)
         if frames is None:
             continue

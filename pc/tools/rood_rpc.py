@@ -136,32 +136,14 @@ PROFILE = os.environ.get("ROOD_RPC_PROFILE")  # Game.call timing log (profile_re
 def symbols():
     """Game symbols -> addresses, from the layout table (the executable's own DWARF and symbol table, so no nm).
     Tools name state by path and the game resolves it (Game.field); this answers `rood_rpc.py symbol` with the link
-    addresses (the image loads where the system places it), for a build's decomp or new names alike.
-    A Windows executable (a PE image, read by a MinGW nm under WSL: ROOD_SYMBOLS, ROOD_NM) still goes through nm."""
+    addresses (the image loads where the system places it), for a build's decomp or new names alike."""
     global _symbols
     if _symbols is None:
-        image = os.environ.get("ROOD_SYMBOLS") or str(BUILD / ("rood.exe" if WINDOWS else "rood_battle_probe"))
-        with open(image, "rb") as f:
-            elf = f.read(4) == b"\x7fELF"
-        if elf:
-            table = layout()
-            _symbols = {n: s["address"] for n, s in table.syms.items()}
-            for old, new in table.aliases.items():
-                if old in _symbols and new not in _symbols:
-                    _symbols[new] = _symbols[old]
-            return _symbols
-        _symbols = {}
-        out = subprocess.run([os.environ.get("ROOD_NM", "nm"), image], capture_output=True, text=True).stdout
-        for line in out.splitlines():
-            parts = line.split()
-            if len(parts) == 3:
-                _symbols[parts[2]] = int(parts[0], 16)
-        import symbol_names
-        for old, new in symbol_names.load().items():
+        table = layout()
+        _symbols = {n: s["address"] for n, s in table.syms.items()}
+        for old, new in table.aliases.items():
             if old in _symbols and new not in _symbols:
                 _symbols[new] = _symbols[old]
-            elif new in _symbols and old not in _symbols:
-                _symbols[old] = _symbols[new]
     return _symbols
 
 

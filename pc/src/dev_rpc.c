@@ -567,6 +567,9 @@
 #include "hw_meter.h"
 #ifdef _WIN32
 #include <windows.h>
+#define PLATFORM "windows" /* (RPC status) */
+#else
+#define PLATFORM "linux"
 #endif
 #include "pc_paths.h"
 #include "rpc_json.h"
@@ -1123,7 +1126,7 @@ static void status_json(char* out, size_t size)
     extern unsigned pc_file_polls __attribute__((weak)), pc_lua_file_polls __attribute__((weak)),
         pc_ui_theme_checks __attribute__((weak));
     snprintf(out, size,
-        "{\"vsync\":%u,\"battle_frame\":%u,\"paused\":%s,\"step_budget\":%ld,\"buttons\":%u,"
+        "{\"platform\":\"" PLATFORM "\",\"vsync\":%u,\"battle_frame\":%u,\"paused\":%s,\"step_budget\":%ld,\"buttons\":%u,"
         "\"display_masked\":%s,\"presents\":%u,\"window_presents\":%u,\"device_lost\":%s,"
         "\"focus_hold\":%s,\"polls\":{\"files\":%u,\"plugins\":%u,\"theme\":%u}}",
         pc_vsync_count(), pc_battle_frame_count(), paused ? "true" : "false", step_budget,

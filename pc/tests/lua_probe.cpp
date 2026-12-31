@@ -14,6 +14,7 @@
 #include "post.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -412,6 +413,10 @@ static void registry()
     double start = rl::budget_now(); /* this thread's CPU time: wall time counts a busy machine's waits */
     CHECK(rl::registry_list("probe.many").size() == 4096);
     CHECK(rl::budget_now() - start < 1.0);
+    CHECK(rl::budget_clock_is_thread());
+    start = rl::budget_now(); /* (a wait is no part of it) */
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    CHECK(rl::budget_now() - start < 0.015);
     rl::drop_registry("@probe-reg-big");
 }
 

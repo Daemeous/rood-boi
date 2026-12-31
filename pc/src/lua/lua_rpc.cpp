@@ -295,7 +295,8 @@ extern "C" int pc_lua_rpc(const char* params_text, char* out, int size)
         reply = "{\"config\":{";
         for (const rl::Tunable& t : rl::tunables())
             reply += q(t.rpc) + ":" + num(rl::get_tunable(t)) + ",";
-        reply += "\"elevated\":" + std::string(rl::config.elevated ? "true" : "false") + "},\"plugins\":"
+        reply += "\"elevated\":" + std::string(rl::config.elevated ? "true" : "false") + "},\"clock\":\""
+            + (rl::budget_clock_is_thread() ? "thread" : "wall") + "\",\"plugins\":"
             + plugins_reply() + "}";
     } else if (action == "test") {
         const std::string* filter = text_param(params, "filter");

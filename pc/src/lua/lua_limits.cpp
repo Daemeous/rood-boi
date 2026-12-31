@@ -13,16 +13,17 @@
 #include <cstdlib>
 #include <ctime>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <x86intrin.h>
+#endif
+
 namespace rl {
 
 Config config;
 thread_local unsigned long long pattern_steps; /* (each thread's: the plugin thread runs ticks) */
-
-#if defined(_WIN32) || !defined(CLOCK_THREAD_CPUTIME_ID)
-static constexpr bool budget_uses_wall_time = true;
-#else
-static constexpr bool budget_uses_wall_time = false;
-#endif
 
 double now_seconds()
 {
@@ -31,13 +32,53 @@ double now_seconds()
     return (double)t.tv_sec + (double)t.tv_nsec * 1e-9;
 }
 
+#ifdef _WIN32
+/* Windows: the cycles the calling thread ran (GetThreadTimes ticks in 15.6 ms steps, too coarse for a 4 ms budget). They come
+ * without a unit, so they are used only where they prove to be the time stamp counter's, which runs at one rate: a short spin
+ * counts as many of one as of the other. A spin the system interrupted counts fewer: another try. Seconds a cycle; 0: no such
+ * clock (Wine has none). */
+static double thread_cycle_seconds()
+{
+    for (int i = 0; i < 8; ++i) {
+        ULONG64 ran = 0, ran_end = 0;
+        const double start = now_seconds();
+        const unsigned long long stamp = __rdtsc();
+        if (!QueryThreadCycleTime(GetCurrentThread(), &ran))
+            return 0;
+        double end;
+        do
+            end = now_seconds();
+        while (end - start < 0.0005);
+        QueryThreadCycleTime(GetCurrentThread(), &ran_end);
+        const double stamps = (double)(__rdtsc() - stamp), cycles = (double)(ran_end - ran);
+        if (cycles > 0.98 * stamps && cycles < 1.02 * stamps)
+            return (end - start) / cycles;
+    }
+    return 0;
+}
+static double cycle_seconds()
+{
+    static const double seconds = thread_cycle_seconds();
+    return seconds;
+}
+bool budget_clock_is_thread() { return cycle_seconds() > 0; }
+#elif defined(CLOCK_THREAD_CPUTIME_ID)
+bool budget_clock_is_thread() { return true; }
+#else
+bool budget_clock_is_thread() { return false; }
+#endif
+
 /* The budgets' clock: the calling thread's own CPU time (the game's, or the plugin thread's for a tick), so that time the thread did not run (the OS gave the
  * core to another process or the thread waited on the GPU) is never a plugin's: a
- * runaway loop burns CPU and still stops at the same budget. Windows' thread times tick in 15.6 ms steps,
- * too coarse for a 4 ms budget: there it is the monotonic clock. */
+ * runaway loop burns CPU and still stops at the same budget. Without such a clock (budget_clock_is_thread) it is the
+ * monotonic one, and a call it stops is not counted toward disabling the plugin (wall_timeout). */
 double budget_now()
 {
-#if defined(_WIN32) || !defined(CLOCK_THREAD_CPUTIME_ID)
+#ifdef _WIN32
+    ULONG64 ran;
+    const double unit = cycle_seconds();
+    return unit > 0 && QueryThreadCycleTime(GetCurrentThread(), &ran) ? (double)ran * unit : now_seconds();
+#elif !defined(CLOCK_THREAD_CPUTIME_ID)
     return now_seconds();
 #else
     struct timespec t;
@@ -113,7 +154,7 @@ static bool stop_budget(Budget& b)
     if (!b.killed) {
         const bool out_of_instructions = b.instructions > b.max_instructions;
         b.killed = out_of_instructions || budget_now() > b.deadline;
-        b.wall_timeout = budget_uses_wall_time && b.killed && !out_of_instructions;
+        b.wall_timeout = b.killed && !out_of_instructions && !budget_clock_is_thread();
     }
     return b.killed;
 }

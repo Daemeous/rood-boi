@@ -11,6 +11,7 @@ the Linux build given the same input.
    room, every actor's record) is what the Linux build reads at the same vsync.
 3. A plugin that asks for the player gets him: rood.game.ashley(), rood.game.room() and rood.game.inventory(), from a
    plugin of the test's own in its tick, equal to the Linux build's.
+   The game's memory read by name (RPC field, from the exe's own layout table) has him at the same place.
 4. Save states: after a return to a mark in the same process, and in a new process that resumes a saved file, the next
    vsyncs read as they did the first time.
 5. The presented picture of the title and of the room, through Wine's Vulkan (kept in the output directory), is not
@@ -127,6 +128,8 @@ def play(name, binary, out, card, tcp, states=False):
         eval_ = game.lua(PLUGIN_READ, plugin=PLUGIN)
         assert eval_["ok"], f"{name}, {point}: the plugin's read failed: {eval_}"
         read[point]["plugin"] = eval_["results"]
+        if point != "title":  # (by name, from the layout table each build writes beside its executable)
+            read[point]["by name"] = game.data("vs_actors_actorRecords[0]->instance.position", 6).hex()
 
     def finish(log, done):
         """The game's clean end: status 0 and no crash in its log."""

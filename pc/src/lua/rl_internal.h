@@ -186,7 +186,8 @@ struct Plugin {
 
 /* ---- lua_limits.cpp ---- */
 double now_seconds(); /* monotonic */
-double budget_now();  /* the budgets' clock: the game thread's CPU time (Windows: monotonic) */
+double budget_now();  /* the budgets' clock: the calling thread's CPU time, else the monotonic one */
+bool budget_clock_is_thread(); /* which of the two (Windows: only where its cycle count can be used) */
 void* alloc(void* ud, void* ptr, size_t osize, size_t nsize); /* lua_Alloc; ud: the plugin's Memory */
 lua_State* new_state(Plugin* p); /* with p's allocator and p in the extra space; no libraries */
 Plugin* plugin_of(lua_State* L);

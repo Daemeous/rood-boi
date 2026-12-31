@@ -2934,7 +2934,8 @@ if win:
     print(f"Built {exe}: {len(assign)} data imports, {len(traps)} fail-fast function imports")
     # The linked objects, for pc/tools/decl_mismatch.py --windows (it reads their COFF twins)
     (out / "objects.txt").write_text("".join(f"{o.relative_to(root)}\n" for o in objects))
-    finish(exe, out / "objects.txt", report, out / "report.json", out / "lp64_imports.json")
+    write_layout(exe)  # the RPC's names, from the exe's own DWARF and symbols
+    finish(exe, out / "objects.txt", report, out / "report.json", out / "lp64_imports.json", str(exe) + ".layout")
     raise SystemExit(0)
 # The linked objects, for pc/tools/decl_mismatch.py (stale .o files in the
 # directory are not part of the program).

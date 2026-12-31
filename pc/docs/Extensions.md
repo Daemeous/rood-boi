@@ -168,8 +168,9 @@ Windows device (`CON`, `COM1`, ...) and only regular files are read.
 | `plugin_watch_vsyncs` | `watch_vsyncs` | 30 | hot reload checks |
 
 What counts is the plugin's own time: the budget clock is the calling
-thread's CPU time on Linux (the game thread's; a tick's, the plugin thread's). Waiting for a core or for the GPU doesn't count.
-Windows uses the monotonic clock because its thread times are too coarse.
+thread's CPU time (the game thread's; a tick's, the plugin thread's). Waiting for a core or for the GPU doesn't count.
+On Windows it is the thread's cycle count, checked at the start against the processor's time stamp counter; where that
+fails (Wine has no such count) it is the monotonic clock. RPC `budget` says which: `clock` is `thread` or `wall`.
 The host's work inside every `rood` function (drawing, queries, a font
 baked, the renderer asked) is excluded, up to `plugin_host_budget_ms` a call
 (past that it counts, so a loop of costly calls still stops). RPC `budget
@@ -177,9 +178,9 @@ baked, the renderer asked) is excluded, up to `plugin_host_budget_ms` a call
 host's side (tests); `ROOD_LUA_SLOW_MS=N` logs every `rood` call slower than
 N ms (wall clock), with its name. The over-budget message gives the plugin's
 time and the host work excluded.
-On platforms using the monotonic clock, a time-only cutoff interrupts and
-logs the call. Only instruction overruns and script errors count toward
-disabling a plugin there.
+With the monotonic clock a time-only cutoff interrupts and logs the call,
+but only instruction overruns and script errors count toward disabling the
+plugin: the time could be another process's.
 
 Once a call is over budget, every following instruction fails until the
 call returns, so `pcall` cannot keep a runaway alive. The C loops a
@@ -256,7 +257,7 @@ checks are not a defense against another process racing filesystem changes.
 | `rood.timer.after/every(seconds, fn[, {clock = "real"}]) -> id`, `rood.timer.cancel(id)` | game time by default (stops while paused) |
 | `rood.clock.game()`, `rood.clock.real()` | seconds |
 | `rood.clock.seconds(fields)` | the game seconds a count of game fields lasts (a HUD element's `age` and `life` are in fields) |
-| `rood.clock.budget()` | seconds left of the running call's budget, on the budget's clock (the thread's CPU time; Windows: the monotonic clock), the host's work excluded; nil outside a budgeted call: a handler working in pieces stops before a piece would not fit |
+| `rood.clock.budget()` | seconds left of the running call's budget, on the budget's clock (the thread's CPU time, or the monotonic clock without one), the host's work excluded; nil outside a budgeted call: a handler working in pieces stops before a piece would not fit |
 | `rood.registry.register(kind, id, data[, {after, before, group}])`, `get`, `list(kind[, {group}])`, `remove`, `kinds()` | ids in the plugin's namespace (`<plugin id>/<name>`); `after`/`before`: ids or `group:<name>` |
 | `rood.storage.get/set/remove/keys/flush`, `read(path)`, `read_data/write_data/list_data` | plain data, 1 MB; `read` reads the plugin's folder |
 | `rood.settings.get/set/reset/run/list([{page}])/pages()/define(name, spec)/on_change(id, fn)/off_change` | System rows (`"skip_intro"`), schema kinds (`"<kind>/<field>"`), the plugin's own (`"plugin:<id>/<name>"`; another plugin's are read and watched, never changed), each validated by its registry; settings.cfg keys without a row are read and watched, never set: the plain numeric ones (`"qol_fast_travel_prompt_size"`; several numbers, a colour: a table) and ui_text's (`"ui_text_status_size"`, a font's path as text) |

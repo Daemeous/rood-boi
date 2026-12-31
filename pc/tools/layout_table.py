@@ -109,6 +109,52 @@ def elf_symbols(data, sections, raw):
     return out
 
 
+# ------------------------------------------------------------------ PE (the Windows build: MinGW's exe, its DWARF and symbol table in it)
+def pe_sections(data):
+    """({name: bytes in the file}, the image base, [(name, address, size)] in the symbol table's order, symbol table offset, symbol count)."""
+    pe, = struct.unpack_from("<I", data, 0x3C)
+    if data[pe:pe + 4] != b"PE\0\0" or struct.unpack_from("<H", data, pe + 24)[0] != 0x20B:
+        raise ValueError("not a 64-bit PE file")
+    count, _, symbols_at, symbol_count, optional, _ = struct.unpack_from("<HIIIHH", data, pe + 6)
+    base, = struct.unpack_from("<Q", data, pe + 24 + 24)
+    strings = symbols_at + symbol_count * 18
+    contents, places = {}, []
+    for i in range(count):
+        raw, vsize, rva, size, off = struct.unpack_from("<8sIIII", data, pe + 24 + optional + i * 40)
+        name = raw.rstrip(b"\0").decode()
+        if name.startswith("/"):  # longer than 8: its place in the string table
+            at = strings + int(name[1:])
+            name = data[at:data.index(b"\0", at)].decode()
+        contents[name] = data[off:off + min(size, vsize)]
+        places.append((name, base + rva, vsize))
+    return contents, base, places, symbols_at, symbol_count
+
+
+def pe_symbols(data, places, symbols_at, count):
+    """elf_symbols' rows. COFF records no sizes: a symbol's is what is left up to the next one (or its section's end), an upper
+    bound that its type's size replaces where it has a type."""
+    strings = symbols_at + count * 18
+    rows, i = [], 0
+    while i < count:
+        raw, value, section, kind, storage, aux = struct.unpack_from("<8sIhHBB", data, symbols_at + i * 18)
+        i += 1 + aux
+        if not 0 < section <= len(places) or storage not in (2, 3):
+            continue  # undefined or absolute; a file's or a function's own record
+        if raw[:4] == b"\0\0\0\0":
+            at = strings + struct.unpack_from("<I", raw, 4)[0]
+            name = data[at:data.index(b"\0", at)].decode()
+        else:
+            name = raw.rstrip(b"\0").decode()
+        where, address, size = places[section - 1]
+        if not name or name[0] == "." or where.startswith(".debug"):
+            continue  # a section's symbol, a weak definition's second name
+        rows.append((name, address + value, address + size, "f" if kind == 0x20 else "d", 1 if storage == 2 else 0, where))
+    starts = sorted({row[1] for row in rows})
+    following = dict(zip(starts, starts[1:]))
+    return [(name, address, max(min(following.get(address, end), end) - address, 0), kind, binding, where)
+            for name, address, end, kind, binding, where in rows]
+
+
 # ------------------------------------------------------------------ DWARF
 TAGS = {
     0x01: "array", 0x04: "enum", 0x0d: "member", 0x0f: "pointer", 0x11: "cu", 0x13: "struct", 0x15: "subroutine_type",
@@ -365,14 +411,19 @@ class Table:
     @classmethod
     def from_binary(cls, path):
         data = pathlib.Path(path).read_bytes()
-        sections, raw = elf_sections(data)
-        dwarf = Dwarf(section_bytes(data, sections, ".debug_info"), section_bytes(data, sections, ".debug_abbrev"),
-                      section_bytes(data, sections, ".debug_str"), section_bytes(data, sections, ".debug_line_str"))
+        if data[:2] == b"MZ":
+            contents, base, places, symbols_at, count = pe_sections(data)
+            debug, symbols = lambda name: contents.get(name, b""), pe_symbols(data, places, symbols_at, count)
+        else:
+            sections, raw = elf_sections(data)
+            base, symbols = elf_load_base(data), elf_symbols(data, sections, raw)
+            debug = lambda name: section_bytes(data, sections, name)  # noqa: E731
+        dwarf = Dwarf(*map(debug, (".debug_info", ".debug_abbrev", ".debug_str", ".debug_line_str")))
         table = cls()
         table.build = f"{len(data)} {pathlib.Path(path).name}"
-        table.base = elf_load_base(data)
+        table.base = base
         builder = _Builder(table, dwarf)
-        builder.add_symbols(elf_symbols(data, sections, raw))
+        builder.add_symbols(symbols)
         builder.add_heap_kinds(heap_kind_types())
         table.load_names()
         return table
