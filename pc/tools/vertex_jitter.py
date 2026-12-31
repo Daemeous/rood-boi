@@ -233,7 +233,34 @@ def run_pan(out, snap):
         game.close()
 
 
-def run_walk(out, snap, steps=True):
+# The walk's view: the game's far view (distance 0x900: Select toggles it with the near one, 0x600) turned to yaw 451, the view
+# the walk's stated amounts were measured in. A save keeps both (the far view and a stick-turned yaw), so the walk sets them
+# itself: screen paths scale with the distance, and the yaw sets what the room shows and the stick's heading.
+WALK_DISTANCE, WALK_YAW = 0x900, 451
+
+
+def walk_view(game):
+    """Set the walk's view with the pad (Select, then right-stick taps read back until the yaw arrives); returns the camera's
+    (game distance, yaw) afterwards."""
+    def view():
+        c = game.call("camera_stick")
+        return c["game_distance"], c["yaw"]
+    if view()[0] != WALK_DISTANCE:
+        game.press("select")
+        game.run(60)
+    for _ in range(80):
+        turn = ((WALK_YAW - view()[1] + 2048) & 4095) - 2048
+        if not turn:
+            break
+        size = abs(turn)
+        x = 1.0 if size > 40 else 0.5 if size > 10 else 0.3 if size > 2 else 0.25  # (a tap turns ~45, ~11, ~2, ~1)
+        game.call("input", right_stick=[x if turn < 0 else -x, 0], vsyncs=1)
+        game.run(31)  # (the turn eases out after the tap)
+    return view()
+
+
+def run_walk(out, snap, steps=True, view=None):
+    """Ashley's walk in zone 48 room 21; `view` (a dict) is given the camera's view as it was set (walk_view)."""
     from analog_common import field_game, prepare, stick_at, warp
     from test_saves import default_save  # noqa: E402
     ready = prepare(str(default_save()), str(out), "vertex-jitter")
@@ -246,6 +273,9 @@ def run_walk(out, snap, steps=True):
         warp(game, 48, 21)
         game.call("settings", apply=["analog_move 1"])
         game.run(30)
+        distance, yaw = walk_view(game)
+        if view is not None:
+            view.update(distance=distance, yaw=yaw)
         game.call("input", vsyncs=200, left_stick=stick_at(160, 0.5))
         game.run(24)
         path = trace(game, out, f"walk-snap{snap}", 64)

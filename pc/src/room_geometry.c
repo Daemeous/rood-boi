@@ -4,29 +4,12 @@
 #include <libgte.h>
 #include "gte_value.h"
 #include "snapshot.h"
+#include "room_polygon.h"
 
 extern void pc_unimplemented(const char*);
 extern int pc_room_quad_visible(const unsigned[4]);
 extern int pc_room_depth_bucket(unsigned, int);
 extern int pc_room_within_distance(unsigned);
-static void decode_vertices(
-    const unsigned* polygon, unsigned shift, SVECTOR v[4], int quad)
-{
-    int x = (short)polygon[0], y = (short)(polygon[0] >> 16), z = (short)polygon[1];
-    const signed char* delta = (const signed char*)polygon + 6;
-    v[0] = (SVECTOR) { x, y, z, 0 };
-    for (int i = 1; i < 3; ++i, delta += 3) {
-        v[i] = (SVECTOR) { x + ((unsigned)(int)delta[0] << shift),
-            y + ((unsigned)(int)delta[1] << shift),
-            z + ((unsigned)(int)delta[2] << shift), 0 };
-    }
-    if (quad) {
-        delta = (const signed char*)(polygon + 8);
-        v[3] = (SVECTOR) { x + ((unsigned)(int)delta[0] << shift),
-            y + ((unsigned)(int)delta[1] << shift),
-            z + ((unsigned)(int)delta[2] << shift), 0 };
-    }
-}
 static int projected_area(unsigned a, unsigned b, unsigned c)
 {
     return vs_gte_nclip(a, b, c);
@@ -39,23 +22,27 @@ extern void pc_room_render_rules(int* near_bucket, int* far_bucket, int* lod_buc
 static int native __attribute__((used));
 /* The semi-transparent polygons of one room group (the native list draws the opaque ones): each is decided as the game's builder
  * did (back-face, visibility, ordering-table bucket) and drawn by a translucent marker linked at its bucket; no packet is written.
- * Without the native room (no hardware path) nothing is drawn. */
-unsigned* pc_room_group_packets(unsigned* geometry, unsigned* packet, unsigned* ot,
+ * The group's polygons are the room block `data`'s geometry block at byte `offset` (scene_capture.h pc_room_polygons), moved by
+ * `place` (NULL: where they are; the trigger marker's quad: where the marker stands). Without the native room (no hardware path)
+ * nothing is drawn. */
+unsigned* pc_room_group_packets(const void* data, unsigned offset, const int* place, unsigned* packet, unsigned* ot,
     unsigned gp, unsigned mode, unsigned* limit, const vs_gte_view* view)
 {
-    unsigned triangles = geometry[0], quads = geometry[1];
-    unsigned* poly = geometry + 2;
-    if (triangles > 65535 || quads > 65535)
-        pc_unimplemented("room polygon count");
     if (!native || !pc_room_native_translucent)
         return packet;
-    for (unsigned i = 0; i < triangles + quads; ++i) {
-        int quad = i >= triangles;
-        if (!(poly[3] & 0x02000000))
-            goto next;
+    unsigned triangles, quads;
+    const room_polygon* polygon = pc_room_polygons(data, offset, gp & 31, &triangles, &quads, 0);
+    if (!polygon)
+        return packet;
+    for (unsigned i = 0; i < triangles + quads; ++i, ++polygon) {
+        int quad = polygon->quad;
+        if (!(polygon->code & 2))
+            continue;
         SVECTOR vertex[4];
+        for (int k = 0; k < (quad ? 4 : 3); k++)
+            vertex[k] = (SVECTOR) { (short)(polygon->v[k][0] + (place ? place[0] : 0)), (short)(polygon->v[k][1] + (place ? place[1] : 0)),
+                (short)(polygon->v[k][2] + (place ? place[2] : 0)), 0 };
         unsigned xy[4], sz[4];
-        decode_vertices(poly, gp & 31, vertex, quad);
         vs_gte_result p0 = vs_gte_project(view, &vertex[0]);
         vs_gte_result p1 = vs_gte_project(view, &vertex[1]);
         vs_gte_result p2 = vs_gte_project(view, &vertex[2]);
@@ -72,8 +59,9 @@ unsigned* pc_room_group_packets(unsigned* geometry, unsigned* packet, unsigned* 
         if (z > depth)
             depth = z;
         int area = projected_area(xy[0], xy[1], xy[2]);
-        if (!quad && area < 0 && !(poly[3] & 0x01000000))
-            goto next;
+        int double_sided = polygon->code & 1;
+        if (!quad && area < 0 && !double_sided)
+            continue;
         if (!quad && area < 0)
             area = -area;
         if (quad) {
@@ -82,14 +70,14 @@ unsigned* pc_room_group_packets(unsigned* geometry, unsigned* packet, unsigned* 
             z = sz[3] = p3.sz;
             if (z > depth)
                 depth = z;
-            if (area < 0 && !(poly[3] & 0x01000000)) {
+            if (area < 0 && !double_sided) {
                 area = projected_area(xy[3], xy[2], xy[1]);
                 if (area < 0)
-                    goto next;
+                    continue;
             }
         }
         if (!pc_room_quad_visible(xy))
-            goto next;
+            continue;
         if ((mode & 1) && (unsigned)area >= 0x200
             && (int)((gp >> 13) & 3) - (int)(depth >> 9) > 0) {
             /* (a near, large polygon the game splits into leaves: one marker for the whole polygon, where its farthest
@@ -98,14 +86,12 @@ unsigned* pc_room_group_packets(unsigned* geometry, unsigned* packet, unsigned* 
             pc_room_render_rules(&near_bucket, &far_bucket, &lod_bucket);
             if ((int)(depth >> 2) >= near_bucket)
                 packet = pc_room_native_translucent(i, packet, ot, (int)(depth >> 2) + ((int)gp >> 16), 0, limit);
-            goto next;
+            continue;
         }
         int bucket = pc_room_depth_bucket(depth, (int)gp >> 16);
         if (bucket < 0)
-            goto next;
+            continue;
         packet = pc_room_native_translucent(i, packet, ot, bucket, !pc_room_within_distance(bucket), limit);
-    next:
-        poly += quad ? 10 : 8;
     }
     return packet;
 }

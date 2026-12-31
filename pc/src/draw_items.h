@@ -82,10 +82,6 @@ int pc_frame_wipe_span(int edges[2]);
 #define PC_RGB(r, g, b) (((r) & 0xff) | ((g) & 0xff) << 8 | ((b) & 0xff) << 16)
 #define PC_GREY(v) (((v) & 0xff) * 0x010101)
 
-/* The marker words of a native list (after the tag): the classic layer's words for a native item, and render.c's own packets. */
-#define PC_NATIVE_MARKER 0x00524e44u
-#define PC_NATIVE_TRANSLUCENT_MARKER 0x00544e44u
-
 enum { PC_ITEM_PHOTO_HUD = 1, PC_ITEM_PHOTO_TIMER, PC_ITEM_PHOTO_WORD, PC_ITEM_PHOTO_GAME2D };
 /* The photo layer a kind's drawing belongs to (0: none, always drawn): one sorting for the classic sites' items
  * (classic_bridge.c pc_classic_site) and the presenter's records (gpu_hw_photo.inc: the figure as the model, the
@@ -424,6 +420,7 @@ pc_item* pc_frame_item(int index);
 void pc_frame_immediate(int first);
 /* The same for a run (pc_frame_run_end) of rood.classic's, drawn by depth. */
 void pc_frame_immediate_run(int first);
+void pc_frame_immediate_placed(int marker);
 /* RPC item_draw: the items from `first` on drawn now in the order made (a draw at once), then given back (pc_frame_rewind). */
 void pc_frame_draw_now(int first);
 /* A claim letting a draw at once it held go (classic_parity.c): its items drawn as a run in the order made, or left out. */

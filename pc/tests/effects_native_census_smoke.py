@@ -6,7 +6,7 @@
 Each of Ashley's spells and the room's enemies' abilities is started through the action driver and played to its end, and the RPC `prims` is read every
 six game frames: the most patches (and how many were native: drawn in the world), the most staged batches (native ones), the ribbon cells, the cells. An
 action whose patches exceed its native ones, or whose batches exceed its native batches, still has screen-space polygons: the test fails and names it.
-The route is the census's (effect_census.py actions). Needs the pinned test card; SKIP (77) without it."""
+The route is the census's (effect_census.py actions). Needs the pinned test saves (test_saves.py); SKIP (77) without them."""
 import argparse
 import json
 import os
@@ -117,8 +117,8 @@ def main():
     ap.add_argument("--out", default=str(ROOT / "pc/build/effects_native_census"))
     ap.add_argument("--json")
     args = ap.parse_args()
-    if not (ROOT / "pc/build/test-card1.mcd").exists():
-        print("SKIP: no memory card")
+    if not default_save().exists():
+        print("SKIP: no test save")
         return 77
     out = pathlib.Path(args.out)
     shutil.rmtree(out, ignore_errors=True)

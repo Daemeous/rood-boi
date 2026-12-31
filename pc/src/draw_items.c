@@ -2415,9 +2415,8 @@ static void kept_add(int first, int end, int made)
         kept_made_in = kept_frames;
     kept_run[kept_runs][0] = first, kept_run[kept_runs][1] = end, kept_run[kept_runs][2] = made, ++kept_runs, ++kept_made;
 }
-static void immediate_kept(int first, int run)
+static void immediate_kept(int first, int end, int run)
 {
-    const int end = pc_item_frame.count;
     if (first < 0 || end <= first)
         return;
     if (kept_base < 0 || first < kept_base)
@@ -2459,13 +2458,24 @@ void pc_frame_immediate_run(int first)
 {
     if (pc_ui_window_now_items)
         pc_ui_window_now_items(first, pc_item_frame.count, 1);
-    immediate_kept(first, 1);
+    immediate_kept(first, pc_item_frame.count, 1);
 }
 void pc_frame_immediate(int first)
 {
     if (pc_ui_window_now_items && first >= 0)
         pc_ui_window_now_items(first, pc_item_frame.count, 0);
-    immediate_kept(first, 0);
+    immediate_kept(first, pc_item_frame.count, 0);
+}
+/* rood.classic's draw at once made by the game's printers, which place what they make (the markers from `marker` on): each run drawn at
+ * once, in the order placed, and the markers given back, as the packets they lie in are. */
+void pc_frame_immediate_placed(int marker)
+{
+    for (int i = marker; i < marker_count; ++i)
+        immediate_kept(markers[i].first, markers[i].first + markers[i].count, 1);
+    if (marker < marker_count) {
+        memset(&markers[marker], 0, (size_t)(marker_count - marker) * sizeof markers[0]);
+        marker_count = marker;
+    }
 }
 
 /* Draws a run. `mode` is the draw mode the GPU is in; a packet sets it only when an item needs another

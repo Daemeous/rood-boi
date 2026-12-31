@@ -846,7 +846,7 @@ all panel slide positions and the right anchor. The same-mark state proof includ
 active carousel and advancing BATTLE MODE phase, in Lua and fallback at both tickspeeds.
 Ability icons cover all nine groups, locked/enabled/disabled availability, every entry
 index, hide/hidden, and real weapon-slot mode off/on with occupied and empty slots.
-Their counter counts group comparisons (nine per display frame); `packets` shows the
+Their counter counts group comparisons (nine per display frame); `items` shows the
 last group. State parity checks normal and occupied weapon-slot modes held open, then
 weapon-slot exit, preserving C names/markers and side effects. Buffs cover every
 equipment and class / affinity word, both signs, digits of one to three figures and

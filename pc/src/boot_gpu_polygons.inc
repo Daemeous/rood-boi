@@ -1,4 +1,4 @@
-/* The GPU's polygon packets (GP0 0x20-0x3F): decoded into vertices and handed to the renderer (pc_hwc_triangle_effect). Nothing is drawn
+/* Polygon draw items: made vertices and handed to the renderer (pc_hwc_triangle_effect). Nothing is drawn
  * here: the renderer owns every pixel (T5-6 retired the CPU rasterizer). A degenerate or over-wide triangle is dropped as the GPU does. */
 typedef struct {
     int x, y, u, v, color[3];
@@ -50,44 +50,8 @@ static void triangle(
     pc_hwc_triangle_effect(xy, uv, rgb, code, tpage, clut, texture_window, area_now(), mask_set, mask_check, delta);
 }
 extern const short (*pc_frame_screen_effect)[2] __attribute__((weak));
-static void polygon_draw(const pc_item* it, const uint32_t* p);
-/* A polygon packet, as the draw item it describes (its corners as the packet's, without the drawing offset; the palette of its first texel,
- * the page word of its second as the item's mode), drawn as one (polygon_draw). */
-static unsigned polygon_command(const uint32_t* p, unsigned available)
-{
-    const unsigned code = p[0] >> 24;
-    const int count = code & 8 ? 4 : 3, textured = !!(code & 4), gouraud = !!(code & 16);
-    unsigned words = 1 + count * (1 + textured) + (gouraud ? count - 1 : 0);
-    if (available < words)
-        pc_unimplemented("truncated polygon packet");
-    pc_item q;
-    memset(&q, 0, sizeof q);
-    q.kind = PC_ITEM_POLY, q.verts = (unsigned char)count;
-    q.flags = (unsigned short)((code & 1 ? PC_ITEM_RAW : 0) | (code & 2 ? PC_ITEM_SEMI : 0) | (textured ? PC_ITEM_TEXTURED : 0)
-        | (gouraud ? PC_ITEM_SHADED : 0));
-    unsigned cursor = 1, rgb = p[0];
-    for (int i = 0; i < count; ++i) {
-        if (i && gouraud)
-            rgb = p[cursor++];
-        unsigned xy = p[cursor++];
-        q.x[i] = (short)xy, q.y[i] = (short)(xy >> 16);
-        for (int ch = 0; ch < 3; ++ch)
-            q.rgb[i][ch] = (unsigned char)(rgb >> (ch * 8));
-        if (textured) {
-            unsigned uv = p[cursor++];
-            q.u[i] = (unsigned char)uv, q.v[i] = (unsigned char)(uv >> 8);
-            if (!i)
-                q.clut = (unsigned short)(uv >> 16);
-            if (i == 1)
-                q.mode = (unsigned short)(uv >> 16);
-        }
-    }
-    polygon_draw(&q, p);
-    return words;
-}
-/* A polygon (a draw item: PC_ITEM_POLY, or a screen quad drawn as the flat polygon it is), as the GPU draws it. `p`: a packet's command
- * word (the guest's: what the registries know it by), NULL for a draw item (known by its key: drawing_key). */
-static void polygon_draw(const pc_item* it, const uint32_t* p)
+/* A polygon draw item (PC_ITEM_POLY, or a screen quad drawn as the flat polygon it is), as the GPU draws it. */
+static void polygon_draw(const pc_item* it)
 {
     const int count = it->verts == 4 ? 4 : 3, textured = (it->flags & PC_ITEM_TEXTURED) != 0, gouraud = (it->flags & PC_ITEM_SHADED) != 0;
     const unsigned code = 0x20u | (it->flags & PC_ITEM_RAW ? 1u : 0u) | (it->flags & PC_ITEM_SEMI ? 2u : 0u) | (textured ? 4u : 0u)
@@ -131,7 +95,7 @@ static void polygon_draw(const pc_item* it, const uint32_t* p)
     /* 2D text glyphs placed between whole pixels (ui_upscale.c, ui_subpixel):
      * the hardware path draws them where the game put them before rounding. */
     float corners[8];
-    if (textured && pc_ui_precise_lookup && pc_ui_precise_lookup(precise_slot_for(p), packet_xy, count, corners))
+    if (textured && pc_ui_precise_lookup && pc_ui_precise_lookup(walk_precise, packet_xy, count, corners))
         for (int i = 0; i < count; ++i) {
             vertex[i].fx = corners[i * 2] + draw_x;
             vertex[i].fy = corners[i * 2 + 1] + draw_y;
@@ -188,7 +152,7 @@ static void polygon_draw(const pc_item* it, const uint32_t* p)
         }
         pc_hwc_set_bounds(x0, y0, x1, y1, code, tpage, textured ? texels : NULL, area_now(), pc_hwc_next_2d_order());
     }
-    pc_hwc_set_packet(KEY(p));
+    pc_hwc_set_packet(drawing_key);
     /* ui_text_layout line: a scaled glyph cell (a zooming talk bubble's
      * text) is laid out with its line (gpu_hw.c); its triangles below are
      * then the original, drawn while the layout is off. */
@@ -196,14 +160,14 @@ static void polygon_draw(const pc_item* it, const uint32_t* p)
     if (textured && count == 4) {
         float fxy[8];
         int fuv[8];
-        if (!(pc_ui_precise_find && pc_ui_precise_find(precise_slot_for(p), packet_xy, count, fxy)))
+        if (!(pc_ui_precise_find && pc_ui_precise_find(walk_precise, packet_xy, count, fxy)))
             for (int i = 0; i < 4; ++i)
                 fxy[i * 2] = (float)vertex[i].x - draw_x, fxy[i * 2 + 1] = (float)vertex[i].y - draw_y;
         for (int i = 0; i < 4; ++i) {
             fxy[i * 2] += draw_x, fxy[i * 2 + 1] += draw_y;
             fuv[i * 2] = vertex[i].u, fuv[i * 2 + 1] = vertex[i].v;
         }
-        pc_gpu_command = KEY(p);
+        pc_gpu_command = drawing_key;
         text_piece = pc_hwc_text_quad(fxy, fuv, vertex[0].color, code, tpage, it->clut, texture_window, area_now(), mask_set,
             mask_check);
         pc_gpu_command = NULL;

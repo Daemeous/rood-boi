@@ -53,8 +53,4 @@ int render_draw_translucent(uint32_t id, int first, int count, const render_targ
  * `hardware` carries the hardware path's packet counters (legacy_* and
  * skipped_* fields). */
 void render_frame_end(const render_stats* hardware);
-int render_is_marker(const uint32_t* packet);
-/* A translucent marker (render_list_link_translucent): returns 1 and its
- * list and range. */
-int render_translucent_marker(const uint32_t* packet, uint32_t* list, int* first, int* count);
 #endif

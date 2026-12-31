@@ -1144,6 +1144,20 @@ void vk_buffer_destroy_later(vk_buffer* b)
     memset(b, 0, sizeof *b);
 }
 
+static uint64_t image_bytes_held, image_bytes_most;
+static void image_held(vk_image* image, VkDeviceSize bytes)
+{
+    image->bytes = bytes;
+    image_bytes_held += bytes;
+    if (image_bytes_held > image_bytes_most)
+        image_bytes_most = image_bytes_held;
+}
+void vk_image_bytes(uint64_t* held, uint64_t* most, int reset)
+{
+    if (reset)
+        image_bytes_most = image_bytes_held;
+    *held = image_bytes_held, *most = image_bytes_most;
+}
 int vk_image_create(vk_image* image, int width, int height, VkFormat format, VkImageUsageFlags usage)
 {
     return vk_image_create_ms(image, width, height, format, usage, 1);
@@ -1181,6 +1195,7 @@ int vk_image_create_ms(vk_image* image, int width, int height, VkFormat format, 
         return 0;
     }
     vkBindImageMemory(vk.device, image->image, image->memory, 0);
+    image_held(image, req.size);
     image->aspect = depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
     if (!(usage & (VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
                    | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)))
@@ -1255,6 +1270,7 @@ int vk_image_create_array(vk_image* image, int width, int height, int layers, in
         return 0;
     }
     vkBindImageMemory(vk.device, image->image, image->memory, 0);
+    image_held(image, req.size);
     image->aspect = VK_IMAGE_ASPECT_COLOR_BIT;
     VkImageViewCreateInfo view = { .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
         .image = image->image,
@@ -1315,6 +1331,7 @@ int vk_image_create_3d(vk_image* image, int width, int height, int depth, VkForm
         return 0;
     }
     vkBindImageMemory(vk.device, image->image, image->memory, 0);
+    image_held(image, req.size);
     image->aspect = VK_IMAGE_ASPECT_COLOR_BIT;
     VkImageViewCreateInfo view = { .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
         .image = image->image,
@@ -1352,6 +1369,7 @@ void vk_image_destroy(vk_image* image)
         vkDestroyImage(vk.device, image->image, NULL);
     if (image->memory)
         vkFreeMemory(vk.device, image->memory, NULL);
+    image_bytes_held -= image->bytes;
     memset(image, 0, sizeof *image);
 }
 void vk_image_destroy_later(vk_image* image)

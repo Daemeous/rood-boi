@@ -169,15 +169,6 @@ static void attr_none(pc_hw_attr* a)
 {
     *a = (pc_hw_attr) { .effect = -1, .span = -1, .opacity = 256, .precise = -1 };
 }
-/* Everything the walk asks about the packet whose tag word is at `tag`, settled once (the registries are keyed by address). */
-static void resolve_attr(const void* tag, pc_hw_attr* a)
-{
-    attr_none(a);
-    if (pc_hw_resolve)
-        pc_hw_resolve(tag, a);
-    if (pc_ui_precise_slot)
-        a->precise = (short)pc_ui_precise_slot((const uint32_t*)tag + 1); /* (a glyph's command follows its tag) */
-}
 extern int pc_gte_projected(int, int);
 extern int pc_gte_projected_depth(int, int, int*);
 extern void pc_hw_set_depth(const int*);
@@ -187,7 +178,7 @@ extern int pc_view_n(void) __attribute__((weak));
 extern void pc_hw_set_narrowed(void) __attribute__((weak));
 /* Widescreen: whether every vertex was projected (narrowed) this frame (the GTE
  * records projections in widescreen only). */
-static int ot_front; /* (below: the packet being drawn is linked in front of the scene's slots) */
+static int ot_front; /* (below: the run being drawn is placed in front of the scene's slots) */
 static int narrowed_2d(const int (*xy)[2], int count)
 {
     if (!&pc_view_n || !pc_view_n() || !pc_hw_set_narrowed || ot_front)
@@ -1511,10 +1502,10 @@ int main(int argc, char** argv)
     pc_host_run_game(game_start); /* this thread is the window's from here (host_thread.c) */
     return 0;
 }
-/* The stream digest (T4 slice S0, pc/docs/plans/2026-11-12-t4-survey.md): FNV-1a over every word the walk hands to
- * commands(), a record for each native marker draw (list, run, clip, offset) and each draw or display environment set,
+/* The stream digest (T4 slice S0, pc/docs/plans/2026-11-12-t4-survey.md): FNV-1a over a record for each draw
+ * item, the state words around it, a record for each native list drawn (list, run, clip, offset) and each draw or display environment set,
  * closed at every vsync into a ring. Two builds that describe each frame the same way give the same digests,
- * whatever builds the description (packets, items, native lists): the meter of the drawing-list migration. Read over
+ * whatever builds the description (items, native lists): the meter of the drawing-list migration. Read over
  * the dev RPC `stream` (dev_rpc.c); `on` 0 stops hashing. */
 enum { stream_ring_size = 256 };
 typedef struct {
@@ -1642,7 +1633,7 @@ static void stream_defer_now(int kind, uint32_t tag, const int* v, int n)
     stream_deferred[kind].set = 1, stream_deferred[kind].tag = tag, stream_deferred[kind].n = n > 12 ? 12 : n;
     memcpy(stream_deferred[kind].v, v, (size_t)stream_deferred[kind].n * sizeof *v);
 }
-static void stream_commands_now(const uint32_t* p, unsigned n);
+static void stream_states_now(const uint32_t* p, unsigned n);
 static void stream_close_now(unsigned vsync);
 /* The walk's side: a digest event while the digest is on is a record. */
 /* ROOD_STREAM_SYNC=1: the digest as it was, each event applying what is pending first and running at once (to compare the two). */
@@ -1700,7 +1691,7 @@ void pc_stream_apply_words(const uint32_t* p, unsigned n)
             fprintf(stderr, " %08x", p[k]);
         fprintf(stderr, "\n");
     }
-    stream_commands_now(p, n);
+    stream_states_now(p, n);
     stream_words += n;
 }
 /* The hardware path's decisions about a packet (gpu_hw.c: anchor, opacity, coverage, bubbles, text placement): what the
@@ -1793,22 +1784,11 @@ const void* pc_gpu_command __attribute__((section(".data.rood_host")));
 /* Set while a packet DrawPrim hands over is drawn (not an ordering table):
  * ui_text.c tells the memory card screens' signs from the info style's. */
 int pc_gpu_immediate __attribute__((section(".data.rood_host")));
-/* The ordering table's packet being drawn (its tag word; NULL for DrawPrim's single packets and for a draw item): its first command is
- * the one the table's adoption found the sub-pixel corners of (precise_slot_for). */
-static const uint32_t* drawing_tag;
-/* The sub-pixel corners recorded for the command being drawn (ui_upscale.c): the slot the table's adoption found for its packet
- * (an adopted table's first command), -2 to ask by the command's address (a packet drawn where it lies). */
-static int walk_precise PC_HOST = -2;
-static int precise_slot_for(const uint32_t* p);
-/* The walk's key for a packet it reads a copy of: the copy's address is not the registries' (key_delta: guest - copy; 0 for
- * a single packet drawn where it lies). */
-static intptr_t key_delta PC_HOST;
-#define GUEST(q) ((const void*)((uintptr_t)(q) + (uintptr_t)key_delta))
+/* The sub-pixel corners recorded for the item being drawn (ui_upscale.c), -1 none. */
+static int walk_precise PC_HOST = -1;
 /* The key of the draw item being drawn from its fields (item_enter .. item_end: draw_items.h pc_frame_item_key; a cell's that has no slot of
- * its own), else NULL. KEY: what a primitive is known by to the registries and lookups: the item's key while one is drawn, else the
- * packet's guest address. */
+ * its own), else NULL: what the registries and lookups know a primitive by. */
 static const void* drawing_key;
-#define KEY(q) (drawing_key ? drawing_key : GUEST(q))
 
 /* (which sparse register of guest memory a link names: the 32-bit build also followed native addresses) */
 static int round_px(float v)
@@ -1823,65 +1803,16 @@ extern int pc_button_roles_texels(const uint16_t* cells, unsigned tpage, unsigne
 #include "boot_gpu_polygons.inc"
 #include "boot_gpu_lines.inc"
 
-/* The words a packet hands the GPU, into the digest. Only what the GPU ignores is left out: a textured primitive with the raw
- * bit (code bit 0) is not modulated, so its colour bytes are never read (in an old packet they were whatever the memory held,
- * an item sets none); a modulated textured primitive keeps its colour. The top halves of a polygon's third and fourth texel
- * words are padding the GPU does not read either. */
-static void stream_commands_now(const uint32_t* p, unsigned n)
+/* The state words the walk sets (0xE1, 0xE2, 0xE6), into the digest: each waits (the last of its code) until something draws; one that
+ * sets what is already set is no change and is left out. */
+static void stream_states_now(const uint32_t* p, unsigned n)
 {
-    unsigned i = 0;
-    while (i < n) {
-        unsigned code = p[i] >> 24, len = 1;
-        if (code >= 0xe1 && code <= 0xe6) { /* a state word: waits (the last of its code) until something draws; one that sets
-                                              * what the GPU already has is no change and is left out */
-            unsigned k = code - 0xe1;
-            if (!(stream_known & 1u << k) || stream_current[k] != p[i]) {
-                stream_state[k] = p[i], stream_state_mask |= 1u << k;
-                stream_current[k] = p[i], stream_known |= 1u << k;
-            }
-            ++i;
-            continue;
+    for (unsigned i = 0; i < n; i++) {
+        const unsigned k = (p[i] >> 24) - 0xe1;
+        if (!(stream_known & 1u << k) || stream_current[k] != p[i]) {
+            stream_state[k] = p[i], stream_state_mask |= 1u << k;
+            stream_current[k] = p[i], stream_known |= 1u << k;
         }
-        if (code == 0) { /* a no-op word */
-            ++i;
-            continue;
-        }
-        stream_flush_pending();
-        if ((code & 0xe0) == 0x20) { /* polygons */
-            unsigned v = code & 8 ? 4 : 3, tex = code >> 2 & 1, shade = code >> 4 & 1;
-            len = 1 + v * (1 + tex) + (shade ? v - 1 : 0);
-        } else if ((code & 0xe0) == 0x60) { /* sprites and rectangles */
-            len = 2 + (code >> 2 & 1) + ((code & 0x18) == 0);
-        }
-        if (len > n - i)
-            len = n - i;
-        if ((code & 0xe0) == 0x20 && (code & 4) && stream_known & 1u) { /* a textured polygon's own page word (its second corner's texel word) sets the GPU's page bits */
-            unsigned at = 4 + (code >> 4 & 1);
-            if (at < len)
-                stream_current[0] = (stream_current[0] & ~0x1ffu) | ((p[i + at] >> 16) & 0x1ffu);
-        }
-        int raw_textured = ((code & 0xe0) == 0x20 || (code & 0xe0) == 0x60) && (code & 4) && (code & 1);
-        /* (a line's command byte uses bits 4 (shaded), 3 (poly-line) and 1 (semi-transparent) only: line_command, boot_gpu_lines.inc) */
-        digest_mix(raw_textured ? p[i] & 0xff000000u : (code >= 0x40 && code <= 0x5f) ? p[i] & ~0x05000000u : p[i]);
-        for (unsigned k = 1; k < len; k++) {
-            uint32_t w = p[i + k];
-            /* (the second to fourth corners' colour words of a shaded polygon have no code: their top bytes are leftovers) */
-            if ((code & 0xe0) == 0x20 && (code & 0x10)) {
-                unsigned tex = code >> 2 & 1, corners = code & 8 ? 4 : 3;
-                for (unsigned c = 1; c < corners; c++)
-                    if (k == (tex ? 3 : 2) * c)
-                        w &= 0xffffffu;
-            }
-            /* (the third and fourth corners' texel words have nothing in their top halves: the packet memory's leftovers) */
-            if ((code & 0xe0) == 0x20 && (code & 4)) {
-                unsigned shade = code >> 4 & 1, corners = code & 8 ? 4 : 3;
-                for (unsigned c = 2; c < corners; c++)
-                    if (k == 2 + (2 + shade) * c)
-                        w &= 0xffffu;
-            }
-            digest_mix(w);
-        }
-        i += len;
     }
 }
 
@@ -1928,150 +1859,32 @@ void pc_texture_copy(int sx, int sy, int dx, int dy, int w, int h)
 }
 
 extern void pc_frame_published_blend(int) __attribute__((weak)); /* draw_items.c */
-/* The draw mode (GP0 E1's bits: the page, the blend, dither and the display bits), from the decoder or an item. */
+/* The draw mode (GP0 E1's bits: the page, the blend, dither and the display bits), from an item. */
 static void draw_mode_set(unsigned mode)
 {
     drawn_blend = (int)(mode >> 5 & 3);
     tpage = (int)(mode & 0x7ff);
 }
 /* The draw items drawn from their fields (RPC draw_state item_draws; host counts), by class: state (pc_draw_state_*), rectangles, polygons,
- * lines and native lists' markers. No word is decoded for an item (B9 S5): the decoder (commands) is reached from DrawPrim's packets
- * (chain 0) and the ordering tables' (chain 1) alone. */
+ * lines and native lists. */
 enum { DRAWN_STATE, DRAWN_RECT, DRAWN_POLY, DRAWN_LINE, DRAWN_NATIVE, DRAWN_CLASSES };
 static unsigned long long item_draws[DRAWN_CLASSES] PC_HOST;
-/* The draw modes the item being drawn sets around its primitive (item_begin): before it (a bracketed primitive's), after it (the
- * bracket's end, the mode an AFTER item leaves). Applied as values; the stream digest takes them with the primitive's words, as one packet. */
-static const unsigned* item_lead PC_HOST;
+/* The draw modes the item being drawn leaves after its primitive (item_end: a bracket's end, the mode an AFTER item leaves). */
 static const unsigned* item_tail PC_HOST;
-static int item_leads PC_HOST, item_tails PC_HOST;
-/* The stream digest's part of a packet: its words, and an item's modes around them (as one packet). */
-static void stream_packet(const uint32_t* p, unsigned n, int modes)
+static int item_tails PC_HOST;
+/* The stream digest's state words (a draw mode, a texture window, the mask bit). */
+static void stream_packet(const uint32_t* p, unsigned n)
 {
-    if (pc_stream_on) {
-        uint32_t with[256];
-        const uint32_t* words = p;
-        unsigned count = n;
-        if (modes && n + (unsigned)(item_leads + item_tails) <= 256) {
-            count = 0;
-            for (int k = 0; k < item_leads; k++)
-                with[count++] = 0xe1000000u | (item_lead[k] & 0xffffffu);
-            memcpy(with + count, p, n * sizeof *p), count += n;
-            for (int k = 0; k < item_tails; k++)
-                with[count++] = 0xe1000000u | (item_tail[k] & 0xffffffu);
-            words = with;
-        }
-        if (stream_direct())
-            PC_HWC_SYNC(), pc_stream_apply_words(words, count);
-        else
-            pc_hwc_stream_words(words, count);
-    }
-}
-static void rect_draw(int x, int y, unsigned wh, unsigned uv, unsigned rgb, unsigned code, const void* command);
-static void commands(uint32_t* p, unsigned n)
-{
-    unsigned i = 0;
-    stream_packet(p, n, 0);
-    while (i < n) {
-        unsigned code = p[i] >> 24;
-        if (code == 0xe1) {
-            draw_mode_set(p[i++]);
-            continue;
-        }
-        if (code == 0xe2) {
-            texture_window = pc_tex_window_from_e2(p[i]); /* (the host's box: tex_window.h) */
-            ++i;
-            continue;
-        }
-        if (code == 0xe6) {
-            mask_set = p[i] & 1;
-            mask_check = p[i] & 2;
-            ++i;
-            continue;
-        }
-        if ((code & 0xe0) == 0x80) {
-            if (n - i < 4)
-                pc_unimplemented("truncated VRAM copy");
-            unsigned sx = p[i + 1] & 1023, sy = (p[i + 1] >> 16) & 511;
-            unsigned dx = p[i + 2] & 1023, dy = (p[i + 2] >> 16) & 511;
-            unsigned w = ((p[i + 3] - 1) & 1023) + 1;
-            unsigned h = (((p[i + 3] >> 16) - 1) & 511) + 1;
-            copy_texture_region(sx, sy, dx, dy, w, h);
-            i += 4;
-            continue;
-        }
-        /* GP0 0x00/0x01 and the undocumented 0x03-0x1E occupy one FIFO word
-         * and draw nothing (PSX-SPX); 0x02 (fill) remains unsupported. */
-        if (code == 0x00 || code == 0x01 || (code >= 0x03 && code <= 0x1e)) {
-            ++i;
-            continue;
-        }
-        /* GP0 0xE0, 0xE7-0xEF and the undefined 0xF0-0xFF also take one word
-         * and draw nothing (as DuckStation decodes them). The memory-card
-         * screen sends 0xFF when its fade colour overflows the command byte. */
-        if (code == 0xe0 || (code >= 0xe7 && code <= 0xff)) {
-            static int reported;
-            if (code >= 0xf0 && !reported++)
-                fprintf(stderr, "[gpu] undefined GP0 0x%02x ignored as on hardware\n", code);
-            ++i;
-            continue;
-        }
-        if (code >= 0x20 && code <= 0x7f && pc_frame_published_blend) /* (a drawing packet: what a published item's untextured shapes blend with) */
-            pc_frame_published_blend(drawn_blend);
-        if (code >= 0x20 && code <= 0x3f) {
-            i += polygon_command(p + i, n - i);
-            continue;
-        }
-        if (code >= 0x40 && code <= 0x5f) {
-            i += line_command(p + i, n - i);
-            continue;
-        }
-        /* The drawing area's corners and the draw offset, where they lie (the frame that holds them is named at their first use: area_now). */
-        if (code == 0xe3) {
-            const int* c = draw_area.clip;
-            const int x = p[i] & 1023, y = (p[i] >> 10) & 511, r[4] = { x, y, c[0] + c[2] - x, c[1] + c[3] - y };
-            int origin[2];
-            area_origin(origin);
-            draw_area_where(r, origin);
-            ++i;
-            continue;
-        }
-        if (code == 0xe4) {
-            const int* c = draw_area.clip;
-            const int r[4] = { c[0], c[1], (p[i] & 1023) + 1 - c[0], ((p[i] >> 10) & 511) + 1 - c[1] };
-            int origin[2];
-            area_origin(origin);
-            draw_area_where(r, origin);
-            ++i;
-            continue;
-        }
-        if (code == 0xe5) {
-            const int clip[4] = { draw_area.clip[0], draw_area.clip[1], draw_area.clip[2], draw_area.clip[3] };
-            draw_area_where(clip, (const int[2]) { (int32_t)(p[i] << 21) >> 21, (int32_t)(p[i] << 10) >> 21 });
-            ++i;
-            continue;
-        }
-        /* Rectangles: GP0 0x60-0x7F. Bits 3-4 select variable size (from a
-         * size word), 1x1, 8x8 or 16x16; bit 2 textured, bit 1 semi, bit 0 raw. */
-        if ((code & 0xe0) == 0x60) {
-            int tex = (code & 4) != 0, size = (code >> 3) & 3;
-            unsigned words = 2 + tex + (size == 0);
-            if (n - i < words)
-                pc_unimplemented("truncated sprite packet");
-            const pc_hwc_draw_area* area = area_now(); /* (the rectangle in the frame's units) */
-            rect_draw((int16_t)p[i + 1] + area->offset[0], (int16_t)(p[i + 1] >> 16) + area->offset[1],
-                size == 0 ? p[i + words - 1] : size == 1 ? 0x10001u : size == 2 ? 0x80008u : 0x100010u, tex ? p[i + 2] : 0, p[i] & 0xffffff, code,
-                GUEST(p + i));
-            i += words;
-            continue;
-        }
-        fprintf(stderr, "GPU opcode 0x%02x (%u words remain)\n", code, n - i);
-        pc_unimplemented("GPU command");
-    }
+    if (!pc_stream_on)
+        return;
+    if (stream_direct())
+        PC_HWC_SYNC(), pc_stream_apply_words(p, n);
+    else
+        pc_hwc_stream_words(p, n);
 }
 /* A rectangle (a sprite or a tile) at x, y in the frame's units: `wh` its size word, `uv` its texels and palette (u | v << 8 | palette << 16;
  * 0 for a tile), `code` its GP0 command byte (bit 2 textured, bit 1 semi-transparent, bit 0 raw), `command` the key of what drew it (the
- * printers' strings and the status words are found by it: ui_text.c). Decoded from a packet (commands()) or given by a draw item
- * (pc_draw_item_rect). */
+ * printers' strings and the status words are found by it: ui_text.c). */
 static void rect_draw(int x, int y, unsigned wh, unsigned uv, unsigned rgb, unsigned code, const void* command)
 {
     const int tex = (code & 4) != 0;
@@ -2103,11 +1916,7 @@ static void rect_draw(int x, int y, unsigned wh, unsigned uv, unsigned rgb, unsi
         tpage, uv >> 16, texture_window, area_now(), mask_set, mask_check);
     pc_gpu_command = NULL;
 }
-/* Native draw lists (render.c) sit in the ordering table as marker packets:
- * GPU no-ops here, drawn by the hardware path at their place. */
-extern int render_is_marker(const uint32_t*) __attribute__((weak));
 extern void pc_hw_native_marker(uint32_t, int, int, const int*, pc_tex_window, int) __attribute__((weak));
-extern int render_translucent_marker(const uint32_t*, uint32_t*, int*, int*) __attribute__((weak));
 extern void pc_hw_native_translucent(uint32_t, int, int, int, int, const int*, pc_tex_window, int) __attribute__((weak));
 extern int pc_hw_suppress __attribute__((weak)); /* gpu_hw.c: the packet is left out of the hardware picture */
 extern int pc_frame_drawing_hidden __attribute__((weak)); /* draw_items.c */
@@ -2115,7 +1924,6 @@ extern const pc_item* pc_frame_drawing_item __attribute__((weak)); /* draw_items
 extern int pc_frame_drawing_immediate __attribute__((weak)); /* draw_items.c: the item drawn is a kept draw at once */
 extern pc_view_placement pc_frame_drawing_placement __attribute__((weak));
 extern int pc_frame_drawing_opacity __attribute__((weak));
-extern pc_view_placement pc_frame_immediate_placement(void) __attribute__((weak));
 extern float pc_frame_drawing_fade[5] __attribute__((weak));
 extern int pc_frame_drawing_screen __attribute__((weak));
 extern const float* pc_frame_drawing_span __attribute__((weak));
@@ -2137,23 +1945,15 @@ extern int pc_frame_table_check(const void*) __attribute__((weak));
 /* gpu_hw.c: the ordering table about to be drawn holds native draws, and
  * starts in drawing area `clip` (x, y, w, h). */
 extern void pc_hw_ot_native_area(const int*) __attribute__((weak));
-/* The ordering table of a DrawOTag, adopted: every packet on its chain copied, once, at the start of the walk (T4 slice S1,
- * pc/docs/plans/2026-11-12-t4-survey.md). The walk then reads this frame, not the guest memory the game built it in: what
- * a packet is (its words), where it came from (`guest`, the key the address-keyed registries and readers still use until
- * they take attributes) and what the layers said about it are all settled here. */
+/* The ordering table being drawn (adopt): the runs placed in it, in the order they draw. */
 typedef struct {
-    uintptr_t guest;  /* the packet's address in guest memory (a key: the registries of gpu_hw.c, ui_text and the bubbles) */
-    uint32_t off;     /* where its tag word is in `words` */
-    uint8_t front;    /* its layer: 1 linked in front of the scene's slots (menus, HUD: 2D whatever its vertices), 0 in the scene */
-    uint8_t g2d_known; /* photo mode: the entry is an ordering table slot of a frame (game2d_entry) */
-    uint8_t g2d_hidden; /* photo mode: the game's 2D is hidden here (the last slot seen lies below the hidden ones) */
-    pc_hw_attr attr;  /* the hardware path's ranges it lies in (gpu_hw.c pc_hw_resolve) */
+    uint32_t marker[4]; /* what pc_frame_marker reads: the run (a batch item's cell) */
+    uint8_t front;      /* its layer: 1 placed in front of the scene's slots (menus, HUD: 2D whatever its vertices), 0 in the scene */
+    uint8_t g2d_hidden; /* photo mode: the game's 2D is hidden here (its slot lies below the hidden ones) */
 } walk_entry;
 static struct {
     walk_entry* entry;
     unsigned count, capacity;
-    uint32_t* words;
-    size_t used, word_capacity;
     int placement;
     int scene_from_head;
 } frame PC_HOST = { 0 };
@@ -2167,42 +1967,13 @@ void pc_frame_table_after(const void* at, const void* head, const void* last)
         pc_frame_splice_table(at, head);
 }
 static const uint32_t *ot_scene, *ot_top; /* (below: the table's scene base and top) */
-/* The frame's entry for packet `p`: its words, where it came from, its layer and what the layers said about it. */
-static void adopt_push(const uint32_t* p, int photo, int front, int* hidden, const uint32_t* ref)
-{
-    unsigned len = *p >> 24;
-    if (frame.count == frame.capacity) {
-        frame.capacity = frame.capacity ? frame.capacity * 2 : 4096;
-        frame.entry = realloc(frame.entry, frame.capacity * sizeof *frame.entry);
-    }
-    if (frame.used + 1 + len > frame.word_capacity) {
-        frame.word_capacity = (frame.used + 1 + len) * 2 + 65536;
-        frame.words = realloc(frame.words, frame.word_capacity * sizeof *frame.words);
-    }
-    if (!frame.entry || !frame.words)
-        pc_unimplemented("out of memory adopting an ordering table");
-    walk_entry* e = &frame.entry[frame.count++];
-    memset(e, 0, sizeof *e);
-    e->guest = (uintptr_t)p;
-    e->off = (uint32_t)frame.used;
-    memcpy(frame.words + frame.used, p, (1 + (size_t)len) * sizeof *p);
-    frame.used += 1 + len;
-    e->front = (uint8_t)front;
-    resolve_attr(p, &e->attr);
-    if (photo) {
-        e->g2d_known = (uint8_t)game2d_entry(p, hidden);
-        e->g2d_hidden = (uint8_t)*hidden;
-    }
-    (void)ref;
-}
 /* The ordering table of a DrawOTag, taken in: the frame is the runs placed in it, in the order their slots give (draw_items.c
- * pc_frame_table_order), each run's marker packet copied once at the start of the draw (T4 slice S1, pc/docs/plans/2026-11-12-t4-survey.md): what a packet
- * is (its words), where it came from (`guest`, the key the address-keyed registries and readers still use until they take attributes) and
- * what the layers said about it are settled here. Nothing is linked: a table holds no packets (a link in one is the tripwire's). */
+ * pc_frame_table_order), and what their slots say about them. Nothing is linked: a table holds no packets (a link in one is the
+ * tripwire's). */
 static void adopt(const void* head, int photo)
 {
     int front = 0, hidden = 0, n;
-    frame.count = 0, frame.used = 0;
+    frame.count = 0;
     if (pc_frame_table_check)
         pc_frame_table_check(head);
     n = pc_frame_table_order ? pc_frame_table_order(head) : -1;
@@ -2220,31 +1991,28 @@ static void adopt(const void* head, int photo)
         hidden = 0;
         if (photo && ref)
             game2d_entry(ref, &hidden);
-        adopt_push(packet, photo, front, &hidden, ref);
+        if (frame.count == frame.capacity) {
+            frame.capacity = frame.capacity ? frame.capacity * 2 : 4096;
+            frame.entry = realloc(frame.entry, frame.capacity * sizeof *frame.entry);
+            if (!frame.entry)
+                pc_unimplemented("out of memory adopting an ordering table");
+        }
+        walk_entry* e = &frame.entry[frame.count++];
+        memcpy(e->marker, packet, sizeof e->marker);
+        e->front = (uint8_t)front, e->g2d_hidden = (uint8_t)hidden;
     }
-}
-/* The entry after the one whose tag word is `tag` (a pointer into the frame's words): its tag, 1 for none, NULL when `tag` is
- * not in the frame. */
-static int precise_slot_for(const uint32_t* p)
-{
-    if (drawing_key) /* (a draw item: found by its key, item_attr) */
-        return walk_precise;
-    if (walk_precise == -2)
-        return pc_ui_precise_slot ? pc_ui_precise_slot(GUEST(p)) : -1;
-    return drawing_tag && drawing_tag + 1 == p ? walk_precise : -1;
 }
 /* Whether the adopted table holds a native draw (a PC_ITEM_NATIVE item's marker). */
 static int ot_has_native(void)
 {
     for (unsigned i = 0; i < frame.count; i++) {
-        const uint32_t* p = frame.words + frame.entry[i].off;
         int first, count;
-        if (pc_frame_marker && pc_frame_marker(p, &first, &count) && pc_frame_run_has_native(first, count))
+        if (pc_frame_marker && pc_frame_marker(frame.entry[i].marker, &first, &count) && pc_frame_run_has_native(first, count))
             return 1;
     }
     return 0;
 }
-static void draw_packet(void* data, int chain);
+static void draw_table(void);
 /* The ordering table's layers. The battle code (BATTLE 146C.c) clears an
  * ordering table of 0x822 entries and keeps its scene slots' base in the
  * scratchpad (vs_scratch_menu()->orderingTable, ot + 18; the screen transitions' ot + 16):
@@ -2272,27 +2040,22 @@ static void ot_layers_begin(const void* top)
 }
 extern int pc_photo_hide_game2d __attribute__((weak));
 extern int pc_photo_game2d_slots __attribute__((weak));
-void pc_draw_packet(void* data, int chain)
+void pc_draw_table(const void* table)
 {
     KEPT_FLUSH();
     uint64_t cost = pc_cost_begin();
-    if (chain == 1) {
-        ot_layers_begin(data);
-        adopt(data, &pc_photo_hide_game2d && pc_photo_hide_game2d && &pc_photo_game2d_slots);
-    } else if (chain)
-        ot_layers_begin(data);
-    if (chain == 1 && pc_hw_ot_native_area && render_is_marker && ot_has_native()) {
+    ot_layers_begin(table);
+    adopt(table, &pc_photo_hide_game2d && pc_photo_hide_game2d && &pc_photo_game2d_slots);
+    if (pc_hw_ot_native_area && ot_has_native())
         pc_hwc_ot_native_area(area_now());
-    }
-    if (chain == 1 && frame.placement && pc_frame_table_photo_patches)
+    if (frame.placement && pc_frame_table_photo_patches)
         pc_frame_table_photo_patches(ot_scene);
     pc_hw_meter_walk(1);
-    draw_packet(data, chain);
-    if (chain == 1 && frame.placement)
+    draw_table();
+    if (frame.placement)
         pc_hwc_photo_placement_end();
     pc_hw_meter_walk(0);
-    if (chain)
-        ot_scene = NULL, ot_front = 0;
+    ot_scene = NULL, ot_front = 0;
     pc_cost_end(PC_COST_DRAW, cost);
 }
 /* An item that made only self-contained records (lines, triangles, state: hw_cmd.c `batchable`) stays pending: applied with the next hook's
@@ -2329,7 +2092,7 @@ static void stream_item(const pc_item* it, const unsigned* lead, int leads, cons
     for (int k = 0; k < leads && k < 3; k++)
         modes[k] = 0xe1000000u | (lead[k] & 0xffffffu);
     if (leads)
-        stream_packet(modes, (unsigned)(leads < 3 ? leads : 3), 0);
+        stream_packet(modes, (unsigned)(leads < 3 ? leads : 3));
     int a[32], n = 0;
     a[n++] = it->kind | it->verts << 8 | it->has_sub << 16 | it->photo_layer << 24;
     a[n++] = it->flags | it->mode << 16;
@@ -2370,22 +2133,20 @@ static void stream_item(const pc_item* it, const unsigned* lead, int leads, cons
     for (int k = 0; k < tails && k < 3; k++)
         modes[k] = 0xe1000000u | (tail[k] & 0xffffffu);
     if (tails)
-        stream_packet(modes, (unsigned)(tails < 3 ? tails : 3), 0);
+        stream_packet(modes, (unsigned)(tails < 3 ? tails : 3));
 }
 /* The walk's state around a primitive a draw item draws from its fields (pc_draw_item_rect, _poly, _line, _native): `key` is what the
  * registries know it by (draw_items.h pc_frame_item_key), its attributes the item's own, the modes it draws with and leaves applied
  * around it; the stream digest takes the item's record with those modes (stream_item). item_enter makes the renderer's attributes the
  * item's; item_primitive then hashes it and applies the modes it draws with (a native list's marker is drawn between the two). */
 typedef struct {
-    intptr_t outer_delta;
     int hidden_here, precise;
 } item_drawing;
 static item_drawing item_enter(const void* key)
 {
-    item_drawing was = { key_delta, 0, -1 };
+    item_drawing was = { 0, -1 };
     pc_hwc_reads_game = 0;
     pc_hw_meter_walk(1);
-    key_delta = 0; /* (no packet: the item is known by `key`) */
     drawing_key = key;
     ++stream.draws;
     pc_hw_attr attr;
@@ -2401,7 +2162,7 @@ static void item_primitive(int precise, const unsigned* lead, int leads, const u
 {
     pc_gpu_immediate = &pc_frame_drawing_immediate && pc_frame_drawing_immediate; /* (a kept draw at once) */
     walk_precise = precise; /* (found by the item's key: item_attr) */
-    item_lead = lead, item_leads = leads, item_tail = tail, item_tails = tails;
+    item_tail = tail, item_tails = tails;
     stream_item(&pc_frame_drawing_item ? pc_frame_drawing_item : NULL, lead, leads, tail, tails);
     for (int k = 0; k < leads; k++)
         draw_mode_set(lead[k]);
@@ -2418,19 +2179,16 @@ static void item_end(item_drawing was)
 {
     for (int k = 0; k < item_tails; k++)
         draw_mode_set(item_tail[k]);
-    item_lead = item_tail = NULL, item_leads = item_tails = 0;
+    item_tail = NULL, item_tails = 0;
     if (was.hidden_here)
         pc_hw_suppress = 0;
-    walk_precise = -2;
-    drawing_tag = NULL;
+    walk_precise = -1;
     drawing_key = NULL;
     pc_gpu_immediate = 0;
-    key_delta = was.outer_delta;
     item_sync_after();
     pc_hw_meter_walk(0);
 }
-/* A rectangle draw item (draw_items.c draw_one: a tile or a sprite) drawn from its fields, as the decoder drew its packet, with no word
- * decoded (B9 S3): x, y its top left in the drawing offset's units, `wh` its size (w | h << 16), `uv` its texels and palette, `rgb` its
+/* A rectangle draw item (draw_items.c draw_one: a tile or a sprite) drawn from its fields: x, y its top left in the drawing offset's units, `wh` its size (w | h << 16), `uv` its texels and palette, `rgb` its
  * colour, `code` the command byte its kind and flags make (tile 0x60, sprite 0x64, | 2 semi-transparent, | 1 raw), `lead` and `tail` the
  * modes it draws with and leaves (item_begin), `key` what the registries and the printers' strings know it by. */
 void pc_draw_item_rect(const void* key, int x, int y, unsigned wh, unsigned uv, unsigned rgb, unsigned code, const unsigned* lead,
@@ -2443,17 +2201,16 @@ void pc_draw_item_rect(const void* key, int x, int y, unsigned wh, unsigned uv, 
     item_end(was);
 }
 /* A polygon draw item (draw_items.c draw_one: PC_ITEM_POLY, or a screen quad, PC_ITEM_SCREEN, drawn as the flat polygon it is; `it`
- * as placed there) drawn from its fields, as the decoder drew its packet (polygon_draw), with no word decoded (B9 S4). `key`, `lead` and
+ * as placed there) drawn from its fields. `key`, `lead` and
  * `tail` as pc_draw_item_rect's. */
 void pc_draw_item_poly(const void* key, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails)
 {
     item_drawing was = item_begin(key, lead, leads, tail, tails);
     ++item_draws[DRAWN_POLY];
-    polygon_draw(it, NULL);
+    polygon_draw(it);
     item_end(was);
 }
-/* A line draw item (PC_ITEM_LINE, `it` as placed) drawn from its fields, as the decoder drew its packet (line_draw), with no word decoded
- * (B9 S5). `key`, `lead` and `tail` as pc_draw_item_rect's. */
+/* A line draw item (PC_ITEM_LINE, `it` as placed) drawn from its fields. `key`, `lead` and `tail` as pc_draw_item_rect's. */
 void pc_draw_item_line(const void* key, const pc_item* it, const unsigned* lead, int leads, const unsigned* tail, int tails)
 {
     item_drawing was = item_begin(key, lead, leads, tail, tails);
@@ -2492,7 +2249,7 @@ void pc_draw_item_native(const void* key, const pc_item* it, const unsigned* lea
 static void stream_item_state(const uint32_t* w, unsigned n)
 {
     ++item_draws[DRAWN_STATE];
-    stream_packet(w, n, 0);
+    stream_packet(w, n);
 }
 void pc_draw_state_mode(unsigned mode)
 {
@@ -2531,9 +2288,8 @@ void pc_draw_state_copy(int x, int y, int dx, int dy, int w, int h)
 {
     const unsigned sx = (unsigned)x & 1023, sy = (unsigned)y & 511, tx = (unsigned)dx & 1023, ty = (unsigned)dy & 511;
     const unsigned cw = (((unsigned)w - 1) & 1023) + 1, ch = (((unsigned)h - 1) & 511) + 1;
-    const uint32_t words[5] = { 0x01000000u, 0x80000000u, ((uint32_t)y & 0xffffu) << 16 | ((uint32_t)x & 0xffffu), ((uint32_t)dy & 0xffffu) << 16 | ((uint32_t)dx & 0xffffu),
-        ((uint32_t)h & 0xffffu) << 16 | ((uint32_t)w & 0xffffu) };
-    stream_item_state(words, 5); /* (with the no-op word SetDrawMove's packet began with) */
+    ++item_draws[DRAWN_STATE];
+    stream_record(5, (int[]) { (int)sx, (int)sy, (int)tx, (int)ty, (int)cw, (int)ch, (int)mask_set, mask_check != 0 }, 8);
     copy_texture_region(sx, sy, tx, ty, cw, ch);
 }
 /* The draw state in `a` (the drawing area) and the walk's mode and mask bits (photo effects, RPC draw_state). */
@@ -2561,7 +2317,7 @@ int pc_draw_state_json(char* out, int size, int reset)
 /* The photo mode's hidden game 2D (photo.cpp, rood.ui.hide{game2d}): in the field's ordering tables
  * (vs_render_legacyOrderingTables, 0x822 entries each, drawn from the far end), the packets linked at entries below
  * pc_photo_game2d_slots (the HUD, text and window layer: vs_scratch_menu()->orderingTable is entry 18, the game's 2D
- * slots lie within 16 entries of it) are not drawn; native lists' markers and mode packets still are. */
+ * slots lie within 16 entries of it) are not drawn; native lists still are. */
 extern int pc_photo_hide_game2d __attribute__((weak));
 extern int pc_photo_game2d_slots __attribute__((weak));
 extern void* vs_render_legacyOrderingTables[2] __attribute__((weak)); /* (absent in the GPU probe) */
@@ -2583,43 +2339,6 @@ static int game2d_entry(const uint32_t* p, int* hidden)
  * of reach of pc_photo_game2d_slots. A packet of primitives that draws from that page (its polygons' tpage,
  * a sprite's: the packet's or the draw mode's) is one of them; 1 when it is. */
 static int battle_page(unsigned tp) { return (tp & 15) == 448 / 64 && (tp >> 4 & 1) == 1; }
-static int world2d_packet(const uint32_t* p)
-{
-    unsigned n = p[0] >> 24, i = 1, tp = (unsigned)tpage;
-    int found = 0;
-    while (i <= n) {
-        unsigned code = p[i] >> 24, words;
-        if (code == 0xe1) {
-            tp = p[i] & 0x7ff;
-            i++;
-            continue;
-        }
-        if ((code >= 0xe2 && code <= 0xe6) || code == 0)
-            words = 1;
-        else if ((code & 0xe0) == 0x20) { /* polygons */
-            unsigned v = code & 8 ? 4 : 3, tex = code >> 2 & 1, shade = code >> 4 & 1;
-            words = 1 + v * (1 + tex) + (shade ? v - 1 : 0);
-            if (tex && i + 4 + shade <= n && battle_page(p[i + 4 + shade] >> 16))
-                found = 1;
-        } else if ((code & 0xe0) == 0x60) { /* sprites and rectangles */
-            unsigned tex = code >> 2 & 1;
-            words = 2 + tex + ((code & 0x18) == 0);
-            if (tex && battle_page(tp))
-                found = 1;
-        } else
-            return 0; /* lines, copies, anything else: drawn */
-        i += words;
-    }
-    return found;
-}
-static int mode_packet(const uint32_t* p)
-{
-    unsigned n = p[0] >> 24;
-    for (unsigned i = 1; i <= n; i++)
-        if (!((p[i] >> 24) >= 0xE1 && (p[i] >> 24) <= 0xE6))
-            return 0;
-    return 1;
-}
 /* A draw item's attributes: the ranges its key (draw_items.h pc_frame_item_key) lies in (an effect's items), the sub-pixel corners recorded
  * for it, and what the item carries itself (its anchor, opacity, screen flag, fade, span, wire, sphere, picture and sub-pixel offset:
  * draw_items.c). */
@@ -2652,102 +2371,28 @@ static void item_attr(const void* key, pc_hw_attr* single)
     if (&pc_frame_drawing_sub && pc_frame_drawing_sub)
         single->has_sub = 1, memcpy(single->sub, pc_frame_drawing_sub, sizeof single->sub);
 }
-/* chain: 1 an ordering table, walked by its links; 0 a single packet DrawPrim hands over. (A draw item is drawn from its fields: item_begin.) */
-static void draw_packet(void* data, int chain)
+/* The adopted table drawn: each run's items from their fields (item_begin). */
+static void draw_table(void)
 {
-    int hide2d = chain == 1 && &pc_photo_hide_game2d && pc_photo_hide_game2d && &pc_photo_game2d_slots, hidden = 0;
-    unsigned count_entries = chain == 1 ? frame.count : 1;
-    intptr_t outer_delta = key_delta;
-    for (unsigned at = 0; at < count_entries; at++) {
-        const walk_entry* en = chain == 1 ? &frame.entry[at] : NULL;
-        uint32_t* p = en ? frame.words + en->off : data;
-        const uint32_t* guest = en ? (const uint32_t*)en->guest : p;
-        uint32_t tag = *p;
-        key_delta = (intptr_t)((uintptr_t)guest - (uintptr_t)p);
-        if (en)
-            ot_front = en->front;
+    const int hide2d = &pc_photo_hide_game2d && pc_photo_hide_game2d && &pc_photo_game2d_slots;
+    for (unsigned at = 0; at < frame.count; at++) {
+        const walk_entry* en = &frame.entry[at];
+        int first, run;
+        ot_front = en->front;
         ++stream.draws;
-        uint32_t t_list;
-        int t_first, t_count;
-        int run_first, run_count;
-        int world2d_run = hide2d && pc_frame_marker && pc_frame_marker(p, &run_first, &run_count)
-            && pc_frame_run_pages(run_first, run_count, (unsigned)tpage, battle_page);
-        hidden = en ? en->g2d_hidden : 0;
-        int native_run = pc_frame_marker && pc_frame_marker(p, &run_first, &run_count) && pc_frame_run_has_native(run_first, run_count);
-        if (hide2d && !en->g2d_known && (world2d_run || ((hidden || world2d_packet(p))
-            && !(render_is_marker && render_is_marker(p))
-            && !(render_translucent_marker && render_translucent_marker(p, &t_list, &t_first, &t_count))
-            && !native_run
-            && !mode_packet(p)))) {
+        if (!pc_frame_marker || !pc_frame_marker(en->marker, &first, &run))
             continue;
-        }
-        if (en && frame.placement) {
+        if (hide2d && (pc_frame_run_pages(first, run, (unsigned)tpage, battle_page)
+                || (en->g2d_hidden && !pc_frame_run_has_native(first, run))))
+            continue;
+        if (frame.placement) {
             int count;
             int64_t origin;
             const int64_t* keys = pc_frame_table_keys((int)at, frame.scene_from_head, &count, &origin);
             pc_hwc_photo_placement(keys, count, origin);
         }
-        pc_hw_attr single;
-        const pc_hw_attr* attr = en ? &en->attr : &single;
-        if (!en)
-            resolve_attr(guest, &single);
-        if (!en && chain == 0 && pc_frame_immediate_placement) {
-            pc_view_placement placement = pc_frame_immediate_placement();
-            if (placement.geometry != PC_VIEW_UNPLACED)
-                single.placement = placement;
-        }
-        /* An item marker is not a GPU packet: what it places is hashed as the items are drawn (stream_item), so a run's index
-         * (which moves when a producer becomes items) and its packet's own notes are not part of the digest. */
-        int marker_first, marker_count;
-        int item_marker = pc_frame_marker && pc_frame_marker(p, &marker_first, &marker_count);
-        int stream_was = pc_stream_on;
-        if (item_marker)
-            stream_set_on(0);
-        pc_hwc_set_attr(attr, area_now(), display.area[2]);
-        /* a draw item (or an immediate one) the hardware picture leaves out (a rain drop room geometry hides): for this packet alone (an immediate one
-         * has no table to begin after it, which is where the flag is cleared: the logos', left set, hid the title's picture that followed) */
-        const int hidden_here = chain == 0 && pc_frame_drawing_hidden && &pc_hw_suppress && !pc_hw_suppress;
-        if (hidden_here)
-            pc_hw_suppress = 1;
-        if (render_is_marker && pc_hw_native_marker && render_is_marker(p)) {
-            { const pc_hwc_draw_area* a = area_now();
-              int v[9] = { (int)p[2], a->frame, a->offset[0], a->offset[1], a->local[0], a->local[1], a->local[2], a->local[3],
-                  (int)pc_tex_window_word(texture_window) | (int)mask_set << 24 };
-              stream_record(3, v, 9); }
-            pc_hwc_native_marker(p[2], area_now(), texture_window, (int)mask_set);
-        }
-        {
-            int run, run_count;
-            if (pc_frame_marker && pc_frame_marker(p, &run, &run_count)) {
-                intptr_t mine = key_delta;
-                stream_set_on(stream_was);
-                pc_frame_draw_run(run, run_count);
-                stream_set_on(0);
-                key_delta = mine;
-            }
-        }
-        uint32_t list;
-        int first, count;
-        if (render_translucent_marker && pc_hw_native_translucent && render_translucent_marker(p, &list, &first, &count)) {
-            { const pc_hwc_draw_area* a = area_now();
-              int v[10] = { (int)list, first, count, a->frame, a->offset[0], a->offset[1], a->local[0], a->local[1], a->local[2], a->local[3] };
-              stream_record(4, v, 10); }
-            pc_hwc_native_translucent(list, first, count, area_now(), texture_window, (int)mask_set);
-        }
-        pc_gpu_immediate = !chain;
-        drawing_tag = chain ? p : NULL; /* (the frame's copy: what follows it is the frame's next entry) */
-        walk_precise = en ? attr->precise : -2;
-        commands(p + 1, tag >> 24);
-        if (hidden_here)
-            pc_hw_suppress = 0;
-        stream_set_on(stream_was);
-        walk_precise = -2;
-        drawing_tag = NULL;
-        pc_gpu_immediate = 0;
-        if (!chain) /* (an adopted table ends with its entries: a marker taken in by its slot has no link to follow) */
-            break;
+        pc_frame_draw_run(first, run);
     }
-    key_delta = outer_delta;
 }
 
 extern int pc_title_input_ready; /* (below) */

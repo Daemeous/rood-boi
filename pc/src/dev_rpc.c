@@ -3712,6 +3712,12 @@ static void handle_method(int peer, const char* request)
                         &pc_hw_scale_setting ? pc_hw_scale_setting : 0 /* (scale_fixed: the fixed choice auto keeps, which the overlay's Match window off returns to) */,
                         &pc_hw_scale_x ? pc_hw_scale_x : 0)
                 - 1;
+        extern void vk_image_bytes(uint64_t* held, uint64_t* most, int reset) __attribute__((weak)); /* vk_core.h; {image_bytes_reset}: the most from now */
+        if (vk_image_bytes && used < (int)sizeof result - 100) {
+            uint64_t held, most;
+            vk_image_bytes(&held, &most, params && member(params, "image_bytes_reset"));
+            used += snprintf(result + used - 1, sizeof result - used + 1, ",\"image_bytes\":%llu,\"image_bytes_most\":%llu}", (unsigned long long)held, (unsigned long long)most) - 1;
+        }
         extern void pc_hw_arrivals(unsigned*) __attribute__((weak));
         if (pc_hw_arrivals && used < (int)sizeof result - 64) {
             unsigned at[2];

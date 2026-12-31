@@ -106,9 +106,8 @@ typedef struct {
     render_mesh mesh;
     int16_t* polygon; /* geometry polygon index -> mesh polygon (-1: none) */
     unsigned polygons;
-    unsigned words; /* the geometry block's (counts and polygons) */
-    unsigned* snapshot; /* its words when the mesh was written */
-    uint32_t checked; /* frame serial of the last comparison (mesh_follow) */
+    unsigned decoded; /* the decode of the block's polygons (pc_room_polygons' generation) the mesh was written from */
+    uint32_t checked; /* frame serial of the last check (mesh_follow) */
     unsigned savelight; /* the save light setting (pc_room_savelight) the mesh was written under */
     int tinted; /* the moving platforms' frozen tint (pc_room_block_tinted) the mesh was written with */
     /* Animated materials (room_effects.c): the effects' generation the mesh was tagged with, and its polygons' effects (NULL: none). */
@@ -158,27 +157,16 @@ static void forget_block(room_block* b)
         render_mesh_destroy(b->meshes[i].mesh);
         free(b->meshes[i].polygon);
         free(b->meshes[i].tags);
-        free(b->meshes[i].snapshot);
     }
     free(b->meshes);
     memset(b, 0, sizeof *b);
-}
-/* A geometry block's words: the counts and every polygon (8 words per
- * triangle, 10 per quad); 0 when the counts are not a room block's. */
-static unsigned geometry_words(const unsigned* geometry)
-{
-    unsigned tris = geometry[0], quads = geometry[1];
-    if (tris > 65535 || quads > 65535 || !(tris + quads) || tris + quads > 32767)
-        return 0;
-    return 2 + tris * 8 + quads * 10;
 }
 /* The animated materials of the geometry block at byte `offset` of `data`
  * (room_effects.c): tags[i] the effect (1-based) moving polygon i's texture,
  * once that effect has stepped. Returns the tags (NULL: out of memory; the
  * caller frees them). */
-static uint8_t* tag_mesh(const void* data, unsigned offset, const unsigned* geometry)
+static uint8_t* tag_mesh(const void* data, unsigned offset, unsigned tris, unsigned quads)
 {
-    unsigned tris = geometry[0], quads = geometry[1];
     uint8_t* tags = calloc(tris + quads, 1);
     if (!tags)
         return NULL;
@@ -196,50 +184,32 @@ static uint8_t* tag_mesh(const void* data, unsigned offset, const unsigned* geom
     }
     return tags;
 }
-/* All of a geometry block's polygons in group-local coordinates, decoded as
- * room_geometry.c does; `map` (geometry polygon index -> mesh polygon) may be
- * NULL; `tags` (may be NULL): each polygon's animated material, whose
- * polygons keep the effect's base UVs. Returns the polygon count (0: none or
- * out of memory). */
+/* A geometry block's polygons (scene_capture.h pc_room_polygons: `total` of them) as the mesh's, in group-local
+ * coordinates; `map` (geometry polygon index -> mesh polygon) may be NULL; `tags` (may be NULL): each polygon's animated
+ * material, whose polygons keep the effect's base UVs. Returns the polygon count (0: none or out of memory). */
 extern float pc_stage_crease; /* studio_stage.c */
-static int decode_polygons(const unsigned* geometry, unsigned shift, render_polygon** out_polygons, int16_t* map,
+static int decode_polygons(const room_polygon* polygon, unsigned total, render_polygon** out_polygons, int16_t* map,
     const uint8_t* tags, int tinted)
 {
-    unsigned tris = geometry[0], quads = geometry[1], total = tris + quads;
     render_polygon* polygons = calloc(total, sizeof *polygons);
     *out_polygons = polygons;
     if (!polygons)
         return 0;
     int count = 0, any_smooth = 0;
-    const unsigned* poly = geometry + 2;
-    for (unsigned i = 0; i < total; ++i) {
-        int quad = i >= tris;
-        unsigned code = poly[3] >> 24;
+    for (unsigned i = 0; i < total; ++i, ++polygon) {
+        int quad = polygon->quad;
+        unsigned code = polygon->code;
         if (map)
             map[i] = (int16_t)count;
         render_polygon* out = &polygons[count++];
-        int x = (short)poly[0], y = (short)(poly[0] >> 16), z = (short)poly[1];
-        const signed char* d = (const signed char*)poly + 6;
-        const signed char* deltas[4] = { NULL, d, d + 3, (const signed char*)(poly + 8) };
-        unsigned colors[4] = { poly[3], poly[4], poly[5], quad ? poly[9] : 0 };
-        unsigned uv[4] = { poly[6], poly[7], (poly[4] >> 24) | ((poly[5] >> 24) << 8),
-            quad ? (poly[8] >> 24) | ((poly[9] >> 24) << 8) : 0 };
         for (int k = 0; k < (quad ? 4 : 3); k++) {
-            int vx = x, vy = y, vz = z;
-            if (k) {
-                vx += (int)((unsigned)(int)deltas[k][0] << shift);
-                vy += (int)((unsigned)(int)deltas[k][1] << shift);
-                vz += (int)((unsigned)(int)deltas[k][2] << shift);
-            }
-            /* the GTE takes 16-bit vertex components */
-            out->position[k][0] = (float)(short)vx;
-            out->position[k][1] = (float)(short)vy;
-            out->position[k][2] = (float)(short)vz;
-            out->rgb[k][tinted] = colors[k] & 0xff; /* (the frozen tint: red and green swapped) */
-            out->rgb[k][!tinted] = (colors[k] >> 8) & 0xff;
-            out->rgb[k][2] = (colors[k] >> 16) & 0xff;
-            out->uv[k][0] = uv[k] & 0xff;
-            out->uv[k][1] = (uv[k] >> 8) & 0xff;
+            for (int c = 0; c < 3; c++)
+                out->position[k][c] = (float)polygon->v[k][c];
+            out->rgb[k][tinted] = polygon->rgb[k][0]; /* (the frozen tint: red and green swapped) */
+            out->rgb[k][!tinted] = polygon->rgb[k][1];
+            out->rgb[k][2] = polygon->rgb[k][2];
+            out->uv[k][0] = polygon->uv[k][0];
+            out->uv[k][1] = polygon->uv[k][1];
         }
         if (tags && tags[i]) {
             int effects = 0;
@@ -248,49 +218,49 @@ static int decode_polygons(const unsigned* geometry, unsigned shift, render_poly
                 out->uv[k][0] = e->u[k], out->uv[k][1] = e->v[k];
             out->uv_effect = tags[i];
         }
-        out->tpage = (uint16_t)(poly[7] >> 16);
-        out->clut = (uint16_t)(poly[6] >> 16);
+        out->tpage = (uint16_t)room_texture_page(polygon->texture);
+        out->clut = (uint16_t)room_texture_palette(polygon->texture);
         /* Bit 0 of the data's code byte is the double-sided flag; the
          * packet clears it (textures are always modulated). Bit 1:
          * semi-transparent (drawn at translucent markers). */
         out->code = (uint8_t)(code & 0xfe);
         out->flags = (uint8_t)((quad ? RENDER_POLY_QUAD : 0) | (code & 1 ? RENDER_POLY_DOUBLE_SIDED : 0));
         /* The studio's stage (untextured: no page, palette or texel coordinates) is smooth: its vertices share the normal of the surface the polygons approximate. */
-        if (pc_stage_crease > 0 && !(code & 4) && !poly[6] && !poly[7])
+        if (pc_stage_crease > 0 && !(code & 4) && room_texture_none(polygon->texture) && !polygon->uv[0][0] && !polygon->uv[0][1]
+            && !polygon->uv[1][0] && !polygon->uv[1][1])
             out->flags |= RENDER_POLY_SMOOTH, any_smooth = 1;
-        poly += quad ? 10 : 8;
     }
     if (any_smooth)
         render_polygons_smooth(polygons, count, pc_stage_crease);
     return count;
 }
 /* One mesh per distinct geometry block (groups may share one): all of its
- * polygons in group-local coordinates, decoded as room_geometry.c does. */
+ * polygons in group-local coordinates (scene_capture.h pc_room_polygons). */
 static group_mesh* mesh_for(room_block* b, unsigned offset, unsigned shift)
 {
     for (int i = 0; i < b->count; i++)
         if (b->meshes[i].offset == offset && b->meshes[i].shift == shift)
             return &b->meshes[i];
-    const unsigned* geometry = (const unsigned*)((const unsigned char*)b->data + offset);
-    unsigned words = geometry_words(geometry);
+    unsigned tris = 0, quads = 0, decoded = 0;
+    const room_polygon* source = pc_room_polygons(b->data, offset, shift, &tris, &quads, &decoded);
     render_mesh mesh = 0;
     int16_t* map = NULL;
     uint8_t* tags = NULL;
     unsigned total = 0;
     int tinted = 0;
-    if (words) {
-        total = geometry[0] + geometry[1];
+    if (source && tris + quads) {
+        total = tris + quads;
         render_polygon* polygons = NULL;
         map = malloc(total * sizeof *map);
-        tags = b->room ? tag_mesh(b->data, offset, geometry) : NULL;
+        tags = b->room ? tag_mesh(b->data, offset, tris, quads) : NULL;
         tinted = b->room && pc_room_block_tinted && pc_room_block_tinted(offset);
-        int count = map ? decode_polygons(geometry, shift, &polygons, map, tags, tinted) : 0;
+        int count = map ? decode_polygons(source, total, &polygons, map, tags, tinted) : 0;
         if (count && b->room && savelight_serial)
             savelight_apply(b->data, polygons, count);
         if (count)
             mesh = render_mesh_create(polygons, count);
         if (mesh && b->room)
-            pc_hwc_emissive_room_mesh(mesh, offset, geometry[0], geometry[1]);
+            pc_hwc_emissive_room_mesh(mesh, offset, tris, quads);
         free(polygons);
     }
     if (!mesh) {
@@ -318,10 +288,7 @@ static group_mesh* mesh_for(room_block* b, unsigned offset, unsigned shift)
     g->mesh = mesh;
     g->polygon = map;
     g->polygons = total;
-    g->snapshot = mesh ? malloc((size_t)words * sizeof *g->snapshot) : NULL;
-    if (g->snapshot)
-        memcpy(g->snapshot, geometry, (size_t)words * sizeof *g->snapshot);
-    g->words = g->snapshot ? words : 0; /* (without a snapshot: not followed) */
+    g->decoded = decoded;
     g->tags = tags;
     g->generation = pc_uv_effects_generation();
     g->checked = render_frame_serial();
@@ -329,41 +296,40 @@ static group_mesh* mesh_for(room_block* b, unsigned offset, unsigned shift)
     g->tinted = tinted;
     return g;
 }
-/* Room texture animations move polygons' textures with no write to the
- * room data (room_effects.c: the effect's record holds the offset, the mesh
- * keeps base UVs and the draw list carries the offsets); a mesh is tagged
- * again when an effect first steps. Anything else rewriting the block (other
- * game code) is followed: a mesh compares its geometry block with a copy
- * once per frame and re-decodes it when the words changed
- * (render_mesh_update; render_stats mesh_updates). */
+/* Nothing rewrites a block's polygons while it is drawn: room texture animations move textures with no write to the room
+ * data (room_effects.c: the effect's record holds the offset, the mesh keeps base UVs and the draw list carries the
+ * offsets), the moving platforms' frozen tint and the save light are settings the mesh is written under. A mesh is written
+ * again (render_mesh_update; render_stats mesh_updates) when its own polygons' effects first step, when either setting
+ * changes, or when the block's polygons were decoded again (the studio rewrote its stage). */
 static void mesh_follow(room_block* b, group_mesh* g)
 {
     uint32_t serial = render_frame_serial();
-    if (!g->mesh || !g->words || g->checked == serial)
+    if (!g->mesh || g->checked == serial)
         return;
     g->checked = serial;
-    const unsigned* geometry = (const unsigned*)((const unsigned char*)b->data + g->offset);
-    if (geometry_words(geometry) != g->words)
-        return; /* counts rewritten: not a room block any more */
+    unsigned tris, quads, decoded;
+    const room_polygon* source = pc_room_polygons(b->data, g->offset, g->shift, &tris, &quads, &decoded);
+    if (!source || tris + quads != g->polygons)
+        return; /* not the block the mesh was made from (a room loads) */
     unsigned generation = b->room ? pc_uv_effects_generation() : g->generation;
     int retag = 0;
     if (generation != g->generation) {
         /* The stepped effects changed: the mesh is decoded again only when its own polygons' tags did. */
         g->generation = generation;
-        uint8_t* tags = tag_mesh(b->data, g->offset, geometry);
+        uint8_t* tags = tag_mesh(b->data, g->offset, tris, quads);
         retag = !tags || !g->tags || memcmp(tags, g->tags, g->polygons);
         free(g->tags);
         g->tags = tags;
     }
     unsigned light = b->room ? savelight_serial : 0;
     int tinted = b->room && pc_room_block_tinted && pc_room_block_tinted(g->offset);
-    if (!retag && !memcmp(g->snapshot, geometry, (size_t)g->words * sizeof *geometry) && light == g->savelight && tinted == g->tinted)
+    if (!retag && decoded == g->decoded && light == g->savelight && tinted == g->tinted)
         return;
     g->savelight = light;
     g->tinted = tinted;
-    memcpy(g->snapshot, geometry, (size_t)g->words * sizeof *geometry); /* (a failed update is not retried) */
+    g->decoded = decoded; /* (a failed update is not retried) */
     render_polygon* polygons = NULL;
-    int count = decode_polygons(geometry, g->shift, &polygons, NULL, g->tags, tinted);
+    int count = decode_polygons(source, tris + quads, &polygons, NULL, g->tags, tinted);
     if (count && light)
         savelight_apply(b->data, polygons, count);
     if (count)
@@ -422,12 +388,10 @@ static room_block* block_for(const void* data, int room, uint32_t serial)
         int n = render_mesh_polygons(b->meshes[i].mesh);
         if (n > 0) {
             polygons += n, ++meshes;
-            const unsigned* geometry = (const unsigned*)((const unsigned char*)data + b->meshes[i].offset);
-            const unsigned* poly = geometry + 2;
-            for (unsigned k = 0; k < geometry[0] + geometry[1]; k++) {
-                translucent += (poly[3] >> 25) & 1;
-                poly += k >= geometry[0] ? 10 : 8;
-            }
+            unsigned tris, quads;
+            const room_polygon* polygon = pc_room_polygons(data, b->meshes[i].offset, b->meshes[i].shift, &tris, &quads, NULL);
+            for (unsigned k = 0; polygon && k < tris + quads; k++)
+                translucent += (polygon[k].code >> 1) & 1;
         }
     }
     static int logged_blocks;
@@ -716,9 +680,10 @@ void pc_room_native_group(const void* group_record, unsigned gp)
 /* The floor trigger marker (draw_room_groups.zig pc_room_trigger_marker): the record's quad as a mesh at the origin in a
  * neutral shade, so that one mesh serves every marker of every frame (the place and the shade are no words of a block
  * to decode again), drawn at (x, y, z) in the marker's shade `fill` as a block layered over the room. Begins the
- * marker's list and adds its one instance (the caller links its semi-transparent quad and ends the list); returns 2,
- * or 0 when nothing draws it (the hardware path off). */
-int pc_room_native_marker(const void* record, unsigned mode, const unsigned* first, int x, int y, int z, unsigned fill)
+ * marker's list and adds its one instance (the caller links its semi-transparent quad, from the copy of the record at
+ * *copy, and ends the list); returns 2, or 0 when nothing draws it (the hardware path off). */
+int pc_room_native_marker(const void* record, unsigned mode, const unsigned* first, int x, int y, int z, unsigned fill,
+    const void** copy)
 {
     enum { RECORD_BYTES = 0x7c, GROUP = 4, POLYGON = 0x4c, SHADES = 0x58, LAST_SHADE = 0x70 };
     static unsigned char block[RECORD_BYTES] __attribute__((aligned(4)));
@@ -727,6 +692,7 @@ int pc_room_native_marker(const void* record, unsigned mode, const unsigned* fir
     for (int row = 0; row < 3; row++)
         memset(block + SHADES + row * 4, 0x80, 3);
     memset(block + LAST_SHADE, 0x80, 3);
+    *copy = block;
     if (pc_room_native_begin(block, mode, first) != 2)
         return 0;
     const unsigned char* group = block + GROUP;
@@ -957,15 +923,15 @@ static int group_is_black(const void* data, unsigned index)
         return editor_black[index];
     unsigned tris = 0, quads = 0;
     const unsigned* geometry = pc_room_group_geometry(data, editor_length, index, &tris, &quads);
-    int black = geometry && tris + quads > 0;
-    const unsigned* poly = geometry ? geometry + 2 : NULL;
-    for (unsigned i = 0; black && i < tris + quads; ++i) {
-        int quad = i >= tris;
-        if ((poly[3] & 0xffffff) || (poly[4] & 0xffffff) || (poly[5] & 0xffffff)
-            || (quad && (poly[9] & 0xffffff)) || ((poly[3] >> 24) & 1))
-            black = 0;
-        poly += quad ? 10 : 8;
-    }
+    const unsigned char* record = (const unsigned char*)data + 4 + index * 0x40;
+    const room_polygon* polygon = geometry ? pc_room_polygons(data, *(const unsigned*)(record + 0x1c),
+                                                 *(const unsigned*)record & 0x800 ? 0 : 3, &tris, &quads, NULL)
+                                           : NULL;
+    int black = polygon && tris + quads > 0;
+    for (unsigned i = 0; black && i < tris + quads; ++i, ++polygon)
+        for (int k = 0; k < (polygon->quad ? 4 : 3) && black; k++)
+            if (polygon->rgb[k][0] | polygon->rgb[k][1] | polygon->rgb[k][2] | (polygon->code & 1))
+                black = 0;
     editor_black[index] = (signed char)black;
     return black;
 }
@@ -992,30 +958,21 @@ static void group_bounds(const void* data, unsigned index, int box[6], int* semi
     *semi = *scroll = 0;
     for (int k = 0; k < 3; k++)
         box[k] = 1 << 30, box[k + 3] = -(1 << 30);
-    if (!geometry)
-        return;
-    unsigned first = (unsigned)((const char*)geometry - (const char*)data) + 8;
-    const unsigned* poly = geometry + 2;
-    for (unsigned i = 0; i < tris + quads; ++i) {
-        int quad = i >= tris;
-        if ((poly[3] >> 24) & 2)
+    const room_polygon* polygon = geometry ? pc_room_polygons(data, *(const unsigned*)(record + 0x1c), shift, &tris, &quads, NULL) : NULL;
+    for (unsigned i = 0; polygon && i < tris + quads; ++i, ++polygon) {
+        if (polygon->code & 2)
             *semi = 1;
-        unsigned at = first + (quad ? tris * 32 + (i - tris) * 40 : i * 32);
         for (int e = 0; e < count; e++)
-            if (effects[e].type == 2 && effects[e].polygon == at)
+            if (effects[e].type == 2 && effects[e].polygon == polygon->offset)
                 *scroll = 1;
-        int v[3] = { (short)poly[0], (short)(poly[0] >> 16), (short)poly[1] };
-        const signed char* d = (const signed char*)poly + 6;
-        const signed char* deltas[4] = { NULL, d, d + 3, (const signed char*)(poly + 8) };
-        for (int k = 0; k < (quad ? 4 : 3); k++)
+        for (int k = 0; k < (polygon->quad ? 4 : 3); k++)
             for (int a = 0; a < 3; a++) {
-                int c = v[a] + (k ? (int)((unsigned)(int)deltas[k][a] << shift) : 0);
+                int c = polygon->v[k][a];
                 if (c < box[a])
                     box[a] = c;
                 if (c > box[a + 3])
                     box[a + 3] = c;
             }
-        poly += quad ? 10 : 8;
     }
 }
 static int save_lo[3], save_hi[3], save_found; /* the save point's groups' bounds (work_out_save_points) */

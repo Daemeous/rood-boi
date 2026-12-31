@@ -48,7 +48,7 @@ typedef struct {
     /* The quad (its first textured polygon): vertices (group-local), UVs, page and palette. */
     float vertex[4][3];
     int uv[4][2], quad;
-    unsigned texture[2]; /* the polygon's words that name its texture (poly[6], poly[7]) */
+    room_texture texture; /* the picture's (room_polygon.h) */
     float bright[3]; /* the picture's bright centre on the quad (group-local) */
     int bright_ok; /* 1 found from the texels, 2 the picture's middle (no picture in them) */
     int reach[2][4]; /* what its picture reads of the texture memory (pc_tex_reach: its texels, its palette's row) */
@@ -164,24 +164,6 @@ static void rotation_yxz(const short angles[3], float r[3][3])
             r[i][j] = (float)s;
         }
 }
-/* A polygon's vertices (group-local) as the game decodes them (room_geometry.c decode_vertices). */
-static int decode(const unsigned* poly, unsigned shift, int quad, int v[4][3])
-{
-    const int base[3] = { (short)poly[0], (short)(poly[0] >> 16), (short)poly[1] };
-    const signed char* d = (const signed char*)poly + 6;
-    for (int c = 0; c < 3; c++)
-        v[0][c] = base[c];
-    for (int k = 1; k < 3; k++, d += 3)
-        for (int c = 0; c < 3; c++)
-            v[k][c] = (short)(base[c] + (int)((unsigned)(int)d[c] << shift));
-    if (quad) {
-        d = (const signed char*)(poly + 8);
-        for (int c = 0; c < 3; c++)
-            v[3][c] = (short)(base[c] + (int)((unsigned)(int)d[c] << shift));
-    }
-    return quad ? 4 : 3;
-}
-
 typedef struct {
     float p[3];
     int poly, group;
@@ -238,14 +220,11 @@ static void wick_search(const unsigned char* data, unsigned length, const float 
         const unsigned* geometry = pc_room_group_geometry(data, length, g, &tris, &quads);
         if (!geometry || tris > 4096 || quads > 4096)
             continue;
-        unsigned shift = flags & 0x800 ? 0 : 3;
-        const unsigned* poly = geometry + 2;
-        for (unsigned i = 0; i < tris + quads; i++) {
-            int quad = i >= tris;
-            unsigned colors = (poly[3] | poly[4] | poly[5] | (quad ? poly[9] : 0)) & 0xffffff;
-            int v[4][3];
-            int n = decode(poly, shift, quad, v);
-            poly += quad ? 10 : 8;
+        const room_polygon* polygon = pc_room_polygons(data, *(const unsigned*)(group + 0x1c), flags & 0x800 ? 0 : 3, &tris, &quads, NULL);
+        for (unsigned i = 0; polygon && i < tris + quads; i++, polygon++) {
+            int n = polygon->quad ? 4 : 3, colors = 0;
+            for (int k = 0; k < n; k++)
+                colors |= polygon->rgb[k][0] | polygon->rgb[k][1] | polygon->rgb[k][2];
             if (!colors)
                 continue;
             if (polys == poly_cap) {
@@ -258,8 +237,9 @@ static void wick_search(const unsigned char* data, unsigned length, const float 
             parent[polys] = polys;
             for (int k = 0; k < n; k++) {
                 wvert* w = &vert[verts++];
+                const int16_t* v = polygon->v[k];
                 for (int a = 0; a < 3; a++)
-                    w->p[a] = rotated ? r[a][0] * v[k][0] + r[a][1] * v[k][1] + r[a][2] * v[k][2] : (float)v[k][a];
+                    w->p[a] = rotated ? r[a][0] * v[0] + r[a][1] * v[1] + r[a][2] * v[2] : (float)v[a];
                 w->p[0] += position[0], w->p[1] += position[2], w->p[2] += position[4];
                 w->poly = polys, w->group = (int)g;
             }
@@ -413,7 +393,7 @@ static void wick_search(const unsigned char* data, unsigned length, const float 
 
 /* The bright centre of the texels a quad shows (UV box [u0, u1) x [v0, v1)), relative to the box: 1 when the texture
  * memory holds a picture there. */
-static int bright_texels(const unsigned texture[2], int u0, int v0, int u1, int v1, float* cu, float* cv)
+static int bright_texels(room_texture texture, int u0, int v0, int u1, int v1, float* cu, float* cv)
 {
     if (u1 <= u0 || v1 <= v0 || u1 - u0 > 64 || v1 - v0 > 64)
         return 0;
@@ -422,7 +402,7 @@ static int bright_texels(const unsigned texture[2], int u0, int v0, int u1, int 
         return 0;
     /* (the provider reads the words the polygon carries: its page in the second word's top half, its palette in the first's) */
     const int box[4] = { u0, v0, u1 - 1, v1 - 1 };
-    const pc_tex_sampling sampling = pc_tex_describe(view.versions, texture[1] >> 16, texture[0] >> 16, box);
+    const pc_tex_sampling sampling = pc_tex_describe(view.versions, room_texture_page(texture), room_texture_palette(texture), box);
     const int w = u1 - u0, h = v1 - v0, indexed = sampling.mode != PC_TEX_DIRECT16;
     uint16_t texels[64 * 64], colours[256];
     if (pc_tex_box_indices(view, &sampling, texels, 64 * 64) != (size_t)(w * h))
@@ -479,7 +459,7 @@ static struct {
     int count;
     struct {
         int at[2], size[2]; /* the picture's place (VRAM halfwords) and size */
-        unsigned texture[2];
+        room_texture texture;
         int uv[4][2];
         float texel[2];
         int ok;
@@ -509,7 +489,7 @@ static void find_brights(void)
         int hit = -1;
         for (int i = 0; i < seen.count && hit < 0; i++)
             if (!memcmp(seen.e[i].at, f->content, sizeof f->content) && !memcmp(seen.e[i].size, size, sizeof size)
-                && !memcmp(seen.e[i].texture, f->texture, sizeof f->texture) && !memcmp(seen.e[i].uv, f->uv, sizeof f->uv))
+                && room_texture_same(seen.e[i].texture, f->texture) && !memcmp(seen.e[i].uv, f->uv, sizeof f->uv))
                 hit = i;
         float cu = 0, cv = 0;
         int ok;
@@ -522,7 +502,7 @@ static void find_brights(void)
             if (seen.count < SEEN_MAX && !f->source_written) {
                 int i = seen.count++;
                 memcpy(seen.e[i].at, f->content, sizeof f->content), memcpy(seen.e[i].size, size, sizeof size);
-                memcpy(seen.e[i].texture, f->texture, sizeof f->texture), memcpy(seen.e[i].uv, f->uv, sizeof f->uv);
+                seen.e[i].texture = f->texture, memcpy(seen.e[i].uv, f->uv, sizeof f->uv);
                 seen.e[i].texel[0] = cu, seen.e[i].texel[1] = cv, seen.e[i].ok = ok;
             }
         }
@@ -611,18 +591,16 @@ static void load_room(const unsigned char* data, unsigned count)
         const short* position = (const short*)(group + 4);
         f->pivot[0] = position[0], f->pivot[1] = position[2], f->pivot[2] = position[4];
         /* its picture: the first polygon (a flame is one quad) */
-        const unsigned* poly = geometry + 2;
-        f->quad = tris == 0;
-        int v[4][3];
-        int n = decode(poly, flags & 0x800 ? 0 : 3, f->quad, v);
-        for (int k = 0; k < n; k++)
+        const room_polygon* polygon = pc_room_polygons(data, *(const unsigned*)(group + 0x1c), flags & 0x800 ? 0 : 3, &tris, &quads, NULL);
+        if (!polygon)
+            continue;
+        f->quad = polygon->quad;
+        for (int k = 0; k < (f->quad ? 4 : 3); k++)
             for (int a = 0; a < 3; a++)
-                f->vertex[k][a] = (float)v[k][a];
-        unsigned uv[4] = { poly[6], poly[7], (poly[4] >> 24) | ((poly[5] >> 24) << 8),
-            f->quad ? (poly[8] >> 24) | ((poly[9] >> 24) << 8) : 0 };
+                f->vertex[k][a] = (float)polygon->v[k][a];
         for (int k = 0; k < 4; k++)
-            f->uv[k][0] = uv[k] & 0xff, f->uv[k][1] = (uv[k] >> 8) & 0xff;
-        f->texture[0] = poly[6], f->texture[1] = poly[7];
+            f->uv[k][0] = polygon->uv[k][0], f->uv[k][1] = polygon->uv[k][1];
+        f->texture = polygon->texture;
         {
             int u0 = 255, v0 = 255, u1 = 0, v1 = 0;
             for (int k = 0; k < (f->quad ? 4 : 3); k++) {
@@ -630,7 +608,7 @@ static void load_room(const unsigned char* data, unsigned count)
                 v0 = f->uv[k][1] < v0 ? f->uv[k][1] : v0, v1 = f->uv[k][1] > v1 ? f->uv[k][1] : v1;
             }
             const int box[4] = { u0, v0, u1 > u0 ? u1 - 1 : u0, v1 > v0 ? v1 - 1 : v0 };
-            const pc_tex_sampling sampling = pc_tex_describe(NULL, f->texture[1] >> 16, f->texture[0] >> 16, box);
+            const pc_tex_sampling sampling = pc_tex_describe(NULL, room_texture_page(f->texture), room_texture_palette(f->texture), box);
             f->reaches = pc_tex_reach(&sampling, f->reach);
             f->content[0] = f->reach[0][0], f->content[1] = f->reach[0][1];
             f->pending = 1;

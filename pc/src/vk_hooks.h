@@ -138,7 +138,8 @@ int pc_vk_hw_ms_max(void);
 /* Bytes the multisampled twins may take: an eighth of the largest device-local heap, 1 to 6 GiB. */
 double pc_vk_hw_ms_budget(void);
 double pc_vk_hw_ms_bytes(void); /* the twins' bytes a sample: GL's 24, and the effects record (vk_hw.h vk_target fx) */
-int pc_vk_hw_ms_make(int samples, int width, int height);
+int pc_vk_hw_ms_make(int samples); /* the twins at the target's size */
+void pc_vk_hw_ms_fit(int samples); /* let the twins go when `samples` is 0 or they are not the target's size */
 /* Make the pipelines the first 3D frames need now (at start-up), for `samples` (0: none) and the colour format the blend settings want. */
 void pc_vk_hw_prewarm(int samples);
 void pc_vk_native_prewarm(int samples); /* render.c: the native list pipelines, single-sampled and at `samples` */

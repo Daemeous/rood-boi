@@ -23,6 +23,10 @@
    frames' 2D draws and the held text sampling an atlas started afresh.
    When an image cannot be drawn again at the new factor (RPC ui_upscale remake_fails) the frames are let go and the picture
    settles as before, no image left blank.
+4. The memory the renderer's images hold (RPC graphics image_bytes: the game's own, not the card's total) is given back: at 4x after
+   8x it is what it was at 4x before, and with MSAA off what it was before MSAA was on, at 4x and by way of 8x. The multisampled
+   twins of an 8x target stayed until the game ended, 2 GB of them. On the way to 8x the old targets and the new are not held
+   together: the most held is what 8x holds and the picture being scaled.
 Skipped (exit 77) on OpenGL and 32 bits."""
 import argparse
 import os
@@ -108,8 +112,56 @@ def main():
     finally:
         g.close()
     run_list_of_saves(work / "list", pathlib.Path(args.card))
+    run_memory(work / "memory", card)
     print(f"resolution_switch_smoke: {'FAIL (%d failure(s))' % len(failures) if failures else 'ok'}")
     return 1 if failures else 0
+
+
+def run_memory(work, card):
+    """4."""
+    work.mkdir(parents=True)
+    (work / "settings.cfg").write_text("aspect 4:3\ninternal_resolution 4\naa off\n")
+    g = launch_at("save_room", card=card, fast=True, log=work / "game.log",
+                  extra_env={"ROOD_WINDOW": "1920x1440", "ROOD_OUT": str(work), "ROOD_SETTINGS": str(work / "settings.cfg")})
+
+    def held(**change):
+        """MiB held at rest after a change, and the most held on the way."""
+        g.call("graphics", image_bytes_reset=True)
+        g.call("graphics", **change)
+        g.run(60)
+        g.wait_presents(10)
+        r = g.call("graphics")
+        now, most = r["image_bytes"] / 2 ** 20, r["image_bytes_most"] / 2 ** 20
+        print(f"  {change}: {now:.0f} MiB, at most {most:.0f} on the way", flush=True)
+        return now, most
+
+    try:
+        held(aa="msaa4")  # (what a first use makes for good is made)
+        off4, _ = held(aa="off")
+        msaa4, _ = held(aa="msaa4")
+        check(msaa4 > off4, f"MSAA's twins are counted ({off4:.0f} MiB without, {msaa4:.0f} with)")
+        msaa8, most = held(scale=8)
+        check(msaa8 > msaa4, f"8x holds more than 4x ({msaa4:.0f} MiB, {msaa8:.0f})")
+        check(most < msaa8 + msaa4 / 2, f"the change to 8x does not hold both sets of targets (at most {most:.0f} MiB; 4x {msaa4:.0f}, 8x {msaa8:.0f})")
+        # (msaa4 has the light image of AA off, which a scale change lets go and MSAA does not want: less by it, never more)
+        first, _ = held(scale=4)
+        check(msaa4 * 0.95 < first <= msaa4, f"4x after 8x holds no more than 4x held ({first:.0f} MiB, {msaa4:.0f} before)")
+        held(scale=8)
+        back, _ = held(scale=4)
+        check(back == first, f"4x after 8x again holds the same ({back:.0f} MiB, {first:.0f} before)")
+        _, most = held(aa="msaa8")
+        eight, _ = held()
+        check(most == eight, f"MSAA 4x to 8x frees the old twins before the new (at most {most:.0f} MiB, {eight:.0f} held)")
+        held(aa="msaa4")
+        held(scale=8)
+        held(aa="off")
+        back, _ = held(scale=4)
+        check(back == off4, f"4x with MSAA switched off at 8x holds what 4x held without it ({back:.0f} MiB, {off4:.0f} before)")
+        held(aa="msaa4")
+        back, _ = held(aa="off")
+        check(back == off4, f"MSAA switched off gives its twins back ({back:.0f} MiB, {off4:.0f} before)")
+    finally:
+        g.close()
 
 
 SETTLE = 32  # frames: a whole number of the list's hand moves (checked at rest)

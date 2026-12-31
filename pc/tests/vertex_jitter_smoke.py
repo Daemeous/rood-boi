@@ -15,7 +15,7 @@ a cubic fit's residual over windows of 10 images (pc/tools/vertex_jitter.py). Ch
 - smooth: the camera's translation is no longer whole units, the room's and the characters' paths jitter less than
   half as much as the snapped ones did, and by a stated amount (0.08 pixels RMS for the characters, 0.04 for the room, at 320 x 240; the pan starts from the title
   checkpoint's vsync, so every run measures the same frames)
-- Ashley walking (vertex_jitter.py walk): the follow camera's world path is smooth once it has caught up, and the characters' and the
+- Ashley walking (vertex_jitter.py walk), in the far view at yaw 451 that the walk sets with the pad: the follow camera's world path is smooth once it has caught up, and the characters' and the
   room's screen paths stay under stated amounts
 - the room's group origins are exact integers with the identity rotation (so coincident vertices of two groups
   transform alike: no seams); with vertex_snap 1 they are derived from the game's truncated matrices (a few are not)"""
@@ -32,7 +32,24 @@ import vertex_jitter as vj  # noqa: E402
 
 PAN_START = 2400
 FRAMES = 64
-ACTOR_START, ACTOR_FRAMES = 3000, 24  # an actor's eased move across the room (vsyncs ~2995-3055)
+# An actor's eased moves across the room: the first actor to start moving after ACTOR_SEARCH is seen moved at vsync 2958 (2994
+# before the disc loads were immediate: the same positions 36 vsyncs later). Traced from ACTOR_INTO vsyncs after that (the samples
+# start 2 later): the end of that move, the actor's pause and the start of its next move, the frames this suite measured before. Found,
+# not a fixed vsync: what the opening waits on before it (loads, scenes) sets when it comes.
+ACTOR_SEARCH, ACTOR_INTO, ACTOR_FRAMES = 2800, 26, 24
+
+
+def first_move(game, after, limit=600):
+    """The vsync at which the first actor to move after vsync `after` is first seen moved (2 vsyncs a sample)."""
+    game.run(after - game.status()["vsync"])
+    still = {a["slot"]: (a["x"], a["z"]) for a in game.state()["actors"]}
+    for _ in range(limit // 2):
+        game.run(2)
+        for a in game.state()["actors"]:
+            if still.get(a["slot"], (a["x"], a["z"])) != (a["x"], a["z"]):
+                return game.status()["vsync"]
+            still[a["slot"]] = (a["x"], a["z"])
+    return None
 
 
 def camera_steps(path):
@@ -95,10 +112,13 @@ def main():
                     break
                 game.run(2)
             traces[snap] = path
-        for snap in (1, 0):  # the actors' own positions: the game's whole units, and the position they are drawn at
+        game.rewind()
+        moved = first_move(game, ACTOR_SEARCH)
+        check(moved is not None, f"an actor starts moving after vsync {ACTOR_SEARCH} (vsync {moved})")
+        for snap in (1, 0) if moved else ():  # the actors' own positions: the game's whole units, and the position they are drawn at
             game.rewind()
             game.call("graphics", vertex_snap=snap)
-            game.run(ACTOR_START - PAN_START)
+            game.run(moved + ACTOR_INTO - game.status()["vsync"])
             moves[snap] = vj.actor_report(vj.actor_paths(game, ACTOR_FRAMES), f"vertex_snap {snap}: ")
     finally:
         game.close()
@@ -129,7 +149,12 @@ def main():
     # Ashley walking in the save room (vertex_jitter.py walk): the follow camera is rigid on his once it has caught up, and is drawn
     # where he is drawn (his fraction of a unit past his whole-unit position), so its path through the world is a straight smooth one
     # and a character's screen path keeps only its own animation's jitter
-    walks = {snap: vj.run_walk(out / f"walk{snap}", snap, steps=False) for snap in (1, 0)}
+    views = {snap: {} for snap in (1, 0)}
+    walks = {snap: vj.run_walk(out / f"walk{snap}", snap, steps=False, view=views[snap]) for snap in (1, 0)}
+    for snap, view in views.items():
+        if view:
+            check((view["distance"], view["yaw"]) == (vj.WALK_DISTANCE, vj.WALK_YAW),
+                  f"walk, vertex_snap {snap}: the far view at yaw {vj.WALK_YAW} (distance {view['distance']}, yaw {view['yaw']})")
     if not all(walks.values()):
         print("skip: no memory card for the walk", flush=True)
     else:
@@ -145,6 +170,9 @@ def main():
     # port draws the actor where a uniform move would have it, within a unit of the game's position (which, collision and saves read, stays
     # whole). The move here is fast, so the game's own steps are close to even and the drawn path only has to be no worse (the slow
     # walk, where the whole units jitter, is actor_subunit_smoke's)
+    if not moves:
+        print(f"FAIL: vertex positions smooth ({len(failures)} failed)")
+        return 1
     check(moves[1]["gap"] == 0.0, "control: with vertex_snap 1 the actors are drawn at the game's positions")
     movers = moves[0]["actors"]
     check(len(movers) > 0 and len(moves[1]["actors"]) == len(movers), f"smooth: {len(movers)} actor(s) move across the room")

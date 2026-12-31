@@ -1598,10 +1598,6 @@ void render_list_translucent_clear(uint32_t id)
     if (list)
         list->translucent_used = 0;
 }
-/* The marker words of a native list (draw_items.h): GP0 no-ops to every packet consumer except the native draw hook in
- * pc_draw_packet (boot_runtime.c), which recognises them. */
-#define RENDER_MARKER PC_NATIVE_MARKER
-#define RENDER_TRANSLUCENT_MARKER PC_NATIVE_TRANSLUCENT_MARKER
 /* A native list's draw as an item placed at the head of `*ot_entry` with a marker made at `packet`; returns the packet cursor past it. */
 uint32_t* render_list_link(uint32_t list, uint32_t* ot_entry, uint32_t* packet)
 {
@@ -1612,8 +1608,6 @@ uint32_t* render_list_link(uint32_t list, uint32_t* ot_entry, uint32_t* packet)
     it->mode = PC_ITEM_INHERIT, it->native_list = list & 0xffffff;
     return pc_frame_place(first, 1, ot_entry, packet);
 }
-int render_is_marker(const uint32_t* packet) { return (packet[0] >> 24) == 2 && packet[1] == RENDER_MARKER; }
-/* Every word after the tag has a zero top byte: GPU no-ops elsewhere. */
 uint32_t* render_list_link_translucent(uint32_t list, int first, int count, uint32_t* ot_entry, uint32_t* packet)
 {
     int index = pc_frame_count();
@@ -1623,16 +1617,6 @@ uint32_t* render_list_link_translucent(uint32_t list, int first, int count, uint
     it->mode = PC_ITEM_INHERIT, it->verts = 1, it->native_list = list & 0xffffff, it->native_first = first, it->native_count = count;
     return pc_frame_place(index, 1, ot_entry, packet);
 }
-int render_translucent_marker(const uint32_t* packet, uint32_t* list, int* first, int* count)
-{
-    if ((packet[0] >> 24) != 4 || packet[1] != RENDER_TRANSLUCENT_MARKER)
-        return 0;
-    *list = packet[2];
-    *first = (int)packet[3];
-    *count = (int)packet[4];
-    return 1;
-}
-
 /* Whether the palettes of `in` jump between the previous frame and this
  * one (teleport, respawn into the same slot): not blended. */
 static int instance_jumps(const draw_list* list, const list_instance* in)

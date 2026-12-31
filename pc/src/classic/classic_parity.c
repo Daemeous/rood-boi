@@ -46,33 +46,6 @@ pc_classic_walker pc_classic_guest(void)
     return w;
 }
 
-int pc_classic_force_items(void)
-{
-    static int forced __attribute__((section(".data.rood_host"))) = -1;
-    if (forced < 0) {
-        const char* v = getenv("ROOD_CLASSIC_ITEMS");
-        forced = v && *v == '1';
-    }
-    return forced;
-}
-
-/* A claim's command taken as items (converted) or left as the packets it is, counted; in the forced test mode they are
- * told in the log at each power of ten. */
-void pc_classic_items_note(int converted, int type)
-{
-    static int counts[2] __attribute__((section(".data.rood_host"))), next[2] __attribute__((section(".data.rood_host"))) = { 1, 1 };
-    static unsigned long long seen[2] __attribute__((section(".data.rood_host")));
-    if (pc_classic_force_items() && type >= 0 && type < 64 && !(seen[converted != 0] >> type & 1)) {
-        seen[converted != 0] |= 1ull << type;
-        fprintf(stderr, "[classic] command type %d: %s\n", type, converted ? "items" : "packets");
-    }
-    int n = ++counts[converted != 0];
-    if (pc_classic_force_items() && n == next[converted != 0]) {
-        fprintf(stderr, "[classic] claim commands as items: %d %s\n", n, converted ? "converted" : "left as packets");
-        next[converted != 0] *= 10;
-    }
-}
-
 /* Items' records in drawing order, placed by the marker `tag` (where it lies in the range from `lo`), or by none (the unplaced items of a
  * site's range). `made`: a draw at once's run, drawn in the order its items were made (draw_items.c kept runs), not by depth as a run's
  * (pc_frame_order). The records are made while the items live. A site's own items may be placed after it (a minimap's on its layer, a
@@ -495,12 +468,11 @@ static void hold_give_up(void)
     rec.held_ok = 0;
 }
 
-/* The arena a claim's immediate draw makes its packets in (hud_bridge.c immediate_packets: vs_scratch_menu()->primitiveCursor pointed here
- * while it draws, then given back): not the game's primitive buffer, which the title does not keep (its file menu
- * draws from a buffer of its own; vs_scratch_menu()->primitiveCursor is whatever the last screen left), and not game state (this unit's
- * statics are not saved). Below 4 GB (the executable is not PIE): a guest pointer may hold it. */
-static unsigned immediate_arena[PC_CLASSIC_IMMEDIATE_ARENA_WORDS] __attribute__((aligned(16)));
-void* pc_classic_immediate_arena(void) { return immediate_arena; }
+/* Where the game's printers write the markers of a claim's draw at once (hud_bridge.c immediate_packets: the frame's packet cursor pointed
+ * here for each command): not the game's primitive buffer, which the title does not keep, and not game state (this unit's statics are not
+ * saved). A marker an item at most. */
+static unsigned printer_markers[PC_FRAME_ITEMS * 4] __attribute__((aligned(16)));
+void* pc_classic_printer_markers(void) { return printer_markers; }
 
 void pc_classic_immediate_open(int site, int hold)
 {

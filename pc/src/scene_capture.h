@@ -37,6 +37,7 @@ const void* pc_scene_room_data(void);
  * polygons do not lie inside the block. */
 const unsigned* pc_room_group_geometry(
     const void* data, unsigned length, unsigned index, unsigned* tris, unsigned* quads);
+#include "room_polygon.h"
 int pc_scene_serial(void);
 /* Where a group the room's data moves (scene_triangle.moving) is now against where it was captured: world_now =
  * rotation * world_captured + translation, from its record in the loaded room block (the game's side; identity and 0

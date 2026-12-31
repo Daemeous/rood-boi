@@ -21,7 +21,7 @@ extern "C" {
 #endif
 
 /* ---- read by the host's units (host-owned blocks in the split build: data, never calls per packet) ---- */
-/* The game's 2D layer hidden (boot_runtime.c draw_packet): the field's ordering-table slots below
+/* The game's 2D layer hidden (boot_runtime.c draw_table): the field's ordering-table slots below
  * pc_photo_game2d_slots (the HUD and text layer, vs_scratch.depthOt +- 16 entries) are not drawn. */
 extern int pc_photo_hide_game2d;
 extern int pc_photo_game2d_slots;

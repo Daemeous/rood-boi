@@ -163,6 +163,17 @@ static void destroy_target(vk_target* t)
     vk_image_destroy_later(&t->depth);
     destroy_layer(&t->layer);
 }
+static void ms_destroy(void);
+/* The one rule for the MSAA twins outliving a change: they go when nothing will be drawn into them (`samples` 0: AA off, or a scale
+ * change, after which none fits) or when they are not the target's size. The next scope that wants them makes them again
+ * (pc_vk_hw_ms_make). The images are freed after the frames that use them. */
+void pc_vk_hw_ms_fit(int samples)
+{
+    if (!vk_hw.ms_samples || (samples && vk_hw.ms_width == vk_hw.width && vk_hw.ms_height == vk_hw.height))
+        return;
+    vk_end_rendering();
+    ms_destroy();
+}
 static void attach_targets(void)
 {
     make_attachments(&live_attachments, &vk_hw.live, &vk_hw.live.depth);
@@ -645,6 +656,7 @@ int pc_vk_hw_resize(int* scale_x, int* scale_y)
     memset(&vk_hw.live, 0, sizeof vk_hw.live);
     destroy_layer(&old.layer);
     destroy_targets();
+    pc_vk_hw_ms_fit(0);
     vk_end_rendering();
     int limit = *scale_x > *scale_y ? *scale_x : *scale_y;
     for (; limit >= 1; limit--) {
@@ -652,6 +664,9 @@ int pc_vk_hw_resize(int* scale_x, int* scale_y)
             *scale_x = limit;
         if (*scale_y > limit)
             *scale_y = limit;
+        /* The frames in flight finish and what was let go is freed before the new targets are made: the two sets together ask for
+         * more than a card may have (a change to 8x). */
+        vk_flush_wait();
         if (make_targets(*scale_x, *scale_y)) {
             scale_target(&old, &vk_hw.live, 1);
             vk_barrier();
@@ -1801,7 +1816,6 @@ int pc_vk_hw_ui_copy(unsigned source, int x0, int y0, int x1, int y1)
     return 1;
 }
 
-static void ms_destroy(void);
 /* The target made again at w x h VRAM pixels from (0, 0) (gpu_hw.c frames_changed: the far corner of the frames in use), each image
  * keeping what it held where the old and the new both lie; past the old corner the new holds nothing yet (the frames coming into use
  * there are filled after). The MSAA twins go if they reach past it (made again at the next scope that wants them). 0: not made,
@@ -1861,8 +1875,7 @@ int pc_vk_hw_set_extent(int w, int h)
         vk_image_destroy_later(&old[i]);
     vk_image_destroy_later(&blend_background); /* (made again at the size when next wanted) */
     vk_image_destroy_later(&linear_before);
-    if (vk_hw.ms_width > vk_hw.width || vk_hw.ms_height > vk_hw.height)
-        ms_destroy();
+    pc_vk_hw_ms_fit(vk_hw.ms_samples);
     return 1;
 }
 
@@ -2245,17 +2258,21 @@ void pc_vk_hw_prewarm(int samples)
     fprintf(stderr, "[vk] pipelines made ahead (%s, %d samples) in %.1f ms\n", want ? "HDR" : "SDR", samples,
         (double)(SDL_GetTicksNS() - start) * 1e-6);
 }
-int pc_vk_hw_ms_make(int samples, int width, int height)
+int pc_vk_hw_ms_make(int samples)
 {
+    const int width = vk_hw.width, height = vk_hw.height;
     if (samples < 2 || !(vk.msaa_counts & (VkSampleCountFlags)samples))
         return 0;
-    if (vk_hw.ms_samples == samples && vk_hw.ms_width >= width && vk_hw.ms_height >= height
+    if (vk_hw.ms_samples == samples && vk_hw.ms_width == width && vk_hw.ms_height == height
         && vk_hw.ms.color.format == vk_hw_color_format())
         return 1;
     fprintf(stderr, "[vk] MSAA twins %dx at %d x %d (were %d x %d at %dx)\n", samples, width, height, vk_hw.ms_width, vk_hw.ms_height,
         vk_hw.ms_samples);
+    if (vk_hw.ms_samples) { /* another count: the old are freed before the new are made */
+        pc_vk_hw_ms_fit(0);
+        vk_flush_wait();
+    }
     vk_end_rendering();
-    ms_destroy();
     if (!ms_make_pipelines(samples))
         return 0;
     VkImageUsageFlags color = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT

@@ -224,7 +224,11 @@ typedef struct {
     VkFormat format;
     VkImageAspectFlags aspect;
     int width, height;
+    VkDeviceSize bytes; /* its memory (vk_image_bytes) */
 } vk_image;
+/* The memory the images hold now, and the most they held since the last `reset` (RPC graphics image_bytes): this program's own, where
+ * the card's total is everybody's. An image to be destroyed later is held until it is. */
+void vk_image_bytes(uint64_t* held, uint64_t* most, int reset);
 int vk_image_create(vk_image* image, int width, int height, VkFormat format, VkImageUsageFlags usage);
 /* The same with `samples` per pixel (2, 4, 8: multisampled). */
 int vk_image_create_ms(vk_image* image, int width, int height, VkFormat format, VkImageUsageFlags usage, int samples);

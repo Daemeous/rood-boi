@@ -16,7 +16,7 @@ extern "C" {
 enum {
     PC_COST_GAME,      /* the game between ticks (its logic and drawing) */
     PC_COST_HOST,      /* the host's vsync work (pc_tick: pacing, audio, presenting) */
-    PC_COST_DRAW,      /* ordering tables and packets (pc_draw_packet), mirror included */
+    PC_COST_DRAW,      /* ordering tables (pc_draw_table), mirror included */
     PC_COST_RASTER,    /* the game's VRAM array's fill loops (ClearImage, flat rectangles) */
     PC_COST_EMISSIVE,  /* emissive matching (pc_emissive_sync) */
     PC_COST_UPLOAD,    /* native VRAM tiles copied for the GPU */

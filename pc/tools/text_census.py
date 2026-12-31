@@ -428,8 +428,8 @@ def main():
     if os.environ.get("ROOD_ARCH") != "64":
         print("text_census.py: needs ROOD_ARCH=64 (the census reads the 64-bit build's symbols)")
         return 2
-    if not (ROOT / "pc/build/test-card1.mcd").exists():
-        print("SKIP: no pc/build/test-card1.mcd")
+    if not default_save().exists():
+        print("SKIP: no test save")
         return 77
     from rood_rpc import BINARY
     table = EC.symbols(BINARY)

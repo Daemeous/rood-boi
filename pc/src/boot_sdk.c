@@ -1179,7 +1179,7 @@ void vs_gte_set_near_depth_cue(int near, int projection)
 }
 
 extern void pc_draw_env(int frame, const int local[4], const int offset[2], int tpage);
-extern void pc_draw_packet(void*, int);
+extern void pc_draw_table(const void*);
 /* A diagnostic clear fills the hardware target so an uncovered pixel stays
  * visible. It takes precedence over the field's production background. */
 int pc_undrawn_debug = -1;
@@ -1211,7 +1211,7 @@ void pc_frame_table_draw(u_long* p)
     pc_loading_screen_end(); /* (a frame of the game's: the loading screen is over) */
     pc_hwc_frame_room(); /* (the room this frame is drawn in: emissive scopes) */
     pc_hwc_begin_ot();
-    pc_draw_packet(p, 1);
+    pc_draw_table(p);
     pc_hwc_end_ot();
     pc_gte_new_generation();
 }

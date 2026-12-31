@@ -5734,15 +5734,23 @@ static int ms_holds(GLuint fbo, const int* clip)
     return ms_scope && ms_scope == fbo && clip[0] >= ms_rect[0] && clip[1] >= ms_rect[1]
         && clip[0] + clip[2] <= ms_rect[2] && clip[1] + clip[3] <= ms_rect[3];
 }
+/* No samples to draw with (AA off, or none fits the budget): the twins are not kept for it. */
+static int ms_none(void)
+{
+    ms_end();
+#ifdef ROOD_VULKAN
+    if (pc_vk_on())
+        pc_vk_hw_ms_fit(0);
+#endif
+    return 0;
+}
 /* 3D for `fbo` over `clip`: open (or keep) the scope there. Returns whether
  * the draw goes into the twins. */
 static int ms_begin(GLuint fbo, const int* clip)
 {
     int samples = msaa_samples();
-    if (!samples) {
-        ms_end();
-        return 0;
-    }
+    if (!samples)
+        return ms_none();
     int x0 = clip[0] < 0 ? 0 : clip[0], y0 = clip[1] < 0 ? 0 : clip[1];
     int x1 = clip[0] + clip[2] > target_w ? target_w : clip[0] + clip[2], y1 = clip[1] + clip[3] > target_h ? target_h : clip[1] + clip[3];
     if (x1 <= x0 || y1 <= y0)
@@ -5751,9 +5759,6 @@ static int ms_begin(GLuint fbo, const int* clip)
     if (ms_holds(fbo, area))
         return 1;
     ms_end();
-    /* The twins cover the target from (0, 0) to past the area (64-pixel steps). */
-    int w = ((x1 + 63) & ~63) * pc_hw_scale_x, h = ((y1 + 63) & ~63) * pc_hw_scale;
-    w = w > target_w * pc_hw_scale_x ? target_w * pc_hw_scale_x : w, h = h > target_h * pc_hw_scale ? target_h * pc_hw_scale : h;
     /* The twins' memory budget (four colour images, two depths, six more at 24 bytes a sample; Vulkan's effects record more): fewer samples past it. It is
      * decided over the WHOLE target, not the area: the area changes within a frame (the field, a menu's panel, the replay),
      * and a count that followed it re-made the twins and their pipelines several times a frame (a pipeline destroyed under
@@ -5761,14 +5766,18 @@ static int ms_begin(GLuint fbo, const int* clip)
      * msaa_active reports. */
     samples = ms_samples_in_budget(samples);
     if (!samples)
-        return 0;
+        return ms_none();
     int made;
 #ifdef ROOD_VULKAN
     if (pc_vk_on())
-        made = pc_vk_hw_ms_make(samples, w, h);
+        made = pc_vk_hw_ms_make(samples); /* (the whole target: made for the first area they were made again for the next, both sets alive) */
     else
 #endif
+    { /* GL's cover the target from (0, 0) to past the area (64-pixel steps) */
+        int w = ((x1 + 63) & ~63) * pc_hw_scale_x, h = ((y1 + 63) & ~63) * pc_hw_scale;
+        w = w > target_w * pc_hw_scale_x ? target_w * pc_hw_scale_x : w, h = h > target_h * pc_hw_scale ? target_h * pc_hw_scale : h;
         made = gl_ms_make(samples, w, h);
+    }
     if (!made)
         return 0;
     ms_rect[0] = x0, ms_rect[1] = y0, ms_rect[2] = x1, ms_rect[3] = y1;

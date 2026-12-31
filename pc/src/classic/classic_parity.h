@@ -90,10 +90,6 @@ pc_classic_walker pc_classic_guest(void); /* (made at the call: no host data poi
 /* The runs placed at the slot `head` whose markers lie in [lo, hi) (the frame's tables hold no links: a screen is items a marker
  * places at a slot), in drawing order: their records added to the list. */
 void pc_classic_walk(const pc_classic_walker* walker, const unsigned* head, const void* lo, const void* hi, pc_classic_list* out);
-/* ROOD_CLASSIC_ITEMS=1 (dev): the claims of sites the game draws as packets draw as items too, so a display
- * comparison with it on and off covers the packets-to-items path (build_compare.py --new-env). */
-int pc_classic_force_items(void);
-void pc_classic_items_note(int converted, int type);
 /* The items of [first, end) in drawing order: those no marker places in a table (a frame with no ordering table: ENDING's; items a marker
  * places are read by the walk above, where the marker is), or with `placed` every one. */
 void pc_classic_walk_items(const pc_classic_walker* walker, int first, int end, int placed, pc_classic_list* out);
@@ -150,9 +146,7 @@ int pc_classic_immediate_held(void);
 /* The open range keeps its uploads' pixels (MENUF's: a claim uploads them with d.image_load's handle), and the
  * range's upload i (0..: in order; its rectangle, its pixels kept, else NULL), after it closed, until the next opens. */
 void pc_classic_immediate_keep(void);
-/* The arena a claim's immediate draw is made in (its packets, at once; 32-bit words): classic_parity.c's own. */
-#define PC_CLASSIC_IMMEDIATE_ARENA_WORDS (32 * 1024)
-void* pc_classic_immediate_arena(void);
+void* pc_classic_printer_markers(void); /* where the printers of a claim's draw at once write their markers */
 int pc_classic_immediate_uploads(void); /* the uploads the range recorded */
 const void* pc_classic_immediate_upload(int i, int* x, int* y, int* w, int* h);
 /* MENUF's screens (3B8.c: the congratulations, the time attack's start and end, the cube puzzle's start, end and quit;

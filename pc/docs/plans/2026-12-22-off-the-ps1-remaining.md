@@ -84,6 +84,7 @@ Overlaps were removed once: T2/T8 (phase lists and ui_motion are counted in T2),
      - Done 2026-12-30 (format 63). The record's byte after the polygon's offset, which the room's setup sets for every kind, is `unstepped` for these two: the writer clears it at its first step, and until then the polygon is drawn with its own UVs (in 53 of the disc's 1590 effects they are not the base UVs plus any offset, so the base re-decoded those rooms' meshes at every step: 39 to 49 updates in zone 47 room 0 over 30 frames; now 2, the retag at the first step). A mesh is decoded again only when its own polygons' tags change. scene_capture keeps reading a polygon's own UVs before the first step (nothing writes them). The `ROOD_UV_EFFECTS=0` path and RPC `graphics uv_effects` are gone. Pictures equal frame by frame with the branch's base, raster and path-traced (24 to 30 frames each): zone 9 room 17 (the save point's sigil and light column, two texture copies), zone 22 room 0 (a scrolling texture copy and a scroll) and zone 47 room 0 (seven of the 53), from the room's entry too, with frame interpolation on and off.
   2. The frozen tint: a group parameter from section 12 and the tint flag, applied by the decoders; the swap's byte loop goes, and with it `mesh_follow`'s compare for room blocks. Gate: a freeze case in a platform room.
   3. One decode: room_native's native records serve scene_capture, `pc_room_group_packets` and room_flames; the texture-id offset folds into it (A7 turns the page into an image handle). The trigger marker draws from its fields.
+     - Done 2026-12-31: the trigger marker draws from its place and shade (no block written); every reader (room_native's meshes, black shells, save points and editor groups, `pc_room_group_packets`, scene_capture, room_flames, studio_stage) reads one decode of a block's polygons (scene_capture.c `pc_room_polygons`, room_polygon.h), compared with the block's words once a frame in place of room_native's per-mesh compare. Pictures, `scene_dump`, flames and room groups equal the base's in 54 rooms visited in one run. Left: the texture-id offset (waits for A7).
 - The packed polygons can be freed after the decode only once pass 3 lands and a resume rebuilds the room from its file (C8's spans); that is not in N5a.
 
 **N6. Out-of-bounds reads whose results depend on memory layout.**
@@ -388,12 +389,11 @@ no difference, vk_validation, frame_cost no worse, Windows, 4K captures). Each i
    moved it; and the new digest cannot be compared with the old one, so 8 is proven by the pictures against the slice-6 head, then 7
    by the same pictures and the same stream against 8.
 
-After B9, `commands()` decodes only rood.classic's emitted packets and the classic layer's held ones; B12 retires both.
-
-B12 so far. S1: the parity gate compares records (`classic_records.h`), not words. S2: a claim's range sees a draw at once as its items.
+B12. S1: the parity gate compares records (`classic_records.h`), not words. S2: a claim's range sees a draw at once as its items.
 S3: both captures are records made straight from the items; `classic_items_as_words`, the words' decoder, the RPC `packets` (now
 `items {kind}`) and `hud {stats}` `panel_packet_bytes` (now `panel_items`) are gone, and lint `item_lowering` holds the encoder's name at 0.
-Left (S4): the packet arena of a claim's draw at once, and `commands()`.
+S4: a claim's draw at once is runs of the frame whatever makes it (`pc_frame_immediate_placed`), and `commands()`, the polygon and line
+packets' decoders, the copied words of an adopted table and `ROOD_CLASSIC_ITEMS` are gone: the walk reads which run is placed where.
 
 ### Lane C: memory, state, I/O, input, effects; audio at the end
 | # | Slice | Proof | Size | Needs |

@@ -3,7 +3,6 @@
 # (code, read-only data, statics) has no reason: it needs its link.
 battle_5BF94___pcFadeOt	call	a text box's fade: set and cleared in one draw (render_text_immediate.zig)
 battle_5BF94___pcFadeStart	call	a text box's fade: set and cleared in one draw (render_text_immediate.zig)
-drawing_tag	call	set and cleared around one item's drawing (boot_runtime.c)
 drawing_key	call	set and cleared around one item's drawing (boot_runtime.c item_enter .. item_end)
 loot_inventory	call	set and cleared around one plug-in query (lua_api_menu_ext.cpp)
 _ashleyPendingActor	load	INITBTL's load: allocated and registered before the battle's field wait

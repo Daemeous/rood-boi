@@ -3386,18 +3386,6 @@ static int bridged(int type)
     return 0;
 }
 static void emit_command_packets(const pc_hud_classic_cmd* c, u_long* ot, int kind, int shadowed);
-/* Whether the packets in [from, to) are all item markers (the command made items, no raw GP0 words). */
-static int only_markers(const u_long* from, const u_long* to)
-{
-    const unsigned* p = (const unsigned*)from;
-    while (p < (const unsigned*)to) {
-        unsigned len = p[0] >> 24;
-        if (len == 0 || p + 1 + len > (const unsigned*)to || p[1] != 0x00495449u)
-            return 0;
-        p += 1 + len;
-    }
-    return 1;
-}
 static int draw_run_items(const pc_hud_draw_run* draw, int depth, int immediate, int* first)
 {
     pc_frame_run run;
@@ -3418,22 +3406,17 @@ static void emit_command_inner(const pc_hud_classic_cmd* c, u_long* ot, int kind
 {
     if (c->type == PC_HUD_CMD_DRAW_RUN) {
         int first, count = draw_run_items(c->run, emit_depth, 0, &first);
-        pc_classic_items_note(count > 0, c->type);
         if (count > 0 && emit_placed)
             packet_cursor_set((u_long*)pc_frame_place(first, count, (unsigned*)ot, (unsigned*)packet_cursor()));
         return;
     }
     if (!emit_items || !bridged(c->type)) {
-        u_long* from = packet_cursor();
         emit_command_packets(c, ot, kind, shadowed);
-        if (pc_classic_force_items() && emit_items) /* (the test mode's log: a command no bridge takes) */
-            pc_classic_items_note(only_markers(from, packet_cursor()), c->type);
         return;
     }
     if (primitive_command(c->type)) { /* only primitives: items made directly, the last made drawn first as a table's packets are */
         u_long* mark = packet_cursor();
         int first = -1, count = primitive_items(c, 0, &first);
-        pc_classic_items_note(count > 0, c->type);
         if (count > 0)
             packet_cursor_set(emit_placed ? (u_long*)pc_frame_place(first, count, (unsigned*)ot, (unsigned*)mark) : mark);
         return;
@@ -3443,8 +3426,6 @@ static void emit_command_inner(const pc_hud_classic_cmd* c, u_long* ot, int kind
          * markers link into a scratch head and are given back, the items stay, drawn by their order) */
         u_long head = 0, *mark = packet_cursor();
         emit_command_packets(c, emit_placed ? ot : &head, kind, shadowed);
-        if (pc_classic_force_items())
-            pc_classic_items_note(only_markers(mark, packet_cursor()), c->type); /* (the test mode's log: ROOD_CLASSIC_ITEMS) */
         if (!emit_placed)
             packet_cursor_set(mark);
     }
@@ -3638,15 +3619,14 @@ static void classic_packets_drawn(const pc_hud_classic_cmd* cmds, int n, int anc
 }
 
 /* ---- immediate draws (classic_hook.h PC_CLASSIC_IMMEDIATE: MENU7's file menu) ----
- * A claim's commands made in their order (not last to first: nothing links them into a table), each packet drawn at
- * once as it is made (DrawPrim's way; draw 0, the parity mode: only normalised), the image commands done (a read
- * always; an upload only when drawing) and each entry kept as the recorder keeps the game's (classic_parity.h). The
- * packets go to the draw's arena past the frame's (vs_scratch.nextPrim), linked to no table, and it is given back after.
- * A d.text_glyph before a packet reports it to ui_text as a printer's glyph (pc_text_glyph: its line layout and the
+ * A claim's commands made in their order (not last to first: nothing links them into a table), each drawn at once
+ * as it is made (its items a run of the frame's: draw_items.c; draw 0, the parity mode: only captured), the image commands done (a read
+ * always; an upload only when drawing) and each entry kept as the recorder keeps the game's (classic_parity.h). What the
+ * game's printers place is linked to no table (pc_frame_immediate_placed).
+ * A d.text_glyph before a sprite reports it to ui_text as a printer's glyph (pc_text_glyph: its line layout and the
  * button roles' glyph, as MENU7's printer does). */
 extern void pc_text_glyph(void* const* commands, int count, int glyph, int x, int y, int next_x, int advance)
     __attribute__((weak));
-extern void pc_draw_packet(void* data, int chain); /* boot_runtime.c */
 static void immediate_packets_drawn(const pc_hud_classic_cmd* cmds, int n, int kind, int draw, pc_classic_list* out);
 static void immediate_packets(const pc_hud_classic_cmd* cmds, int n, int kind, int draw, pc_classic_list* out)
 {
@@ -3662,11 +3642,9 @@ static void immediate_packets_drawn(const pc_hud_classic_cmd* cmds, int n, int k
     pc_classic_walker walker = pc_classic_guest();
     int i;
     restyle = draw;
-    packet_cursor_set((u_long*)pc_classic_immediate_arena()); /* (classic_parity.c's: not the game's) */
     for (i = 0; i < n; ++i) {
         const pc_hud_classic_cmd* c = &cmds[i];
-        u_long *from, *to, *p;
-        int items;
+        int items, marker;
         if (draw) /* (a screen's piece that holds a screen edge: d.anchor, as the commands that follow it) */
             pc_frame_hold_layer(c->edge == PC_HUD_ANCHOR_LEFT || c->edge == PC_HUD_ANCHOR_RIGHT
                     ? classic_layer(c->edge) : PC_LAYER_DEFAULT);
@@ -3727,14 +3705,13 @@ static void immediate_packets_drawn(const pc_hud_classic_cmd* cmds, int n, int k
                 pc_frame_rewind(first);
             continue;
         }
-        from = packet_cursor(), items = pc_frame_count();
+        items = pc_frame_count(), marker = pc_frame_marker_count();
+        packet_cursor_set((u_long*)pc_classic_printer_markers()); /* (classic_parity.c's: not the game's) */
         emit_command(c, &head, kind, !draw);
-        to = packet_cursor();
         if (out)
             pc_classic_walk_items(&walker, items, pc_frame_count(), 1, out);
-        for (p = from; draw && p < to; p += 1 + (p[0] >> 24))
-            if (p[0] >> 24)
-                pc_draw_packet(p, 0);
+        if (draw)
+            pc_frame_immediate_placed(marker);
     }
     if (draw)
         pc_frame_hold_layer(PC_LAYER_DEFAULT);

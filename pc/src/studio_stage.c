@@ -2,6 +2,7 @@
  * gouraud room polygons that every consumer of a room (the native room list, the scene capture that feeds ray tracing, the probes and
  * shadows) takes as the room. Pure C: studio.c (the in-game studio, over the loaded room) and rood_studio.c (the standalone app) both build it. */
 #include "studio_stage.h"
+#include "scene_capture.h"
 #include "render.h"
 #include <math.h>
 #include <stdio.h>
@@ -196,37 +197,28 @@ unsigned pc_stage_build(const pc_stage_cfg* c, float cx, float fy, float cz, uns
 /* The angle between two faces up to which the stage's vertex normals are averaged across them (studio data stage.crease; 0: each polygon keeps its own flat normal). */
 float pc_stage_crease = 0; /* (off: the game's rooms are not smoothed; the studio sets it) */
 
-/* The block's polygons for the renderer (room_native.c decode_polygons' reading of the same words): returns the count, malloc'd in *out. */
+/* The block's polygons for the renderer (scene_capture.h pc_room_polygons, as room_native.c reads them): returns the count,
+ * malloc'd in *out. */
 int pc_stage_polygons(const unsigned char* block, unsigned length, void** out)
 {
     unsigned count = length >= 4 ? *(const unsigned*)block : 0;
     if (count != 1 || length < 4 + 0x40 + 8)
         return -1;
-    unsigned at = *(const unsigned*)(block + 4 + 0x1c);
-    const unsigned* geometry = (const unsigned*)(const void*)(block + at);
-    unsigned tris = geometry[0], quads = geometry[1], total = tris + quads;
+    unsigned at = *(const unsigned*)(block + 4 + 0x1c), tris = 0, quads = 0;
+    pc_room_polygons_forget(block); /* (the stage is written again in place) */
+    const room_polygon* polygon = pc_room_polygons(block, at, *(const unsigned*)(block + 4) & 0x800 ? 0 : 3, &tris, &quads, NULL);
+    unsigned total = polygon ? tris + quads : 0;
     render_polygon* polygons = calloc(total ? total : 1, sizeof *polygons);
-    const unsigned* poly = geometry + 2;
-    for (unsigned i = 0; i < total; ++i) {
-        int quad = i >= tris;
+    for (unsigned i = 0; i < total; ++i, ++polygon) {
+        int quad = polygon->quad;
         render_polygon* o = &polygons[i];
-        int x = (short)poly[0], y = (short)(poly[0] >> 16), z = (short)poly[1];
-        const signed char* d = (const signed char*)(const void*)poly + 6;
-        const signed char* deltas[4] = { NULL, d, d + 3, (const signed char*)(const void*)(poly + 8) };
-        unsigned colours[4] = { poly[3], poly[4], poly[5], quad ? poly[9] : 0 };
-        for (int k = 0; k < (quad ? 4 : 3); k++) {
-            int vx = x, vy = y, vz = z;
-            if (k) {
-                vx += deltas[k][0] * 8, vy += deltas[k][1] * 8, vz += deltas[k][2] * 8;
-            }
-            o->position[k][0] = (float)(short)vx, o->position[k][1] = (float)(short)vy, o->position[k][2] = (float)(short)vz;
-            o->rgb[k][0] = colours[k] & 0xff, o->rgb[k][1] = (colours[k] >> 8) & 0xff, o->rgb[k][2] = (colours[k] >> 16) & 0xff;
-        }
-        o->code = (uint8_t)((poly[3] >> 24) & 0xfe);
-        o->flags = (uint8_t)((quad ? RENDER_POLY_QUAD : 0) | ((poly[3] >> 24) & 1 ? RENDER_POLY_DOUBLE_SIDED : 0));
+        for (int k = 0; k < (quad ? 4 : 3); k++)
+            for (int c = 0; c < 3; c++)
+                o->position[k][c] = (float)polygon->v[k][c], o->rgb[k][c] = polygon->rgb[k][c];
+        o->code = (uint8_t)(polygon->code & 0xfe);
+        o->flags = (uint8_t)((quad ? RENDER_POLY_QUAD : 0) | (polygon->code & 1 ? RENDER_POLY_DOUBLE_SIDED : 0));
         if (pc_stage_crease > 0)
             o->flags |= RENDER_POLY_SMOOTH;
-        poly += quad ? 10 : 8;
     }
     render_polygons_smooth(polygons, (int)total, pc_stage_crease);
     *out = polygons;

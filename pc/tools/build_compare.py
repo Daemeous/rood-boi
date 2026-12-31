@@ -2008,7 +2008,7 @@ def main():
     parser.add_argument("--menus", nargs="?", const="ending,menuf", help="the menus' lane: the routes to play (see the top of this file)")
     parser.add_argument("--menu-sample", type=int, default=MENU_SAMPLE, help="--menus: vsyncs between display hashes")
     parser.add_argument("--claims", choices=["on", "off"], default="on", help="--menus: rood.classic's claims on or off")
-    parser.add_argument("--new-env", action="append", default=[], metavar="KEY=VALUE", help="the fight and --menus: set in NEW's game (a dev flag such as ROOD_CLASSIC_ITEMS=1)")
+    parser.add_argument("--new-env", action="append", default=[], metavar="KEY=VALUE", help="the fight and --menus: set in NEW's game")
     parser.add_argument("--env", action="append", default=[], help=argparse.SUPPRESS)
     parser.add_argument("--renderer", choices=["vulkan", "null"], default="vulkan", help="--menus: null draws no pixels (no GPU, no CPU rasterizer): the sample is the drawing stream's chain, the items the game made; no ui_text")
     parser.add_argument("--setting", action="append", default=[], metavar="'KEY VALUE'", help="--menus: a settings.cfg line (ui_text original)")

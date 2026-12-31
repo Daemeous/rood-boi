@@ -205,17 +205,15 @@ holds no packets and no links (`pc_frame_table_clear` / `pc_frame_table_draw` in
 `pc_frame_table_check` is the tripwire for a packet written into one). Texture moves are copy items (`pc_frame_move`).
 The room, characters, weapons, props and shadows are native meshes; effects are world-space items (T24).
 
-**Status.** Mostly native. `gpu_packet_writes` 0, `ordering_table` 0, `lift_bridge` 0, but two PS1 shapes stay under
-other names (`plans/2026-12-22-off-the-ps1-remaining.md`, N1 and N2):
-- **N1.** The items are lowered back to GP0 words (`lower_item`, `draw_items.c`) and decoded by a FIFO-like reader
-  (`commands()`, `boot_runtime.c`), which the immediate path and the stream digest also feed (the test RPC is `item_draw`, items since B9 slice 1). It goes
-  with T8 S6.
+**Status.** Mostly native. `gpu_packet_writes` 0, `ordering_table` 0, `lift_bridge` 0, `item_lowering` 0, but one PS1 shape stays
+under another name (`plans/2026-12-22-off-the-ps1-remaining.md`, N2; N1, the items lowered to GP0 words and decoded again, went with
+B9 and B12: an item is drawn, compared and hashed from its fields):
 - **N2.** The draw order is still a 0x822-slot double-buffered ordering table in the heap (`battle_exec.zig`), with
   marker packets, slot-indexed photo-mode layers, and painter-order defaults; it is saved in states. The lint reads 0
   because the names changed. It becomes layer keys after T8 S9.
 
 **Also left over.** The renderer still receives classic 2D items in the PS1's own terms (texture page, palette row,
-semi-transparency mode) through the draw walk (`pc_draw_packet`) and its command records (`pc/src/hw_cmd.c`); that is T5's and T8's
+semi-transparency mode) through the draw walk (`pc_draw_table`) and its command records (`pc/src/hw_cmd.c`); that is T5's and T8's
 shape, not a packet tie. Plan: `plans/2026-11-12-t4-survey.md`.
 
 ## T5. Textures and palettes in a 1024 x 512 texture space

@@ -1,6 +1,6 @@
 // rood.ui.hide's and the format's host side (photo.h; pc/docs/Extensions.md "Photo mode foundation"):
 // every owner's hidden layers together (the HUD: the classic hooks and the modern pass; the game's 2D:
-// boot_runtime.c's draw_packet; the developer overlay: dev_overlay.cpp), and the newest owner's format
+// boot_runtime.c's draw_table; the developer overlay: dev_overlay.cpp), and the newest owner's format
 // (an aspect ratio: bars over the live view, a capture cropped to it). A change while paused asks for a
 // render (photo.cpp).
 #include "photo.h"
