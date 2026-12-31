@@ -141,6 +141,7 @@ static struct {
     int game_distance, placed_distance, placed_pitch, placed_yaw;
     float desired, hit;
     int ticks, turns, resets;
+    float fr_zoomed; /* how much the placements zoomed (pc_camera_stick_place), until the view's step takes it; 0: none */
     float act_moved; /* the orbit's turn in this vsync's step (action_step) */
     int frame_read; /* the game read the camera's input this game frame (pc_camera_stick_tick) */
     int frame_mode; /* the field mode at the last frame's end (pc_camera_stick_menu) */
@@ -170,7 +171,6 @@ static struct {
     int ey_bones, ey_seen, ey_held, ey_written, ey_saved_yaw, ey_saved_offset, ey_returning, ey_head, ey_head_valid, ey_drawn;
     int ey_engages, ey_returns, ey_inside, ey_checks, ey_blocked, ey_hidden_draws, ey_turns, ey_facing;
     float ey_mask_depth, ey_offset[3], ey_smooth[3], ey_rest[3], ey_feet[3], ey_last_feet[3], ey_eye[3], ey_target[3], ey_reach, ey_wanted;
-    const char* ey_why;
     /* The action camera (camera_stick.c "the action camera"): the last view drawn (20.12) and its vsync; the field's distance and
      * the same without the player's zoom, and its lens; the weight of the framed view over the game's (eased, from/to/progress); the
      * framed view: its directions (radians), where it moves from and to and where it is, its easing. */
@@ -475,8 +475,11 @@ static void read_stick(float out[2])
 static void release_begin(float zoom);
 /* The follow camera takes over the turn and the zoom the stick gave an action's view, back in the field: its yaw turns by the
  * orbit's whole units and its zoom becomes the view's (the view drawn the same), the rest of the orbit (under a unit) eases
- * back over camera_stick_action_release. Not during an L1/R1 turn (it waits for the turn's end). */
-static void hand_over(pc_spherical_camera* camera)
+ * back over camera_stick_action_release. Not during an L1/R1 turn (it waits for the turn's end). y: the stick's, zooming on: the
+ * placements follow the zoom ZOOM_LAG behind, so it goes over as far ahead of them as a zoom held in the field is (over this tick's
+ * dt), and the zoom held through goes on without a stop. */
+#define ZOOM_LAG 0.1f /* seconds the zoom placed follows the stick's by (pc_camera_stick_place) */
+static void hand_over(pc_spherical_camera* camera, float y, float dt)
 {
     if ((s.act_yaw == 0 && s.act_zoom == 1) || s.act_releasing || camera->delta.yaw)
         return;
@@ -491,7 +494,12 @@ static void hand_over(pc_spherical_camera* camera)
     s.act_yaw -= (float)units * (2 * PI / 4096.0f);
     if (s.act_zoom != 1) {
         s.zoom_applied *= s.act_zoom;
-        s.zoom = s.zoom_applied;
+        float speed = pc_camera_stick_zoom ? y * zoom_speed() : 0;
+        s.zoom = s.zoom_applied * exp2f(speed * fmaxf(0, ZOOM_LAG - dt));
+        if (s.placed && s.last_place == now()) { /* (placed in this vsync already, so this frame's step is not the placement's to make) */
+            s.fr_zoomed = exp2f(speed * dt);
+            s.zoom_applied *= s.fr_zoomed;
+        }
         s.arm = (float)camera->values.distance * s.zoom_applied * (s.act_arm > 0 ? s.act_arm : 1); /* where the view is */
         s.act_zoom = 1;
         s.offset = 1;
@@ -768,7 +776,7 @@ static void tick(pc_spherical_camera* camera, int locked, int menu)
         return;
 
     /* The free view an action left (pc_camera_stick_view): the follow camera takes its turn over (in the loot after it too). */
-    hand_over(camera);
+    hand_over(camera, y, dt);
 
     /* R3, or the idle timer: back to the 45-degree grid and zoom 1. */
     if (s.r3_latched) {
@@ -1100,10 +1108,11 @@ void pc_camera_stick_place(void* spherical_values, const int* look_at)
     int yaw = values->yaw, pitch = values->pitch;
     float dt = place_dt();
     float target = zoom_holds() ? s.zoom : 1;
-    float k = dt / 0.1f;
+    float k = dt / ZOOM_LAG, was = s.zoom_applied;
     s.zoom_applied += (target - s.zoom_applied) * (k > 1 ? 1 : k);
     if (fabsf(s.zoom_applied - target) < 0.002f)
         s.zoom_applied = target;
+    s.fr_zoomed = (s.fr_zoomed > 0 ? s.fr_zoomed : 1) * (was > 0.05f ? s.zoom_applied / was : 1);
     s.game_distance = values->distance;
     s.desired = (float)values->distance;
     s.hit = -1;
@@ -1222,6 +1231,8 @@ static void action_step(int action, unsigned t)
             if (pc_camera_stick_zoom && y) {
                 room_limits();
                 player_takes_distance();
+                if (t - s.last_tick <= 8)
+                    s.zoom = s.zoom_applied; /* (the action's zoom goes on from what is placed: nothing left for the placements to catch up with) */
                 /* (from a framing beyond the zoom's range: not further out, and back into it as far as the stick goes) */
                 float was = s.act_zoom * placed_zoom(), z = was * exp2f(y * zoom_speed() * dt);
                 float lo = fminf(zoom_min(), was), hi = fmaxf(zoom_max(), was);
@@ -1350,12 +1361,12 @@ static void eye_step(unsigned t)
     s.ey_seen = 1;
     s.ey_vsync = t;
     float dt = pc_clock_seconds_f((float)(gap < 1 ? 1 : gap > 8 ? 2 : gap));
-    s.ey_why = eye_suspended();
+    const char* why = eye_suspended();
     /* An event's camera that changed the view in a step (event_track) takes it at once. */
-    if (s.ev_step && s.ey_why && !strcmp(s.ey_why, "event"))
+    if (s.ev_step && why && !strcmp(why, "event"))
         s.ey_w = 0;
     s.ev_step = 0;
-    float target = s.ey_why || !s.ey_head_valid ? 0 : 1;
+    float target = why || !s.ey_head_valid ? 0 : 1;
     float time = target > s.ey_w ? eye.ease_in : eye.ease_out;
     float step = time > 0.001f ? dt / time : 1;
     s.ey_w = target > s.ey_w ? fminf(target, s.ey_w + step) : fmaxf(target, s.ey_w - step);
@@ -1484,6 +1495,7 @@ static int eye_view(int* position, int* look_at)
 int pc_camera_eye_json(char* out, int size)
 {
     const pc_camera_eye* c = &eye;
+    const char* why = eye_suspended(); /* now, not at the last view drawn: photo mode holds the game between two of them */
     unsigned t = now();
     vs_gte_screen game = { 0 }, drawn = { 0 }; /* the lens: the game's own and the one drawn */
     if (vs_gte_screen_game && vs_gte_screen_current)
@@ -1499,8 +1511,8 @@ int pc_camera_eye_json(char* out, int size)
         "\"lens\":{\"game\":%d,\"drawn\":%d}}",
         c->engaged, c->up, c->forward, c->fov, c->bob, c->smoothing, c->body_lag, c->pitch_up, c->pitch_down,
         c->turn_speed, c->radius, c->near, c->ease_in, c->ease_out, c->hide_head, c->head_depth,
-        (unsigned)__builtin_popcountll(s.ey_head_mask), s.ey_head_mask, s.ey_weight, s.ey_why ? "\"" : "",
-        s.ey_why ? s.ey_why : "null", s.ey_why ? "\"" : "", s.ey_held, s.ey_returning, wrap_units(s.ey_yaw), s.ey_pitch,
+        (unsigned)__builtin_popcountll(s.ey_head_mask), s.ey_head_mask, s.ey_weight, why ? "\"" : "",
+        why ? why : "null", why ? "\"" : "", s.ey_held, s.ey_returning, wrap_units(s.ey_yaw), s.ey_pitch,
         s.ey_saved_yaw, s.ey_head, s.ey_head_valid, s.ey_feet[0] + s.ey_offset[0], s.ey_feet[1] + s.ey_offset[1],
         s.ey_feet[2] + s.ey_offset[2], s.ey_feet[0], s.ey_feet[1], s.ey_feet[2], s.ey_drawn, s.ey_eye[0], s.ey_eye[1],
         s.ey_eye[2], s.ey_target[0], s.ey_target[1], s.ey_target[2], s.ey_reach, s.ey_wanted, s.ey_checks,
@@ -1864,7 +1876,10 @@ static void frame_step(int action, unsigned t, int game[2][3], const int* positi
         s.fr_base = s.fr_player / placed_zoom();
         s.fr_field_h = game_lens();
         s.fr_own = 0;
+        if (s.fr_on && s.fr_zoomed > 0) /* the follow camera's zoom: the view an action left zooms with it while it eases back */
+            s.fr_at[3] *= s.fr_zoomed, s.fr_from[3] *= s.fr_zoomed, s.fr_to[3] *= s.fr_zoomed;
     }
+    s.fr_zoomed = 0;
     if (event_owned() || first_person()) { /* their own views, at once */
         frame_drop();
         return;
@@ -1921,6 +1936,7 @@ static void frame_step(int action, unsigned t, int game[2][3], const int* positi
 static int frame_view(int action, unsigned t, int game[2][3], int* position, int* look_at)
 {
     int step = !s.fr_seen || t != s.fr_vsync;
+    unsigned since = s.fr_seen ? t - s.fr_vsync : 1;
     if (step)
         frame_step(action, t, game, position, look_at);
     if (!s.fr_on || s.fr_weight <= 0)
@@ -1941,7 +1957,7 @@ static int frame_view(int action, unsigned t, int game[2][3], int* position, int
         if (s.fr_arm <= 0 || limit < s.fr_arm)
             s.fr_arm = limit;
         else if (step)
-            s.fr_arm = fminf(limit, s.fr_arm + 1500 / (float)pc_clock_field_rate());
+            s.fr_arm = fminf(limit, s.fr_arm + 1500 * pc_clock_seconds_f((float)(since > 4 ? 4 : since))); /* (as the follow camera's: zoom_values) */
         distance = fminf(distance, s.fr_arm);
     } else {
         s.fr_arm = 0;

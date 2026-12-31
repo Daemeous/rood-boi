@@ -14,6 +14,8 @@ Skip charging on):
   - his weapon drawn, the enemy killed by a blow, and the loot it leaves (camera mode 12).
 What each caught before: the turn stood still where an action took the view over and gave it back (then ran at up to 1.75 times
 its speed), through the pose and the message of an ability won, in the loot's first frames, and while the weapon was drawn.
+The stick held up or down alone while a healing item ends: the view drawn goes on nearing or leaving Ashley in every game frame from the
+camera's return into the field (it stood nearly still for five there; and Stays put zoomed out at two thirds of the speed).
 The turn the player made stays: the follow camera has it afterwards, nothing turns it back once the stick is let go.
 The game: the grimoire's run with the stick held from the casting on has the same modes, HP, MP and positions, vsync by vsync, as
 the run without the stick. --out keeps the logs and the rows of a stuck run."""
@@ -39,6 +41,9 @@ from test_saves import default_save  # noqa: E402
 FAST = 1.25  # and one that turns more than this of it swings
 SHARE = 0.75  # a game frame that turns less than this of the field's turn is stuck
 RAMP = 8  # vsyncs the stick's own easing takes (camera_stick.c: 0.06 s)
+HEAD = 130  # world units: about Ashley's head over his feet
+ZOOMS = (0.7, 1.4)  # inside the zoom's range, where it does not slow
+ZOOM_SHARE = (0.5, 1.6)  # doublings a second, the stick held (the field's: 1, from 0.6 to 1.2 a frame by the game's whole angles and distances)
 GRIMOIRE = 386  # a grimoire of the Misc list: reading it casts its spell and wins it
 CURE = 323  # a healing item
 SCHOOLS = (("warlock", 18), ("shaman", 6), ("sorcerer", 18), ("enchanter", 8))
@@ -292,6 +297,34 @@ def acted(room, x):
     return rows
 
 
+def zoomed(room, label, y):
+    """The stick held up or down alone from the action's return into the field: the view drawn nears or leaves Ashley in every game frame."""
+    g, w = room.g, room.w
+    confirm = room.item(CURE)
+    head = framing.feet(g, 0)
+    head = (head[0], head[1] - HEAD, head[2])
+    confirm()
+    w.start()
+    for _ in range(900):
+        mode = (g.data("vs_battle_execMode", 1)[0], g.data("_cameraMode", 1)[0])
+        if not w.stick and mode[0] == 2 and mode[1] in (9, 10, 11):
+            w.hold(0, y)
+            w.rows = []
+        g.run(1)
+        if w.stick and len(w.rows) > 60:
+            break
+    w.hold(0)
+    frames = [r for r in frames_of(w.stop()) if ZOOMS[0] < r["zoom"] < ZOOMS[1]]
+    steps = [(b["mode"], math.log2(math.dist(b["eye"], head) / math.dist(a["eye"], head)) / (b["vsync"] - a["vsync"]) * 59.94 * y)
+             for a, b in zip(frames, frames[1:])][2:]
+    # (the original framing's own return moves the view too: its frames are the field's alone)
+    steps = [rate for mode, rate in steps if mode[0] != 2 or label != "Original"]
+    way = "out" if y > 0 else "in"
+    check(len(steps) >= 8 and min(steps) > ZOOM_SHARE[0] and max(steps) < ZOOM_SHARE[1],
+          f"{label}, a zoom {way} held while the action ends goes on in every game frame ({len(steps)}: "
+          + (f"{min(steps):.2f} to {max(steps):.2f}" if steps else "none") + " doublings a second)")
+
+
 def casts(out, original, x):
     room = Room(out, (9, 18), original)
     g, w = room.g, room.w
@@ -335,6 +368,9 @@ def casts(out, original, x):
         room.r.refill()
         rows, why = room.held(framing.menu_action("art", room.r), x)
         held_all_through(out, f"{label}, a Break Art", rows, rate, ("2.7",))
+
+        for y in (1.0, -1.0):
+            zoomed(room, label, y)
 
         # The grimoire's spell not won yet, in the mark itself.
         g.rewind()

@@ -33,6 +33,7 @@ import pathlib
 import shutil
 import struct
 import sys
+import time
 
 os.environ["ROOD_TEST_SNAPSHOTS"] = "0"
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -49,6 +50,7 @@ HEAD_REACH = 64.0  # world units: the eye from his head's middle now (forward 12
 #                   it keeps only bob's share of the head's quick motion, by design)
 DRAWN = 4.0  # world units: the eye read back from the view matrix (fixed point) against the eye view's own
 EASE_SLACK = 12  # vsyncs past the ease the weight may take to reach 1
+PHOTO_VSYNCS, PHOTO_PRESENTS = 60, 600  # the longest photo mode may take to answer its key (it takes 1 to 3 vsyncs)
 WALK_ERROR = 10.0  # degrees between the walk and the view's heading
 DOF = {"dof": True, "dof_model": "physical", "dof_focus": "subject", "dof_fstop": 2, "dof_focus_speed": 0}  # (the owner's)
 
@@ -106,6 +108,21 @@ def walk_lane(g, rows, host=True):
         for _ in range(n):
             g.run(1)
             rows.append(sample(g, host))
+
+
+def photo_key(g, opens):
+    """Photo mode's key pressed and let go at once, then the view's state once photo mode has answered: the press is kept until a game frame
+    takes it to the plugin, and the game holds (or goes on) a frame or two later (PHOTO_VSYNCS or PHOTO_PRESENTS at most: held, no vsync passes)."""
+    began = g.status()
+    g.call("system", key="f12", down=True)
+    g.call("system", key="f12", down=False)
+    while g.call("photo")["phase"] != ("held" if opens else "running"):
+        now = g.status()
+        if now["vsync"] - began["vsync"] >= PHOTO_VSYNCS or now["presents"] - began["presents"] >= PHOTO_PRESENTS:
+            check(False, f"photo mode {'opens' if opens else 'closes'} at one short press of its key")
+            break
+        time.sleep(0.002)
+    return g.call("camera_eye")
 
 
 def off_rows(binary, card, out):
@@ -405,16 +422,10 @@ def main():
         check(eased(int(ease * 60) + EASE_SLACK + 30) is not None, "the menu closed: the view is back at his eyes")
         shot("6-menu-back")
         g.pause(False)
-        g.call("system", key="f12", down=True)
-        g.wait_presents(2)
-        g.call("system", key="f12", down=False)
-        g.wait_presents(4)
-        ey = g.call("camera_eye")
+        ey = photo_key(g, True)
         check(ey["suspended"] == "free_camera", f"photo mode suspends the view and has the camera ({ey['suspended']})")
-        g.call("system", key="f12", down=True)
-        g.wait_presents(2)
-        g.call("system", key="f12", down=False)
-        g.wait_presents(4)
+        ey = photo_key(g, False)
+        check(ey["suspended"] != "free_camera", f"its key again gives the view back ({ey['suspended']})")
         g.pause()
         g.rewind()
 
