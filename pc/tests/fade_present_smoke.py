@@ -15,6 +15,7 @@ black, that changed it):
 - the title's fade only falls (it never brightens between two images), and the first picture of the burst and the one once it is done are the
   game frames' own;
 - the game's memory (RPC snapshot hash: statics, heap, overlays) is the same in both runs (the images between the game's frames drawn, or not);
+- the game is held from first to last: every vsync it runs is one of the test's steps, so both runs' inputs are at the same vsyncs;
 - info_band, info_band_out: the information box's band opening with the Option list and closing with it (the box grows or shrinks from the screen's bottom, its feather's edge a fraction of a game
   line at each image: pc_info_box_emit) darkens the picture's bottom right on (nearly) every image pair too;
 - dialogue_open, dialogue_close and their vector variants: the first dialogue box's paper changes area between the game's opening and closing markers;
@@ -41,6 +42,7 @@ import argparse
 import os
 import pathlib
 import sys
+import time
 import numpy as np
 
 os.environ.setdefault("ROOD_ARCH", "64")
@@ -65,10 +67,36 @@ def title(g):
     return lambda: (g.call("input", buttons=["start"], vsyncs=4), g.run(100)), 2.4
 
 
+def go_to_room(g, **where):
+    """RPC room_goto with the game held (hold: the test's steps carry the warp). Without hold the game runs by itself until the test's next
+    step arrives, and pauses itself on arrival: a poll that lands on the vsync before that pause sees the room a vsync early, every later
+    press comes a vsync early, and the two runs' memory differs. The wait is a late step: play's count of the vsyncs shows whether the game
+    stood still through it."""
+    g.call("room_goto", hold=True, **where)
+    time.sleep(0.1)
+
+
+class Steps:
+    """The vsyncs a game ran against those the test asked for: they are equal when the game was held from first to last, and only then are
+    two runs' inputs at the same vsyncs whatever the machine's load."""
+
+    def __init__(self, g):
+        self.g, self.call, self.asked, self.start = g, g.call, 0, g.status()["vsync"]
+        g.call = self.counted
+
+    def counted(self, method, **params):
+        if method == "step":
+            self.asked += params["vsyncs"]
+        return self.call(method, **params)
+
+    def free(self):
+        return self.g.status()["vsync"] - self.start - self.asked
+
+
 def door(g):
     state = g.state()
     rooms = [x for x in g.call("rooms")["rooms"] if x["zone"] == state["zone"] and x["room"] != state["room"] and x.get("entries")]
-    return lambda: (g.call("room_goto", zone=state["zone"], room=rooms[0]["room"]), g.run(200)), 3.0
+    return lambda: (go_to_room(g, zone=state["zone"], room=rooms[0]["room"]), g.run(200)), 3.0
 
 
 def items(g):
@@ -216,7 +244,7 @@ def items_panel(g, kind, settled_x):
 
 def status_gauges(g):
     import classic_parity as cp
-    g.call("room_goto", zone=9, room=18, enemies=True, scripts=False)
+    go_to_room(g, zone=9, room=18, enemies=True, scripts=False)
     g.until(lambda: g.call("room_goto", action="status")["phase"] in (0, 4),
             step=10, what="the room with another actor loading")
     g.run(60)
@@ -1124,6 +1152,7 @@ def play(out, card, hz, scene, pinned=False):
                tag=f"fade_{scene}_{'tick' if pinned else 'display'}_{int(hz)}_{window or 'default'}")
     try:
         g = r.g
+        steps = Steps(g)
         if pinned:
             g.call("graphics", pin_tick=True)
         if checkpoint != "first_bubble_saved" and scene not in LOGO_STAGES and scene != "title_items_in":
@@ -1161,6 +1190,7 @@ def play(out, card, hz, scene, pinned=False):
             if hz == PS.TICK_HZ:
                 to_tick(g)
             frames += PS.burst(g, "settled", 1, lambda: g.run(1), r.dir)
+        check(steps.free() == 0, f"{scene}: the game was held from first to last ({steps.free()} vsyncs run that no step asked for)")
         # (the hash is of the encoded image, links as region and offset: the two runs' heaps are where the system placed each)
         h = g.call("snapshot", action="hash")
         check(h["encoded"], f"{scene}: the game's memory encodes (every link as region and offset) for the comparison")

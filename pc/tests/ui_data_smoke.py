@@ -76,7 +76,7 @@ CLOSED = 0x3F
 DATA_MENU = 7 | 0x40
 PTR = 8 if os.environ.get("ROOD_ARCH") == "64" else 4
 MENU7_SECTION = "rood_ovl_menu_menu7_prg"
-MENU7_STATICS = ("_selectCursorXy", "_fileMenuElements", "_pcCount", "_pcSlots", "_pcFileNo")
+MENU7_STATICS = ("_fileMenuScreenFade", "_selectCursorXy", "_fileMenuElements", "_pcCount", "_pcSlots", "_pcFileNo")
 # a menu item (Game.layout menuItem_size): x at +20
 KEY = 0x2468ACE1
 GAMETIME = bytes([0, 45, 23, 1])  # vs_main_gametime: 1:23:45
@@ -181,6 +181,12 @@ class Session:
 
     def writes(self):
         return self.g.call("card")["writes"]
+
+    def draws_at_once(self, vsyncs=30):
+        """The draws at once that reach the frame in `vsyncs` (MENU7's file list and its title are drawn so)."""
+        self.g.call("kept_runs", reset=True)
+        self.g.run(vsyncs)
+        return self.g.call("kept_runs")["made"]
 
     def hud(self):
         return self.u8("vs_battle_hudHidden")
@@ -405,6 +411,13 @@ def main():
     return 0
 
 
+def file_list_drawn(check, case, s, drawn):
+    """MENU7's file screen draws at once: under the native screen none of it reaches the frame, on the original all does."""
+    for where, n in drawn.items():
+        check(n == 0 if s.modern else n > 0, f"{case}: {s.name}: {where}: the classic file list "
+              f"{'stays out of the frame under the native screen' if s.modern else 'is drawn'} ({n} draws at once)")
+
+
 def run(cards, out, cases, check, shots):
     base = cards.card1
     fixtures = out / "fixtures"
@@ -449,9 +462,11 @@ def run(cards, out, cases, check, shots):
             s.file_rows(0)  # the NEW row (file 2): the list starts with it
             check(s.rows()[0][1] == 2 and s.rows()[1:] == [(0, 1)], f"2: {s.name}: the list is the NEW row, then file 1 "
                                                                     f"({s.rows()})")
+            drawn = {"the save list": s.draws_at_once()}
             s.confirm_pad()
             s.wait(lambda: s.writes() > w0, "the save written")
-            s.g.run(30)
+            drawn["after the save"] = s.draws_at_once()
+            file_list_drawn(check, "2", s, drawn)
             s.press("circle", settle=10)  # dismiss "saved"
             s.back_out()
             back = s.exit_state()
@@ -611,8 +626,14 @@ def run(cards, out, cases, check, shots):
                     check(s.file_cursor() == 0, f"5: {name}: the load list starts on the newest ({s.file_cursor()})")
                     check(len(s.rows()) == 4 and (1, 2) in s.rows(), f"5: {name}: every save is listed: card 1's file and "
                                                                      f"the second card's three ({s.rows()})")
+                    drawn = {"the load list": s.draws_at_once()}
                     s.file_rows(s.row_of(1, 2))
                     s.confirm_pad()
+                    s.wait(lambda: s.g.data(s.m7["_fileMenuScreenFade"], 1)[0] or s.current_menu() != DATA_MENU, "the load's fade", step=1)
+                    drawn["the load's fade"] = s.draws_at_once(4)
+                    if s.modern:
+                        check(s.data()["fade"] > 0, f"5: {name}: the native screen fades ({s.data()['fade']}; the only fade, as none of MENU7's reaches the frame)")
+                    file_list_drawn(check, "5", s, drawn)
                 if modern:
                     s.wait(lambda: (s.data() or {}).get("msg") == "loaded", "loaded")
                     s.shot("loaded")

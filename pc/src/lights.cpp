@@ -2365,8 +2365,8 @@ static void texture_effect_details()
     }
     ImGui::Text("UV offset: game %d,%d, drawn %d,%d (moving %.0f,%.0f per frame)", e->game_offset[0], e->game_offset[1],
         e->offset[0], e->offset[1], e->shift[0], e->shift[1]);
-    if (!e->modelled) {
-        ImGui::TextDisabled("Not modelled: its polygon is re-decoded when the game rewrites it.");
+    if (!e->stepped) {
+        ImGui::TextDisabled("Not stepped yet: its polygon has its own UVs.");
         return;
     }
     float speed = e->speed;

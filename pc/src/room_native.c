@@ -56,9 +56,6 @@ typedef struct {
 
 /* ---- meshes, per room data block ---- */
 
-typedef struct {
-    unsigned word, keep; /* a geometry word and the bits of it compared */
-} word_mask;
 /* The save point's light left out of the room's vertex colours (pc_room_savelight): the floor polygons around it take the room's own floor
  * colour in place of the pool of light the data bakes into them; the mesh is written again under the new setting. */
 static unsigned savelight_serial; /* 0: the colours as the data has them; else the setting in force (changes with each set) */
@@ -72,12 +69,9 @@ typedef struct {
     unsigned* snapshot; /* its words when the mesh was written */
     uint32_t checked; /* frame serial of the last comparison (mesh_follow) */
     unsigned savelight; /* the save light setting (pc_room_savelight) the mesh was written under */
-    /* Animated materials (room_effects.c): the effects' generation the mesh
-     * was tagged with, and the UV bytes they rewrite (not compared; sorted
-     * by word). */
+    /* Animated materials (room_effects.c): the effects' generation the mesh was tagged with, and its polygons' effects (NULL: none). */
     unsigned generation;
-    word_mask* mask;
-    int mask_count;
+    uint8_t* tags;
 } group_mesh;
 typedef struct {
     const void* data;
@@ -121,7 +115,7 @@ static void forget_block(room_block* b)
     for (int i = 0; i < b->count; i++) {
         render_mesh_destroy(b->meshes[i].mesh);
         free(b->meshes[i].polygon);
-        free(b->meshes[i].mask);
+        free(b->meshes[i].tags);
         free(b->meshes[i].snapshot);
     }
     free(b->meshes);
@@ -137,63 +131,26 @@ static unsigned geometry_words(const unsigned* geometry)
     return 2 + tris * 8 + quads * 10;
 }
 /* The animated materials of the geometry block at byte `offset` of `data`
- * (room_effects.c): tags[i] the effect (1-based) rewriting polygon i, and
- * the words of their UV bytes for the hash mask (`mask`, sorted). Returns
- * the masked words. */
-static int effect_tags(const void* data, unsigned offset, const unsigned* geometry, uint8_t* tags, word_mask* mask,
-    int max_mask)
+ * (room_effects.c): tags[i] the effect (1-based) moving polygon i's texture,
+ * once that effect has stepped. Returns the tags (NULL: out of memory; the
+ * caller frees them). */
+static uint8_t* tag_mesh(const void* data, unsigned offset, const unsigned* geometry)
 {
     unsigned tris = geometry[0], quads = geometry[1];
-    memset(tags, 0, tris + quads);
-    int count = 0, masks = 0;
+    uint8_t* tags = calloc(tris + quads, 1);
+    if (!tags)
+        return NULL;
+    int count = 0;
     const pc_uv_effect* effects = pc_uv_effects(&count);
     for (int i = 0; i < count; i++) {
         int effect = pc_uv_effect_at(data, effects[i].polygon);
         if (!effect || effects[i].polygon < offset + 8)
             continue;
-        unsigned at = effects[i].polygon - (offset + 8), index;
+        unsigned at = effects[i].polygon - (offset + 8);
         if (at < tris * 32 && !(at % 32))
-            index = at / 32;
+            tags[at / 32] = (uint8_t)effect;
         else if (at >= tris * 32 && at - tris * 32 < quads * 40 && !((at - tris * 32) % 40))
-            index = tris + (at - tris * 32) / 40;
-        else
-            continue;
-        tags[index] = (uint8_t)effect;
-        /* u0 v0, u1 v1 (low halves of words 6, 7), u2 / v2 (top bytes of 4,
-         * 5), u3 / v3 (top bytes of 8, 9). */
-        unsigned w = 2 + at / 4;
-        int quad = index >= tris;
-        static const word_mask bytes[6] = { { 4, 0x00ffffffu }, { 5, 0x00ffffffu }, { 6, 0xffff0000u },
-            { 7, 0xffff0000u }, { 8, 0x00ffffffu }, { 9, 0x00ffffffu } };
-        for (int k = 0; k < (quad ? 6 : 4) && masks < max_mask; k++)
-            mask[masks++] = (word_mask) { w + bytes[k].word, bytes[k].keep };
-    }
-    /* sorted by word (insertion: a few dozen entries) */
-    for (int i = 1; i < masks; i++)
-        for (int j = i; j > 0 && mask[j - 1].word > mask[j].word; j--) {
-            word_mask t = mask[j];
-            mask[j] = mask[j - 1];
-            mask[j - 1] = t;
-        }
-    return masks;
-}
-/* The tags and mask of a geometry block into `g`; returns the tags (NULL:
- * none or out of memory; the caller frees them). */
-static uint8_t* tag_mesh(const void* data, unsigned offset, const unsigned* geometry, word_mask** mask, int* masks)
-{
-    word_mask scratch[PC_UV_EFFECTS_MAX * 6];
-    *mask = NULL;
-    *masks = 0;
-    uint8_t* tags = malloc(geometry[0] + geometry[1]);
-    if (!tags)
-        return NULL;
-    int n = effect_tags(data, offset, geometry, tags, scratch, PC_UV_EFFECTS_MAX * 6);
-    if (n && (*mask = malloc((size_t)n * sizeof **mask))) {
-        memcpy(*mask, scratch, (size_t)n * sizeof **mask);
-        *masks = n;
-    } else if (n) {
-        free(tags); /* untagged: the hash then follows every byte */
-        return NULL;
+            tags[tris + (at - tris * 32) / 40] = (uint8_t)effect;
     }
     return tags;
 }
@@ -276,14 +233,13 @@ static group_mesh* mesh_for(room_block* b, unsigned offset, unsigned shift)
     unsigned words = geometry_words(geometry);
     render_mesh mesh = 0;
     int16_t* map = NULL;
-    word_mask* mask = NULL;
-    int masks = 0;
+    uint8_t* tags = NULL;
     unsigned total = 0;
     if (words) {
         total = geometry[0] + geometry[1];
         render_polygon* polygons = NULL;
         map = malloc(total * sizeof *map);
-        uint8_t* tags = b->room ? tag_mesh(b->data, offset, geometry, &mask, &masks) : NULL;
+        tags = b->room ? tag_mesh(b->data, offset, geometry) : NULL;
         int count = map ? decode_polygons(geometry, shift, &polygons, map, tags) : 0;
         if (count && b->room && savelight_serial)
             savelight_apply(b->data, polygons, count);
@@ -292,14 +248,12 @@ static group_mesh* mesh_for(room_block* b, unsigned offset, unsigned shift)
         if (mesh && b->room)
             pc_hwc_emissive_room_mesh(mesh, offset, geometry[0], geometry[1]);
         free(polygons);
-        free(tags);
     }
     if (!mesh) {
         free(map);
-        free(mask);
+        free(tags);
         map = NULL;
-        mask = NULL;
-        masks = 0;
+        tags = NULL;
         total = 0;
     }
     if (b->count == b->capacity) {
@@ -308,7 +262,7 @@ static group_mesh* mesh_for(room_block* b, unsigned offset, unsigned shift)
         if (!grown) {
             render_mesh_destroy(mesh);
             free(map);
-            free(mask);
+            free(tags);
             return NULL;
         }
         b->meshes = grown;
@@ -324,23 +278,19 @@ static group_mesh* mesh_for(room_block* b, unsigned offset, unsigned shift)
     if (g->snapshot)
         memcpy(g->snapshot, geometry, (size_t)words * sizeof *g->snapshot);
     g->words = g->snapshot ? words : 0; /* (without a snapshot: not followed) */
-    g->mask = mask;
-    g->mask_count = masks;
+    g->tags = tags;
     g->generation = pc_uv_effects_generation();
     g->checked = render_frame_serial();
     g->savelight = b->room ? savelight_serial : 0;
     return g;
 }
-/* Room texture animations rewrite polygons in the room data while it is
- * shown (BATTLE 2842C.c: vs_field_advanceRoomTextureFrames steps a UV atlas frame, vs_field_scrollRoomTextureCoordinates
- * scrolls UVs, both writing the polygon's UV bytes; the save point's sigil
- * is one). Those effects are animated materials (room_effects.c: the mesh
- * keeps base UVs, the draw list carries the offsets), so their bytes are
- * left out of the comparison here. Anything else rewriting the block (an
- * effect found not modelled, other game code) is followed as a fallback: a
- * mesh compares its geometry block with a copy once per frame and
- * re-decodes it when the words changed (render_mesh_update; render_stats
- * mesh_updates). */
+/* Room texture animations move polygons' textures with no write to the
+ * room data (room_effects.c: the effect's record holds the offset, the mesh
+ * keeps base UVs and the draw list carries the offsets); a mesh is tagged
+ * again when an effect first steps. Anything else rewriting the block (other
+ * game code) is followed: a mesh compares its geometry block with a copy
+ * once per frame and re-decodes it when the words changed
+ * (render_mesh_update; render_stats mesh_updates). */
 static void mesh_follow(room_block* b, group_mesh* g)
 {
     uint32_t serial = render_frame_serial();
@@ -351,40 +301,27 @@ static void mesh_follow(room_block* b, group_mesh* g)
     if (geometry_words(geometry) != g->words)
         return; /* counts rewritten: not a room block any more */
     unsigned generation = b->room ? pc_uv_effects_generation() : g->generation;
-    uint8_t* tags = NULL;
+    int retag = 0;
     if (generation != g->generation) {
-        /* The modelled effects changed: new tags and mask. */
-        free(g->mask);
-        tags = tag_mesh(b->data, g->offset, geometry, &g->mask, &g->mask_count);
-    }
-    /* The animated materials' UV bytes follow the data (not compared). */
-    for (int m = 0; m < g->mask_count; m++) {
-        unsigned w = g->mask[m].word, keep = g->mask[m].keep;
-        if (w < g->words)
-            g->snapshot[w] = (g->snapshot[w] & keep) | (geometry[w] & ~keep);
+        /* The stepped effects changed: the mesh is decoded again only when its own polygons' tags did. */
+        g->generation = generation;
+        uint8_t* tags = tag_mesh(b->data, g->offset, geometry);
+        retag = !tags || !g->tags || memcmp(tags, g->tags, g->polygons);
+        free(g->tags);
+        g->tags = tags;
     }
     unsigned light = b->room ? savelight_serial : 0;
-    if (!memcmp(g->snapshot, geometry, (size_t)g->words * sizeof *geometry) && generation == g->generation && light == g->savelight) {
-        free(tags);
+    if (!retag && !memcmp(g->snapshot, geometry, (size_t)g->words * sizeof *geometry) && light == g->savelight)
         return;
-    }
     g->savelight = light;
     memcpy(g->snapshot, geometry, (size_t)g->words * sizeof *geometry); /* (a failed update is not retried) */
-    if (!tags && b->room) {
-        word_mask* unused;
-        int unused_count;
-        tags = tag_mesh(b->data, g->offset, geometry, &unused, &unused_count);
-        free(unused);
-    }
-    g->generation = generation;
     render_polygon* polygons = NULL;
-    int count = decode_polygons(geometry, g->shift, &polygons, NULL, tags);
+    int count = decode_polygons(geometry, g->shift, &polygons, NULL, g->tags);
     if (count && light)
         savelight_apply(b->data, polygons, count);
     if (count)
         render_mesh_update(g->mesh, polygons, count);
     free(polygons);
-    free(tags);
 }
 /* The block's meshes (built on first use); NULL when it cannot be native. */
 static room_block* block_for(const void* data, int room, uint32_t serial)

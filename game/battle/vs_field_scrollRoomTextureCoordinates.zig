@@ -1,13 +1,13 @@
-//! Scrolls a textured quad's UV window across the room geometry section (pc/src/game/BATTLE/BATTLE.PRG/2842C.c).
+//! Scrolls a textured quad's UV window (pc/src/game/BATTLE/BATTLE.PRG/2842C.c). The room's renderer draws the window's position on
+//! the polygon's base UVs (pc/src/room_effects.c); the polygon is not written.
 const psx = @import("common").psx;
 const v = @import("views_2842C");
-const mpd_polygon = @import("mpd_polygon.zig");
 
 /// orig: vs_field_scrollRoomTextureCoordinates (pc/src/game/BATTLE/BATTLE.PRG/2842C.c)
-/// Advances a scrolling UV window every `delay` ticks and rewrites the quad's texture coordinates in the room geometry.
+/// orig: pc_cb_80091E10 (pc/src/game/BATTLE/BATTLE.PRG/2842C.c)
+/// Advances a scrolling UV window every `delay` ticks; from its first step the renderer draws the window's position.
 pub fn vs_field_scrollRoomTextureCoordinates(arg0: ?*v.vs_field_TextureScrollEffect) callconv(.c) c_int {
     const quad = arg0.?;
-    const base = psx.get(v.g.vs_battle_roomData().geometrySection);
 
     // ++tick is a u8 increment: the stored (wrapped) value is what the comparison sees.
     quad.tick +%= 1;
@@ -39,8 +39,7 @@ pub fn vs_field_scrollRoomTextureCoordinates(arg0: ?*v.vs_field_TextureScrollEff
         quad.currentU = psx.conv(u8, uPos);
         quad.currentV = psx.conv(u8, vPos);
 
-        // base + geometryOffset: a signed offset.
-        mpd_polygon.setUv(mpd_polygon.at(base.?, quad.geometryOffset), quad.u, quad.v, uPos, vPos);
+        quad.unstepped = 0;
     }
     return 1;
 }

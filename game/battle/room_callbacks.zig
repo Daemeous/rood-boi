@@ -1,18 +1,6 @@
-//! Native versions of the original room-effect callback tables' entries (pc/src/room_callbacks.inc, in 2842C.c): each casts its arguments and calls the original handler.
+//! Native versions of the original room-effect callback tables' entries (pc/src/room_callbacks.inc, in 2842C.c): each casts its arguments and calls the original handler. The two texture effects' entries are their handlers, routed under both names (game/ownership.toml).
 const v = @import("views_2842C");
 const c = @import("c_2842C");
-
-/// orig: pc_cb_80091C6C (pc/src/game/BATTLE/BATTLE.PRG/2842C.c)
-/// Room-effect table entry: runs vs_field_advanceRoomTextureFrames on the entry's object.
-pub fn pc_cb_80091C6C(p: ?*v.vs_field_SwingEffectRecord) callconv(.c) c_int {
-    return c.vs_field_advanceRoomTextureFrames(@ptrCast(p));
-}
-
-/// orig: pc_cb_80091E10 (pc/src/game/BATTLE/BATTLE.PRG/2842C.c)
-/// Room-effect table entry: runs vs_field_scrollRoomTextureCoordinates on the entry's object.
-pub fn pc_cb_80091E10(p: ?*v.vs_field_SwingEffectRecord) callconv(.c) c_int {
-    return c.vs_field_scrollRoomTextureCoordinates(@ptrCast(p));
-}
 
 /// orig: pc_cb_80091FE8 (pc/src/game/BATTLE/BATTLE.PRG/2842C.c)
 /// Room-effect table entry: runs vs_field_animateRoomTextureImages on the entry's object.

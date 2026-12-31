@@ -7,43 +7,28 @@ user's report: the save point's sigil on the floor stood still).
 Continues from a copy of the card (never the card itself; skipped without
 one) into its save room (zone 9 room 17). The room's texture effects
 (BATTLE 2842C.c, room section 0xC) scroll the UVs of the save point's
-polygons (vs_field_scrollRoomTextureCoordinates: the sigil and its light column). The native room
-draws them as animated materials (room_effects.c): its meshes keep the base
-UVs and each frame's draw list carries the offsets the game wrote, so no
-mesh is rewritten.
-
-Two runs of the same session (the same inputs on the same vsync phase;
-frames are matched by the effects' offsets and the camera):
-
-- A: animated materials (the default);
-- B: ROOD_UV_EFFECTS=0, the meshes re-decoded whenever the game rewrites the
-  polygons (the behaviour before animated materials).
+polygons (vs_field_scrollRoomTextureCoordinates: the sigil and its light column).
+The effect's record holds the offset and the game writes no polygon; the
+native room draws them as animated materials (room_effects.c): its meshes
+keep the base UVs and each frame's draw list carries the records' offsets,
+so no mesh is rewritten.
 
 Checks:
 
-- A models the effects (RPC uv_effects), they move, and no mesh is rewritten
-  (render_stats mesh_updates stays; uv_effects counts the table);
-- B rewrites meshes (the fallback still works);
+- the effects have stepped (RPC uv_effects), they move, and no mesh is
+  rewritten: render_stats mesh_updates stays, and since each mesh still
+  compares its whole geometry block every frame (room_native.c mesh_follow),
+  that also says the game wrote no polygon; uv_effects counts the table;
 - each picture is the game frame on screen (RPC present_dump_scene
   "shown": with the buffers alternating, the one before the newest while
   the newest is drawn into the other buffer). The minimap's shape records
   make present_ui draw that frame again under the UI on every present; a
-  picture so drawn is of that frame, and in A its first animated material
+  picture so drawn is of that frame, and its first animated material
   is drawn with that frame's own offsets (RPC uv_effects "drawn" rows
   tagged with the recording drawn again, against the rows of the game's
   own draws of that recording), not the newest frame's: some of
   the pictures checked must be of frames whose offsets differ from the
   newest's, so a redraw that took the newest frame's UVs fails;
-- a box around the save point's ring below Ashley's feet (the sigil
-  animating, nothing else moving) is pixel-identical in A and B on
-  matched frames (the same offsets and camera). B's meshes hold the UVs
-  the game wrote last (its offsets at the capture, past the frame on
-  screen's), so B draws the frame on screen again with them: a B picture
-  drawn again is matched by the offsets its meshes hold, not by its
-  frame's (when no
-  frames match, as when a run's camera came to rest elsewhere: the 32-bit
-  build does not replay sessions exactly, the comparison is skipped with a
-  note);
 - overrides: freeze holds the drawn offset while the game's moves; speed 2
   moves it twice as far;
 - frame interpolation (present_rate 2; RPC uv_effects "drawn": the first
@@ -62,7 +47,6 @@ import shutil
 import sys
 import tempfile
 
-import numpy as np
 from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -75,13 +59,7 @@ import golden_frames as gf  # noqa: E402
 
 FRAMES = 16  # captured frames per run (every game frame: 2 vsyncs apart)
 WINDOW = "640x480"  # 320x240 at scale 1, nearest
-# Around the save point's ring below Ashley's feet (window pixels).
-RING = (slice(314, 336), slice(230, 360))
 GRAPHICS = {**gf.DEFAULTS, "scale": 1, "filter": 0, "aa": False, "interpolate": False}
-
-
-def changed(a, b):
-    return np.abs(a.astype(np.int16) - b.astype(np.int16)).max(axis=-1) > 0
 
 
 class Run:
@@ -111,8 +89,7 @@ class Run:
     def capture(self):
         """FRAMES pictures of the game frame on screen as [(key, image, scene)]: the key is that frame's effects' offsets and camera (with
         the picture's place among those of one key), the scene is present_dump_scene's with "redraw" (the first effect's offsets
-        present_ui drew the frame again with, [] when it was not drawn again), "now" (the game's offsets and camera at the capture: what
-        B's meshes hold) and "newer" (the newest frame's offsets differ from it). Also the first effect's offsets
+        present_ui drew the frame again with, [] when it was not drawn again) and "newer" (the newest frame's offsets differ from it). Also the first effect's offsets
         each recording was drawn with as the game drew it ({seq: {(u, v)}}) and render_stats before/after.
 
         RPC uv_effects "drawn" rows are [t, u, v, the recording, 1 if drawn again for the screen]; the game's
@@ -149,7 +126,6 @@ class Run:
             redraws = list(again)
             again.clear()
             scene = game.call("present_dump_scene")
-            now = pending  # (the game's state at the capture: what B's meshes hold)
             # (a vsync at a time, so that each recording's draws come after a read of the state they took)
             game.run(1)
             read()
@@ -160,7 +136,6 @@ class Run:
                 continue
             key = history[shown]
             scene["redraw"] = [(int(row[1]), int(row[2])) for row in redraws if int(row[3]) == shown]
-            scene["now"] = now
             newest = live.get(scene["newest"])
             scene["newer"] = bool(newest) and newest != live.get(shown)
             frames.append((key, image, scene))
@@ -174,22 +149,6 @@ class Run:
         shutil.rmtree(self.lights, ignore_errors=True)
         log = pathlib.Path(self.game.log).read_text(errors="replace")
         return not ("[crash]" in log or "[gl] shader" in log or "[vk] validation:" in log)
-
-
-def compare(name, frames_a, frames_x, check):
-    """The box around the ring on matched frames (same offsets and camera). A key two of frames_x's pictures share is not
-    compared: they are of different moments (B's pictures drawn again are keyed by the offsets their meshes hold, which stay while
-    the picture changes at the box's top)."""
-    keys = [key for key, _, _ in frames_x]
-    other = {key: image for key, image, _ in frames_x if keys.count(key) == 1}
-    matched = [(image, other[key]) for key, image, _ in frames_a if key in other]
-    differing = [int(changed(x[RING], y[RING]).sum()) for x, y in matched]
-    size = (RING[0].stop - RING[0].start) * (RING[1].stop - RING[1].start)
-    print(f"{name}: {len(matched)} matched frames; pixels differing around the ring {differing} of {size}")
-    if not matched:
-        print(f"note: {name}: no frame matched (this build does not replay sessions exactly); not compared")
-    else:
-        check(max(differing) == 0, f"{name}: the save point's ring is pixel-identical on {len(matched)} frames")
 
 
 def interpolation(game, check):
@@ -247,7 +206,6 @@ def main():
         if not ok:
             failures.append(message)
 
-    # ---- A: animated materials, with the overrides, interpolation and RT checks ----
     a = Run("animated", args, out, {})
     try:
         entered, state = a.enter()
@@ -257,10 +215,10 @@ def main():
             return 1
         game = a.game
         effects = game.call("uv_effects")["effects"]
-        modelled = [e for e in effects if e["modelled"]]
-        print(f"zone 9 room 17: {len(effects)} UV effects, {len(modelled)} modelled "
+        stepped = [e for e in effects if e["stepped"]]
+        print(f"zone 9 room 17: {len(effects)} UV effects, {len(stepped)} stepped "
               f"(types {sorted(set(e['type'] for e in effects))})")
-        check(len(modelled) >= 1 and len(modelled) == len(effects), "the save room's UV effects are animated materials")
+        check(len(stepped) >= 1 and len(stepped) == len(effects), "the save room's UV effects are animated materials")
         frames_a, live, before, after = a.capture()
         check(len(frames_a) == FRAMES, f"{len(frames_a)} pictures of the game frame on screen")
         # The offsets each frame was drawn with as the game drew it: one per recording, and the game's offsets read while it was made.
@@ -285,7 +243,7 @@ def main():
         moving = len(set(key[0] for key, _, _ in frames_a))
         check(moving >= FRAMES // 4, f"the effects move ({moving} distinct offsets in {FRAMES} frames)")
         updates = after["mesh_updates"] - before["mesh_updates"]
-        check(updates == 0, f"no native mesh is rewritten ({updates} mesh updates)")
+        check(updates == 0, f"no native mesh is rewritten and no polygon written ({updates} mesh updates)")
         check(after["uv_effects"] == len(effects), f"the room list carries the effects' table ({after['uv_effects']})")
         # Overrides (effect 1): freeze holds the drawn offset; speed 2 doubles the motion.
         game.call("uv_effects", effect=1, freeze=True)
@@ -332,24 +290,7 @@ def main():
         game.call("graphics", gi=False)
     finally:
         clean = a.close()
-    check(clean, "A: no crash or shader error")
-
-    # ---- B: the legacy path (meshes re-decoded) ----
-    b = Run("redecode", args, out, {"ROOD_UV_EFFECTS": "0"})
-    try:
-        entered, _ = b.enter()
-        frames_b, _, before, after = b.capture() if entered else ([], {}, {}, {})
-        updates = after.get("mesh_updates", 0) - before.get("mesh_updates", 0)
-        check(entered and updates > 0, f"with ROOD_UV_EFFECTS=0 the meshes are re-decoded ({updates} updates)")
-        # B's meshes hold the UVs the game wrote last: its offsets at the capture, already stepped for the frame it makes next, a step
-        # or more past the frame on screen's. present_ui draws the frame on screen again with them, so no B picture is its frame's
-        # own. The ring's box has nothing else moving: a B picture drawn again is keyed by the offsets its meshes hold and compared
-        # with A's picture of the frame drawn with those.
-        frames_b = [(f[2]["now"] if f[2]["redrawn"] else f[0], f[1], f[2]) for f in frames_b]
-    finally:
-        check(b.close(), "B: no crash or shader error")
-
-    compare("animated materials vs re-decoded meshes", frames_a, frames_b, check)
+    check(clean, "no crash or shader error")
     if failures:
         print(f"FAIL: {len(failures)} checks; frames in {out}" if args.out else f"FAIL: {len(failures)} checks")
         return 1

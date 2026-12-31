@@ -279,14 +279,15 @@ frame through `vs_field_textureEffectHandlers`):
 | 6 | `vs_field_updateRoomRotationEffect` | a group's rotation (doors) |
 
 Texture copies reach native draws as the game makes them, and group rotations come with the group's matrix each
-frame. Types 0 and 2 rewrite one polygon's UV bytes: `uv = (base uv + offset) & 255` per vertex. They are
-animated materials (`room_effects.c`):
+frame. Types 0 and 2 move one polygon's texture, `uv = (base uv + offset) & 255` per vertex; the effect's record
+holds the offset and nothing writes the polygon. They are animated materials (`room_effects.c`):
 
 - At room load the effect section is parsed (the same walk as `vs_field_initializeRoomEffects`, so effect
-  `slot` = the game's slot) and each type 0/2 polygon is located in the room's geometry blocks. Its native
-  mesh keeps the effect's base UVs and a per-polygon effect index (`render_polygon.uv_effect`).
-- Every game frame (`pc_uv_effects_frame`, from `pc_room_native_begin`) the offset is read back from the
-  polygon's own bytes, checked against every vertex, and the room list gets one entry per effect
+  `slot` = the game's slot). Until an effect's first step (its record's `unstepped`, set at the room's setup)
+  its polygon keeps its own UVs, as the disc has them; from then on its native mesh keeps the effect's base UVs
+  and a per-polygon effect index (`render_polygon.uv_effect`).
+- Every game frame (`pc_uv_effects_frame`, from `pc_room_native_begin`) the offset is read from the effect's
+  record (the scroll's window position, or the atlas frame), and the room list gets one entry per effect
   (`render_list_uv_effects`: offset, motion since the previous frame, the scroll's window and wrap period). The
   shaders add the offset per vertex with the bytes' wrap, so game frames are exact and the game's own state
   drives everything (timing, pauses, save/load). Nothing is re-uploaded.
@@ -297,10 +298,8 @@ animated materials (`room_effects.c`):
 - Editor: Details > Inspector shows the probed polygon's effect with per-room overrides, speed multiplier and
   freeze, saved with the room's lights file (`uv_effect <index> <speed> <freeze>`). RPC `uv_effects` lists the
   effects (and sets overrides).
-- An effect whose polygon's bytes are not base + one offset is not modelled; anything else rewriting a
-  geometry block is still followed: each mesh compares its block with a copy once per frame and re-decodes it
-  on a change (`mesh_follow`, `render_mesh_update`). `ROOD_UV_EFFECTS=0` (RPC `graphics uv_effects`) models
-  nothing.
+- Anything else rewriting a geometry block is still followed: each mesh compares its block with a copy once
+  per frame and re-decodes it on a change (`mesh_follow`, `render_mesh_update`).
 
 Test: `pc/tests/texture_animation_smoke.py`. Every type 2 effect on the disc is a save point's; no room uses
 type 0, so atlas frames are modelled but untested.

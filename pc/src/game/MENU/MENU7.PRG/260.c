@@ -48,6 +48,16 @@ static char _pcSaveRefusal[96]; /* why a save off a save point is refused, in th
 /* the Container's _promptYesNo cursor (container_bridge.c), stepped as the real one */
 #define vs_battle_drawCursor(a, b) \
     (_pcNoDraw ? (++_pcGated, ((a) + 1) & 0xF) : vs_battle_drawCursor(a, b))
+/* A draw at once: made, then given back undrawn, so the code around it steps as it does unframed. */
+static void _pcNowEnd(int first)
+{
+    if (_pcNoDraw) {
+        ++_pcGated;
+        pc_frame_rewind(first);
+    } else
+        vs_now_end(first);
+}
+#define vs_now_end _pcNowEnd
 #endif
 
 enum slotState_e {

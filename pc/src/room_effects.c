@@ -2,37 +2,34 @@
  *
  * A room's texture effects (MPD room section 0xC, set up by vs_field_initializeRoomEffects
  * and run every game frame through vs_field_textureEffectHandlers, BATTLE 2842C.c) include two
- * kinds that rewrite one polygon's UV bytes in the room data:
+ * kinds that move one polygon's texture:
  *
  * - type 0, vs_field_advanceRoomTextureFrames: UV atlas frames. Every delay + 1 ticks the next
- *   frame; the polygon's UVs become base UVs + (baseU + frameWidth * (frame %
- *   columns), baseV + frameHeight * (frame / columns)).
+ *   frame; the polygon's UVs are its base UVs + (baseU + frameWidth * (frame %
+ *   columns), baseV + frameHeight * (frame / columns)). No room on the disc uses it.
  * - type 2, vs_field_scrollRoomTextureCoordinates: UV scroll. Every delay + 1 ticks the window
  *   position (currentU, currentV) moves by (stepU, stepV), wrapping inside
  *   the region baseU..baseU + width (the window, windowWidth wide, stays in
- *   it); the polygon's UVs become base UVs + the position. On the disc: the
+ *   it); the polygon's UVs are its base UVs + the position. On the disc: the
  *   save point's sigil and light column (1590 entries in 372 rooms).
  *
- * Both write u8 sums: uv = (base uv + offset) & 255 per vertex. The native
- * room's meshes keep the base UVs and a per-polygon effect index (render.h
- * render_polygon.uv_effect); each frame this module reads the offset the
- * game wrote into the polygon (checked against every vertex, so what is
- * drawn is exactly the packet path's frame) and passes one offset per effect
- * to the room's draw list (render_list_uv_effects): the shaders add it per
- * vertex. The game's own state drives it, so its timing, pauses, starts and
- * stops and save/load stay in step; nothing is re-uploaded.
+ * The effect's record is the one owner of the offset: the game steps it and
+ * writes no polygon. Each sum is a u8 per vertex: uv = (base uv + offset) & 255.
+ * Until its first step (the record's `unstepped`, set when the room's effects
+ * are set up) an effect's polygon is drawn with its own UVs, as the disc has
+ * them (in 53 effects of the disc they are not the base UVs plus any offset).
+ * From then on the native room's meshes hold the effect's base UVs and a
+ * per-polygon effect index (render.h render_polygon.uv_effect), and each frame
+ * this module passes one offset per effect to the room's draw list
+ * (render_list_uv_effects): the shaders add it per vertex. The game's own
+ * state drives it, so its timing, pauses, starts and stops and save/load stay
+ * in step; nothing is re-uploaded.
  *
  * For frame interpolation each effect also carries the motion since the
  * previous game frame, unwrapped across the scroll's wrap (the steps from
  * the window base to where it wraps: the period); between game frames the
  * shaders draw the offset partway and wrap texels that run past the region
  * back by the period.
- *
- * An effect whose polygon's bytes do not match base UVs + one offset (game
- * code rewriting them otherwise, a polygon outside the room's groups, a
- * code byte the effect treats as the other polygon kind) is not modelled:
- * its polygon keeps its bytes in the mesh and room_native.c's mesh_follow
- * re-decodes the block when they change (the fallback for any rewrite).
  *
  * The ray-traced scene (scene_capture.c) takes the drawn UVs each frame
  * (pc_scene_uv_refresh), so bounce light and glows see the current texels.
@@ -57,11 +54,6 @@ extern int pc_effect_slot(int slot, const unsigned char** record) __attribute__(
 extern char vs_field_textureEffectCount __attribute__((weak));
 void pc_scene_uv_refresh(void);
 
-
-/* 0: no effect is modelled (every rewrite re-decodes the meshes, the
- * behaviour before animated materials; for comparisons). ROOD_UV_EFFECTS
- * sets it at startup; RPC graphics uv_effects. */
-int pc_uv_effects_enabled = -1;
 static pc_uv_effect effects[PC_UV_EFFECTS_MAX];
 static int effect_count;
 
@@ -137,15 +129,11 @@ static render_uv_effect table[PC_UV_EFFECTS_MAX];
 /* Per effect: 0 not drawn yet, 1 following the game, 2 on its own phase
  * (texels from the window base; speed overridden), 3 frozen. */
 static int mode[PC_UV_EFFECTS_MAX];
-static unsigned char found[PC_UV_EFFECTS_MAX]; /* its polygon is one of the room's */
 static float phase[PC_UV_EFFECTS_MAX][2];
 static struct {
     int set, freeze;
     float speed;
 } overrides[PC_UV_EFFECTS_MAX];
-
-/* The corners' UV byte offsets in a polygon record (BATTLE 2842C.c). */
-static const int u_byte[4] = { 0x18, 0x1c, 0x13, 0x23 }, v_byte[4] = { 0x19, 0x1d, 0x17, 0x27 };
 
 static const unsigned char* effect_section(unsigned* length)
 {
@@ -173,34 +161,6 @@ static unsigned section_signature(const unsigned char* section, unsigned length)
     }
     return hash;
 }
-/* Is `offset` a polygon of one of the block's group geometry blocks? Sets
- * whether it is a quad. */
-static int find_polygon(const unsigned char* data, unsigned offset, int* quad)
-{
-    unsigned groups = *(const unsigned*)data;
-    for (unsigned g = 0; g < groups && g < 4096; g++) {
-        unsigned block = *(const unsigned*)(data + 4 + g * 0x40 + 0x1c);
-        const unsigned* geometry = (const unsigned*)(data + block);
-        unsigned tris = geometry[0], quads = geometry[1];
-        if (tris > 65535 || quads > 65535 || offset < block + 8)
-            continue;
-        unsigned at = offset - (block + 8);
-        if (at < tris * 32) {
-            if (at % 32)
-                return 0;
-            *quad = 0;
-            return 1;
-        }
-        at -= tris * 32;
-        if (at < quads * 40) {
-            if (at % 40)
-                return 0;
-            *quad = 1;
-            return 1;
-        }
-    }
-    return 0;
-}
 static void parse(const unsigned char* data, const unsigned char* section, unsigned length)
 {
     static const int sizes[7] = { 24, 20, 32, 0, 0, 0, 36 };
@@ -216,7 +176,6 @@ static void parse(const unsigned char* data, const unsigned char* section, unsig
         at += (unsigned)sizes[type];
         if ((type != 0 && type != 2) || effect_count == PC_UV_EFFECTS_MAX)
             continue;
-        found[effect_count] = 0;
         pc_uv_effect* x = &effects[effect_count++];
         memset(x, 0, sizeof *x);
         x->type = (int)type;
@@ -243,34 +202,28 @@ static void parse(const unsigned char* data, const unsigned char* section, unsig
                 x->period[a] = s && room >= 0 ? (room / s + 1) * s : 0;
             }
         }
-        /* The polygon must be one of the room's (the effect writes the bytes
-         * of the kind its code byte says; ours must agree). */
-        int quad = 0;
-        if ((int)x->polygon >= 0 && x->polygon + 40 <= geometry_length && find_polygon(data, x->polygon, &quad)) {
-            x->quad = quad;
-            found[effect_count - 1] = 1;
-            int game_quad = (data[x->polygon + 0xf] & 0x3c) != 0x34;
-            x->modelled = game_quad == quad && pc_uv_effects_enabled;
-        }
+        /* A quad's fourth corner moves too, as the code byte says (BATTLE 2842C.c); an offset outside the room's
+         * geometry moves nothing. */
+        if ((int)x->polygon >= 0 && x->polygon + 40 <= geometry_length)
+            x->quad = (data[x->polygon + 0xf] & 0x3c) != 0x34;
+        else
+            x->polygon = ~0u;
     }
     memset(mode, 0, sizeof mode);
     ++generation;
-    int modelled = 0;
-    for (int i = 0; i < effect_count; i++)
-        modelled += effects[i].modelled;
-    fprintf(stderr, "[render] room texture effects: %d UV effects (%d modelled as animated materials)\n", effect_count,
-        modelled);
+    fprintf(stderr, "[render] room texture effects: %d UV effects\n", effect_count);
 }
-/* The offset in the polygon's bytes; 0 when they are not base + one offset. */
-static int read_offset(const unsigned char* data, const pc_uv_effect* x, int offset[2])
+/* The offset the effect's record holds (the game's frame), as the game sums it into each corner. */
+static void record_offset(const pc_uv_effect* x, const unsigned char* e, int offset[2])
 {
-    const unsigned char* p = data + x->polygon;
-    offset[0] = (p[u_byte[0]] - x->u[0]) & 255;
-    offset[1] = (p[v_byte[0]] - x->v[0]) & 255;
-    for (int k = 1; k < (x->quad ? 4 : 3); k++)
-        if (((x->u[k] + offset[0]) & 255) != p[u_byte[k]] || ((x->v[k] + offset[1]) & 255) != p[v_byte[k]])
-            return 0;
-    return 1;
+    if (x->type == 2) {
+        offset[0] = e[12], offset[1] = e[13]; /* currentU, currentV */
+        return;
+    }
+    /* The column and row division is unsigned, as the game's. */
+    unsigned columns = e[11], frame = e[15];
+    offset[0] = columns ? (int)((e[8] + e[12] * (frame % columns)) & 255) : e[8];
+    offset[1] = columns ? (int)((e[9] + e[13] * (frame / columns)) & 255) : e[9];
 }
 /* The scroll's motion from `was` to `now` on one axis, unwrapped (the
  * scroll wraps to the window base): 0 when it is not a few steps forward. */
@@ -287,7 +240,7 @@ static float motion(const pc_uv_effect* x, int a, int was, int now)
         return 0;
     return (float)d;
 }
-static void update(const unsigned char* data)
+static void update(void)
 {
     int slots = &vs_field_textureEffectCount ? vs_field_textureEffectCount : -1;
     for (int i = 0; i < effect_count; i++) {
@@ -295,25 +248,23 @@ static void update(const unsigned char* data)
         const unsigned char* e = NULL;
         if (pc_effect_slot && slots >= 0 && x->slot < slots)
             x->running = pc_effect_slot(x->slot, &e);
-        if (e) {
-            x->tick = x->type == 0 ? e[14] : e[18];
-            if (x->type == 0)
-                x->frame = e[15];
-        }
-        int now[2];
-        if (!x->modelled) {
-            /* (what the game wrote, for the record) */
-            if (found[i])
-                read_offset(data, x, x->game_offset);
-            x->offset[0] = x->game_offset[0], x->offset[1] = x->game_offset[1];
+        if (!e)
             continue;
-        }
-        if (!read_offset(data, x, now)) {
-            /* Rewritten otherwise: the meshes re-decode its bytes from now on. */
-            x->modelled = 0;
+        x->tick = x->type == 0 ? e[14] : e[18];
+        if (x->type == 0)
+            x->frame = e[15];
+        int now[2];
+        record_offset(x, e, now);
+        int stepped = !e[4] && x->polygon != ~0u;
+        if (stepped != x->stepped) {
+            /* The meshes tag its polygon from its first step (a new room, or a state loaded from before it, untags it). */
+            x->stepped = stepped;
+            mode[i] = 0;
             ++generation;
-            fprintf(stderr, "[render] room texture effect %d (slot %d) not modelled: its polygon's UVs are rewritten "
-                "otherwise\n", i + 1, x->slot);
+        }
+        if (!stepped) {
+            x->game_offset[0] = x->offset[0] = now[0], x->game_offset[1] = x->offset[1] = now[1];
+            x->shift[0] = x->shift[1] = 0;
             continue;
         }
         float d[2] = { 0, 0 };
@@ -358,7 +309,7 @@ static void update(const unsigned char* data)
         const pc_uv_effect* x = &effects[i];
         render_uv_effect* t = &table[i];
         memset(t, 0, sizeof *t);
-        if (!x->modelled)
+        if (!x->stepped)
             continue;
         for (int a = 0; a < 2; a++) {
             t->offset[a] = (int16_t)x->offset[a];
@@ -376,18 +327,13 @@ int pc_uv_effects_frame(const void* data)
 {
     if (!pc_room_geometry || !data)
         return 0;
-    if (pc_uv_effects_enabled < 0) {
-        const char* env = getenv("ROOD_UV_EFFECTS");
-        pc_uv_effects_enabled = !env || atoi(env) != 0;
-    }
     unsigned geometry_length;
     const unsigned char* geometry = pc_room_geometry(&geometry_length);
     if (geometry != data)
         return effect_count; /* another block (vs_field_drawRoomTriggerMarker's) */
     unsigned length;
     const unsigned char* section = effect_section(&length);
-    unsigned signature = section_signature(section, length) ^ (unsigned)(uintptr_t)section
-        ^ (pc_uv_effects_enabled ? 0x9e3779b9u : 0);
+    unsigned signature = section_signature(section, length) ^ (unsigned)(uintptr_t)section;
     if (data != parsed_data || signature != parsed_signature) {
         parsed_data = data;
         parsed_signature = signature;
@@ -397,7 +343,7 @@ int pc_uv_effects_frame(const void* data)
     uint32_t serial = render_frame_serial();
     if (serial != updated_serial) {
         updated_serial = serial;
-        update(data);
+        update();
         pc_scene_uv_refresh();
     }
     return effect_count;
@@ -417,7 +363,7 @@ int pc_uv_effect_at(const void* data, unsigned offset)
     if (data != parsed_data)
         return 0;
     for (int i = 0; i < effect_count; i++)
-        if (effects[i].polygon == offset && effects[i].modelled)
+        if (effects[i].polygon == offset && effects[i].stepped)
             return i + 1;
     return 0;
 }

@@ -283,12 +283,11 @@ static int* animated; /* triangle indices */
 static int animated_count, animated_capacity, animated_scene = -1, uv_serial;
 static unsigned animated_generation;
 /* Once per game frame (room_effects.c, after its update): the UVs of the
- * triangles whose polygons an effect rewrites, as drawn. A modelled effect's
- * offset (overrides included) on its base UVs; another effect's polygon
- * (not modelled) its bytes as the game wrote them. */
+ * triangles whose polygons an effect moves, as drawn. Once the effect has
+ * stepped, its offset (overrides included) on its base UVs; before, the
+ * polygon's own UVs, as captured. */
 void pc_scene_uv_refresh(void)
 {
-    static const int u_byte[4] = { 0x18, 0x1c, 0x13, 0x23 }, v_byte[4] = { 0x19, 0x1d, 0x17, 0x27 };
     int count = 0;
     const pc_uv_effect* effects = pc_uv_effects(&count);
     if (!pc_scene_room_data())
@@ -328,11 +327,12 @@ void pc_scene_uv_refresh(void)
         static const int corners[3][3] = { { 0, 1, 2 }, { 0, 1, 2 }, { 1, 3, 2 } };
         if (t->polygon > captured_length - (t->quad ? 0x28 : 0x20))
             continue; /* (captured from inside the block: never) */
-        const unsigned char* p = (const unsigned char*)captured_data + t->polygon;
+        static const int u_byte[4] = { 0x18, 0x1c, 0x13, 0x23 }, v_byte[4] = { 0x19, 0x1d, 0x17, 0x27 };
+        const unsigned char* p = (const unsigned char*)captured_data + t->polygon; /* its own UVs (nothing writes them) */
         for (int j = 0; j < 3; j++) {
             int k = corners[t->quad < 3 ? t->quad : 0][j];
-            uint8_t u = x->modelled ? (uint8_t)(x->u[k] + x->offset[0]) : p[u_byte[k]];
-            uint8_t v = x->modelled ? (uint8_t)(x->v[k] + x->offset[1]) : p[v_byte[k]];
+            uint8_t u = x->stepped ? (uint8_t)(x->u[k] + x->offset[0]) : p[u_byte[k]];
+            uint8_t v = x->stepped ? (uint8_t)(x->v[k] + x->offset[1]) : p[v_byte[k]];
             if (t->vertex[j].u != u || t->vertex[j].v != v) {
                 t->vertex[j].u = u, t->vertex[j].v = v;
                 changed = 1;

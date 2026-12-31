@@ -395,8 +395,8 @@
  *                                editor_snap_surface, editor_snap_radius,
  *                                editor_snap_highlight, editor_snap_offset
  *   uv_effects {effect, speed, freeze}  the current room's texture effects
- *                                that rewrite UVs (animated materials:
- *                                type, slot, polygon, modelled, running,
+ *                                that move UVs (animated materials:
+ *                                type, slot, polygon, stepped, running,
  *                                game/drawn offsets, motion, window); with
  *                                effect (1-based) sets its speed/freeze
  *                                override for the room
@@ -3150,8 +3150,6 @@ static void handle_method(int peer, const char* request)
             pc_hw_interpolate = flag;
         if (params && bool_value(member(params, "pin_tick"), &flag) && &pc_hw_pin_tick)
             pc_hw_pin_tick = flag;
-        if (params && bool_value(member(params, "uv_effects"), &flag))
-            pc_uv_effects_enabled = flag;
         /* aa: true/false (FXAA/off, as before) or "msaa4+smaa" ... (antialias.h). */
         if (params && bool_value(member(params, "aa"), &flag) && &pc_gl_aa) {
             pc_gl_aa = flag ? 1 : 0;
@@ -5066,8 +5064,8 @@ static void handle_method(int peer, const char* request)
         extern int pc_rt_uv_updates __attribute__((weak));
         extern int pc_scene_uv_serial(void) __attribute__((weak));
         int used = snprintf(result, sizeof result,
-            "{\"enabled\":%d,\"scene_uv_serial\":%d,\"rt_uv_updates\":%d,\"drawn\":[",
-            pc_uv_effects_enabled, pc_scene_uv_serial ? pc_scene_uv_serial() : 0,
+            "{\"scene_uv_serial\":%d,\"rt_uv_updates\":%d,\"drawn\":[",
+            pc_scene_uv_serial ? pc_scene_uv_serial() : 0,
             &pc_rt_uv_updates ? pc_rt_uv_updates : 0);
         /* the first effect's offsets as drawn (frame interpolation) since the last call: [t, u, v, the recording (the one in progress, or
          * the one drawn again for the screen), 1 if drawn again] */
@@ -5080,11 +5078,11 @@ static void handle_method(int peer, const char* request)
         used += snprintf(result + used, sizeof result - used, "],\"effects\":[");
         for (int i = 0; i < count && used < (int)sizeof result - 400; i++)
             used += snprintf(result + used, sizeof result - used,
-                "%s{\"type\":%d,\"slot\":%d,\"polygon\":%u,\"quad\":%d,\"modelled\":%d,\"running\":%d,"
+                "%s{\"type\":%d,\"slot\":%d,\"polygon\":%u,\"quad\":%d,\"stepped\":%d,\"running\":%d,"
                 "\"delay\":%d,\"tick\":%d,\"game_offset\":[%d,%d],\"offset\":[%d,%d],\"shift\":[%g,%g],"
                 "\"base\":[%d,%d],\"size\":[%d,%d],\"window\":[%d,%d],\"step\":[%d,%d],\"period\":[%d,%d],"
                 "\"frame\":%d,\"speed\":%g,\"freeze\":%d}",
-                i ? "," : "", e[i].type, e[i].slot, e[i].polygon, e[i].quad, e[i].modelled, e[i].running, e[i].delay,
+                i ? "," : "", e[i].type, e[i].slot, e[i].polygon, e[i].quad, e[i].stepped, e[i].running, e[i].delay,
                 e[i].tick, e[i].game_offset[0], e[i].game_offset[1], e[i].offset[0], e[i].offset[1], e[i].shift[0],
                 e[i].shift[1], e[i].base[0], e[i].base[1], e[i].size[0], e[i].size[1], e[i].window[0], e[i].window[1],
                 e[i].step[0], e[i].step[1], e[i].period[0], e[i].period[1], e[i].frame, e[i].speed, e[i].freeze);

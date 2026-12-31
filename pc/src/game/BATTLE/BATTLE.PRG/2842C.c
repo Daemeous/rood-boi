@@ -123,9 +123,15 @@ typedef struct {
     u_char unk27;
 } vs_field_MpdQuadColorView;
 
+/* The two effects that move a polygon's texture (kinds 0 and 2) hold its offset here; the room's renderer draws the polygon's base UVs
+ * plus that offset (pc/src/room_effects.c), and nothing writes the polygon. `unstepped` is the record's first byte after the polygon's
+ * offset, which vs_field_initializeRoomEffects sets for every kind (vs_field_SwingEffectRecord.needsReset): until the effect's first
+ * step the polygon is drawn with its own UVs, as the disc has them. */
 typedef struct {
     int geometryOffset;
-    char unk4[3];
+    u_char unstepped;
+    char startsInactive;
+    char kind;
     u_char delay;
     u_char baseU;
     u_char baseV;
@@ -141,7 +147,9 @@ typedef struct {
 
 typedef struct {
     int geometryOffset;
-    char unk4[3];
+    u_char unstepped;
+    char startsInactive;
+    char kind;
     u_char delay;
     u_char baseU;
     u_char baseV;

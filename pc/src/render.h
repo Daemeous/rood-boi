@@ -455,7 +455,7 @@ typedef struct {
     int lists, instances; /* native lists drawn, instances submitted */
     int native_triangles; /* triangles of submitted instances (before culling) */
     int meshes, mesh_polygons; /* live meshes and their polygons */
-    int mesh_updates; /* render_mesh_update calls since startup (the fallback for UV rewrites not modelled) */
+    int mesh_updates; /* render_mesh_update calls since startup (room geometry the game rewrote, room_native.c mesh_follow) */
     int uv_effects; /* animated materials submitted with the frame's lists (render_list_uv_effects) */
     /* Objects (characters, weapons, props; actor_native.c): */
     int object_lists, object_instances, object_triangles; /* drawn natively */
