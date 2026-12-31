@@ -161,6 +161,14 @@ suites = ["function_tables_check", "string_headers_check"]
 paths = ["pc/tools/build_boot.py", "pc/tools/import_tables.py", "pc/names/import_*.tsv", "pc/tests/import_tables_check.py"]
 suites = ["import_tables_check"]
 
+[[rule]]  # the disc's catalog as the build writes it, and its digests
+paths = ["pc/tools/asset_ids.py", "pc/tools/asset_digests.py", "pc/names/disc_files.tsv", "pc/names/asset_digests.tsv", "pc/names/import_files.tsv"]
+suites = ["asset_catalog", "asset_digests"]
+
+[[rule]]  # the first-run setup's disc work
+paths = ["pc/src/setup_disc.*", "pc/src/lua/sha256.*", "pc/tools/extract_disc.py", "pc/names/disc_files.tsv", "pc/names/asset_digests.tsv"]
+suites = ["setup_disc_smoke", "asset_source_smoke"]
+
 [[rule]]  # what only the Windows build uses, and the Wine it is run with (any other change: verify.sh --windows runs it)
 paths = ["pc/tools/build_boot.py", "pc/tools/coff_weak_refs.py", "pc/tools/shared_cache.py", "pc/tests/windows_smoke.py", "pc/src/win_compat.h", "pc/src/platform.h",
          "pc/src/psx_types.h", "pc/src/rpc_transport.c", "pc/src/host_thread.c"]
@@ -1021,8 +1029,8 @@ suites = ["material_graph_smoke", "material_instances_smoke", "shader_reload_smo
 
 # ---- the asset catalog (T9) and the standalone studio's host ----
 [[rule]]
-paths = ["pc/src/asset_catalog.*", "pc/src/rood_studio_host.c"]
-suites = ["asset_catalog", "rood_studio_smoke", "movie_smoke", "stream_smoke"]
+paths = ["pc/src/asset_catalog.*", "pc/src/data_root.*", "pc/src/rood_studio_host.c"]
+suites = ["asset_catalog", "asset_source_smoke", "rood_studio_smoke", "movie_smoke", "stream_smoke"]
 
 # ---- the material layer stack (core: ctest through pc/CMakeLists.txt; the studio's side and its file against rood-studio) ----
 [[rule]]

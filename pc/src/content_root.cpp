@@ -115,20 +115,25 @@ fs::path root()
 {
     if (fs::path override_root = env_path("ROOD_CONTENT"); !override_root.empty())
         return override_root;
+    return user_dir() / "content";
+}
+
+fs::path user_dir()
+{
 #if defined(_WIN32)
     if (fs::path local = env_path("LOCALAPPDATA"); !local.empty())
-        return local / "rood-boi" / "content";
+        return local / "rood-boi";
 #elif defined(__APPLE__)
     if (fs::path home = env_path("HOME"); !home.empty())
-        return home / "Library" / "Application Support" / "rood-boi" / "content";
+        return home / "Library" / "Application Support" / "rood-boi";
 #else
     if (fs::path data = env_path("XDG_DATA_HOME"); !data.empty())
-        return data / "rood-boi" / "content";
+        return data / "rood-boi";
     if (fs::path home = env_path("HOME"); !home.empty())
-        return home / ".local" / "share" / "rood-boi" / "content";
+        return home / ".local" / "share" / "rood-boi";
 #endif
     /* No home folder at all: beside the working directory, never a shared system path. */
-    return fs::path("rood-boi") / "content";
+    return fs::path("rood-boi");
 }
 
 std::string disc_id()

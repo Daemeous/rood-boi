@@ -16,6 +16,8 @@ namespace content {
 /* $ROOD_CONTENT; else $XDG_DATA_HOME/rood-boi/content (default ~/.local/share) on Linux,
  * %LOCALAPPDATA%\rood-boi\content on Windows, ~/Library/Application Support/rood-boi/content on macOS. */
 std::filesystem::path root();
+/* The user's folder for this game, the parent of the default root() above (no variable moves it); not made by asking. */
+std::filesystem::path user_dir();
 /* The executable's disc name plus the first 12 hex digits of its sha256 ("SLUS_010.40-1a2b3c4d5e6f"); "SLUS_010.40-no-disc"
  * when the executable cannot be read. */
 std::string disc_id();

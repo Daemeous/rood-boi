@@ -36,4 +36,6 @@ extern const int pc_text_source_count;
 void pc_import_data_load(void);
 /* Read a manifest-verified source into a malloc-owned buffer. */
 unsigned char* pc_import_verified_file(const char* path, unsigned* size);
+/* The files the game checks at start-up, by index (NULL past the last). */
+const char* pc_import_file_path(int i);
 #endif

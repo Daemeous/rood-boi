@@ -34,7 +34,9 @@ def main():
         return 77
     out, card = setup
     settings = out / "settings.cfg"
-    settings.write_text("aspect 4:3\ninterpolate 0\nui_menus 0\nphoto_full_room 0\n")
+    # An enemy acts here. The action camera's own framing (action_camera 0) poses the actors on the game's view, whatever view is drawn,
+    # so the reversed view would reject nothing: on Original (1) they are posed on the view drawn.
+    settings.write_text("aspect 4:3\ninterpolate 0\nui_menus 0\nphoto_full_room 0\naction_camera 1\n")
     env = {"ROOD_SETTINGS": str(settings), "ROOD_GI": "0", "ROOD_HW_METER": "1", "ROOD_WINDOW": "960x720"}
     g = launch_at("save_room", card=card, fast=True, log=out / "game.log", extra_env=env)
     check = Checks()

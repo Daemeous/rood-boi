@@ -9,19 +9,21 @@
 - **When setup runs:** `main()` in `boot_runtime.c` runs a pre-boot setup app when no verified tree or usable image exists. This is the same takeover point the studio app uses, before the first asset read. It then continues into the normal boot.
 - **Reading the tree:** the asset catalog reads the verified tree by default.
 
-**Tech Stack:** C23 and C++ (the modern UI's ImGui draw code), SDL3 (`SDL_ShowOpenFileDialog`, `SDL_GetPrefPath`), the existing RPC (`dev_rpc.c`), and Python tests under `pc/tests/` run by `pc/tests/run.py`.
+**Tech Stack:** C23 and C++ (the modern UI's ImGui draw code), SDL3 (`SDL_ShowOpenFileDialog`), the existing RPC (`dev_rpc.c`), and Python tests under `pc/tests/` run by `pc/tests/run.py`.
 
 **Spec:** [2026-12-11-first-run-setup-design.md](2026-12-11-first-run-setup-design.md)
 
 ## Global Constraints
 
-- No new dependencies. SHA-256 is written in-tree.
-- Write nothing outside the data root (the game's folder, or the `SDL_GetPrefPath` folder when the game's folder can't be written) and the existing `settings.cfg`. Never read or write saves (`pc/save`, `pc/user`).
+- No new dependencies. SHA-256 is the in-tree `pc/src/lua/sha256.h`.
+- Write nothing outside the data root (the game's folder, or the user's folder (`content::user_dir()`) when the game's folder can't be written) and the existing `settings.cfg`. Never read or write saves (`pc/save`, `pc/user`).
 - Never commit game bytes, game text, or images of the game. Digests and sizes are allowed, as `pc/names/import_files.tsv` already does.
 - Flags and environment variables keep precedence: `ROOD_ASSETS` and `ROOD_DISC` behave exactly as today when set.
 - The modern UI's look: the dark panel, serif titles, spaced capitals, the red selection bar, controller glyphs. It must not look like stock ImGui.
 - Every failure is one plain sentence that says what to do. Never a hash, errno or exception text.
 - Step 4 (Previews) is hidden until the previews recorder lands.
+- Step 3's Original, Enhanced and Custom (added 2026-12-31, GitHub issue 66) write only keys the Options page writes. The one new key is `setup_image`. The sets live in data.
+- Gameplay changes (`qol_fast_travel`, `qol_skip_charging`) are offered only under Custom, and Enhanced writes them as off. No option about motion or frame interpolation anywhere.
 - Tunables (step texts, layout sizes) live in data or the theme, not as constants, following the modern menus' pattern.
 - The Windows cross-build must link at every landing.
 
@@ -49,7 +51,7 @@
 - [ ] **Step 1: Write the failing test** `asset_digests_test.py`. It checks four things:
   - every catalog row of kind `F` or `X` has a 64-hex digest in the build's `asset_catalog_table.c`;
   - the row count equals the `F`+`X` rows of `disc_files.tsv`;
-  - the 91 digests of `import_files.tsv` equal the same paths' digests here;
+  - the 90 digests of `import_files.tsv` equal the same paths' digests here;
   - when `data/` exists, 20 sampled files' `hashlib.sha256` equals the table.
 - [ ] **Step 2: Run it** with `python3 pc/tests/asset_digests_test.py`. Expected: FAIL, no `pc_asset_digests`.
 - [ ] **Step 3: Write `asset_digests.py`** (`--image` or `--tree`; streams are hashed as raw sector bytes 16..2352 of each sector). Generate the TSV from the owner's image, and emit the array from `asset_ids.py`.
@@ -59,7 +61,7 @@
 ### Task 2: Check and unpack in C, with a command-line mode
 
 **Files:**
-- Create: `pc/src/sha256.c`, `pc/src/sha256.h`
+- Modify: `pc/src/lua/sha256.h`, `sha256.cpp` (the functions C calls: begin, add, end)
 - Create: `pc/src/setup_disc.c`, `pc/src/setup_disc.h`
 - Modify: `pc/src/boot_runtime.c` (`--setup check|unpack` arguments run before the window opens and exit with the result code)
 - Modify: `pc/tools/extract_disc.py` (also writes `X` assets as 2336-byte sectors, so both unpackers make the same tree; update its stale "XA streams stay on the image" comment)
@@ -70,12 +72,12 @@
 - Produces (in `setup_disc.h`):
   - `enum pc_setup_result { PC_SETUP_OK, PC_SETUP_NO_FILE, PC_SETUP_ISO, PC_SETUP_NOT_RAW, PC_SETUP_WRONG_RELEASE, PC_SETUP_STARTUP_MISMATCH, PC_SETUP_BAD_FILE, PC_SETUP_NO_SPACE, PC_SETUP_WRITE_FAILED, PC_SETUP_CANCELLED };`
   - `struct pc_setup_report { enum pc_setup_result result; char serial[16]; int mismatched; char path[256]; unsigned long long bytes_needed; };`
-  - `enum pc_setup_result pc_setup_check(const char* image, struct pc_setup_report* out);` (accepts a `.cue`; checks the sector size, the `SYSTEM.CNF` serial, and the 91 start-up files)
+  - `enum pc_setup_result pc_setup_check(const char* image, struct pc_setup_report* out);` (accepts a `.cue`; checks the sector size, the `SYSTEM.CNF` serial, the 90 start-up files, and that the image reaches the last file)
   - `typedef void (*pc_setup_progress)(void* user, unsigned long long done, unsigned long long total, const char* path);`
   - `enum pc_setup_result pc_setup_unpack(const char* image, const char* root, pc_setup_progress progress, void* user, const volatile int* cancel, struct pc_setup_report* out);`
     - writes `<root>/data/<path>`, each file to `<path>.part` and renamed only after its digest matches;
     - skips files already present with the right size and digest, so an interrupted unpack resumes;
-    - writes `<root>/data/.unpacked` (`build=<git hash>\nfiles=<n>\n`) last.
+    - writes `<root>/data/.unpacked` (`catalog=<SHA-256 of the build's paths, sizes and digests>\nfiles=<n>\n`) last, and removes it first.
   - `const char* pc_setup_message(const struct pc_setup_report* r);` (the sentence the screen and the command line both show)
   - Command line: `rood --setup check <image>` and `rood --setup unpack <image> <root>`. Each prints JSON lines (`{"progress":done,"total":n,"path":...}` then `{"result":"OK"|...,"message":...}`) and exits 0 only on OK.
 
@@ -90,7 +92,7 @@
   - `ROOD_SETUP_SPACE_CAP=50000000` (a test cap on bytes written) → NO_SPACE with `bytes_needed > 0`, and no `.unpacked`.
   - Kill the process after the first 30 progress lines, then rerun → OK, and progress starts above 0.
 - [ ] **Step 2: Run it** under the test lock (`flock ... python3 pc/tests/run.py --save ... setup_disc_smoke`). Expected: FAIL, unknown `--setup`.
-- [ ] **Step 3: Implement `sha256.c`** (FIPS 180-4) with `void pc_sha256(const void*, size_t, unsigned char out[32])` plus init, update and final. Test it with the three FIPS vectors in the smoke test through `rood --setup sha256-selftest`.
+- [ ] **Step 3: Give `sha256.h` its C functions.** Test it with the three FIPS vectors in the smoke test through `rood --setup sha256-selftest`.
 - [ ] **Step 4: Implement `setup_disc.c`, the command-line mode, and `extract_disc.py`'s stream output.**
 - [ ] **Step 5: Run the smoke test and `asset_catalog_test`.** Expected: PASS.
 - [ ] **Step 6: Commit**, registering the test in `run.py` and `affected.toml`.
@@ -100,25 +102,28 @@
 **Files:**
 - Modify: `pc/src/asset_catalog.c` (`source()`, the tree path, a reset)
 - Modify: `pc/src/asset_catalog.h`
+- Create: `pc/src/data_root.cpp`, `pc/src/data_root.h`
+- Modify: `pc/src/content_root.cpp`, `content_root.h` (`user_dir()`, the parent of the generated content's root)
 - Test: `pc/tests/asset_source_smoke.py`
 
 **Interfaces:**
 - Produces:
   - `const char* pc_data_root(void);` resolves, in order:
     1. `ROOD_DATA_ROOT` if set;
-    2. the executable's folder, if `<exe>/data/.unpacked` exists or that folder is writable;
-    3. otherwise `SDL_GetPrefPath("noprompt", "rood-boi")`.
+    2. the working directory, when `ROOD_ASSETS` is set (a developer's `data/`, as before);
+    3. the first with a marked tree: the game's folder (the working directory when `pc/assets` is there, else the executable's), the executable's folder, the user's folder;
+    4. without one: the game's folder when a file can be made in it, else the user's folder.
   - `int pc_asset_tree_verified(void);` (`<root>/data/.unpacked` present)
   - `void pc_asset_source_reset(void);` (forget the cached source; setup calls it after unpacking)
-  - `source()` becomes: `ROOD_ASSETS` when set, as today; else FROM_FILES when `pc_asset_tree_verified()`; else FROM_DISC.
+  - `source()` becomes: `ROOD_ASSETS` when set, as today; else FROM_DISC when `ROOD_DISC` names an image that opens; else FROM_FILES when `pc_asset_tree_verified()`; else FROM_DISC.
   - Tree reads use `<pc_data_root()>/data/<path>`.
-  - The missing-image message adds: "or start rood-boi without arguments to set it up".
+  - The missing-image message names `--setup unpack`. Task 4 changes it to: "or start rood-boi without arguments to set it up".
 
 - [ ] **Step 1: Write the failing test** `asset_source_smoke.py`, using `ui_menus_smoke`'s boot and the `[disc]` read log:
   - With `ROOD_DATA_ROOT` set to a tree with `.unpacked` and `ROOD_DISC` set to a missing file, the game reaches the title.
   - Without `.unpacked`, the same run exits and names the image.
   - `ROOD_ASSETS=check` still compares against the image.
-  - With an executable folder made read-only in a temp copy, `pc_data_root` is the pref path, printed by `rood --setup where`.
+  - With an executable folder made read-only in a temp copy, `pc_data_root` is the user's folder, printed by `rood --setup where`.
 - [ ] **Step 2: Run it.** Expected: FAIL.
 - [ ] **Step 3: Implement.** Expected after: PASS. Also rerun `stream_smoke`, `room_browser_smoke` and `asset_catalog_test`, both unset and with `ROOD_ASSETS=files`.
 - [ ] **Step 4: Commit.**
@@ -127,8 +132,9 @@
 
 **Files:**
 - Create: `pc/src/ui/ui_setup.cpp`, `pc/src/ui/ui_setup.h` (the screen, drawn with the modern UI's helpers in `ui_draw.cpp`: `text`, `fit`, `measure`, `glyph`, `focus_band`)
-- Create: `pc/data/ui/setup.json` (step titles, texts and layout sizes, as data)
-- Modify: `pc/src/boot_runtime.c` (`main()`: after `pc_lua_init()` and before `pc_asset_find("SLUS_010.40")`, `if (pc_setup_needed()) pc_setup_run(SETUP_FIRST_RUN);` then `pc_asset_source_reset()`)
+- Create: `pc/assets/ui/setup.json` (step titles, texts and layout sizes, the Original and Enhanced sets, the Custom pages and the preselected choice, as data; beside `theme.json`, in the tree `windows_dist.py` ships)
+- Modify: `pc/src/project_settings.cpp` (the key `setup_image`; a settings file when `ROOD_SETTINGS` is unset and the game was started by a player, since without one nothing the screen sets is saved)
+- Modify: `pc/src/boot_runtime.c` (`game_start()`, which runs on the game's thread while the main thread keeps the window: after `pc_lua_init()` and before `pc_asset_find("SLUS_010.40")`, `if (pc_setup_needed()) pc_setup_run(SETUP_FIRST_RUN);` then `pc_asset_source_reset()`)
 - Modify: `pc/src/dev_rpc.c` (method `setup`)
 - Test: `pc/tests/setup_screen_smoke.py`
 
@@ -141,9 +147,17 @@
   - RPC `setup` with `action`:
     - `state` → `{step, image, checks:[{ok,text}], progress:{done,total}, result, message}`
     - `image` (with `path`) / `next` / `back` / `cancel`
-    - `display` (with `fullscreen`, `width`, `height`, `menus: "classic"|"modern"`)
+    - `display` (with `fullscreen`, `width`, `height`)
+    - `look` (with `choice: "original"|"enhanced"|"custom"`), and under Custom `option` (with `key`, `value`)
+    - `state` on step 3 also gives `{choice, detected:{lighting_preset, aa}, pages:[{id, title, options:[{key, label, help, value, choices, enabled, reason}]}]}`
     - `finish`
   - Step 3's choices save through the existing settings (`settings.cfg`). Use the same keys the Options page writes; don't add new ones.
+  - `setup.json`, step 3:
+    - `"preselected": "enhanced"`;
+    - `"sets": {"original": {key: value, ...}, "enhanced": {...}}`: the values as `settings.cfg` spells them, applied with `pc_settings_apply` (`lighting_preset` first). The value `"detect"` is allowed for `lighting_preset` and `aa` only: `pc_lighting_autodetect` and `pc_aa_autodetect` for this graphics card. The values proposed are the design's table;
+    - `"custom": [{"id": "picture", "title": ..., "options": [{"key", "help", "choices"}]}, ...]`: the keys of the design's table, one sentence each. Labels, values, availability and reasons come from the settings catalog (`pc_ui_settings_catalog_*`), so an option that cannot run on this machine is greyed with the reason Options gives.
+  - A set is applied when NEXT leaves step 3, not as the focus passes over it: looking at Original and going back changes nothing.
+  - `const char* pc_setup_look(void);` the set every key of which the current settings match, else `"custom"`. On the first run it is the preselected one. Nothing about the choice is saved.
   - The chosen image's path is saved as one new setting, `setup_image`, so Options can re-unpack later.
   - An image found at `ROOD_DISC` or `disks/SLUS-01040.bin` is filled in and checked when the screen opens.
 
@@ -151,13 +165,24 @@
   - RPC `setup state` → step `disc`, no image.
   - `image path=<real image>` → three ok checks.
   - `next` → the unpack runs until `result OK`.
-  - `display fullscreen=0 width=1600 height=900 menus=modern` then `finish` → the game reaches the title (wait for the title as `checkpoints.launch_at` does), and `settings.cfg` has the chosen values.
+  - On step 3 `state.choice` is the preselected set with nothing pressed. `display fullscreen=0 width=1600 height=900`, `next` once, then `finish` → the game reaches the title (wait for the title as `checkpoints.launch_at` does), and `settings.cfg` has the set's values.
+  - `look choice=original` → every key of the set reads back (RPC `settings` `get`) as `setup.json` says; then `enhanced` → every key as that set says, `lighting_preset` and `aa` as `detected` says; then `original` again → the same lines as the first time.
+  - `ROOD_GPU_CLASS=integrated` and `discrete` → `detected` differs, and Enhanced writes what it says.
+  - Under `custom`, `option key=ui_menus value=1` writes that key and no other; an unknown key, and one not on the pages, is refused.
+  - After each of the three, `qol_fast_travel` and `qol_skip_charging` are 0 unless set under Custom.
+  - The keys added to `settings.cfg` by a whole run are the sets', the options changed and `setup_image`: no key for the choice.
   - Each Task 2 failure image shows its message in `state.message`, and the screen stays on step 1.
   - Relaunch with `ROOD_DISC=<real image>` but no tree → the setup opens with that image filled in and its checks shown.
   - Pad input (the RPC's pad method) moves the focus and confirms `next`.
   - `cancel` during unpack → no `.unpacked`. A relaunch shows step 1 again, and the next unpack resumes.
   - Screenshots (`present_screenshot`) of each step at interface sizes 100 and 150 are written for the proof.
-- [ ] **Step 2: Run it.** Expected: FAIL.
+- [ ] **Step 1b: Write the failing test** `setup_sets_test.py` (no game; it reads `setup.json` and the sources):
+  - both sets have the same keys, and every key is a row of `rood.options` (`pc/plugins/rood.options/main.lua`) or `aa`;
+  - every key and value is one `project_settings.cpp` accepts (through the headless game's `settings` `apply`, in the smoke test);
+  - neither set has `qol_fast_travel` or `qol_skip_charging` at anything but 0, and no set or page names `interpolate`, `present_rate` or another motion key;
+  - `"detect"` appears only for `lighting_preset` and `aa`; `preselected` is one of the three;
+  - each option of the Custom pages has one sentence of help and appears on one page only.
+- [ ] **Step 2: Run them.** Expected: FAIL.
 - [ ] **Step 3: Implement the screen**, matching the approved mockup (a step list on the left, one panel on the right, QUIT and NEXT, green check lines, the progress bar in step 2), plus the file chooser (`SDL_ShowOpenFileDialog`, filter `.bin;.cue`) and a typed path field.
 - [ ] **Step 4: Run the smoke test**, plus `ui_scale_smoke` and `ui_menus_smoke`. Expected: PASS.
 - [ ] **Step 5: Real-play proof.** In a window at 1920x1080 with a copy of the owner's settings, capture each step at 100% and 150%, plus the unpack midway. Send the captures to the owner.
@@ -175,7 +200,7 @@
 - Consumes: Task 4's screen and RPC.
 - Produces: in from-Options mode:
   - step 1 shows "Unpacked, <n> files, checked" and a **Check again** button, which re-hashes the tree against `pc_asset_digests` and reports the first bad path;
-  - step 3 edits the same settings as the Options page;
+  - step 3 edits the same settings as the Options page, and opens on the set they match, or Custom;
   - step 2 is offered again only after a failed check.
 
 - [ ] **Step 1: Extend the test:**
@@ -188,3 +213,31 @@
 - [ ] **Step 3: Implement**, and rewrite the README section.
 - [ ] **Step 4: Run** `setup_screen_smoke`, `ui_menus_smoke` and `options_classic_smoke`, then build the Windows cross-build (`--target windows` as in landings). Expected: PASS, and Windows links.
 - [ ] **Step 5: Commit.**
+
+## Progress
+
+### 2026-12-31: Tasks 1, 2 and 3 (branch `first-run`)
+
+- **Task 1.** `pc/names/asset_digests.tsv` (5,162 rows, `pc/tools/asset_digests.py`) and `pc_asset_digests[]` in the generated catalog.
+- **Task 2.** `pc/src/setup_disc.c` checks and unpacks; `--setup check IMAGE`, `--setup unpack IMAGE FOLDER`, `--setup where`. Files go through SDL's
+  UTF-8 file functions, and on Windows the arguments are read again as UTF-16. `extract_disc.py` writes the two streams too.
+- **Task 3.** `source()` and `pc/src/data_root.cpp`. The tree's reader opens a file once per read, not once per 2 KB sector.
+
+What the plan had wrong, corrected above:
+
+- 90 start-up files, not 91 (the table's header line was counted), and 243 MB to unpack, not 650.
+- SHA-256 was already in the tree. There is no git hash in the build for the marker, and a build's hash would call a good tree bad after every
+  rebuild: the marker has a digest of the catalog instead.
+- "The executable's folder" is `pc/build/boot64` in a checkout, and the game reads its own files from the working directory: the game's folder is that one.
+- A tree in the user's folder is found before an empty game folder that can be written.
+- `ROOD_DISC` naming an image that is there still decides, as the global constraints ask; the plan's own `source()` rule would have ignored it.
+- The game's start moved from `main()` to `game_start()`, on the game's thread.
+- There is no `pc/data`: the UI's data is in `pc/assets/ui`, which the Windows folder ships.
+
+Open for Task 4:
+
+- Settings are saved only with `ROOD_SETTINGS` set (`run-game.sh` and `play.bat` set it). A player who starts the executable itself has no settings
+  file, and nothing the screen writes would be kept.
+- `pc/assets`, `lighting` and the saves are read from the working directory. The executable started from another folder does not find them.
+- `ROOD_DISC` and the default image open with `fopen`: on Windows a picked path with letters outside the code page unpacks, but the game cannot read
+  that image directly. After an unpack it does not need to.

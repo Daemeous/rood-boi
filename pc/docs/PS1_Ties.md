@@ -37,10 +37,11 @@ Yes: it reads the player's own copy of the game at run time, because the reposit
 of the game's data.
 
 - **What it reads.** By default the disc image (`disks/SLUS-01040.bin`, or the path in `ROOD_DISC`), a raw image of
-  2352-byte sectors. With `ROOD_ASSETS=files` it reads the extracted tree `data/` instead (made by
-  `pc/tools/extract_disc.py`), and needs no image at all, the movie and the ending's music included. (`ROOD_ASSETS=check`
-  reads both and stops on any difference.) A first-run setup screen that unpacks the image for the player is planned
-  (`plans/2026-12-11-first-run-setup-design.md`), not built.
+  2352-byte sectors. Once the game has unpacked that image (`--setup unpack IMAGE FOLDER`, `pc/src/setup_disc.c`, into the
+  game's folder), it reads the unpacked files instead and needs no image at all, the movie and the ending's music included.
+  An image named by `ROOD_DISC` still comes first. `ROOD_ASSETS=files` reads any extracted tree in `data/`, checked or not
+  (`pc/tools/extract_disc.py` makes one); `ROOD_ASSETS=check` reads both and stops on any difference. A first-run setup
+  screen over this is planned (`plans/2026-12-11-first-run-setup-design.md`), not built.
 - **How files are named.** Every read goes through the asset catalog (`pc/src/asset_catalog.c`, `pc_asset_read`), one
   row per disc file from the committed table `pc/names/disc_files.tsv` (path, kind, first sector, sectors, bytes). Game
   code names files by catalog id (`VS_<FILE>_ASSET`); no game unit names a sector constant (0 `VS_*_LBA`, enforced by

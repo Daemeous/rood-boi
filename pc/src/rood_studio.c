@@ -85,7 +85,7 @@ static int disc(const char* path, unsigned char** data, unsigned* size)
 {
     if (pc_asset_source_present() && (*data = pc_asset_load(path, size)))
         return 1;
-    fprintf(stderr, "[rood-studio] cannot read %s from the disc (the image: ROOD_DISC, else disks/SLUS-01040.bin; the extracted tree: ROOD_ASSETS=files)\n", path);
+    fprintf(stderr, "[rood-studio] cannot read %s from the disc (the image: ROOD_DISC, else disks/SLUS-01040.bin; its unpacked files: --setup unpack IMAGE FOLDER, or ROOD_ASSETS=files)\n", path);
     return 0;
 }
 

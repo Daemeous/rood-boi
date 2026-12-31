@@ -3,6 +3,7 @@
 #include "snapshot.h"
 #include "tex_window.h"
 #include "asset_catalog.h"
+#include "setup_disc.h"
 #include "event_import.h"
 #include "audio.h"
 #include "view_state.h"
@@ -1361,7 +1362,7 @@ static void game_start(void)
     pc_audio_output_start();
     int exe = pc_asset_find("SLUS_010.40");
     if (exe < 0 || !pc_asset_source_present()) {
-        fprintf(stderr, "SLUS_010.40: original executable unavailable (the image, or the extracted tree with ROOD_ASSETS=files)\n");
+        fprintf(stderr, "SLUS_010.40: original executable unavailable (the disc image, or its unpacked files: --setup unpack IMAGE FOLDER)\n");
         exit(1);
     }
     unsigned char header[2048];
@@ -1402,14 +1403,17 @@ int main(int argc, char** argv)
     signal(SIGFPE, pc_crash);
     signal(SIGILL, pc_crash);
     signal(SIGABRT, pc_crash); /* e.g. stack protector failures */
-    int window = 0, fast = 0, studio_app = 0, events_import = 0;
+    int window = 0, fast = 0, studio_app = 0, events_import = 0, setup = 0; /* setup: the index of --setup's own arguments */
     {   /* rood-studio (rood_studio.c): this executable started as `rood-studio`, or with --rood-studio and the studio's own options */
         const char* name = strrchr(argv[0], '/');
         name = name ? name + 1 : argv[0];
         studio_app = !strncmp(name, "rood-studio", 11);
     }
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--rood-studio"))
+        if (!strcmp(argv[i], "--setup") && !studio_app) { /* the disc image checked or unpacked, no game (setup_disc.h): the rest is its own */
+            setup = i + 1;
+            break;
+        } else if (!strcmp(argv[i], "--rood-studio"))
             studio_app = 1;
         else if (studio_app && !strncmp(argv[i], "--", 2) && strcmp(argv[i], "--window") && strcmp(argv[i], "--fast") && strcmp(argv[i], "--skip-movies")) {
             if (++i < argc && !strncmp(argv[i], "--", 2))
@@ -1473,6 +1477,11 @@ int main(int argc, char** argv)
     }
     if (pc_engine_start)
         pc_engine_start(); /* the engine library, once the game ranges are mapped */
+    if (setup) {
+        int code = pc_setup_command(argc - setup, argv + setup);
+        fflush(stdout);
+        exit(code);
+    }
     if (studio_app) {
         window = 1;
         extern int pc_studio_app_window(int*, int*) __attribute__((weak));

@@ -89,3 +89,15 @@ extern "C" int pc_sha256_matches(const void* data, size_t size, const char* expe
 {
     return rl::sha256_hex(data, size) == expected;
 }
+
+struct pc_sha256 {
+    rl::Sha256 state;
+};
+
+extern "C" struct pc_sha256* pc_sha256_begin(void) { return new pc_sha256; }
+extern "C" void pc_sha256_add(struct pc_sha256* sha, const void* data, size_t size) { sha->state.update(data, size); }
+extern "C" void pc_sha256_end(struct pc_sha256* sha, char hex[65])
+{
+    std::snprintf(hex, 65, "%s", sha->state.hex().c_str());
+    delete sha;
+}

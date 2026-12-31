@@ -4,6 +4,9 @@
  * sector. The game names files by sector (its tables, T9); this is the one place that turns a sector into a file. An asset id
  * is the index into the table: stable for a build, not saved anywhere but in a queue slot of a save state, which a build's
  * states share. */
+#include "asset_catalog.h"
+#include "data_root.h"
+#include <SDL3/SDL.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,15 +16,6 @@
 
 extern void pc_unimplemented(const char*) __attribute__((noreturn));
 extern bool pc_disc_log_reads; /* project_settings.cpp */
-unsigned char* pc_asset_load(const char* path, unsigned* size);
-
-extern const struct pc_asset {
-    const char* path; /* "MENU/MAINMENU.PRG" */
-    int lba, sectors;
-    unsigned bytes;
-    char kind; /* 'F'ile, 'X'A, 'S'TR, 'C'DDA */
-} pc_assets[];
-extern const int pc_asset_count;
 
 /* The asset holding sector `lba` (a read may begin inside an archive), or -1; *offset is the sector's index in it. */
 int pc_asset_at(int lba, int* offset)
@@ -65,20 +59,6 @@ int pc_asset_after(int base, int sectors)
 int pc_asset_sectors(int id) { return id >= 0 && id < pc_asset_count ? pc_assets[id].sectors : 0; }
 unsigned pc_asset_bytes(int id) { return id >= 0 && id < pc_asset_count ? pc_assets[id].bytes : 0; }
 
-/* Where file bytes come from: ROOD_ASSETS unset = the disc image; "files" = the extracted tree (data/<path>, a file's bytes by
- * their offset in it; a gap between files, and a file the tree lacks, still come from the image); "check" = the image, each chunk
- * compared with the tree's (aborts on a difference: how the tree is proven equal to the disc). */
-enum { FROM_DISC, FROM_FILES, CHECK };
-static int source(void)
-{
-    static int mode = -1;
-    if (mode < 0) {
-        const char* v = getenv("ROOD_ASSETS");
-        mode = v && !strcmp(v, "files") ? FROM_FILES : v && !strcmp(v, "check") ? CHECK : FROM_DISC;
-    }
-    return mode;
-}
-
 /* The image's path: ROOD_DISC when set, else the default. */
 static const char* image_path(void)
 {
@@ -86,12 +66,46 @@ static const char* image_path(void)
     return named && *named ? named : "disks/SLUS-01040.bin";
 }
 
+/* Where file bytes come from. ROOD_ASSETS set: "files" = the extracted tree (data/<path> under the data root, data_root.h; a file the tree
+ * lacks still comes from the image); "check" = the image, each chunk compared with the tree's (aborts on a difference: how the tree is
+ * proven equal to the disc); anything else = the image. Unset: the image ROOD_DISC names, when that opens; else a whole unpacked tree
+ * (its marker says so) when there is one; else the image. */
+enum { FROM_DISC, FROM_FILES, CHECK };
+static int source_mode = -1;
+static int source(void)
+{
+    if (source_mode < 0) {
+        const char *v = getenv("ROOD_ASSETS"), *named = getenv("ROOD_DISC");
+        FILE* image;
+        if (v && *v)
+            source_mode = !strcmp(v, "files") ? FROM_FILES : !strcmp(v, "check") ? CHECK : FROM_DISC;
+        else if (named && *named && (image = fopen(named, "rb")))
+            fclose(image), source_mode = FROM_DISC;
+        else
+            source_mode = pc_asset_tree_verified() ? FROM_FILES : FROM_DISC;
+    }
+    return source_mode;
+}
+
+const char* pc_asset_source_name(void)
+{
+    return source() == FROM_FILES ? "extracted files" : source() == CHECK ? "image, checked against the files" : "image";
+}
+
+/* The tree's file of asset `id`, open to read (NULL: the tree lacks it). */
+static SDL_IOStream* open_tree(int id)
+{
+    char path[1200];
+    snprintf(path, sizeof path, "%s/data/%s", pc_data_root(), pc_assets[id].path);
+    return SDL_IOFromFile(path, "rb");
+}
+
 /* The image could not be opened and a read needs it: what asked, and the two ways to run without it. */
 static void image_missing(const char* what)
 {
     fprintf(stderr,
         "[disc] cannot open the disc image '%s' (needed for %s). Set ROOD_DISC to the image's path, "
-        "or extract the disc into data/ and run with ROOD_ASSETS=files.\n",
+        "or unpack the disc once and play from its files: --setup unpack IMAGE FOLDER, the game's own folder.\n",
         image_path(), what);
 }
 
@@ -116,26 +130,16 @@ static int read_disc(FILE** image, int lba, unsigned char* out, unsigned n)
     return 1;
 }
 
-/* The same sector's bytes from the extracted tree: 1 if the tree holds them (beyond the file's end: zero, as the sector's padding). */
-static int read_file(int lba, unsigned char* out, unsigned n)
+/* `n` bytes of the tree's file `f` of asset `id` from its sector `sector` (beyond the file's end: zero, as the sector's padding). */
+static void read_file(SDL_IOStream* f, int id, int sector, unsigned char* out, unsigned n)
 {
-    int offset, id = pc_asset_at(lba, &offset);
-    if (id < 0 || pc_assets[id].kind != 'F')
-        return 0;
-    char path[300];
-    snprintf(path, sizeof path, "data/%s", pc_assets[id].path);
-    FILE* f = fopen(path, "rb");
-    if (!f)
-        return 0;
     memset(out, 0, n);
-    long at = (long)offset * 2048;
-    if (at < (long)pc_assets[id].bytes && !fseek(f, at, SEEK_SET)) {
-        size_t want = pc_assets[id].bytes - at < n ? pc_assets[id].bytes - at : n;
-        if (fread(out, 1, want, f) != want)
-            pc_unimplemented("extracted file short");
-    }
-    fclose(f);
-    return 1;
+    unsigned long long at = (unsigned long long)sector * 2048;
+    if (at >= pc_assets[id].bytes)
+        return;
+    size_t want = pc_assets[id].bytes - at < n ? pc_assets[id].bytes - at : n;
+    if (SDL_SeekIO(f, (Sint64)at, SDL_IO_SEEK_SET) < 0 || SDL_ReadIO(f, out, want) != want)
+        pc_unimplemented("extracted file short");
 }
 
 /* ROOD_TEST_DISC_STALL=file (tests: load_screen_smoke.py): while that file says "ms:text", a read of a disc file whose path contains `text`
@@ -176,27 +180,24 @@ int pc_asset_read(int asset, int sector, unsigned int size, void* dest)
     test_stall(pc_assets[asset].path);
     if (pc_disc_log_reads)
         fprintf(stderr, "[disc] %s LBA %d, %u bytes -> %p (%s)\n", pc_assets[asset].path, lba, size, dest,
-            source() == FROM_FILES ? "extracted files" : source() == CHECK ? "image, checked against the files" : "image");
+            pc_asset_source_name());
     FILE* image = NULL;
-    int from_image = 0; /* sectors of this read the tree lacked (logged once) */
+    /* (a read is of one file: open once for all of its sectors) */
+    SDL_IOStream* tree = source() != FROM_DISC && pc_assets[asset].kind == 'F' ? open_tree(asset) : NULL;
+    if (source() == FROM_FILES && !tree)
+        fprintf(stderr, "[disc] sector %d (%s) is not in the extracted files: read from the image\n", lba, pc_assets[asset].path);
     while (size) {
         unsigned char data[2048];
         unsigned n = size < 2048 ? size : 2048;
-        if (source() == FROM_FILES) {
-            if (!read_file(lba, data, n)) {
-                if (!from_image++) {
-                    int id = pc_asset_at(lba, NULL);
-                    fprintf(stderr, "[disc] sector %d (%s) is not in the extracted files: read from the image\n", lba,
-                        id >= 0 ? pc_assets[id].path : "outside the catalog");
-                }
-                read_disc(&image, lba, data, n);
-            }
+        if (source() == FROM_FILES && tree) {
+            read_file(tree, asset, sector, data, n);
         } else {
             read_disc(&image, lba, data, n);
-            if (source() == CHECK) {
+            if (tree) { /* CHECK */
                 unsigned char other[2048];
-                if (read_file(lba, other, n) && memcmp(data, other, n)) {
-                    fprintf(stderr, "[assets] sector %d differs from data/%s\n", lba, pc_assets[pc_asset_at(lba, NULL)].path);
+                read_file(tree, asset, sector, other, n);
+                if (memcmp(data, other, n)) {
+                    fprintf(stderr, "[assets] sector %d differs from data/%s\n", lba, pc_assets[asset].path);
                     pc_unimplemented("extracted tree differs from the disc");
                 }
             }
@@ -204,8 +205,10 @@ int pc_asset_read(int asset, int sector, unsigned int size, void* dest)
         memcpy(dest, data, n);
         dest = (unsigned char*)dest + n;
         size -= n;
-        ++lba;
+        ++lba, ++sector;
     }
+    if (tree)
+        SDL_CloseIO(tree);
     if (image)
         fclose(image);
     return 1;
@@ -301,11 +304,17 @@ unsigned char* pc_asset_load(const char* path, unsigned* size)
     return data;
 }
 
-/* Whether file reads can be answered here at all: the disc image opens, or (ROOD_ASSETS=files) the extracted tree has its executable.
+/* Whether file reads can be answered here at all: the disc image opens, or (when files come from it) the extracted tree has its executable.
  * A reader that wants to fail softly asks first; pc_asset_read stops the process on a missing source. */
 int pc_asset_source_present(void)
 {
-    FILE* f = source() == FROM_FILES ? fopen("data/SLUS_010.40", "rb") : fopen(image_path(), "rb");
+    if (source() == FROM_FILES) {
+        SDL_IOStream* exe = open_tree(pc_asset_find("SLUS_010.40"));
+        if (exe)
+            SDL_CloseIO(exe);
+        return exe != NULL;
+    }
+    FILE* f = fopen(image_path(), "rb");
     if (!f)
         return 0;
     fclose(f);
@@ -315,12 +324,12 @@ int pc_asset_source_present(void)
 /* ---- Streams: a stream asset's sectors (xa_audio.c's XA music, movie.c's TITLE.STR) -------------------------------------------
  * A stream asset (kind 'X': TITLE.STR, ENDING.XA) is stored in the tree as 2336-byte sectors, a CD-ROM XA sector without its sync
  * and header: the 8-byte subheader (file, channel, submode, coding, twice), 2324 bytes of data and the EDC/ECC. A reader takes
- * sector `index` of the asset as those 2336 bytes; from the image (ROOD_ASSETS unset, or no tree) they are the same bytes behind
+ * sector `index` of the asset as those 2336 bytes; from the image they are the same bytes behind
  * the raw sector's 16 (ROOD_ASSETS=check proves it for every sector served). */
 enum { RAW = 2352, TREE_SECTOR = 2336 };
 static struct {
     FILE* image; /* kept open: a stream reads 75 or 150 sectors a second */
-    FILE* tree;
+    SDL_IOStream* tree;
     int tree_asset;
     int warned;
     int next; /* the sector (the disc's number) after the last one served: a different one starts a new read, which is logged */
@@ -328,22 +337,20 @@ static struct {
 } stream = { .tree_asset = -1 };
 
 /* The stream asset's file in the tree, or NULL (absent, or not in 2336-byte sectors: it cannot give a sector's subheader). */
-static FILE* stream_tree(int id)
+static SDL_IOStream* stream_tree(int id)
 {
     if (stream.tree && stream.tree_asset == id)
         return stream.tree;
     if (stream.tree)
-        fclose(stream.tree);
+        SDL_CloseIO(stream.tree);
     stream.tree = NULL;
     stream.tree_asset = id;
-    char path[300];
-    snprintf(path, sizeof path, "data/%s", pc_assets[id].path);
-    FILE* f = fopen(path, "rb");
+    SDL_IOStream* f = open_tree(id);
     if (!f)
         return NULL;
-    if (fseek(f, 0, SEEK_END) || ftell(f) != (long)pc_assets[id].sectors * TREE_SECTOR) {
-        fprintf(stderr, "[disc] %s is not %d sectors of %d bytes; read from the image\n", path, pc_assets[id].sectors, TREE_SECTOR);
-        fclose(f);
+    if (SDL_GetIOSize(f) != (Sint64)pc_assets[id].sectors * TREE_SECTOR) {
+        fprintf(stderr, "[disc] data/%s is not %d sectors of %d bytes; read from the image\n", pc_assets[id].path, pc_assets[id].sectors, TREE_SECTOR);
+        SDL_CloseIO(f);
         return NULL;
     }
     return stream.tree = f;
@@ -355,9 +362,18 @@ void pc_asset_stream_close(void)
     if (stream.image)
         fclose(stream.image);
     if (stream.tree)
-        fclose(stream.tree);
-    stream.image = stream.tree = NULL;
+        SDL_CloseIO(stream.tree);
+    stream.image = NULL;
+    stream.tree = NULL;
     stream.tree_asset = -1;
+}
+
+/* Before the game's threads read files, or after they stopped. */
+void pc_asset_source_reset(void)
+{
+    pc_asset_stream_close();
+    pc_data_root_reset();
+    source_mode = -1;
 }
 
 static void stream_totals(void)
@@ -385,7 +401,7 @@ static int image_sector(int lba, unsigned char* out)
 }
 
 /* Sector `index` of stream asset `id` into `out` (2336 bytes: subheader, data, EDC/ECC); 0 when there is none (the end of the
- * asset). Streams come from the tree under ROOD_ASSETS=files|check, and from the image without it or without the tree. */
+ * asset). Streams come from where files do (source()), and from the image when the tree lacks them. */
 int pc_asset_stream_sector(int id, int index, unsigned char* out)
 {
     if (id < 0 || id >= pc_asset_count || index < 0 || index >= pc_assets[id].sectors)
@@ -396,13 +412,13 @@ int pc_asset_stream_sector(int id, int index, unsigned char* out)
     ++stream.served;
     if (lba != stream.next) {
         fprintf(stderr, "[disc] stream %s sector %d (%s)\n", pc_assets[id].path, lba,
-            source() == FROM_FILES ? "extracted files" : source() == CHECK ? "image, checked against the files" : "image");
+            pc_asset_source_name());
     }
     stream.next = lba + 1;
-    FILE* tree = source() != FROM_DISC && pc_assets[id].kind == 'X' ? stream_tree(id) : NULL;
+    SDL_IOStream* tree = source() != FROM_DISC && pc_assets[id].kind == 'X' ? stream_tree(id) : NULL;
     if (!tree)
         return image_sector(lba, out);
-    if (fseek(tree, (long)index * TREE_SECTOR, SEEK_SET) || fread(out, 1, TREE_SECTOR, tree) != TREE_SECTOR)
+    if (SDL_SeekIO(tree, (Sint64)index * TREE_SECTOR, SDL_IO_SEEK_SET) < 0 || SDL_ReadIO(tree, out, TREE_SECTOR) != TREE_SECTOR)
         pc_unimplemented("extracted stream short");
     ++stream.from_tree;
     if (source() == CHECK) {

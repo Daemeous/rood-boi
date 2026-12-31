@@ -207,6 +207,17 @@ def suites(args, mode="egl"):
         Suite("asset_catalog", [PY, str(TESTS / "asset_catalog_test.py")], 60, binary=None,
               note="the disc's file catalog the build generates: sorted, disjoint, every VS_*_LBA file in it",
               sources=[ROOT / "pc/src/asset_catalog.c"]),
+        Suite("asset_digests", [PY, str(TESTS / "asset_digests_test.py")], 60, binary=None, gpu=False,
+              note="every disc file's size and SHA-256 in the build, as import_files.tsv and the extracted tree have them",
+              sources=[ROOT / "pc/tools/asset_ids.py", ROOT / "pc/tools/asset_digests.py", ROOT / "pc/names/asset_digests.tsv"]),
+        Suite("setup_disc_smoke", [PY, str(TESTS / "setup_disc_smoke.py")], 600, gpu=False,
+              note="the disc image checked and unpacked by the game (--setup): each refusal in a sentence, the tree byte for byte "
+                   "extract_disc.py's, marked only when whole, resumed after a kill",
+              sources=[ROOT / "pc/src/setup_disc.c", ROOT / "pc/tools/extract_disc.py", ROOT / "pc/names/asset_digests.tsv"]),
+        Suite("asset_source_smoke", [PY, str(TESTS / "asset_source_smoke.py")], 300,
+              note="a whole unpacked tree is what the game plays from, with no image; not an unmarked one; ROOD_ASSETS and ROOD_DISC come "
+                   "first; a game folder that cannot be written: the user's folder",
+              sources=[ROOT / "pc/src/asset_catalog.c", ROOT / "pc/src/data_root.cpp", ROOT / "pc/src/setup_disc.c"]),
         Suite("asset_spans_smoke", [PY, str(TESTS / "asset_spans_smoke.py")], 120,
               note="every zone and room file's records of files become spans at the read (asset_catalog.c pc_asset_spans)",
               sources=[ROOT / "pc/src/asset_catalog.c"]),
@@ -829,7 +840,8 @@ def suites(args, mode="egl"):
             Suite("watch_files_smoke", [PY, str(TESTS / "watch_files_smoke.py"), "--card", str(args.save)], 300,
                   sources=[ROOT / "pc/src/files_due.h", ROOT / "pc/src/shader_reload.cpp", ROOT / "pc/src/lua/lua_plugins.cpp"],
                   note="the watch_files setting: not watched, an edited plugin, emissive layer and shader do not reload until F1 opens "
-                       "(or a Reload); watched, they do; settings.cfg always; the default 0 on Windows, 1 elsewhere"),
+                       "or the editor opens (or a Reload); watched, they do; settings.cfg always, lighting packs set there too; a missing "
+                       "or bad theme is looked for once; the default 0 on Windows, 1 elsewhere"),
             Suite("save_point_glow_smoke", [PY, str(TESTS / "save_point_glow_smoke.py"), "--card", str(args.save)], 300,
                   note="standing in a save point keeps its light (its glow is the column's side); Ashley still "
                        "shadows the floor behind him (High, Ultra)")]

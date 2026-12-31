@@ -2908,8 +2908,9 @@ The full map of what is still shaped like a PlayStation, with sizes, is
   (`render_thread`); the game's draw calls become native lists the renderer
   draws. Textures and palettes are still addressed in the PS1's 1024 x 512
   texture space.
-- The game reads the player's own disc (an image, or the tree
-  `pc/tools/extract_disc.py` makes) through the asset catalog
+- The game reads the player's own disc (an image, or its unpacked files:
+  `--setup check IMAGE` and `--setup unpack IMAGE FOLDER`, `--setup where` names
+  the folder; `pc/src/setup_disc.c`, `pc/src/data_root.h`) through the asset catalog
   (`pc/src/asset_catalog.c`); there is no emulated CD drive, and the movies are
   decoded on the host (no MDEC). Start-up checks each file read against a
   committed size and SHA-256 (`pc/src/import_data.c`).

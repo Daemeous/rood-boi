@@ -10,6 +10,10 @@ One game each in the save room, with a scratch plugin, a scratch emissive layer 
   further edit waits again;
 - setting (ROOD_WATCH_FILES empty): the platform's default is 0 on Windows and 1 elsewhere; with watch_files 0 an edited plugin does not reload, and
   settings.cfg edited to watch_files 1 brings it;
+- tools (ROOD_WATCH_FILES=0, no theme file): what must work with nothing watched. A theme file that is missing (here) or bad (off) is looked for once;
+  lighting_packs changed by a settings line reaches the room; an edited model alias and an added master wait, and a materials Reload brings both,
+  the alias to the game's side (a pick names the entry) and the renderer's (Ashley's polygons carry its material); the editor opened, F1 closed, brings
+  an edited plugin, and reads no material file again (the Reload took the masters' folder as it is); closed, a further edit waits;
 - on (ROOD_WATCH_FILES=1): the same edits reload with F1 never opened.
 
 SKIP (77) without the pinned test saves."""
@@ -75,9 +79,9 @@ class Files:
         self.layer.write_text(json.dumps({"format": 1, "entries": [
             {"id": ENTRY, "name": "watched" + " again" * n, "match": self.match, "mask": {}, "color": [1, 1, 1], "strength": n, "light": 0}]}))
 
-    def launch(self, card, watch):
+    def launch(self, card, watch, **more):
         env = {"ROOD_WATCH_FILES": watch, "ROOD_PLUGINS": str(self.out / "plugins"), "ROOD_PLUGIN_DATA": str(self.out / "plugin_data"),
-               "ROOD_LIGHTS": str(self.out / "lights"), "ROOD_EMISSIVE_USER": str(self.layer), "ROOD_SETTINGS": str(self.settings)}
+               "ROOD_LIGHTS": str(self.out / "lights"), "ROOD_EMISSIVE_USER": str(self.layer), "ROOD_SETTINGS": str(self.settings), **more}
         if self.vulkan:
             env["ROOD_SHADERS"] = str(self.shaders)
         return launch_at("save_room", card=card, fast=True, log=self.out / "game.log", extra_env=env)
@@ -120,7 +124,9 @@ def ready(game, files):
 def off(out, card):
     files = Files(out / "off", "shader_reload_poll_ms 100\n")
     one = 1 if files.vulkan else 0
-    game = files.launch(card, "0")
+    theme = files.out / "theme.json"
+    theme.write_text("not a theme")
+    game = files.launch(card, "0", ROOD_UI_THEME=str(theme))
     try:
         ready(game, files)
         check(files.seen(game) == (1, 1, 0), f"off: the files are read as the game starts ({files.seen(game)})")
@@ -128,6 +134,7 @@ def off(out, card):
         files.edit(2)
         looks(game)
         check(files.seen(game) == (1, 1, 0), f"off: edited files do not reload ({files.seen(game)}, the edit 2)")
+        check(game.polls()["theme"] == 1, f"off: a bad theme file is looked at once ({game.polls()['theme']})")
         check(game.polls()["plugins"] == before, f"off: the plugins' files are not looked at ({game.polls()['plugins'] - before} looks)")
         game.call("emissive", action="reload")
         game.run(4)
@@ -143,6 +150,84 @@ def off(out, card):
         files.edit(4)
         looks(game)
         check(files.seen(game) == (2, 3, one), f"off: with F1 closed again edits wait ({files.seen(game)}, the edit 4)")
+    finally:
+        game.close()
+
+
+def pick_ashley(game):
+    """RPC material pick on Ashley, up his body from the feet (y is down); {} when he is not found."""
+    p = game.state()["player"]
+    for up in (40, 80, 120, 160, 200, 260):
+        x, y = game.call("editor_select", action="project", point=[p["x"], p["y"] - up, p["z"]])["pixel"]
+        pick = game.call("material", action="pick", x=x, y=y)
+        if pick.get("kind") == "model":
+            return pick
+    return {}
+
+
+def tools(out, card):
+    files = Files(out / "tools", "lighting_packs one\n")
+    here = files.out
+    for pack in ("one", "two"):
+        shutil.copytree(ROOT / "lighting/default", here / "packs" / pack)
+    masters, aliases = here / "masters", here / "aliases.json"
+    shutil.copytree(ROOT / "pc/assets/materials/masters", masters)
+    legacy, entry, added = "0badcafe", "watched alias", "watched_master"  # (a model id no model has)
+    aliases.write_text("{}")
+    (here / "catalog.json").write_text(json.dumps({"format": 2, "presets": {}, "entries": [
+        {"id": entry, "object": {"models": [legacy]}, "roughness": 0.1, "specular": 1.0, "metal": 1.0}]}))
+    game = files.launch(card, "0", ROOD_UI_THEME=str(here / "no-theme.json"), ROOD_LIGHTING=str(here / "packs"), ROOD_MATERIAL_MASTERS=str(masters),
+                        ROOD_MODEL_ALIASES=str(aliases), ROOD_MATERIAL_CATALOG_USER=str(here / "catalog.json"))
+
+    def layers():
+        return [layer["label"] for layer in game.call("lighting", action="layers")["layers"]]
+
+    def materials():
+        """(the entry a pick on Ashley names: the game's side; whether polygons carry it: the renderer's; whether the added master is there)"""
+        names = [m["name"] for m in game.call("material_instance", action="masters")["masters"]]
+        return pick_ashley(game).get("object_entry"), game.call("material", action="list")["variants"]["count"] > 0, added in names
+
+    try:
+        ready(game, files)
+        looks(game)
+        check(game.polls()["theme"] == 1, f"tools: a missing theme file is looked for once ({game.polls()['theme']})")
+
+        before = layers()
+        game.call("settings", apply="lighting_packs one,two")
+        looks(game, 2)
+        check(any("one" in x for x in before) and not any("two" in x for x in before) and any("two" in x for x in layers()),
+              f"tools: lighting_packs changed in the settings reaches the room ({before}, then {layers()})")
+
+        models = (pick_ashley(game).get("object") or {}).get("models", [])
+        check(len(models) == 1 and len(models[0]) == 10, f"tools: a pick names Ashley's model ({models})")
+        check(materials() == ("", False, False), f"tools: no alias, so the entry is on nothing ({materials()})")
+        aliases.write_text(json.dumps({legacy: models[0]}))
+        master = json.loads((masters / "standard_surface.json").read_text())
+        (masters / f"{added}.json").write_text(json.dumps({**master, "name": added}))
+        looks(game)
+        check(materials() == ("", False, False), f"tools: the edited alias and the added master wait ({materials()})")
+        game.call("material", action="reload")
+        want = (entry, True, True)
+        game.until(lambda: materials() == want, guard=10)
+        check(materials() == want, f"tools: a materials Reload brings them, the alias on both threads ({materials()})")
+
+        reads = game.call("material_instance", action="status")["file_reads"]
+        files.edit_plugin(2)
+        looks(game)
+        check(files.plugin_seen(game) == 1, f"tools: an edited plugin waits ({files.plugin_seen(game)})")
+        p = game.state()["player"]
+        camera = game.call("editor_camera", x=p["x"], y=p["y"] - 400, z=p["z"], yaw=0, pitch=0)
+        game.until(lambda: files.plugin_seen(game) == 2, guard=10)
+        check(files.plugin_seen(game) == 2 and camera["active"] and not game.call("editor_ui")["visible"],
+              f"tools: opening the editor, F1 closed, finds it ({files.plugin_seen(game)})")
+        looks(game)
+        now = game.call("material_instance", action="status")["file_reads"]
+        check(now == reads, f"tools: ...and the materials' files, taken by the Reload, are not read again ({reads}, {now})")
+        check(not game.call("editor_camera", off=1)["active"], "tools: the editor closes")
+        looks(game, 2)
+        files.edit_plugin(3)
+        looks(game)
+        check(files.plugin_seen(game) == 2, f"tools: with it closed edits wait again ({files.plugin_seen(game)})")
     finally:
         game.close()
 
@@ -179,10 +264,14 @@ def on(out, card):
         game.close()
 
 
+PARTS = {"off": off, "tools": tools, "setting": setting, "on": on}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out", help="a directory for the runs")
+    parser.add_argument("--only", choices=PARTS, help="one of the games")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
         print("SKIP: no saves", args.card)
@@ -191,8 +280,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     card = out / "saves"
     save_copy(args.card, card)
-    for part in (off, setting, on):
-        part(out, card)
+    for name in [args.only] if args.only else PARTS:
+        PARTS[name](out, card)
     print("FAIL" if failures else "PASS", flush=True)
     return 1 if failures else 0
 

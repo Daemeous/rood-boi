@@ -5,6 +5,7 @@
 #include "event_scripts.h"
 #include "asset_catalog.h"
 #include "disc_text.h"
+#include "lua/sha256.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,7 +17,10 @@ static const struct { const char* path; unsigned size; const char* sha256; } imp
 #include "import_file_identities.inc"
 };
 
-extern int pc_sha256_matches(const void* data, size_t size, const char* expected);
+const char* pc_import_file_path(int i)
+{
+    return i >= 0 && i < (int)(sizeof import_files / sizeof *import_files) ? import_files[i].path : NULL;
+}
 
 static unsigned char* read_verified_file(size_t index, unsigned* size)
 {
