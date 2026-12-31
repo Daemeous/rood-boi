@@ -390,6 +390,12 @@ unsigned rood_lights::layers_reload()
 }
 unsigned rood_lights::layers_loads() { return load_count; }
 
+/* The packs were changed (settings.cfg, the settings RPC): the room's layers read again. Compares numbers, looks at no file. */
+extern "C" void pc_lights_packs_poll(void)
+{
+    if (zone >= 0 && lighting::config_serial() != loaded_serial)
+        rood_lights::layers_poll();
+}
 void rood_lights::layers_poll()
 {
     if (zone < 0)

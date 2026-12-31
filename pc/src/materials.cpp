@@ -337,6 +337,8 @@ uint32_t generation()
 void poll()
 {
     check_baked();
+    if (!pc_files_watched()) /* (watch_files) */
+        return;
     /* A slice of the files at a time (three stat calls each), at most every
      * 50 ms: a large catalog looks at thousands, and a sweep of them all on
      * every call cost a millisecond, several times a frame. */
@@ -1338,7 +1340,7 @@ std::string model_alias(const std::string& legacy)
     AliasFile& a = alias_file();
     std::map<std::string, std::string>& aliases_file = a.aliases;
     auto now = std::chrono::steady_clock::now();
-    if (a.stamp < 0 || now - a.checked > std::chrono::milliseconds(500)) {
+    if (a.stamp < 0 || (now - a.checked > std::chrono::milliseconds(500) && pc_files_watched())) { /* (watch_files) */
         a.checked = now;
         std::string path = alias_path();
         long long s = stamp(path);
@@ -1795,7 +1797,7 @@ std::vector<Entry> preview_entries()
 void reload()
 {
     forget();
-    masters_stamp = -2;
+    masters_changed(); /* (their folders looked at again too, watched or not) */
     alias_file().stamp = -1; /* (the model aliases too) */
     file_layer.stale = true;
     ++pending_serial; /* (the catalog is read again on the next look) */
@@ -1857,6 +1859,7 @@ void adopt_materials(void* arg)
         materials::renderer_live_maps = std::move(*pending->maps);
         materials::files().cache.clear(); /* (the adopting side: the renderer thread's when it runs) */
         ++materials::files().files_generation;
+        materials::alias_file().stamp = -1; /* (a Reload: this side's aliases too, watched or not) */
     }
 }
 }

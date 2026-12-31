@@ -1,6 +1,6 @@
 /* Shader hot reload's service (shader_reload.h).
  *
- * Polling: every shader_reload_poll_ms, each stage file in the source folder
+ * Polling (while files are watched: files_due.h): every shader_reload_poll_ms, each stage file in the source folder
  * and each file a stage's last compile read (its includes) is looked at
  * (modification time and size). A file is acted on once it differs from the
  * version last compiled AND has stayed the same for one poll, so an editor
@@ -573,12 +573,17 @@ extern "C" void pc_shader_reload_poll(int enabled, int poll_ms)
     }
     if (!enabled)
         return;
-    if (state == 0 && !start())
+    if (state == 0 && !start()) /* (watched or not: what is edited from here on is a change to find) */
         return;
     Uint64 now = SDL_GetTicks();
     int every = std::clamp(poll_ms, 100, 5000);
+    /* A generated include asked for a look: with files not watched, looks go on until what they found is compiled (a file is
+     * taken once it has stayed the same for one poll). */
+    static bool asked;
     if (poll_requested.exchange(false))
-        last_poll = 0;
+        last_poll = 0, asked = true;
+    if (enabled == PC_SHADER_RELOAD_ASKED && !asked && !reload_wanted && !job)
+        return;
     if (now - last_poll < (Uint64)every && !reload_wanted)
         return;
     last_poll = now;
@@ -590,9 +595,11 @@ extern "C" void pc_shader_reload_poll(int enabled, int poll_ms)
         if (!watched.count(f))
             watched[f] = Watched {};
     std::set<std::string> settled;
+    bool moving = false;
     for (auto& [path, w] : watched) {
         Sig s = sig_of(path);
         bool steady = s == w.polled;
+        moving |= !steady;
         w.polled = s;
         if (steady && s != w.used && s.time >= 0)
             settled.insert(path);
@@ -604,8 +611,10 @@ extern "C" void pc_shader_reload_poll(int enabled, int poll_ms)
         start_job(stage_files(dir), true);
         return;
     }
-    if (settled.empty())
+    if (settled.empty()) {
+        asked &= moving;
         return;
+    }
     std::vector<std::string> stages = affected(settled);
     for (const std::string& path : settled)
         watched[path].used = watched[path].polled; /* an include no stage reads: nothing to compile */

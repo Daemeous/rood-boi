@@ -11,11 +11,9 @@
  * the semi-transparent room packets are built; the hardware path skips those
  * the native draws cover.
  *
- * Other blocks drawn through vs_render_drawRoomGeometry (vs_field_drawRoomTriggerMarker's animated floor
- * quads) become layered lists: room rules, drawn over
- * the native surfaces so far instead of resetting depth. Their geometry is
- * rewritten between calls (position, brightness), so their meshes are keyed
- * by a hash of the whole block and kept for a few frames. */
+ * Other blocks (the floor trigger marker's quad, pc_room_native_marker) become layered lists: room rules, drawn
+ * over the native surfaces so far instead of resetting depth. Their meshes are keyed by a hash of the whole block
+ * and kept for a few frames. */
 #define _POSIX_C_SOURCE 200809L
 #include "view.h"
 #include "psx_types.h"
@@ -138,7 +136,7 @@ static unsigned hash_words(unsigned hash, const unsigned* words, unsigned count)
 }
 /* The room's signature: group geometry offsets and the first words of each
  * geometry block (rooms are not rewritten while shown). A layered block's
- * covers all of its geometry (vs_field_drawRoomTriggerMarker rewrites its quad each call). */
+ * covers all of its geometry. */
 static unsigned signature(const unsigned char* data, int whole)
 {
     unsigned count = *(const unsigned*)data, hash = count * 2654435761u;
@@ -486,8 +484,7 @@ int pc_room_native_begin(const void* data, unsigned mode, const unsigned* first)
     pc_uv_effects_frame(data);
     if (!pc_hw_active)
         return 0;
-    /* The current room (vs_field_drawRoomGeometry); other blocks drawn with this
-     * function (vs_field_drawRoomTriggerMarker) are layered over it. */
+    /* The current room (vs_field_drawRoomGeometry); other blocks (pc_room_native_marker) are layered over it. */
     int room = pc_scene_room_data && data == pc_scene_room_data();
     unsigned count = *(const unsigned*)data;
     if (!count || count > 4096)
@@ -715,6 +712,36 @@ void pc_room_native_group(const void* group_record, unsigned gp)
     instance_mesh = m;
     if (list_rules.hole == 1)
         hole_region_add(&instance);
+}
+/* The floor trigger marker (draw_room_groups.zig pc_room_trigger_marker): the record's quad as a mesh at the origin in a
+ * neutral shade, so that one mesh serves every marker of every frame (the place and the shade are no words of a block
+ * to decode again), drawn at (x, y, z) in the marker's shade `fill` as a block layered over the room. Begins the
+ * marker's list and adds its one instance (the caller links its semi-transparent quad and ends the list); returns 2,
+ * or 0 when nothing draws it (the hardware path off). */
+int pc_room_native_marker(const void* record, unsigned mode, const unsigned* first, int x, int y, int z, unsigned fill)
+{
+    enum { RECORD_BYTES = 0x7c, GROUP = 4, POLYGON = 0x4c, SHADES = 0x58, LAST_SHADE = 0x70 };
+    static unsigned char block[RECORD_BYTES] __attribute__((aligned(4)));
+    memcpy(block, record, sizeof block);
+    memset(block + POLYGON, 0, 6); /* the quad's first vertex, the others' deltas from it: at the origin */
+    for (int row = 0; row < 3; row++)
+        memset(block + SHADES + row * 4, 0x80, 3);
+    memset(block + LAST_SHADE, 0x80, 3);
+    if (pc_room_native_begin(block, mode, first) != 2)
+        return 0;
+    const unsigned char* group = block + GROUP;
+    unsigned flags = *(const unsigned*)group;
+    render_instance instance;
+    group_mesh* m = room_instance(group, (flags & 0xffff6000) | (flags & 0x800 ? 0 : 3), &instance);
+    if (!m)
+        return 2; /* (an empty list: pc_room_native_end links it all the same) */
+    instance.translation[0] += (float)x, instance.translation[1] += (float)y, instance.translation[2] += (float)z;
+    instance.override = RENDER_OVERRIDE_COLOR;
+    instance.color[0] = instance.color[1] = instance.color[2] = (uint8_t)fill;
+    render_list_add(list, &instance);
+    ++instance_index;
+    instance_mesh = m;
+    return 2;
 }
 /* A cut wall of the current room drawn see-through (gameplay_walls_see_through, draw_room_groups.zig): into this
  * call's see-through list (render_rules.see_through: layered over everything else of the frame, its marker the

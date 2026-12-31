@@ -126,7 +126,9 @@ Hot reload: every `plugin_watch_vsyncs` ticks (and every 0.5 s of frames,
 so also while paused) the code files' times and sizes are compared; a
 changed plugin and what depends on it lose everything they registered
 (handlers, timers, registry entries, settings) and run again in a fresh
-state. Editing a file in `tests/` does not reload (the next run reads it).
+state. This is off while files are not watched (setting `watch_files`, off by
+default on Windows) unless the developer overlay (F1) or the editor is open.
+Editing a file in `tests/` does not reload (the next run reads it).
 
 ## The sandbox
 

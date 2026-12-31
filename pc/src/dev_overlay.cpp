@@ -378,6 +378,16 @@ extern "C" void pc_overlay_restore(int was_visible, int editor)
         pc_editor_toggle();
 }
 extern "C" int pc_overlay_visible(void) { return active && visible; }
+extern "C" int pc_watch_files_setting; /* project_settings.cpp: watch_files */
+extern "C" int pc_watch_files(void)
+{
+    /* (ROOD_WATCH_FILES stands in for the setting; with 0 the tools still watch while they are open) */
+    static const int asked = [] {
+        const char* v = getenv("ROOD_WATCH_FILES");
+        return v && *v ? atoi(v) != 0 : -1;
+    }();
+    return (asked >= 0 ? asked : pc_watch_files_setting) || (active && visible) || pc_editor_active() || pc_studio_app_active();
+}
 /* Dear ImGui is up and draws each frame (the modern menus draw through it:
  * pc/src/ui/menu_bridge.c keeps the original menus when it is not). */
 extern "C" int pc_overlay_active(void) { return active; }
@@ -1262,6 +1272,15 @@ static void graphics_panel()
                                   "Settings key pause_unfocused. Test windows (ROOD_WINDOW_NOFOCUS) never pause.");
         }
         {
+            bool watch = pc_watch_files_setting != 0;
+            if (ImGui::Checkbox("Reload edited files", &watch))
+                pc_watch_files_setting = watch;
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Files edited outside the game (lighting, materials, emissive, plugins, the UI theme) reload live.\n"
+                                  "Off: only while this overlay or the editor is open (each look is slow on Windows).\n"
+                                  "Settings key watch_files; ROOD_WATCH_FILES=1/0 stands in for it.");
+        }
+        {
             extern int pc_title_menu_panel, pc_title_menu_feather; /* project_settings.cpp */
             bool soft = pc_title_menu_panel != 0;
             if (ImGui::Checkbox("Title menu: dim panel", &soft))
@@ -1592,6 +1611,7 @@ void pc_settings_save(void);
 void pc_settings_poll(void);
 const char* pc_settings_status(void);
 void pc_lights_poll(void);
+void pc_lights_packs_poll(void);
 void pc_particles_assets_poll(void); /* particles.cpp */
 void pc_fog_presets_poll(void); /* atmosphere.cpp */
 void pc_lighting_file_menu(void);
@@ -3337,9 +3357,12 @@ extern "C" void pc_overlay_frame(int width, int height)
     if (t - last_poll > 0.5) {
         last_poll = t;
         pc_settings_poll();
-        pc_lights_poll();
-        pc_particles_assets_poll(); /* emitter assets (pc/assets/emitters) */
-        pc_fog_presets_poll(); /* fog presets (pc/assets/environment/fog_presets.json, yours) */
+        if (pc_watch_files()) { /* (watch_files: the room's lighting files, prefabs, fixtures, emitters, fog presets) */
+            pc_lights_poll();
+            pc_particles_assets_poll(); /* emitter assets (pc/assets/emitters) */
+            pc_fog_presets_poll(); /* fog presets (pc/assets/environment/fog_presets.json, yours) */
+        } else
+            pc_lights_packs_poll(); /* (the lighting packs are a setting: no look at the files) */
         pc_file_polls++;
     }
 #ifdef ROOD_VULKAN

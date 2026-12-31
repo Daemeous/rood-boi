@@ -330,7 +330,7 @@ int pc_uv_effects_frame(const void* data)
     unsigned geometry_length;
     const unsigned char* geometry = pc_room_geometry(&geometry_length);
     if (geometry != data)
-        return effect_count; /* another block (vs_field_drawRoomTriggerMarker's) */
+        return effect_count; /* another block (the floor trigger marker's) */
     unsigned length;
     const unsigned char* section = effect_section(&length);
     unsigned signature = section_signature(section, length) ^ (unsigned)(uintptr_t)section;

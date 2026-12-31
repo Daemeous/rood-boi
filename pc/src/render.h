@@ -137,7 +137,7 @@ typedef struct {
     int objects;
     int zsf3; /* GTE ZSF3 (AVSZ3 scale, 4.12) */
     /* Room rules drawn over the native surfaces so far (another room block,
-     * vs_field_drawRoomTriggerMarker's): no depth reset; depth-tested against the room and the
+     * the floor trigger marker's): no depth reset; depth-tested against the room and the
      * objects before it and added to them, as object lists are. */
     int layered;
     /* A layered list of cut walls drawn see-through (gameplay_walls_see_through, Native_Rendering.md "See-through
@@ -194,7 +194,7 @@ typedef struct {
     int row0, cols;
 } render_wave;
 enum {
-    RENDER_OVERRIDE_COLOR = 1, /* every vertex takes `color` (flat-shaded models) */
+    RENDER_OVERRIDE_COLOR = 1, /* every vertex takes `color` (flat-shaded models, the floor trigger marker) */
     /* texture page `tpage` | the polygon's tpage bits, CLUT `clut` + the
      * polygon's clut (16-bit: a material group's alternate CLUT offset) */
     RENDER_OVERRIDE_TEXTURE = 2,
@@ -469,7 +469,7 @@ typedef struct {
     int interpolated_instances; /* instances drawn with a blended palette (replays) */
     /* Translucent polygons (render_list_translucent): */
     int translucent_markers, translucent_polygons; /* drawn natively (room and objects) */
-    /* Other room blocks (render_rules.layered: vs_field_drawRoomTriggerMarker's): */
+    /* Other room blocks (render_rules.layered: the floor trigger marker's): */
     int layered_lists, layered_instances;
     /* 3D triangles of packets that are neither room nor object packets
      * (effects, drop shadows, particles: what is still reconstructed). */

@@ -826,6 +826,10 @@ def suites(args, mode="egl"):
                   note="Vulkan shader hot reload: an edit shows within 3 s, an include reloads the stages that "
                        "read it, a broken stage keeps the last good one and names its line, restored is byte "
                        "exact, a save in two writes applies once, 5 reloads leak nothing, no sources: off"),
+            Suite("watch_files_smoke", [PY, str(TESTS / "watch_files_smoke.py"), "--card", str(args.save)], 300,
+                  sources=[ROOT / "pc/src/files_due.h", ROOT / "pc/src/shader_reload.cpp", ROOT / "pc/src/lua/lua_plugins.cpp"],
+                  note="the watch_files setting: not watched, an edited plugin, emissive layer and shader do not reload until F1 opens "
+                       "(or a Reload); watched, they do; settings.cfg always; the default 0 on Windows, 1 elsewhere"),
             Suite("save_point_glow_smoke", [PY, str(TESTS / "save_point_glow_smoke.py"), "--card", str(args.save)], 300,
                   note="standing in a save point keeps its light (its glow is the column's side); Ashley still "
                        "shadows the floor behind him (High, Ultra)")]
@@ -2070,7 +2074,7 @@ CHECKPOINT_SUITES = {
     "repl_smoke", "lua_imgui_smoke", "photo_foundation_smoke", "photo_engine_reload_smoke", "photo_mode_smoke", "photo_pose_smoke", "photo_firstmove_smoke", "photo_savepoint_smoke", "photo_pace_smoke", "photo_full_room_smoke", "photo_equipment_smoke", "studio_smoke", "studio_window_smoke", "studio_locate_smoke",
     "cutscene_player_smoke", "cutscene_viewer_smoke", "cutscene_sequencer_smoke", "cutscene_freecam_smoke",
     "text_fade_smoke", "menu_fade_smoke", "ui_text_msdf_smoke", "ui_text_darken_smoke",
-    "renderer_readback_smoke",
+    "renderer_readback_smoke", "watch_files_smoke",
 }
 
 

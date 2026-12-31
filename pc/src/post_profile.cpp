@@ -10,6 +10,7 @@
 // place, and every layer, file format and the editor know it.
 #include "post.h"
 #include "game_clock.h" /* game time: pc_clock_seconds */
+#include "files_due.h" /* pc_files_watched (watch_files) */
 #include "present_header.h"
 #include "render_thread.h"
 #include <mutex>
@@ -679,7 +680,10 @@ const Layer* preset_layer(const std::string& name)
 {
     if (name.empty())
         return nullptr;
-    presets_refresh();
+    /* Asked each time the look is resolved (every frame): the folders are read once, and looked at again while files are watched
+     * (watch_files). The panel, the RPC and the lists plugins ask for look whatever it says. */
+    if (presets_stamp == -1 || pc_files_watched())
+        presets_refresh();
     auto it = presets.find(name);
     return it == presets.end() ? nullptr : &it->second.layer;
 }

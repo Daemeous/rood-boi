@@ -133,7 +133,9 @@ byte (suite `shader_compiler`).
   polling. With no edits the frames are the ones without the service.
 - **Settings** (settings.cfg, Graphics > Shader hot reload, RPC `settings`):
   `shader_reload` 0/1 (default 1), `shader_reload_poll_ms` (default 500,
-  100..5000).
+  100..5000). With files not watched (`watch_files 0`, the Windows default)
+  the folder is polled only while the developer overlay (F1) or the editor
+  is open; an edit made before is found then.
 - **RPC `shaders`**: `{action: "status"}` (default) gives `on`, `dir`,
   `generation` (applied jobs), `pending`, `scanned`, `last_ms` (the last
   job's compile and apply), `errors` [{stage, file, line, message}],

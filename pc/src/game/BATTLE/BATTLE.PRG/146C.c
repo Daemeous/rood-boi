@@ -220,8 +220,9 @@ typedef struct {
     char lastVertexShade[4];
 } D_800E8594_t;
 
-/* The packed room-geometry record vs_field_drawRoomTriggerMarker hands vs_render_drawRoomGeometry (the floor marker's animated quad), 0x7c bytes at
- * 0x800e8548: a nine-word header, the view matrix the marker copies in each frame, the vertex and colour block it fills, and the RECT the texture
+/* The floor trigger marker's record, a packed room-geometry block of one group (its animated quad), 0x7c bytes at
+ * 0x800e8548: a nine-word header, the view matrix the marker copies in each frame, the quad's vertex and colour block (the game wrote
+ * the marker's place and shade there; draw_room_groups.zig pc_room_trigger_marker takes them as arguments), and the RECT the texture
  * animation moves from. The decomp's labels cut it in four (vs_battle_mapCompletionFlags runs to 0x800e856c and covers the header, D_800E856C,
  * D_800E8594, D_800E85A0 inside the vertex block, D_800E85BC): it is the tail of vs_battle_mapCompletionFlags, one object. */
 typedef struct {

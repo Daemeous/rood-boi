@@ -164,7 +164,8 @@ test game for 5 s or more while the CPU is hot.
   until that watcher has looked at its files since the edit (RPC `status`
   `polls`: the twice-a-second look at settings.cfg, the room's lighting
   files, emitter assets and fog presets; the plugins' hot reload; the UI
-  theme), then the suite checks the exact value. Where an RPC reloads at once
+  theme), then the suite checks the exact value. The launcher sets
+  `ROOD_WATCH_FILES=1`, so the watchers look whatever the platform's default. Where an RPC reloads at once
   (`lights reload`, `particles reload_assets`), use that.
 - State the game reaches: `game.until(condition)` (or the suite's own
   condition loop), e.g. RPC `ui_menu` `at_rest` for a finished glide, the

@@ -17,7 +17,9 @@ extern "C" {
 /* Settings: shader_reload (0/1, default 1), shader_reload_poll_ms (default
  * 500, 100..5000). */
 extern int pc_shader_reload, pc_shader_reload_poll_ms;
-/* Once per presented frame, between frames: polls, and applies a finished compile. */
+/* Once per presented frame, between frames: polls, and applies a finished compile. `enabled`: 0 off, PC_SHADER_RELOAD_ASKED
+ * looks at the files only for a request (files are not watched: watch_files), PC_SHADER_RELOAD_WATCH every poll_ms. */
+enum { PC_SHADER_RELOAD_ASKED = 1, PC_SHADER_RELOAD_WATCH = 2 };
 void pc_shader_reload_poll(int enabled, int poll_ms);
 /* The node material graphs' generated include (material_graph.cpp): once per
  * frame before the poll above, regenerates it when the graphs or the

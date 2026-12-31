@@ -76,6 +76,7 @@ class Session:
         self.player = None
         self.zone = self.room = None
         self.lights_dir = self.settings = None
+        self.held = False  # a mouse button is down (mouse)
 
     def check(self, ok, message):
         print(("ok:   " if ok else "FAIL: ") + message, flush=True)
@@ -95,9 +96,16 @@ class Session:
         return self.game.call("editor_input")
 
     def mouse(self, xy, button=1, down=True):
-        """Real SDL mouse events (RPC system mouse): the pointer to window pixel xy, then the button down or up."""
+        """Real SDL mouse events (RPC system mouse): the pointer to window pixel xy, then the button down or up.
+        A press first rests the pointer there for a frame, as a real mouse is over a spot before it presses: the
+        editor's hover (the gizmo's, Dear ImGui's mouse capture) is the frame before's, so a pointer moved and
+        pressed in one frame is judged by where it was (the last selection's gizmo under it drops the click)."""
+        if down and not self.held:
+            self.game.call("system", mouse=[float(xy[0]), float(xy[1])], button=0, wheel=0)
+            self.game.run(1)
         self.game.call("system", mouse=[float(xy[0]), float(xy[1])], button=button, down=down)
         self.game.run(3)
+        self.held = down
 
     def click(self, xy, button=1):
         self.mouse(xy, button, True)

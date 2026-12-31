@@ -20,6 +20,8 @@
 #include "lighting_quality.h"
 #include "post.h"
 #include "movie.h"
+#include "files_due.h" /* pc_files_watched (watch_files) */
+#include "shader_reload.h"
 #include "light_list.h"
 #include "ui/menu_light.h"
 
@@ -306,7 +308,8 @@ int pc_present_header_fill(void)
     memcpy(h->gl_inset, pc_gl_inset, sizeof h->gl_inset);
     h->display_masked = &pc_display_masked && pc_display_masked;
     const unsigned char* picture = h->picture != PC_VIEW_GAME ? pc_movie_picture() : NULL;
-    h->shader_reload = &pc_shader_reload && pc_shader_reload;
+    h->shader_reload = !&pc_shader_reload || !pc_shader_reload ? 0
+        : pc_files_watched() ? PC_SHADER_RELOAD_WATCH : PC_SHADER_RELOAD_ASKED;
     h->shader_reload_poll_ms = &pc_shader_reload_poll_ms ? pc_shader_reload_poll_ms : 0;
     h->movie_picture_ok = picture != NULL;
     if (picture)

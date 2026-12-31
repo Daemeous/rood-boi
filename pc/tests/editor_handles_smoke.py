@@ -96,6 +96,10 @@ def drag(s, start, end, hold=None, steps=2, release=True):
 def check_drag(s, ident, name, field, label, target_value, expect, tolerance=0.02, hold=None, also=()):
     """Drag handle `name` to where it shows `target_value`: only `field` (and `also`) change, `field` to
     `expect`; one undo step "Edit <label>"; undo puts it back. Returns the fields after the drag."""
+    # The editor reports its handles where the last frame drew them: after a value changed (a set, the last drag's undo)
+    # a frame draws them where they are now (the barn doors' angle handle moves out with their length, the inner cone's
+    # with the cone).
+    s.game.run(2)
     h = handle(s, name)
     if not s.check(h is not None, f"{ident}: a {name} handle ({[x['name'] for x in handles(s)['handles']]})"):
         return None
@@ -123,6 +127,7 @@ def check_drag(s, ident, name, field, label, target_value, expect, tolerance=0.0
 
 def check_escape(s, ident, name, field, target_value):
     """Escape during a drag: the value back, no undo step, the editor still open."""
+    s.game.run(2)  # (the handles are where the last frame drew them: see check_drag)
     h = handle(s, name)
     target = handles(s, action="where", handle=name, value=target_value)["screen"]
     before, done = fields(s, ident), s.history()["done"]

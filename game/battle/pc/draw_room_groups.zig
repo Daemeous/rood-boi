@@ -149,3 +149,42 @@ pub fn drawRoomGroups(data: [*]u8, mode: c_uint) callconv(.c) void {
     native.* = 0;
     scratch.nextPrim = packet;
 }
+
+const NativeMarker = *const fn (?*const anyopaque, c_uint, [*c]const c_uint, c_int, c_int, c_int, c_uint) callconv(.c) c_int;
+
+/// The floor trigger marker (vs_field_drawRoomTriggerMarker): the record's quad (a block of one group, the game's
+/// layout: vs_field_triggerMarkerBlock_t) drawn with its first vertex at (x, y, z) in the shade `fill`, layered over
+/// the room. The record is not written: room_native.c draws one mesh of the quad at the marker's place, and the game's
+/// decisions for the quad's semi-transparent polygon (back face, visibility, ordering-table bucket) are made on a copy
+/// of its words placed there. Only the hardware path draws it, as the room's semi-transparent polygons.
+export fn pc_room_trigger_marker(record: [*]u8, mode: c_uint, x: c_int, y: c_int, z: c_int, fill: c_uint) callconv(.c) void {
+    const marker = psx.weak(NativeMarker, "pc_room_native_marker") orelse return;
+    const group: [*]u8 = record + 4;
+    // The quad's words from the record, its first vertex where the marker stands (the record's end bounds the copy).
+    const record_bytes = 0x7c;
+    var words: [(record_bytes - 0x44) / 4]c_uint = undefined;
+    const offset: usize = @as(*align(1) const c_uint, @ptrCast(group + 0x1c)).*;
+    if (offset < record_bytes - words.len * 4 or offset + 12 > record_bytes) {
+        c.pc_unimplemented("trigger marker geometry");
+        return;
+    }
+    const count = (record_bytes - offset) / 4;
+    @memcpy(@as([*]u8, @ptrCast(&words))[0 .. count * 4], record[offset .. offset + count * 4]);
+    words[2] = @as(c_uint, @as(u16, @truncate(@as(c_uint, @bitCast(x))))) | (@as(c_uint, @as(u16, @truncate(@as(c_uint, @bitCast(y))))) << 16);
+    words[3] = (words[3] & 0xffff0000) | @as(u16, @truncate(@as(c_uint, @bitCast(z))));
+    const scratch = common.scratch.get();
+    var packet: [*]c_uint = @ptrCast(@alignCast(scratch.nextPrim.?));
+    const limit: [*]c_uint = packet + 0x10000 / @sizeOf(c_uint);
+    const ot: [*]c_uint = @ptrCast(@alignCast(scratch.depthOt.?));
+    const native = v.g.native();
+    native.* = marker(record, mode, packet, x, y, z, fill);
+    if (native.* == 0) return;
+    const flags: c_uint = @as(*align(1) const c_uint, @ptrCast(group)).*;
+    const gp: c_uint = (flags & 0xffff6000) | (if (flags & 0x800 != 0) @as(c_uint, 0) else 3);
+    const matrix: [*c]c.MATRIX = @ptrCast(@alignCast(group + 0x20));
+    const view = gte.viewOf(matrix, gte.screenCurrent());
+    packet = @ptrCast(@alignCast(c.pc_room_group_packets(&words, packet, ot, gp, mode, limit, @ptrCast(&view))));
+    packet = @ptrCast(@alignCast(psx.weak(NativeEnd, "pc_room_native_end").?(packet, ot)));
+    native.* = 0;
+    scratch.nextPrim = packet;
+}

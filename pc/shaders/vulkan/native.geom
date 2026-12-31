@@ -268,6 +268,8 @@ void main() {
     if ((flags & 8u) != 0u) { sprite_main(); return; }
     if ((flags & 32u) != 0u) { ribbon_main(); return; }
     if (u.objects != 0) { objects_main(flags, quad, twosided); return; }
+    // An instance in one colour (render.h RENDER_OVERRIDE_COLOR: the floor trigger marker's shade).
+    if (u.override_color.w != 0) for (int i = 0; i < 4; i++) col[i] = vec3(u.override_color.rgb);
     // Sort depth: the largest vertex SZ (the GTE saturates to 0..65535).
     float zmax = max(max(p[0].z, p[1].z), p[2].z);
     if (quad) zmax = max(zmax, p[3].z);
