@@ -25,6 +25,7 @@
  * fight_trace.c's) and Ashley setups for a test (pc_ashley_setup), both after
  * JEschete's VS-NativePort Combat Lab (CC0-1.0). */
 #include "common.h"
+#include "snapshot.h" /* PC_SNAPSHOT_POINTERS */
 #include <stdio.h>
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/146C.h"
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h"
@@ -247,6 +248,7 @@ void pc_encounter_vsync(void)
  * position. A slot's name (the game's text, hex) comes with its first line,
  * an action's (vs_main_actions) with the first line it is under way. */
 static vs_battle_actor* trace_seen[16];
+PC_SNAPSHOT_POINTERS(trace_seen, 16);
 static int trace_action = -1;
 
 void pc_fight_snapshot_reset(void)

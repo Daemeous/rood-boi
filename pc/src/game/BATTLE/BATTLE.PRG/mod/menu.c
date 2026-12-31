@@ -2,6 +2,7 @@
  * (see callo.h). The resident mod calls the entry points listed in its header (vs_menu_entries,
  * in callo.h's order). Links against the resident mod's symbols. */
 #include "common.h"
+#include "pc/src/snapshot.h" /* PC_SNAPSHOT_POINTERS */
 #include "../146C.h"
 #include "../2842C.h"
 #include "../30DB0.h"
@@ -23,6 +24,7 @@ static char _ashleyWeaponEquipped[VS_INVENTORY_WEAPONS];
 static char _ashleyShieldEquipped[VS_INVENTORY_WEAPONS];
 static u_char _ashleyArmorLimb[VS_INVENTORY_ARMOR];
 static vs_battle_actor2* _ashleyStats = NULL; /* initialised: see _calloSlot in callo.c */
+PC_SNAPSHOT_POINTERS(_ashleyStats, 1);
 static u_char _ashleyWeaponCategory;
 
 
