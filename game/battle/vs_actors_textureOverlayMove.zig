@@ -57,7 +57,7 @@ pub fn vs_actors_textureOverlayMove(index: c_int, arg: [*c]u8) callconv(.c) void
         rect.h = psx.conv(i16, height);
         rect.x = psx.conv(i16, ((page & 15) << 6) +% srcX);
 
-        // ROOD_PC: into its kept texels when it is parked (model_images.zig move)
-        if (model_images.move(.model, @intCast(slot), @ptrCast(packet), @ptrCast(&rect), dstX +% place.x, place.y +% py)) packetEnd(packet);
+        // ROOD_PC: into its kept texels when it is parked or unplaced (model_images.zig moveFor)
+        if (model_images.moveFor(actorStruct.instance.slot, @intCast(slot), @ptrCast(packet), @ptrCast(&rect), dstX +% place.x, place.y +% py)) packetEnd(packet);
     }
 }

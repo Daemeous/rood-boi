@@ -2720,6 +2720,10 @@ static int tex_check = -1;
 static uint32_t tex_layer_version[TEX_LAYERS];
 static int tex_layer_filled[TEX_LAYERS];
 static int16_t tex_layer_phys[TEX_LAYERS]; /* logical -> physical + 1: the current binding */
+/* The host images' layers (the actors' twins, S2): by image id - 1, as the logical pages' (tex_ensure_image). */
+_Static_assert(PC_TEX_IMAGES == VK_TEX_IMAGE_IDS, "the store's host images are the tables' (tex_layout.glsl)");
+static uint32_t tex_image_version[VK_TEX_IMAGE_IDS];
+static int16_t tex_image_phys[VK_TEX_IMAGE_IDS]; /* physical + 1: the current binding, 0 none */
 static int16_t tex_slot_of[2 * 32768];     /* clut | wide << 15 -> slot + 1: the current binding */
 static uint32_t tex_slot_version[TEX_SLOTS];
 static unsigned tex_slot_key[TEX_SLOTS]; /* the palette key (clut, wide) a slot was filled with: a version alone is shared by the CLUTs of one cell */
@@ -2727,6 +2731,9 @@ static uint8_t tex_phys_bound[TEX_POOL], tex_phys_used[TEX_POOL], tex_slot_bound
 static uint32_t tex_phys_stamp[TEX_POOL], tex_slot_stamp[TEX_SLOTS];
 static int tex_slot_count = TEX_SLOTS; /* the slots used (ROOD_TEX_SLOTS) */
 static uint32_t tex_stamp_now, tex_keep; /* the recording being recorded; B's: what a replay may still draw with */
+/* The recording a rewind restored its frames in (tex_rewound): those frames keep their recordings' numbers, from before the restore, but draw
+ * only with what was resolved for them then, stamped with this one; what the abandoned timeline drew with after the mark is no frame's. */
+static uint32_t tex_keep_floor;
 static int tex_phys_cursor, tex_slot_cursor;
 static unsigned long long tex_own_tri; /* of the unresolved ones, those that take an own copy or a capture of the frame (the others are pure-upload draws the resources could not serve) */
 static unsigned long long tex_how[3]; /* textured vertices (3 a triangle) by what they sample: the resources, a capture of the frame, unresolved (tex_unresolved) */
@@ -2826,6 +2833,9 @@ static int tex_unbind_layer(int phys, int now)
         if (tex_layer_phys[l] == phys + 1) {
             tex_layer_phys[l] = 0, tex_layer_filled[l] = 0;
         }
+    for (int i = 0; i < VK_TEX_IMAGE_IDS && now; i++)
+        if (tex_image_phys[i] == phys + 1)
+            tex_image_phys[i] = 0;
     return 1;
 }
 /* (the pass a layer or slot was last resolved in: tex_pass_serial) */
@@ -2964,7 +2974,8 @@ static int tex_palette_ready(unsigned tpage, unsigned clut, unsigned window)
 /* The list being walked's resolved table (native_frag.glsl tex_table): a logical page's physical layer, then the palette count and (key << 16 | slot)
  * by key. Built by tex_list_pure, handed to the draw with the list (render_target tex_table). */
 enum { TEX_LIST_PALETTES = 1024 };
-static uint32_t tex_list_table[TEX_LAYERS + 1 + TEX_LIST_PALETTES];
+static uint32_t tex_list_table[TEX_LAYERS + 1 + TEX_LIST_PALETTES + 1 + VK_TEX_IMAGE_IDS]; /* (then the image count and (id << 16 | layer) pairs) */
+static int tex_list_words = TEX_LAYERS + 1;
 static int tex_list_add(int layer, int slot)
 {
     tex_list_table[layer] = tex_hand[0];
@@ -3030,7 +3041,50 @@ static void tex_list_audit(uint32_t list)
 /* The draw of the list tex_list_pure walked last reads its table (what was resolved before a walk stopped, where it stopped: counted). */
 static void tex_list_hand(render_target* target)
 {
-    target->tex_table = tex_list_table, target->tex_table_words = TEX_LAYERS + 1 + (int)tex_list_table[TEX_LAYERS];
+    target->tex_table = tex_list_table, target->tex_table_words = tex_list_words;
+}
+/* Host image `id`'s layer (an actor's twin), brought up to date: its physical layer, -1 when no layer is free or there is no such image. */
+static int tex_ensure_image(unsigned id)
+{
+    if (id < 1 || id > VK_TEX_IMAGE_IDS)
+        return -1;
+    pc_tex_handle h = pc_tex_image_handle(&texture_versions, id);
+    if (!h.id)
+        return -1;
+    int phys = tex_image_phys[id - 1] - 1;
+    if (phys < 0 || tex_image_version[id - 1] != h.version) {
+        if (tex_quiet && phys >= 0 && tex_phys_pass[phys] == tex_pass_serial)
+            return -1; /* (as a page's: the batch reads the entry) */
+        flush();
+        int fresh = tex_alloc(tex_phys_bound, tex_phys_used, tex_phys_stamp, tex_phys_pass, TEX_POOL, &tex_phys_cursor, tex_unbind_layer);
+        if (fresh < 0)
+            return -1;
+        pc_vk_hw_tex_page(fresh, pc_tex_image_layer(renderer_view(), id));
+        if (phys >= 0)
+            tex_phys_bound[phys] = 0;
+        tex_phys_bound[fresh] = tex_phys_used[fresh] = 1;
+        tex_phys_stamp[fresh] = tex_stamp_now;
+        tex_image_phys[id - 1] = (int16_t)(fresh + 1), tex_image_version[id - 1] = h.version;
+        ++tex_stat_fills, ++tex_stat_page_fills;
+        phys = fresh;
+    }
+    tex_phys_pass[phys] = tex_pass_serial;
+    return phys;
+}
+static int tex_list_image_visit(void* context, unsigned id)
+{
+    uint32_t* images = context;
+    int phys = tex_ensure_image(id);
+    if (phys < 0)
+        return 1;
+    uint32_t entry = id << 16 | (uint32_t)phys;
+    for (uint32_t i = 1; i <= images[0]; i++)
+        if (images[i] >> 16 == id)
+            return 0;
+    if (images[0] >= VK_TEX_IMAGE_IDS)
+        return 1;
+    images[++images[0]] = entry;
+    return 0;
 }
 static int tex_list_pure(uint32_t list)
 {
@@ -3041,8 +3095,14 @@ static int tex_list_pure(uint32_t list)
     memset(tex_list_table, 0, sizeof(uint32_t) * (TEX_LAYERS + 1));
     tex_pass_begin(); /* (a later pair's fill takes no layer or slot an earlier pair of the list was given) */
     int stopped = render_list_pages(list, tex_list_visit, NULL);
+    uint32_t* images = tex_list_table + TEX_LAYERS + 1 + tex_list_table[TEX_LAYERS]; /* (after the palettes: the twins its instances read) */
+    images[0] = 0;
+    if (!stopped)
+        stopped = render_list_images(list, tex_list_image_visit, images) != 0;
     tex_pass_end();
     qsort(tex_list_table + TEX_LAYERS + 1, tex_list_table[TEX_LAYERS], sizeof(uint32_t), tex_list_key_order);
+    qsort(images + 1, images[0], sizeof(uint32_t), tex_list_key_order);
+    tex_list_words = TEX_LAYERS + 1 + (int)tex_list_table[TEX_LAYERS] + 1 + (int)images[0];
     if (!stopped)
         ++tex_stat_lists;
     else
@@ -3338,8 +3398,13 @@ static int tex_resolve(hw_vertex* t)
         t[k].res[0] = tex_hand[0], t[k].res[1] = slot >= 0 ? (uint16_t)slot : 0;
     return 1;
 }
-/* Recording N starts: its batches stamp what they draw with N; B's stamp is what must stay. */
-static void tex_frame(uint32_t recording_seq, uint32_t newest_seq) { tex_stamp_now = recording_seq, tex_keep = newest_seq; }
+/* Recording N starts: its batches stamp what they draw with N; B's stamp is what must stay (none older than a rewind's: tex_keep_floor). */
+static void tex_frame(uint32_t recording_seq, uint32_t newest_seq)
+{
+    tex_stamp_now = recording_seq, tex_keep = newest_seq > tex_keep_floor ? newest_seq : tex_keep_floor;
+}
+/* A rewind put back its mark's frames, their draws resolved again in the recording being recorded (pc_hw_photo_rewind_restore_now). */
+static void tex_rewound(void) { tex_keep_floor = tex_keep = tex_stamp_now; }
 #else
 static int tex_pure;
 static int tex_palette_ready(unsigned tpage, unsigned clut, unsigned window) { (void)tpage, (void)clut, (void)window; return 0; }
@@ -3352,6 +3417,7 @@ static int tex_palette_now(unsigned tpage, unsigned clut, uint32_t* version) { (
 static void tex_pin_palette(unsigned tpage, unsigned clut, int slot, uint32_t version) { (void)tpage, (void)clut, (void)slot, (void)version; }
 static int tex_pin_made_palette(unsigned tpage, unsigned clut, const uint16_t* colours, int count) { (void)tpage, (void)clut, (void)colours, (void)count; return 0; }
 static void tex_frame(uint32_t recording_seq, uint32_t newest_seq) { (void)recording_seq, (void)newest_seq; }
+static void tex_rewound(void) { }
 static int tex_list_pure(uint32_t list) { (void)list; return 0; }
 static void tex_list_hand(render_target* target) { (void)target; }
 static void tex_list_audit(uint32_t list) { (void)list; }
@@ -5265,7 +5331,14 @@ void pc_hw_image(unsigned id, int make, int iw, int ih, int depth, int x, int y,
     int ok = 1;
     if (!pc_hw_active && !pc_hw_store)
         return;
-    if (make > 0)
+    if (make == 2) { /* (from the space at (iw, ih): its words as the records so far left them) */
+        static uint16_t from[PC_TEX_IMAGE_WORDS * PC_TEX_IMAGE_H];
+        ok = w > 0 && h > 0 && w <= PC_TEX_IMAGE_WORDS && h <= PC_TEX_IMAGE_H;
+        if (ok) {
+            pc_tex_read(renderer_view(), iw, ih, w, h, from);
+            ok = pc_tex_image_write(&texture_versions, id, x, y, w, h, from);
+        }
+    } else if (make > 0)
         ok = pc_tex_image_set(&texture_versions, id, iw, ih, depth);
     else if (make < 0)
         pc_tex_image_drop(&texture_versions, id);

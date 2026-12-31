@@ -222,6 +222,12 @@ typedef struct {
     uint8_t color[3];
     uint16_t tpage, clut;
     int blend; /* RENDER_BLEND(mode) or 0 */
+    /* An actor's twin image (S2, pc/docs/plans/2026-12-29-actors-by-image-handle.md): the renderer's image id (0: none, the page is read) and
+     * the image in its page, in texels (u, v of its first texel; its width and height): the texel fetch reads the twin at the polygon's
+     * (u, v) less the offset, every key (material, emissive, atlas motion) stays the page's. Temporary: S3 and S4 move the keys to the
+     * image's coordinates, and S6 lands only when no instance carries an offset. */
+    uint16_t twin;
+    int16_t twin_place[4];
     /* Diagnostics only (RPC anim_trace): the game object the instance
      * belongs to (e.g. the actor's address), 0 when none. */
     uint32_t owner;
@@ -358,6 +364,10 @@ int render_list_effects(uint32_t list);
 typedef void (*render_triangle_sink)(void* context, const float world[9], const uint8_t rgb[9], const uint8_t uv[6],
     unsigned code, unsigned tpage, unsigned clut);
 int render_list_triangles(uint32_t list, render_triangle_sink emit, void* context);
+/* The census of the actors' textures drawn without an actor's list (draw_items.c): the textured polygons of the lists begun in game frames
+ * after `*last` (moved on to the latest), of every kind but the actors' and the room's, with their list's kind and the place (x, y, w, h) each
+ * reads in the space, and its texel depth (0: 4-bit, 1: 8-bit, 2: 15-bit). */
+void render_lists_census(uint32_t* last, void (*visit)(void* context, int kind, int x, int y, int w, int h, int depth), void* context);
 /* ... only the instances whose mesh `keep` accepts (it gets the same context;
  * the others cost nothing: not transformed). */
 int render_list_triangles_where(uint32_t list, int (*keep)(void* context, uint32_t mesh), render_triangle_sink emit,
@@ -366,6 +376,8 @@ int render_list_triangles_where(uint32_t list, int (*keep)(void* context, uint32
  * (a run of equal pairs once), and returns nonzero to stop. Returns 1 when stopped, 0 when the walk finished, -1 when the list is gone. Costs a walk of the
  * polygons, no transform: for the texture resources (gpu_hw.c tex_list_pure). */
 int render_list_pages(uint32_t list, int (*visit)(void* context, unsigned tpage, unsigned clut), void* context);
+/* ... and the twin images its instances read (render_instance.twin: the renderer's image ids), in the same way (nonzero from `visit` stops the walk). */
+int render_list_images(uint32_t list, int (*visit)(void* context, unsigned image), void* context);
 /* The frames the game drew so far (game-side code keys "this frame" and "the previous frame" on it). */
 uint32_t render_frame_serial(void);
 /* The game drew a frame (an ordering table), and a field's present follows (boot_runtime.c pc_field_present): with a frame drawn the serial

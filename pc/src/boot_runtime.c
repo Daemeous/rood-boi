@@ -405,10 +405,12 @@ static void vcen_rect(int kind, int x, int y, int w, int h)
         for (int cx = x / 64; cx <= x1 / 64; cx++)
             ++vcen.cell[kind][cy * 16 + cx];
 }
-/* A primitive samples texels of the page `tpage` between (u0, v0) and (u1, v1) and, in a paletted mode, the CLUT row `clut`. */
+/* A primitive samples texels of the page `tpage` between (u0, v0) and (u1, v1) and, in a paletted mode, the CLUT row `clut`. The census of
+ * the actors' textures drawn without their lists (draw_items.c) is told the place it reads and its texel size. */
+extern void pc_item_census_texels(int x, int y, int w, int h, int depth) __attribute__((weak));
 void pc_vram_census_sample(unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1)
 {
-    if (!vcen.on)
+    if (!vcen.on && !pc_item_census_texels)
         return;
     int mode = (int)(tpage >> 7 & 3), div = mode == 0 ? 4 : mode == 1 ? 2 : 1, px = (int)(tpage & 15) * 64, py = (int)(tpage >> 4 & 1) * 256;
     if (u0 > u1)
@@ -416,6 +418,10 @@ void pc_vram_census_sample(unsigned tpage, unsigned clut, int u0, int v0, int u1
     if (v0 > v1)
         v0 ^= v1, v1 ^= v0, v0 ^= v1;
     u0 = u0 < 0 ? 0 : u0, v0 = v0 < 0 ? 0 : v0, u1 = u1 > 255 ? 255 : u1, v1 = v1 > 255 ? 255 : v1;
+    if (pc_item_census_texels)
+        pc_item_census_texels(px + u0 / div, py + v0, (u1 - u0) / div + 1, v1 - v0 + 1, mode);
+    if (!vcen.on)
+        return;
     vcen_rect(VC_TEXEL, px + u0 / div, py + v0, (u1 - u0) / div + 1, v1 - v0 + 1);
     if (mode < 2)
         vcen_rect(VC_CLUT, (int)(clut & 63) * 16, (int)(clut >> 6 & 511), mode == 0 ? 16 : 256, 1);

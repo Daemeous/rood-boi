@@ -729,6 +729,15 @@ static void texture_written(int x0, int y0, int x1, int y1, int from_x, int from
     if (pc_room_flames_texture_written)
         pc_room_flames_texture_written(x0, y0, x1, y1, from_x, from_y);
 }
+/* After a write into the space is recorded: the actors' twins whose place it reached are copied again from it, their records right after it (boot_sdk.c;
+ * `moved` 0 an upload, 1 a copy or a fill). */
+extern void pc_image_twins_space_written(int x0, int y0, int x1, int y1, int moved) __attribute__((weak));
+extern void pc_image_twins_stale(void) __attribute__((weak));
+static void texture_wrote(int x0, int y0, int x1, int y1, int moved)
+{
+    if (pc_image_twins_space_written)
+        pc_image_twins_space_written(x0, y0, x1, y1, moved);
+}
 typedef struct {
     pc_ui_text_piece_info info;
     unsigned rgb, code;
@@ -818,6 +827,8 @@ void pc_hwc_resync_texmem(const uint16_t* image)
     pc_rq rq = { .kind = PC_RQ_RESYNC, .in = image, .in_bytes = 1024 * 512 * sizeof(uint16_t) };
     pc_renderer_rq(&rq);
     texture_written(0, 0, 1023, 511, -1, -1); /* (all of it: a state's) */
+    if (pc_image_twins_stale) /* (a save state, a rewind or an engine reload: every actor's twin is brought up to date before its next draw) */
+        pc_image_twins_stale();
 }
 int pc_hwc_texmem_read(int x, int y, int w, int h, uint16_t* out)
 {
@@ -1011,7 +1022,8 @@ typedef struct {
     uint64_t order;
     int sx, sy, dx, dy, w, h, mask_set, mask_check;
 } vram_copy_record;
-/* A host image's record (pc_hwc_image_*): `make` 1 makes it (iw x ih at `depth`), -1 gives it up, 0 writes the rectangle's words. */
+/* A host image's record (pc_hwc_image_*): `make` 1 makes it (iw x ih at `depth`), -1 gives it up, 0 writes the rectangle's words, 2 copies the
+ * rectangle from the space at (iw, ih). */
 typedef struct {
     vram_pixels p;
     unsigned id;
@@ -1028,6 +1040,8 @@ static void vram_fill_event(int x, int y, int w, int h, int r, int g, int b, int
     unsigned char* slot = vram_reserve(C_VRAM_FILL, sizeof q, (size_t)w * (size_t)h);
     vram_take(&q.p, x, y, w, h, NULL, colour);
     memcpy(slot, &q, sizeof q);
+    if (colour >= 0)
+        texture_wrote(x, y, x + w - 1, y + h - 1, 1);
     if (inline_now())
         pc_hwc_flush();
 }
@@ -1042,6 +1056,7 @@ void pc_hwc_vram_upload(int x, int y, int w, int h, const uint16_t* pixels, pc_u
     unsigned char* slot = vram_reserve(C_VRAM_UPLOAD, sizeof q, (size_t)w * (size_t)h);
     vram_take(&q.p, x, y, w, h, pixels, -1);
     memcpy(slot, &q, sizeof q);
+    texture_wrote(x, y, x + w - 1, y + h - 1, 0);
     if (inline_now())
         pc_hwc_flush();
 }
@@ -1073,6 +1088,11 @@ static void image_event(image_record q, const uint16_t* words)
 }
 void pc_hwc_image_set(unsigned id, int w, int h, int depth) { image_event((image_record) { .id = id, .make = 1, .iw = w, .ih = h, .depth = depth }, NULL); }
 void pc_hwc_image_drop(unsigned id) { image_event((image_record) { .id = id, .make = -1 }, NULL); }
+void pc_hwc_image_from_space(unsigned id, int sx, int sy, int x, int y, int w, int h)
+{
+    if (w > 0 && h > 0)
+        image_event((image_record) { .id = id, .make = 2, .iw = sx, .ih = sy, .x = x, .y = y, .w = w, .h = h }, NULL);
+}
 void pc_hwc_image_write(unsigned id, int x, int y, int w, int h, const uint16_t* words)
 {
     if (w > 0 && h > 0 && words)
@@ -1092,6 +1112,7 @@ void pc_hwc_vram_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set
     vram_copy_record q = { pc_hwc_next_2d_order(), sx, sy, dx, dy, w, h, mask_set, mask_check };
     texture_written(dx, dy, dx + w - 1, dy + h - 1, sx, sy);
     memcpy(record(C_VRAM_COPY, (int)sizeof q), &q, sizeof q);
+    texture_wrote(dx, dy, dx + w - 1, dy + h - 1, 1);
     if (inline_now())
         pc_hwc_flush();
 }

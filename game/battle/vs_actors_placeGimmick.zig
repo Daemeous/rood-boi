@@ -130,6 +130,11 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
             model,
         ) != 0;
         const rejected = psx.weak(PhotoRejectedColored, "pc_photo_actor_rejected_colored");
+        // ROOD_PC: a gimmick's model draws through the actors' builder with no actor, its texels at page 0x11 in no image yet: named as
+        // such for the draw (actor_native.c pc_object_native_gimmick), the one builder take without an owner.
+        const gimmick = psx.weak(*const fn (c_int) callconv(.c) void, "pc_object_native_gimmick");
+        if (gimmick) |named| named(1);
+        defer if (gimmick) |named| named(0);
         if (accepted or rejected != null) {
             const tpage: u16 = @intCast(sprite_item.texturePageKey(0, 0, 0x40, 0x100));
             const palette_x = (@as(c_int, obj.slot) << 4) +% 0x300;

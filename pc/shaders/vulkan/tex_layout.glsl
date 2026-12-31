@@ -9,7 +9,10 @@
 #define VK_TEX_SLOTS 1024
 #define VK_TEX_TABLE_Y 4096
 #define VK_TEX_LOGICAL_PAGES 96 /* a table's head (a list's, the rays'): a logical page's physical layer (+ 1 for the rays) by depth * 32 + page */
-#define VK_TEX_TABLE_HEAD 97    /* then the palette count; the (key << 16 | slot) pairs by key follow */
+#define VK_TEX_TABLE_HEAD 97    /* then the palette count; the (key << 16 | slot) pairs by key follow; a list's table then has the image count and
+                                   the (image id << 16 | physical layer) pairs by id (native_frag.glsl list_image_layer) */
+#define VK_TEX_IMAGE_IDS 128 /* host images by id, 1 to this: the image table's host images, then the actors' twins (images.h PC_IMAGE_HOSTS,
+                                PC_IMAGE_TWINS; tex_provider.h PC_TEX_IMAGES) */
 #define VK_TEX_RAYS_X 256 /* the rays' resolved table (gpu_hw.c pc_tex_resources_refresh; tex_pages.glsl ray_res): its head in the table's first row from
                              here, from the next row, VK_TEX_RAYS_W a row, the (key, slot) pairs by key */
 #define VK_TEX_RAYS_W 768

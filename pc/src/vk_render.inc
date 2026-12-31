@@ -237,6 +237,7 @@ typedef struct {
     /* A character's rim light (actor_rim.h): [0] its slot's tag / 255 (pc_actor_rim_slot), 0 none */
     float rim[4];
     float fx[4]; /* [0] a classic blend's pipeline (0 B/2 + F/2, 1 B + F, 2 B - F, 3 B + F/4: native_frag.glsl fx_out) */
+    int twin[4]; /* an actor's twin image (render_instance.twin, S2): [0] its id (0 none), [1] [2] its first texel's u, v in the page, [3] its width | height << 16 */
 } native_ubo;
 _Static_assert(offsetof(native_ubo, projection) == 48 && offsetof(native_ubo, rules) == 96
         && offsetof(native_ubo, split) == 144 && offsetof(native_ubo, objects) == 168
@@ -254,7 +255,7 @@ _Static_assert(offsetof(native_ubo, projection) == 48 && offsetof(native_ubo, ru
         && offsetof(native_ubo, see_params) == 704 && offsetof(native_ubo, see_a) == 720 && offsetof(native_ubo, see_b) == 784
         && offsetof(native_ubo, hole) == 848 && offsetof(native_ubo, hole_axis) == 864 && offsetof(native_ubo, hole_up) == 880
         && offsetof(native_ubo, hole_params) == 896 && offsetof(native_ubo, hole_look) == 912
-        && offsetof(native_ubo, rim) == 928 && offsetof(native_ubo, fx) == 944 && sizeof(native_ubo) == 960,
+        && offsetof(native_ubo, rim) == 928 && offsetof(native_ubo, fx) == 944 && offsetof(native_ubo, twin) == 960 && sizeof(native_ubo) == 976,
     "native_ubo must match native_common.glsl's std140 layout");
 /* material_graph.cpp: the node material graphs' values table (absent: none). */
 extern const float* pc_material_graph_values(int* count) __attribute__((weak));
@@ -496,6 +497,8 @@ static mesh_slot* vk_use_instance(vk_draw_state* s, const draw_list* list, const
     u->override_color[3] = in->override & RENDER_OVERRIDE_COLOR ? 1 : 0;
     u->override_texture[0] = in->tpage, u->override_texture[1] = in->clut;
     u->override_texture[2] = in->override & RENDER_OVERRIDE_TEXTURE ? 1 : 0, u->override_texture[3] = 0;
+    u->twin[0] = in->twin, u->twin[1] = in->twin_place[0], u->twin[2] = in->twin_place[1];
+    u->twin[3] = (in->twin_place[2] & 0xffff) | in->twin_place[3] << 16;
     u->instance_blend[0] = in->blend != 0;
     u->instance_blend[1] = in->blend ? ((in->blend - 1) & 3) << 5 : 0;
     u->instance_cut[0] = instance_cut(in, target->t);
@@ -693,9 +696,9 @@ static const render_camera* vk_begin_draw(vk_draw_state* s, const draw_list* lis
         memcpy(s->uv_effects.data, table, (size_t)entries * sizeof *table);
     u->uv_count = s->uv_effects.data ? entries : 0;
     /* The list's resolved pages and palettes (binding 13): a draw given none reads a table of nothing (layer 0, no palette). */
-    static const uint32_t no_table[VK_TEX_TABLE_HEAD];
+    static const uint32_t no_table[VK_TEX_TABLE_HEAD + 1]; /* (no palettes, no images) */
     const uint32_t* tex_words = target->tex_table ? target->tex_table : no_table;
-    s->tex_table_words = target->tex_table ? target->tex_table_words : VK_TEX_TABLE_HEAD;
+    s->tex_table_words = target->tex_table ? target->tex_table_words : VK_TEX_TABLE_HEAD + 1;
     s->tex_table = vk_arena((VkDeviceSize)s->tex_table_words * 4, s->ssbo_alignment);
     if (s->tex_table.data)
         memcpy(s->tex_table.data, tex_words, (size_t)s->tex_table_words * 4);

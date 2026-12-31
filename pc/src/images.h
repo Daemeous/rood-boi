@@ -80,12 +80,47 @@ extern void pc_image_free_placed(void);
  * pc_tex_image_*) and written and read by handle (pc_image_write, pc_image_read); it is found by name (pc_image_named) and given up by
  * pc_image_free. It has no page or palette word (a draw names it by handle: S2) and lies in no page, so no claim, reservation or write into
  * the space reaches it. pc_image_free_placed leaves it: its loader gives it up. pc_image_host_place: the same for the RPC (0 with `why`). */
-enum { PC_IMAGE_HOSTS = 64, PC_IMAGE_HOST_W = 64, PC_IMAGE_HOST_H = 256 }; /* (the renderer's: tex_provider.h PC_TEX_IMAGES, PC_TEX_IMAGE_W, PC_TEX_IMAGE_H) */
+/* The actors' twins (S2): the renderer's ids past the host images' are the twins of the models' and weapons' placed images (boot_sdk.c
+ * pc_image_twin_for), host copies of their true texels that the actors' lists read. */
+enum { PC_IMAGE_HOSTS = 64, PC_IMAGE_TWINS = 64, PC_IMAGE_HOST_W = 64, PC_IMAGE_HOST_H = 256 }; /* (the renderer's: tex_provider.h PC_TEX_IMAGES, PC_TEX_IMAGE_W, PC_TEX_IMAGE_H) */
+/* pc_image_twin_for: the renderer's id of the twin of the model's or weapon's image (placed or parked) whose extent holds the texels `box` (u0,
+ * v0, u1, v1, inclusive, read at the image's own depth) of the page at (page_x, page_y), made or brought up to date first, with `place` the
+ * image's place in that page and its size, in texels (u, v, w, h); 0 when no such image holds them, or the twins are all taken (both
+ * counted), or the image is larger than a twin. pc_image_twin_failed: why the last lookup (this or pc_image_twin_own) gave none.
+ * pc_image_twin_fault: an actor mesh drawn without a twin (actor_native.c, once per record, texture and cause): counted, and an image
+ * fault (fatal in a test run). pc_image_twins_stats: the live twins (returned), their copies and bytes so far by reason (placed, moved,
+ * restored), the twins refused with the pool full, the actor texels no image held (a room gimmick's too) and the twin faults.
+ * pc_image_twins_forced: a test's (RPC images {twins, force}): 1 every lookup as if no image held the texels, 2 as if every twin were
+ * taken, 0 off. Host state, never saved. */
+extern int pc_image_twin_for(int page_x, int page_y, const int box[4], int place[4]);
+extern const char* pc_image_twin_failed(void);
+extern void pc_image_twin_fault(const char* what, const char* name);
+extern void pc_image_twins_forced(int force);
+/* The unplaced textures (boot_sdk.c; the plan's "Unplaced textures"): a model's texture whose load found no texture slot, an image born
+ * parked (no place in the space, its texels kept with the table's, game state), drawn through its twin by the actor records in its mask.
+ * pc_image_unplaced_place: the texels (w words by h rows, `depth` 0 4-bit or 1 8-bit) into a new one that `record` draws with (a fault,
+ * named, when there is no room or the record draws with one already: 0). pc_image_unplaced_of: the one `record` draws with, 0 for none.
+ * pc_image_unplaced_depth: its texel size (0 4-bit, 1 8-bit), -1 for none.
+ * pc_image_unplaced_add: `record` draws with the one `from` draws with (a fault when it draws with one already, or `from` with none).
+ * pc_image_unplaced_drop: `record` draws with it no more, freed with its last record (0 when the record drew with none).
+ * pc_image_unplaced_move: a texture move (pc_image_parked_move's) into its kept texels, (ox, oy) the place its draws name (its slot's).
+ * pc_image_twin_own: the renderer's id of its twin (made or brought up to date first), `place` (0, 0, w, h in texels); 0 when the twins
+ * are all taken or the image is gone. */
+extern pc_image pc_image_unplaced_place(const char* name, int w, int h, int depth, const unsigned short* texels, int record);
+extern pc_image pc_image_unplaced_of(int record);
+extern int pc_image_unplaced_depth(int record);
+extern void pc_image_unplaced_add(int record, int from);
+extern int pc_image_unplaced_drop(int record);
+extern int pc_image_unplaced_move(pc_image image, const short* rect, int x, int y, int ox, int oy);
+extern int pc_image_twin_own(pc_image image, int place[4]);
+extern int pc_image_twins_stats(unsigned long long copies[3], unsigned long long bytes[3], unsigned long long* refused, unsigned long long* unowned,
+    unsigned long long* faults);
 extern pc_image pc_image_host(const char* name, int w, int h, pc_image_kind kind, int depth);
 extern pc_image pc_image_host_place(const char* name, int w, int h, pc_image_kind kind, int depth, const char** why);
 /* Any image of this name (pinned, placed or host) and its size, or 0 (no fault: the RPC's lookup). */
 extern pc_image pc_image_size_named(const char* name, int* w, int* h);
-/* The same for the RPC: 0 with `why` instead of a fault. pc_image_allocations_json: {pinned: the homes' count, live: the placed images, host: the host images}. */
+/* The same for the RPC: 0 with `why` instead of a fault. pc_image_allocations_json: {pinned: the homes' count, live: the placed images, unplaced: the unplaced textures, host: the host
+ * images}. */
 extern pc_image pc_image_place(const char* name, int w, int h, pc_image_kind kind, int depth, int x, int y, const char** why);
 extern pc_image pc_image_place_near(const char* name, int w, int h, pc_image_kind kind, int depth, int hint_x, int hint_y, const short* places, int n,
     const char** why);

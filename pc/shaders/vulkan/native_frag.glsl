@@ -19,7 +19,8 @@ layout(location = 12) smooth centroid in vec3 v_local; // model space of the ver
 layout(binding = 2) uniform usampler2D vram;
 layout(binding = 6) uniform usampler2D emissive_map; // emissive texels' slot map (emissive.glsl)
 // The list's resolved table (gpu_hw.c tex_list_pure, built as the list is walked): [0, 96) a logical page's physical layer (depth * 32 + page),
-// [96] the palette count, then (palette key << 16 | slot) sorted by key (key: CLUT word & 0x7fff, 8-bit << 15).
+// [96] the palette count, then (palette key << 16 | slot) sorted by key (key: CLUT word & 0x7fff, 8-bit << 15), then the image count and
+// (image id << 16 | physical layer) sorted by id: the actors' twins its instances read (u.twin).
 #include "tex_layout.glsl"
 layout(std430, binding = 13) readonly buffer TexTable { uint tex_table[]; };
 uint list_layer(uint tpage) { return tex_table[min((tpage >> 7) & 3u, 2u) * 32u + (tpage & 31u)]; }
@@ -36,6 +37,16 @@ uint list_slot(uint clut, uint depth) {
 uvec2 list_res(uint tpage, uint clut) {
     uint depth = min((tpage >> 7) & 3u, 2u);
     return uvec2(list_layer(tpage), depth < 2u ? list_slot(clut, depth) : 0u);
+}
+// The physical layer of host image `id` (an actor's twin), from the list's table (its walk made it current: gpu_hw.c tex_ensure_image).
+uint list_image_layer(uint id) {
+    int at = VK_TEX_TABLE_HEAD + int(tex_table[VK_TEX_LOGICAL_PAGES]);
+    int lo = 0, hi = int(tex_table[at]) - 1;
+    while (lo < hi) {
+        int mid = (lo + hi) >> 1;
+        if ((tex_table[at + 1 + mid] >> 16) < id) lo = mid + 1; else hi = mid;
+    }
+    return tex_table[at + 1 + lo] & 0xffffu;
 }
 layout(binding = 10) uniform usampler2D variant_map; // materials by object: variant records and cells (variant_texel)
 // MSAA (native_ms.frag): the surfaces' depth read from multisampled twins, sample 0.
@@ -61,6 +72,20 @@ layout(location = 4) out vec4 material_out; // material_pack.glsl (all 0: no mat
 // an adding one's colour into it (blend_style.glsl fx_light_source), so the present pass adds that light over the lit rest.
 layout(location = 5) out vec4 fx_out;
 #include "tex_resources.glsl"
+// A list's texel (u, v) of its page, every pass's one fetch (raster, depth, alpha and semi-transparency tests, silhouettes, photo mode): from
+// the instance's twin image when it has one (S2: the texel less the image's place in the page, inside it: actor_native.c proves every
+// polygon's box lies in its image, and a texel outside it is drawn magenta, never another page's), else from the page. `res` is the page's
+// handles (the palette slot is the same for both).
+uint list_texel(uint uu, uint vv, uint tpage, uvec2 res, uint win) {
+    if (u.twin.x == 0)
+        return texel_hand(uu, vv, tpage, res, win);
+    uvec2 w = window_wrap(uu, vv, win);
+    ivec2 at = ivec2(w) - u.twin.yz;
+    if (at.x < 0 || at.y < 0 || at.x >= (u.twin.w & 0xffff) || at.y >= (u.twin.w >> 16))
+        return 0x7c1fu;
+    uint t = texel_layer(uint(at.x), uint(at.y), list_image_layer(uint(u.twin.x)));
+    return min((tpage >> 7) & 3u, 2u) == 2u ? t : texel_slot(t, res.y);
+}
 #include "emissive.glsl"
 #include "material_graph.glsl"
 #include "material.glsl"
@@ -420,7 +445,7 @@ void render() {
         if (moving) at = uvec2(uv_wrap(ivec2(floor(clamp(v_uv + 0.0001, vec2(v_bounds.xy), vec2(v_bounds.zw) + 0.999) + sh)), e, k));
         uvec2 res = list_res(tpage, clut);
         emissive_layer = res.x; // (the index sets read the page's layer)
-        uint t = texel_hand(at.x & 255u, at.y & 255u, tpage, res, u.window);
+        uint t = list_texel(at.x & 255u, at.y & 255u, tpage, res, u.window);
         vec3 texel = rgb(t);
         if (u.filtering != 0) {
             vec2 q = v_uv - 0.5 + sh;
@@ -431,7 +456,7 @@ void render() {
             for (int i = 0; i < 4; i++) {
                 ivec2 s = clamp(base + ivec2(i & 1, i >> 1), ivec2(floor(vec2(v_bounds.xy) + sh)), ivec2(floor(vec2(v_bounds.zw) + sh)));
                 if (moving) s = uv_wrap(s, e, k);
-                uint tk = texel_hand(uint(s.x) & 255u, uint(s.y) & 255u, tpage, res, u.window);
+                uint tk = list_texel(uint(s.x) & 255u, uint(s.y) & 255u, tpage, res, u.window);
                 float w = ((i & 1) != 0 ? f.x : 1.0 - f.x) * ((i >> 1) != 0 ? f.y : 1.0 - f.y);
                 if (tk != 0u) { sum += rgb(tk) * w; cover += w; }
             }

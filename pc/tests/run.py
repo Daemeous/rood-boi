@@ -953,8 +953,8 @@ def suites(args, mode="egl"):
                       "disk the presenter paints on the scene, and changing the collision tiles under it changes nothing; the game's own fill (classic) "
                       "is cut by those tiles (the control)")]
           if args.save.exists() and args.arch == "64" and args.renderer == "vulkan" else []),
-        *([Suite("tex_resources_smoke", [PY, str(TESTS / "tex_resources_smoke.py"), "--card", str(args.save)], 300,
-                 note="T5-7b: the page and palette resources (ROOD_TEX_CHECK) equal the sampled copy of VRAM over every box a draw samples")]
+        *([Suite("tex_resources_smoke", [PY, str(TESTS / "tex_resources_smoke.py"), "--card", str(args.save)], 600,
+                 note="T5-7b: the page and palette resources (ROOD_TEX_CHECK) equal the sampled copy of VRAM over every box a draw samples; a rewind keeps only what its frames draw with: no fill refused after it, its restored frames drawn alike rewind after rewind")]
           if args.save.exists() and args.renderer == "vulkan" else []),
         *([Suite("tex_pool_smoke", [PY, str(TESTS / "tex_pool_smoke.py"), "--card", str(args.save)], 600,
                  note="the texture resources' palette slots all bound (ROOD_TEX_SLOTS): no recording let go, no fill refused, the images of a run with every slot")]
@@ -975,7 +975,8 @@ def suites(args, mode="egl"):
                  note="an actor past slot 9 has no weapon records: a two-part enemy's second part in 12 or 13 leaves records 0-3 as they were")]
           if args.save.exists() else []),
         *([Suite("texture_slots_smoke", [PY, str(TESTS / "texture_slots_smoke.py"), "--card", str(args.save)], 600,
-                 note="T5 A7-3: a 2-slot texture never goes over a held 1-slot one, and the slot-20 fallback stays while an actor shares it; every enemy parsed with its own texels"),
+                 note="T5 A7-3: a 2-slot texture never goes over a held 1-slot one, and the slot-20 fallback stays while an actor shares it; every enemy parsed with its own texels; "
+                      "an actor mesh with no twin (forced) is counted once and drawn from the space in a player's game, and stops a test run"),
            Suite("texture_slots_effects_smoke", [PY, str(TESTS / "texture_slots_smoke.py"), "--card", str(args.save), "--cases", "parks,moves,effects-free,effects-full"], 900,
                  note="T5 A7-4: an effect's pages over an enemy's lent page: the enemy's image moves off with its slot, or with no lent page free gives its place up; nothing left")]
           if args.save.exists() else []),

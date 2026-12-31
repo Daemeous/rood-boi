@@ -51,6 +51,7 @@
 #include "photo_view.h"
 #include "photo_actor_pose.h"
 #include "dev_state.h"
+#include "vram_texels.h" /* (an actor's texels decoded into their place: actor_twin) */
 extern float pc_gte_view_ofx(void);
 extern int pc_hw_active;
 extern void render_count_object_mesh_built(void);
@@ -246,6 +247,8 @@ typedef struct {
     uint32_t used; /* frame serial */
     pc_nm_sort* sort; /* one per mesh polygon */
     int polygons, semi;
+    /* Its textured polygons' texels in their page (S2 twins): the box u0, v0, u1, v1 (inclusive; u0 > u1: none textured). */
+    int uv_box[4];
     float centre[RENDER_MAX_BONES][3]; /* each bone's vertices' middle, in its own space (the eye view: his head's) */
     unsigned char has[RENDER_MAX_BONES]; /* the bone has vertices */
 } model_mesh;
@@ -350,7 +353,7 @@ static int vertex_of(const model_view* m, unsigned offset, unsigned* index)
 }
 /* Decode the model's polygons (bone space, a bone per vertex): native_model's one reading of the records (the same rood-studio draws from), over the model block in the heap. */
 static render_mesh build_mesh(const model_view* m, int kind, const unsigned char* bone_of, int* bones,
-    pc_nm_sort** sort_out, int* polygons_out, int* semi_out)
+    pc_nm_sort** sort_out, int* polygons_out, int* semi_out, int uv_box[4])
 {
     pc_nm_view view = { kind, { m->counts[0], m->counts[1], m->counts[2] }, (int)m->vertex_count, m->vertices, m->records, bone_of, m->group_counts, m->mask };
     render_polygon* polygons = NULL;
@@ -379,6 +382,16 @@ static render_mesh build_mesh(const model_view* m, int kind, const unsigned char
             "split, %d biased), %u vertices%s\n",
             kind_names[kind], m->counts[0], m->counts[1], m->counts[2], count < 0 ? 0 : count, semi, quads, sided, split, layered,
             m->vertex_count, mesh ? "" : ": stays packets");
+    }
+    uv_box[0] = uv_box[1] = 255, uv_box[2] = uv_box[3] = 0;
+    for (int p = 0; p < count; p++) {
+        if (!(polygons[p].code & 4))
+            continue;
+        for (int c = 0; c < (polygons[p].flags & RENDER_POLY_QUAD ? 4 : 3); c++) {
+            int u = polygons[p].uv[c][0], v = polygons[p].uv[c][1];
+            uv_box[0] = u < uv_box[0] ? u : uv_box[0], uv_box[2] = u > uv_box[2] ? u : uv_box[2];
+            uv_box[1] = v < uv_box[1] ? v : uv_box[1], uv_box[3] = v > uv_box[3] ? v : uv_box[3];
+        }
     }
     free(polygons);
     int most = 0;
@@ -501,7 +514,7 @@ static model_mesh* mesh_for(const void* object, const void* model, int kind, uin
                 c->centre[b][k] /= (float)n[b];
         }
     }
-    c->mesh = build_mesh(&m, kind, bone_of, &c->bones, &c->sort, &c->polygons, &c->semi);
+    c->mesh = build_mesh(&m, kind, bone_of, &c->bones, &c->sort, &c->polygons, &c->semi, c->uv_box);
     if (c->mesh && !GROUPS(kind) && obj[0] > 1 && obj[0] <= RENDER_MAX_BONES) { /* the bind pose: where each bone's origin is at rest (material detail's one frame across the bone seams) */
         float rest[RENDER_MAX_BONES][3];
         const unsigned char* arm = (const unsigned char*)model + 0x40;
@@ -1112,6 +1125,85 @@ static int model_blend(int kind, const void* object)
     return blend;
 }
 
+extern int pc_image_twin_for(int page_x, int page_y, const int box[4], int place[4]) __attribute__((weak)); /* boot_sdk.c */
+/* vs_actors_placeGimmick names its draws (a room's chest or lever, with no actor): the one take whose texels no image holds yet. */
+static int gimmick_drawing __attribute__((section(".data.rood_host")));
+void pc_object_native_gimmick(int on)
+{
+    gimmick_drawing = on;
+}
+extern int pc_image_twin_own(int image, int place[4]) __attribute__((weak)); /* boot_sdk.c */
+/* actor_prepare.c names the unplaced texture the body it draws now reads (a record with no texture slot: images.h pc_image_unplaced_*),
+ * 0 after: its meshes read that image's twin, not the slot its page word names (another's). */
+static int unplaced_drawing __attribute__((section(".data.rood_host")));
+void pc_object_native_image(int image)
+{
+    unplaced_drawing = image;
+}
+extern const char* pc_image_twin_failed(void) __attribute__((weak));               /* boot_sdk.c */
+extern void pc_image_twin_fault(const char* what, const char* name) __attribute__((weak)); /* boot_sdk.c */
+/* The twin faults said (actor_twin): a record's object, its texture word, whether it drew unplaced and the cause (a hash of its words),
+ * once each (not every frame). Host state. */
+enum { TWIN_FAULTS_SAID = 64 };
+static struct {
+    uintptr_t object;
+    unsigned texture;
+    int unplaced;
+    unsigned cause;
+} twin_faults_said[TWIN_FAULTS_SAID] __attribute__((section(".data.rood_host")));
+static int twin_faults_said_count __attribute__((section(".data.rood_host")));
+static void actor_twin_fault(const model_mesh* c, unsigned texture, const void* object, int kind, const char* why)
+{
+    unsigned cause = 2166136261u;
+    for (const char* p = why; *p; ++p)
+        cause = (cause ^ (unsigned char)*p) * 16777619u;
+    int n = twin_faults_said_count < TWIN_FAULTS_SAID ? twin_faults_said_count : TWIN_FAULTS_SAID;
+    for (int k = 0; k < n; ++k)
+        if (twin_faults_said[k].object == (uintptr_t)object && twin_faults_said[k].texture == texture
+            && twin_faults_said[k].unplaced == unplaced_drawing && twin_faults_said[k].cause == cause)
+            return;
+    if (twin_faults_said_count < TWIN_FAULTS_SAID)
+        twin_faults_said[twin_faults_said_count] = (__typeof__(twin_faults_said[0])) { (uintptr_t)object, texture, unplaced_drawing, cause };
+    ++twin_faults_said_count; /* (past the table every fault counts again: a full table means a broken game already) */
+    char what[112], name[112];
+    snprintf(what, sizeof what, "an actor mesh with no twin, drawn from the space: %s", why);
+    snprintf(name, sizeof name, "actor %d kind %d%s, texels %d,%d-%d,%d of page (%d, %d), word %#x", pc_dev_actor_of ? pc_dev_actor_of(object) : 0,
+        kind, unplaced_drawing ? " (unplaced)" : "", c->uv_box[0], c->uv_box[1], c->uv_box[2], c->uv_box[3], pc_tex_page_x(texture & 0xffff),
+        pc_tex_page_y(texture & 0xffff), texture);
+    pc_image_twin_fault(what, name);
+}
+/* The twin image an instance reads (S2, pc/docs/plans/2026-12-29-actors-by-image-handle.md): the model's or weapon's image whose place holds
+ * its mesh's texels (the slot they lie in, whatever list the instance is in: the actors', the photo mode's rejected), found by the place
+ * the texture word and the mesh's box name, and the image's offset in its page (temporary: S3 and S4 move the keys to the image's
+ * coordinates and S6 deletes it). Every polygon's box lies in the image, so no texel of a draw falls outside it (native_frag.glsl
+ * list_texel). A body whose texture is unplaced (no slot: pc_object_native_image) reads its own image's twin, its texture coordinates the
+ * image's own. A room gimmick's mesh (named by vs_actors_placeGimmick: page 0x11, no image of its own until S5) reads the space, counted
+ * as unowned.
+ * Any other mesh with no twin (no image holds its texels, its unplaced image is gone or smaller than its box, every twin is taken, or
+ * its image is larger than a twin) is a fault (pc_image_twin_fault: counted once per record, texture word and cause, fatal in a
+ * test run), and in a player's game it is drawn as before S2, from the texture space (twin 0): the page its texture word names, which
+ * still holds the image's texels until S6 takes the space away (then this fault is where the game stops, if anywhere). An unplaced body
+ * drawn so reads slot 0's page, the one its page word names (another's texels and its palettes at its own depth): what the original
+ * drew for an actor with no slot left, and main before S2. */
+static void actor_twin(render_instance* instance, const model_mesh* c, unsigned texture, const void* object, int kind)
+{
+    instance->twin = 0;
+    if (!pc_image_twin_for || c->uv_box[0] > c->uv_box[2])
+        return;
+    int place[4], id = unplaced_drawing && pc_image_twin_own ? pc_image_twin_own(unplaced_drawing, place)
+                                         : pc_image_twin_for(pc_tex_page_x(texture & 0xffff), pc_tex_page_y(texture & 0xffff), c->uv_box, place);
+    const char* why = id || !pc_image_twin_failed ? NULL : pc_image_twin_failed();
+    if (id && unplaced_drawing && (c->uv_box[0] < 0 || c->uv_box[1] < 0 || c->uv_box[2] >= place[2] || c->uv_box[3] >= place[3]))
+        id = 0, why = "its box lies past its unplaced image"; /* (its own image is the one it may read) */
+    if (!id) {
+        if (!gimmick_drawing && pc_image_twin_fault)
+            actor_twin_fault(c, texture, object, kind, why ? why : "(none)");
+        return;
+    }
+    instance->twin = (uint16_t)id;
+    for (int k = 0; k < 4; ++k)
+        instance->twin_place[k] = (int16_t)place[k];
+}
 static void actor_material(render_instance* instance, const model_mesh* c, const void* object,
     const render_transform* palette, const render_transform* previous, int kind, int blend, unsigned color,
     unsigned texture)
@@ -1131,6 +1223,7 @@ static void actor_material(render_instance* instance, const model_mesh* c, const
     instance->clut = (uint16_t)(texture >> 16);
     instance->blend = blend;
     instance->owner = (uint32_t)(uintptr_t)object;
+    actor_twin(instance, c, texture, object, kind);
 }
 
 static void add_actor_pose(uint32_t list, const render_instance* instance, int shift, const void* object, const void* model)
@@ -1481,25 +1574,57 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
  * built. `projected` is vs_render_projectModelVertices's output (screen positions, then the depths at + 0xc00). `kind`: the builder (KIND_*).
  * Returns 1 when the model is drawn (or hidden by the photo mode's actor hiding), 0 when nothing could (no hardware path, no
  * matrices for this object, no mesh): it is then not drawn. */
+/* The census of the actors' textures drawn without a native list (draw_items.c item_census, native_take): every take by builder kind
+ * (PHOTO_ACTOR_*: 0 flat, 1 coloured, 2 flat with overrides, 3 coloured with overrides) and what came of it. A take that is refused draws
+ * nothing: the builders write no packets (game/battle/pc/build_*_packets.zig). Host counts, measurement only. */
+enum { TAKE_LISTED, TAKE_HIDDEN, TAKE_NO_RENDERER, TAKE_NO_MATRICES, TAKE_REFUSED, TAKE_OUTCOMES };
+static unsigned long long take_census[4][TAKE_OUTCOMES];
+int pc_actor_native_census_json(char* out, int size, int reset)
+{
+    static const char* names[TAKE_OUTCOMES] = { "listed", "hidden", "no_renderer", "no_matrices", "refused" };
+    int n = snprintf(out, (size_t)size, "[");
+    for (int k = 0; k < 4; k++) {
+        n += snprintf(out + n, (size_t)(size - n), "%s{", k ? "," : "");
+        for (int o = 0; o < TAKE_OUTCOMES; o++)
+            n += snprintf(out + n, (size_t)(size - n), "%s\"%s\":%llu", o ? "," : "", names[o], take_census[k][o]);
+        n += snprintf(out + n, (size_t)(size - n), "}");
+    }
+    n += snprintf(out + n, (size_t)(size - n), "]");
+    if (reset)
+        memset(take_census, 0, sizeof take_census);
+    return n;
+}
+static int take(int kind, const void* projected, const void* object, const void* model, const void* color, int* outcome);
 int pc_object_native_take(int kind, const void* projected, const void* object, const void* model, const void* color)
+{
+    int outcome = TAKE_REFUSED;
+    if (kind < PHOTO_ACTOR_FLAT || kind > PHOTO_ACTOR_COLORED_OVERRIDES)
+        kind = PHOTO_ACTOR_FLAT;
+    int taken = take(kind, projected, object, model, color, &outcome);
+    ++take_census[kind - PHOTO_ACTOR_FLAT][taken && outcome == TAKE_REFUSED ? TAKE_LISTED : outcome];
+    return taken;
+}
+static int take(int kind, const void* projected, const void* object, const void* model, const void* color, int* outcome)
 {
     unsigned* start = PC_PACKET_CURSOR;
     unsigned* end = start;
     uint32_t list = 0;
     unsigned texture = PC_XFORM_TEXTURE;
-    if (kind < PHOTO_ACTOR_FLAT || kind > PHOTO_ACTOR_COLORED_OVERRIDES)
-        kind = PHOTO_ACTOR_FLAT;
     if (&pc_photo_hide_actors && pc_photo_hide_actors && pc_dev_actor_of && pc_hw_active) {
         int slot = pc_dev_actor_of(object);
         if (slot >= 0 && (pc_photo_hide_actors & (slot == 0 ? 1 : 2))) {
+            *outcome = TAKE_HIDDEN;
             return 1;
         }
     }
     if (&pc_studio_hide_bodies && pc_studio_hide_bodies && pc_dev_actor_body_of && pc_hw_active) {
         int slot = pc_dev_actor_body_of(object);
-        if (slot >= 0 && (pc_studio_hide_bodies >> slot & 1))
+        if (slot >= 0 && (pc_studio_hide_bodies >> slot & 1)) {
+            *outcome = TAKE_HIDDEN;
             return 1; /* its body (the weapon it holds is another record, drawn) */
+        }
     }
+    *outcome = !pc_hw_active ? TAKE_NO_RENDERER : !(object == last_object && model == last_model && last_matrices) ? TAKE_NO_MATRICES : TAKE_REFUSED;
     if (pc_hw_active && object == last_object && model == last_model && last_matrices) {
         const unsigned* xy = projected;
         const unsigned* depths = (const unsigned*)((const char*)projected + 0xc00);

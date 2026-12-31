@@ -15,6 +15,14 @@ their own).
   (B still holds s + 1)
 - the slot-20 fallback: slots 4-11 filled (3- or 4-slot enemies where a group of four is free, 1-slot ones in the gaps), enemy X spawned twice (the second shares the first's
   slot 20), one X removed, another 3- or 4-slot enemy Y spawned: Y does not take slot 20 (page 31 is still the other X's)
+- no slot left (unplaced): slots 4-11 filled and X twice on slot 20 (page 31 held), Y spawned: it holds no slot (its record names slot 0,
+  the game's value) and its texture is an image of its own with no place (images {allocations}: unplaced), holding Y's texels (as Y
+  spawned alone), drawn with by its record only. A second Y (a copy) is added to it; the first removed, the copy keeps it; the copy
+  removed: nothing left and its strips free. Then the same record loads another enemy Z: Z's own texture, only Z's record. A rewind to
+  before a Y's load leaves nothing of it, and Z loads into that record; the two-part enemy (kind 79, its second part referencing the
+  first's texture) unplaced: both parts draw with it, both removed together (the owner's model first), then nothing; a texture of
+  eight slots (that enemy) with slots 4-11 not whole and page 31 free: unplaced too, no slot counted; across a room change (a
+  Y unplaced, the next room and back) nothing is left, and Z loads into the crowded room again with its own texture.
 
 - the shared sheets over slot 20 (menus-free, menus-reserved, menus-full): slots 4-11 filled, enemy X spawned onto slot 20 (page 31,
   under the help's and the card screens' homes), the Quick Manual opened at a topic's page and closed, Data's LOAD list opened and
@@ -28,6 +36,11 @@ their own).
   menu has given its sheet up; with two Xs sharing the slot the first keeps it after the second's release; menus-full: a rewind to
   before the manual has nothing parked.
 - Game Over with an enemy on slot 20 (game_over): the Game Over screen comes up with no image fault.
+- An actor mesh with no twin (twin-faults; processes of its own), forced by RPC images {twins, force}: "none" (as if no image held its
+  texels) and "full" (as if every twin were taken). In a player's game (ROOD_TEST=0) the game goes on: each record's mesh is counted
+  once per texture word and cause, not every frame, the first fault is said in the log, and Ashley is drawn from the texture space as
+  before S2, the same picture as from his twins from the same mark. An enemy whose texture is unplaced (no slot left) drawn so shows
+  slot 0's texels, which his page word names: a picture unlike his own. In a test run each stops the game, the fault named.
 - Parked textures in chains (parks): slots 4-11 filled, two enemies' images one above the other in a page; a test's claim over both
   (pc_image_claim_from_models, as a GIM picture's load; no lent page can take an image of the first row) and its images placed there,
   the test's texels written: both parked. The claim's first part given up: that image back at its place with its own texels, the other
@@ -68,7 +81,8 @@ their own).
 
 In each: every enemy spawned is parsed, the enemies that stay keep their texels (their image's words unchanged), the new
 enemy's image holds its own texels (the words of the same enemy spawned alone), the model and weapon images are the slots in
-use both ways (model_slots.py), right after each removal too (before the next load), and the game goes on with no image fault. Skips without the card or the disc image."""
+use both ways (model_slots.py), right after each removal too (before the next load), and the game goes on with no image fault and no
+twin fault (images {twins} faults 0). Skips without the card or the disc image."""
 import argparse
 import os
 import pathlib
@@ -89,6 +103,19 @@ SMALL_IMAGES = {f"effect.2.{n}": 24 + n for n in range(1, 3)}  # (an effect of t
 BLOODY_SIN_IMAGES = {f"effect.128.{n}": 24 + n for n in range(1, 7)}  # (E128_<n>.FBT at page 24 + its slot, n)
 SOLID_SHOCK_IMAGES = {f"effect.44.{n}": 24 + n for n in range(1, 4)}
 BLOODY_SIN_PAGES, SOLID_SHOCK_PAGES = tuple(BLOODY_SIN_IMAGES.values()), tuple(SOLID_SHOCK_IMAGES.values())
+
+
+
+def image_faults(log):
+    """The image table's faults in a game's log ("image: ..."), and the twins' records the renderer refused (a twin made for one extent and
+    copied at another: gpu_hw.c pc_hw_image)."""
+    return [line for line in pathlib.Path(log).read_text(errors="replace").splitlines()
+            if line.startswith("image:") or line.startswith("[gpu] a host image's record refused")]
+
+def same_picture(a, b):
+    """The box of the pixels that differ between two pictures (None: the same)."""
+    from PIL import Image, ImageChops
+    return ImageChops.difference(Image.open(a).convert("RGB"), Image.open(b).convert("RGB")).getbbox()
 
 
 def texture_slot_counts(table):
@@ -113,9 +140,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
-    parser.add_argument("--cases", default="pair,twenty,menus-reserved,game_over,menus-full,menus-free",
-                        help="the cases to run: pair (the 2-slot search), twenty (the slot-20 fallback), menus-full, menus-reserved, menus-free "
-                             "(the shared sheets over slot 20), game_over; parks, moves, effects-free, effects-full (parked textures in chains, an effect's "
+    parser.add_argument("--cases", default="pair,twenty,unplaced,menus-reserved,game_over,menus-full,menus-free,twin-faults",
+                        help="the cases to run: pair (the 2-slot search), twenty (the slot-20 fallback), unplaced (no slot left), menus-full, "
+                             "menus-reserved, menus-free "
+                             "(the shared sheets over slot 20), game_over, twin-faults (an actor mesh with no twin, forced); parks, moves, effects-free, effects-full (parked textures in chains, an effect's "
                              "pages over an enemy's: run.py's texture_slots_effects_smoke)")
     args = parser.parse_args()
     cases = set(args.cases.split(","))
@@ -163,20 +191,26 @@ def main():
             return reply.get("words") or reply.get("hex")
 
         armed = set()  # (the armed entries: from the table, below)
+        spawn_why = [""]
 
-        def spawn(entry):
+        def spawn(entry, order=None):
             # (an armed enemy in 2-9, the slots with weapon records (game/battle/weapon_records.zig); another in the first free of 10-15,
-            # leaving 2-9 to the armed, else of 2-9)
-            slots = range(2, 10) if entry in armed else [*range(10, 16), *range(2, 10)]
+            # leaving 2-9 to the armed, else of 2-9, or of `order`)
+            slots = range(2, 10) if entry in armed else order or [*range(10, 16), *range(2, 10)]
+            # (spawn_why: why the last spawn gave no slot, for the checks that need one)
             free = [s for s in slots if not val(f"vs_battle_actors[{s}]") and not val(f"vs_actors_actorRecords[{s}]")]
             if not free:
+                spawn_why[0] = f"no free record of {list(slots)} for entry {entry}"
                 return None
             game.call("spawn_enemy", entry=entry, passive=True, slot=free[0])
+            st = {}
             for _ in range(60):
                 game.run(2)
                 st = game.call("spawn_enemy", action="status")
                 if st["phase"] == 0:
+                    spawn_why[0] = "" if st["message"].startswith("spawned") else f"record {free[0]}: {st['message']}"
                     return st["slot"] if st["message"].startswith("spawned") else None
+            spawn_why[0] = f"record {free[0]}: not done after 120 vsyncs ({st})"
             return None
 
         def remove(slot, case):
@@ -200,8 +234,14 @@ def main():
                                            f"used slots in no image: {bare})")
             unparsed = [s for s in spawned if not (record(s) or {}).get("parsed")]
             check(not unparsed, f"{case}: every enemy spawned is parsed (not: {unparsed})")
-            faults = [line for line in log.read_text(errors="replace").splitlines() if line.startswith("image:")]
+            faults = image_faults(log)
             check(not faults and game.status().get("vsync", 0) > 0, f"{case}: the game goes on, no image fault ({faults[:3]})")
+            twins = game.call("images", twins=True)
+            check(twins.get("faults") == 0, f"{case}: every actor mesh drew from its twin (images {{twins}} faults {twins.get('faults')})")
+            # (every texture the frames read had a layer or a palette slot: the pools hold the pages, the twins and a held frame's)
+            stats = game.call("render_stats")
+            check(stats.get("fills_refused") == 0, f"{case}: no texture fill refused, the pools full ({stats.get('fills_refused')}, "
+                                                   f"unresolved {stats.get('tex_unresolved')})")
 
         def shot(name):
             if args.out:
@@ -228,10 +268,12 @@ def main():
             check(warp(game, *ROOM), f"the scene again (process {launches[0] + 1})")
             game.mark()
 
-        def fill():
-            """From the marked room: slots 4-11 filled (a 3- or 4-slot enemy where a whole group of four is free, 1-slot enemies in the
-            gaps). (the enemies spawned, the 3- and 4-slot entries not used)"""
-            game.rewind()
+        def fill(rewind=True, order=None):
+            """From the marked room (`rewind`; else from the room as it is): slots 4-11 filled (a 3- or 4-slot enemy where a whole group
+            of four is free, 1-slot enemies in the gaps; in the first free records of `order`, spawn's). (the enemies spawned, the 3- and
+            4-slot entries not used)"""
+            if rewind:
+                game.rewind()
             spawned = []
             pool, small = list(big), list(one)
             for _ in range(8):
@@ -242,7 +284,7 @@ def main():
                 entry = pool.pop(0) if group and pool else small.pop(0) if small else None
                 if entry is None:
                     break
-                slot = spawn(entry)
+                slot = spawn(entry, order)
                 if slot is not None:
                     spawned.append(slot)
             check(all(refs()[4:12]), f"slots 4-11 filled ({refs()})")
@@ -250,6 +292,9 @@ def main():
 
         def twenty():
             _twenty(game, check, val, record, refs, spawn, remove, healthy, shot, image_of, words, alone, fill, names)
+
+        def unplaced():
+            _unplaced(game, check, val, record, refs, spawn, remove, healthy, shot, fill, names, table)
 
         LENT = range(0x19, 0x1F)  # (0x1F is page 31: slot 20's own, reserved while the slot is used)
 
@@ -278,7 +323,8 @@ def main():
             x_entry = pool[0] if pool else None
             x = spawn(x_entry) if x_entry is not None else None
             r = record(x) if x else None
-            check(r is not None and r["texture"] == 20, f"{case}: {names.get(x_entry)} spawned onto slot 20 ({r}; counts {refs()})")
+            check(r is not None and r["texture"] == 20, f"{case}: {names.get(x_entry)} spawned onto slot 20 ({r}; counts {refs()}"
+                                                         f"{'; ' + spawn_why[0] if r is None else ''})")
             if r is None or r["texture"] != 20:
                 return
             spawned.append(x)
@@ -424,7 +470,8 @@ def main():
             spawned, pool = fill()
             x = spawn(pool[0]) if pool else None
             r = record(x) if x else None
-            check(r is not None and r["texture"] == 20, f"game over: {names.get(pool[0]) if pool else None} spawned onto slot 20 ({r})")
+            check(r is not None and r["texture"] == 20, f"game over: {names.get(pool[0]) if pool else None} spawned onto slot 20 ({r}"
+                                                         f"{'; ' + spawn_why[0] if r is None else ''})")
             if r is None:
                 return
             spawned.append(x)
@@ -436,9 +483,105 @@ def main():
                     over = True
                     break
             shot("game-over-slot20")
-            faults = [line for line in log.read_text(errors="replace").splitlines() if line.startswith("image:")]
+            faults = image_faults(log)
             gim = [e["name"] for e in game.call("images", allocations=True)["live"] if e["name"].startswith("gim.")]
             check(over and not faults, f"game over: the Game Over screen up with an enemy on slot 20, no image fault ({faults[:3]}; pictures {gim})")
+
+        def twin_faults():
+            """An actor mesh with no twin, forced (RPC images {twins, force}): "none" (as if no image held its texels) and "full" (as if
+            every twin were taken). In a player's game (ROOD_TEST=0) the game goes on, each record's mesh counted once per texture and
+            cause (not every frame), the fault said in the log, and Ashley drawn from the texture space as before S2: the same picture as
+            from his twins, from the same mark. An enemy whose texture is unplaced (no slot left), drawn so, reads slot 0's page, which
+            its page word names: another's texels, a picture unlike his own (the comparison's negative control).
+            In a test run each stops the game (abort) with the fault named."""
+            from checkpoints import launch_at
+            causes = {"none": "no model's or weapon's image holds its texels", "full": "every twin is taken"}
+            env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0"}
+
+            def start(tag, test):
+                g = launch_at("save_room", card=card, fast=True, log=out / f"game-twins-{tag}.log",
+                              socket_path=f"/tmp/rood-texture-slots-twins-{tag}-{os.getpid()}.sock",
+                              extra_env={**env, "ROOD_TEST": "1" if test else "0"})
+                g.run(300)
+                for _ in range(2):
+                    g.press("cross", vsyncs=3, settle=30)
+                check(warp(g, *ROOM), f"twin faults ({tag}): the scene")
+                return g
+
+            def faults(g):
+                return g.call("images", twins=True)["faults"]
+
+            g = start("player", False)
+            try:
+                g.mark()
+                g.run(20)
+                g.present_screenshot(out / "twins-from-twins.png")
+                check(faults(g) == 0, "twin faults (player): none before any is forced")
+                total = 0
+                for force in ("none", "full"):
+                    g.rewind()
+                    g.call("images", twins=True, force=force)
+                    g.run(20)
+                    g.present_screenshot(out / f"twins-forced-{force}.png")
+                    first = faults(g)
+                    g.run(60)
+                    later = faults(g)
+                    check(first > total and later == first, f"twin faults (player, {force}): counted once per record, texture and cause, "
+                                                            f"not every frame (before {total}, after 20 vsyncs {first}, 60 more {later})")
+                    total = later
+                    box = same_picture(out / "twins-from-twins.png", out / f"twins-forced-{force}.png")
+                    check(box is None, f"twin faults (player, {force}): Ashley drawn from the texture space as from his twins (differing: {box})")
+                    g.call("images", twins=True, force="off")
+                g.run(30)
+                check(faults(g) == total and g.status().get("vsync", 0) > 0, f"twin faults (player): forced off, no more counted and the "
+                                                                             f"game goes on ({total})")
+                # (the negative control: an unplaced texture drawn from the space is slot 0's. The crowd as in unplaced: slots 4-11
+                # filled, X on slot 20 in record 12, then Y in record 10 finds no slot; the helpers drive this game meanwhile)
+                nonlocal game
+                outer, game = game, g
+                try:
+                    g.rewind()
+                    _, pool = fill(False, [*range(2, 10), 15])
+                    unarmed = [e for e in pool if e not in armed]
+                    x = spawn(unarmed[0], [12]) if len(unarmed) > 1 else None
+                    y = spawn(unarmed[1], [10]) if x == 12 else None
+                finally:
+                    game = outer
+                unplaced = g.call("images", allocations=True)["unplaced"]
+                check(y == 10 and len(unplaced) == 1, f"twin faults (player): an enemy spawned with no slot left, his texture unplaced "
+                                                      f"({unarmed[:2]}, records {x}, {y}; {unplaced})")
+                g.run(30)
+                g.mark()
+                g.run(20)
+                g.present_screenshot(out / "twins-unplaced-from-twin.png")
+                g.rewind()
+                g.call("images", twins=True, force="none")
+                g.run(20)
+                g.present_screenshot(out / "twins-unplaced-forced.png")
+                g.call("images", twins=True, force="off")
+                check(faults(g) > total, f"twin faults (player): his meshes counted ({total} -> {faults(g)})")
+                box = same_picture(out / "twins-unplaced-from-twin.png", out / "twins-unplaced-forced.png")
+                check(box is not None, f"twin faults (player): the unplaced enemy drawn from the space shows slot 0's texels, not his own "
+                                       f"(differing: {box})")
+            finally:
+                g.close()
+            said = [line for line in image_faults(out / "game-twins-player.log") if "with no twin" in line]
+            check(said and causes["none"] in said[0], f"twin faults (player): the first said in the log, by its cause ({said[:2]})")
+            for force, cause in causes.items():
+                g = start(f"test-{force}", True)
+                died = None
+                try:
+                    g.call("images", twins=True, force=force)
+                    for _ in range(10):
+                        g.run(5)
+                except Exception:
+                    pass
+                finally:
+                    died = g.processes[0].poll() if g.processes else None
+                    g.close()
+                said = [line for line in image_faults(out / f"game-twins-test-{force}.log") if "with no twin" in line]
+                check(died not in (None, 0) and said and cause in said[0],
+                      f"twin faults (test run, {force}): the game stops at the fault, named ({died}; {said[:1]})")
 
         vsyncs_run = [0]  # (the vsyncs the last start_effect or end_effect ran)
 
@@ -731,11 +874,11 @@ def main():
                               f"{case}: the state saved while {etm['name']} is parked, resumed: parked there ({was}), {e['name']} blinks "
                               f"({sorted(blinked)}) from its kept texels ({'as with no claim' if resumed_actor == unclaimed else 'differs'}), "
                               f"and it is back with its own texels once the claimer is gone")
-                        faults = [line for line in (out / "game-etm-resumed.log").read_text(errors="replace").splitlines() if line.startswith("image:")]
+                        faults = image_faults(out / "game-etm-resumed.log")
                         check(not faults, f"{case}: no image fault in the resumed state ({faults[:3]})")
                     finally:
                         r.close()
-                faults = [line for line in (out / "game-moves.log").read_text(errors="replace").splitlines() if line.startswith("image:")]
+                faults = image_faults(out / "game-moves.log")
                 check(not faults, f"{case}: no image fault ({faults[:3]})")
             finally:
                 g.close()
@@ -803,7 +946,7 @@ def main():
                 resumed.run(10)
                 back = {e["name"]: e for e in resumed.call("images", allocations=True)["live"]}.get(name, {})
                 reply = resumed.call("texmem", x=back.get("x", 0), y=back.get("y", 0), w=max(back.get("w", 1), 1), h=max(back.get("h", 1), 1))
-                faults = [line for line in (out / "game-effect-resumed.log").read_text(errors="replace").splitlines() if line.startswith("image:")]
+                faults = image_faults(out / "game-effect-resumed.log")
                 check(was.get("parked") and back.get("w") and not back.get("parked") and (reply.get("words") or reply.get("hex")) == want and not faults,
                       f"the state saved during Solid Shock ({name} parked: {was.get('parked')}), resumed and the effect ended there: {name} back with "
                       f"its own texels ({back}; faults {faults[:2]})")
@@ -1008,6 +1151,11 @@ def main():
         if "twenty" in cases:
             twenty()
             ran = True
+        if "unplaced" in cases:
+            unplaced()
+            ran = True
+            if "menus-reserved" in cases or "game_over" in cases:
+                relaunch()  # (unplaced moves the mark: the next cases fill from the room's)
         if "menus-reserved" in cases:
             menus("reserved")
             ran = True
@@ -1033,8 +1181,13 @@ def main():
                     relaunch()
                 menus(variant)
                 ran = True
+        if "twin-faults" in cases:
+            twin_faults()  # (processes of its own)
     finally:
         game.close()
+    # (the renderer takes the twins' records when it next draws, or at the end: read once every game has ended)
+    refused = [f"{log.name}: {line}" for log in sorted(out.glob("game*.log")) for line in image_faults(log) if not line.startswith("image:")]
+    check(not refused, f"no twin's record refused by the renderer in any game ({refused[:3]})")
     return check.finish("texture_slots_smoke")
 
 
@@ -1066,13 +1219,165 @@ def _twenty(game, check, val, record, refs, spawn, remove, healthy, shot, image_
         y_name, y_image = image_of(y_slot) if y_slot else (None, None)
         y_words = words(y_image) if y_image else None
         healthy("slot 20", spawned)
-        # (no slot of its own left: the game's fallback shares slot 0's texture, holding no image of its own)
+        # (no slot of its own left: the game's last fallback names slot 0, whose image is another's; its own texture is unplaced, the
+        # unplaced case's)
         if y and y["texture"] == 0 and y["count"] == 1 and y_image is not None and not y_name.startswith(f"model.{y['model']}."):
-            print(f"slot 20: {names[y_entry]} took the game's last fallback, slot 0's texture ({y_name})")
+            print(f"slot 20: {names[y_entry]} took the game's last fallback, no slot (its record names slot 0, {y_name})")
             alone(y_entry)  # (its picture alone, beside the fallback's, with --out)
         else:
             check(y_words is not None and y_words == alone(y_entry), f"slot 20: {names[y_entry]}'s image holds its own texels")
 
 
+def _unplaced(game, check, val, record, refs, spawn, remove, healthy, shot, fill, names, table):
+    """No slot left (see the module's notes): the load's texture is an image of its own with no place in the space (boot_sdk.c
+    pc_image_unplaced_place), which only the records that draw with it hold. The records are chosen: X in record 12, the enemies whose
+    texture is unplaced in 10 (its copy in 13; a two-part enemy's second part in 14). A load into record 13 once set a bit of record 3's
+    slot count (an actor slot's weapon records read past their table: weapon_records.zig): the copy there checks the others stay. A
+    texture of eight slots (The Paling's boss) with slots 4-11 not whole goes unplaced too, not onto slot 20's four (parse_shp.zig)."""
+    def images():
+        return game.call("images", allocations=True)
+
+    def kept(name, w, h):
+        rows = max(1, 16384 // w)  # (a read holds 16,384 words at most: The Paling's boss's texture is 128 x 256)
+        return [x for y in range(0, h, rows)
+                for x in game.call("images", read={"name": name, "x": 0, "y": y, "w": w, "h": min(rows, h - y)})["words"]]
+
+    def spawn_at(slot, **what):
+        game.call("spawn_enemy", passive=True, slot=slot, **what)
+        for _ in range(60):
+            game.run(2)
+            st = game.call("spawn_enemy", action="status")
+            if st["phase"] == 0:
+                return slot if st["message"].startswith("spawned") else None
+        return None
+
+    def alone_words(clear=False, **what):
+        """The words of the enemy's texture spawned into the marked room alone (its image placed on a slot), and its size. (`clear`:
+        the room's own actors removed first, their slots 4-6 free for a texture of eight slots: 4-11 whole)"""
+        game.rewind()
+        for k in range(2, 10) if clear else ():
+            if record(k):
+                remove(k, f"alone: the room's actor in record {k}")
+        slot = spawn_at(10, **what)
+        r = record(slot) if slot is not None else None
+        live = {e["name"]: e for e in images()["live"]}
+        e = live.get(f"model.{r['model']}.texture") if r else None
+        return (kept(e["name"], e["w"], e["h"]), e["w"], e["h"]) if e else (None, 0, 0)
+
+    def own(case, slot, name, users, want=None):
+        """The record holds no slot and draws with its own unplaced texture, the only one, drawn with by `users` (and, `want`: holding
+        those texels, as the enemy spawned alone at the same vsync from its load)."""
+        r = record(slot) or {}
+        held = val(f"vs_actors_actorRecords[{slot}]->holdsTextureSlots")
+        listed = images()["unplaced"]
+        image = f"model.{r.get('model')}.texture"
+        check(r.get("texture") == 0 and r.get("count") == 1 and held == 0,
+              f"{case}: {name} holds no slot (its record names slot 0, the game's value: {r}, holds {held})")
+        check(len(listed) == 1 and listed[0]["name"] == image and listed[0]["users"] == sum(1 << u for u in users),
+              f"{case}: {name}'s texture unplaced, drawn with by records {users} ({listed})")
+        if want is not None:
+            words, w, h = want
+            check(words is not None and listed and kept(image, w, h) == words, f"{case}: it holds {name}'s own texels")
+        return listed[0]["handle"] if listed else None
+
+    def gone(case):
+        a = images()
+        check(not a["unplaced"] and a["unplaced_strips_free"] == 8, f"{case}: no unplaced texture left, its strips free ({a['unplaced']}, "
+                                                                    f"{a['unplaced_strips_free']} free)")
+
+    def crowd(rewind=True):
+        """From the marked room (or the room as it is): slots 4-11 filled and X in record 12 on slot 20 (page 31 held)."""
+        enemies, _ = fill(rewind, LOW)
+        x = spawn_at(12, entry=x_entry)
+        check(x == 12 and (record(12) or {}).get("texture") == 20, f"unplaced: {names[x_entry]} on slot 20 ({record(12)}, {refs()})")
+        return enemies + [12]
+
+    # (The Paling's boss: zone 27's two-part enemy, kind 79, whose second part, kind 80, draws with the first's texture)
+    disc = models.Disc(models.disc_image())
+    znd = disc.read("MAP/ZONE027.ZND")
+    part = u32(znd, 8)
+    count = u32(znd, part)
+    pair = next((k for k in range(count) if znd[part + 4 + 8 * count + 0x464 * k + 2] == 79), None)
+    LOW = [*range(2, 10), 15]  # (the fills in records 2-9: 10-14 are the case's own)
+    _, pool = fill(order=LOW)
+    # (records 10-13 have no weapon records: unarmed enemies there, game/battle/weapon_records.zig)
+    unarmed = [e for e in pool if not next((t for t in table if t["entry"] == e), {}).get("armed")]
+    x_entry, y_entry, z_entry = (unarmed + [None, None, None])[:3]
+    if z_entry is None or pair is None:
+        check(False, f"unplaced: three more unarmed 3- or 4-slot enemies ({unarmed} of {pool}) and zone 27's kind 79 ({pair})")
+        return
+    y_want, z_want = alone_words(entry=y_entry), alone_words(entry=z_entry)
+    pair_want = alone_words(clear=True, zone=27, record=pair)
+    y, z, p = names[y_entry], names[z_entry], "The Paling's boss"
+
+    # (a texture of eight slots with 4-11 not whole: the fallback is slot 20's four, so it goes unplaced, page 31 left free; the
+    # original took slot 20 for it and counted slots 24-27, past the table)
+    game.rewind()
+    held = refs()
+    check(not all(held[4:12]) and any(held[4:12]) and not val("vs_render_legacyTexturePageReservations[31]"),
+          f"eight: the room's own actors hold some of slots 4-11, page 31 free ({held})")
+    check(spawn_at(10, zone=27, record=pair) == 10 and record(14), f"eight: {p} spawned, both parts (records 10 and 14)")
+    own("eight", 10, p, [10, 14], pair_want)
+    check(refs() == held and not val("vs_render_legacyTexturePageReservations[31]"),
+          f"eight: no slot counted, page 31 not reserved ({held} -> {refs()})")
+    shot("eight")
+    check(remove(10, "eight") and not record(14), f"eight: both parts removed (the second part's model goes with the first's actor)")
+    gone("eight")
+
+    enemies = crowd()
+    counted = refs()
+    check(spawn_at(10, entry=y_entry) == 10 and refs() == counted, f"unplaced: {y} spawned, no slot counted ({refs()})")
+    first = own("unplaced", 10, y, [10], y_want)
+    shot(f"unplaced-{y_entry}")
+    healthy("unplaced", enemies + [10])
+    counts = {k: (record(k) or {}).get("count") for k in range(17) if k != 13}
+    check(spawn_at(13, entry=y_entry) == 13, f"unplaced copy: a second {y} spawned (a copy of the loaded actor)")
+    after = {k: (record(k) or {}).get("count") for k in range(17) if k != 13}
+    check(after == counts, f"unplaced copy: no other record's slot count changed by a load into record 13 ({counts} -> {after})")
+    check(own("unplaced copy", 13, y, [10, 13]) == first, f"unplaced copy: the same image")
+    check(remove(10, "unplaced copy"), f"unplaced copy: the first {y} removed (the one that loaded it)")
+    check(own("unplaced copy", 13, y, [13]) == first, f"unplaced copy: the copy keeps the same image")
+    check(remove(13, "unplaced copy"), f"unplaced copy: the copy removed")
+    gone("unplaced copy")
+    # (the record used again: another enemy's texture, its own)
+    check(spawn_at(10, entry=z_entry) == 10, f"unplaced reuse: {z} loaded into the record {y} had")
+    own("unplaced reuse", 10, z, [10], z_want)
+    shot(f"unplaced-reuse-{z_entry}")
+    healthy("unplaced reuse", enemies + [10])
+    remove(10, "unplaced reuse")
+    gone("unplaced reuse")
+
+    # (a rewind to before the load: nothing of it left; the record loads another's texture)
+    game.mark()
+    check(spawn_at(10, entry=y_entry) == 10 and images()["unplaced"], f"unplaced rewind: {y} spawned, unplaced")
+    game.rewind()
+    gone("unplaced rewind")
+    check(not val("vs_actors_actorRecords[10]"), f"unplaced rewind: its record empty again")
+    check(spawn_at(10, entry=z_entry) == 10, f"unplaced rewind: {z} loaded into that record")
+    own("unplaced rewind", 10, z, [10], z_want)
+    remove(10, "unplaced rewind")
+
+    # (a part that references the other's texture, the owner released first)
+    check(spawn_at(10, zone=27, record=pair) == 10 and record(14), f"unplaced pair: {p} spawned, both parts (records 10 and 14)")
+    own("unplaced pair", 10, p, [10, 14], pair_want)
+    r14 = record(14) or {}
+    check(r14.get("texture") == 0 and val("vs_actors_actorRecords[14]->holdsTextureSlots") == 0,
+          f"unplaced pair: the second part holds no slot either ({r14})")
+    shot("unplaced-pair")
+    # (the removal releases the first part's model, the texture's owner, then the second's (_removeActorAtIndex, slot + 4): the
+    # owner first, as the copy above shows between two removals)
+    check(remove(10, "unplaced pair") and not record(14), f"unplaced pair: both parts removed")
+    gone("unplaced pair")
+
+    # (across a room change: the room's enemies go, and with them the texture; the room again, another's texture in that record)
+    check(spawn_at(10, entry=y_entry) == 10 and images()["unplaced"], f"unplaced room change: {y} spawned, unplaced")
+    check(warp(game, 9, 17) and warp(game, *ROOM), "unplaced room change: the next room and back")
+    gone("unplaced room change")
+    enemies = crowd(rewind=False)
+    check(spawn_at(10, entry=z_entry) == 10, f"unplaced room change: {z} loaded into the record {y} had")
+    own("unplaced room change", 10, z, [10], z_want)
+    healthy("unplaced room change", enemies + [10])
+
 if __name__ == "__main__":
     sys.exit(main())
+

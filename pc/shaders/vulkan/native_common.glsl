@@ -85,6 +85,9 @@ layout(std140, binding = 0) uniform Draw {
     vec4 rim;
     // 944: x a classic blend's pipeline (0 B/2 + F/2, 1 B + F, 2 B - F, 3 B + F/4: native_frag.glsl fx_out)
     vec4 fx;
+    // 960: an actor's twin image (render_instance.twin, S2): x its id (0 none: the page is read), y, z its first texel's u, v in the page,
+    // w its width | height << 16 (texels). Only the texel fetch reads it (native_frag.glsl list_texel); every key stays the page's.
+    ivec4 twin;
 } u;
 // Animated materials (render_list_uv_effects), entry 0 none: the UV offset
 // the game's effect writes this frame (offset.xy), its window (base u, v,

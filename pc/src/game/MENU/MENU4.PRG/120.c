@@ -2140,14 +2140,24 @@ static int _equipmentScreen(int element)
     return 0;
 }
 
-/* A textured Gouraud quad (the screen's whole height) as a draw item at the table's `slot`: the corners' x (the first two; y 0 then 240),
- * the texels' u, the page word and CLUT, the colours (0xBBGGRR) of the top and the bottom corners at its left and right. */
-static int _screenQuad(unsigned* slot, int semi, int x0, int x1, int u0, int u1, int tpage, int clut, int left, int right)
+/* A textured Gouraud quad `h` rows high from the screen's top as a draw item at the table's `slot`: the corners' x (the first two; y 0
+ * then h), the texels' u (v 0 then h), the page word and CLUT, the colours (0xBBGGRR) of the top and the bottom corners at its left and
+ * right. */
+static int _screenQuad(unsigned* slot, int semi, int x0, int x1, int u0, int u1, int h, int tpage, int clut, int left, int right)
 {
     int rgb[4] = { left, right, left, right };
-    int xy[4] = { vs_getXY(x0, 0), vs_getXY(x1, 0), vs_getXY(x0, 240), vs_getXY(x1, 240) };
-    int uv[4] = { u0, u1, u0 | (240 << 8), u1 | (240 << 8) };
+    int xy[4] = { vs_getXY(x0, 0), vs_getXY(x1, 0), vs_getXY(x0, h), vs_getXY(x1, h) };
+    int uv[4] = { u0, u1, u0 | (h << 8), u1 | (h << 8) };
     return vs_battle_gt4PlainItem(slot, semi, tpage, clut, rgb, xy, uv);
+}
+
+/* The rows of the frame shown (the other buffer), which the copies of it read: the original's 240 read past a 224-row frame into the
+ * texels below it. */
+static int _shownRows(void)
+{
+    int w, h;
+    pc_frames_size(vs_main_frameBuf == 0 ? PC_FRAME_1 : PC_FRAME_0, &w, &h);
+    return h < 240 ? h : 240;
 }
 
 /**
@@ -2163,8 +2173,8 @@ static void _fadeScreenLeft(void)
         return;
     }
 
-    /* (drawn after the draw mode set before it: its dither and display bits) */
-    item = _screenQuad(slot, 0, 0, 96, 0, 96, tpage, vs_getUV0Clut(0, 0, 0, 0) >> 16, vs_getRGB888(0, 0, 0), vs_getRGB888(128, 128, 128));
+    /* (drawn after the draw mode set before it: its dither and display bits; the frame's own rows, not the 240 rows that read below it) */
+    item = _screenQuad(slot, 0, 0, 96, 0, 96, _shownRows(), tpage, vs_getUV0Clut(0, 0, 0, 0) >> 16, vs_getRGB888(0, 0, 0), vs_getRGB888(128, 128, 128));
     vs_battle_itemBefore(item, vs_getTpage(0, 0, clut4Bit, semiTransparencyHalf, ditheringOff));
 }
 
@@ -2183,14 +2193,15 @@ static void _drawMenuBackground(void)
 
     /* The items link at the slot's head as the packets did (the last made draws first): the dark picture over everything (the draw
      * mode dithering on left after it), then the ship's silhouette (a sprite and a black tile at its right), then the model view. */
-    item = _screenQuad(slot, 1, 64, 160, 64, 160, vs_getUV1Tpage(160, 0, 640, 256, clut8Bit, semiTransparencyFull) >> 16,
+    item = _screenQuad(slot, 1, 64, 160, 64, 160, 240, vs_getUV1Tpage(160, 0, 640, 256, clut8Bit, semiTransparencyFull) >> 16,
         vs_getUV0Clut(64, 0, 768, 227) >> 16, vs_getRGB888(16, 16, 16), vs_getRGB888(144, 144, 144));
     vs_battle_itemAfter(item, vs_getTpage(0, 0, 0, 0, ditheringOn));
 
     vs_battle_tileFlatItem(slot, 0, 0, vs_getXY(256, 0), vs_getWH(64, 240));
     vs_battle_spriteItem(slot, 128, vs_getXY(160, 0), vs_getWH(96, 240), vs_getTpage(704, 256, 1, 1, 0), vs_getUV0Clut(32, 0, 768, 227));
 
-    item = _screenQuad(slot, 0, 64, 160, 64, 160, tpage, vs_getUV0Clut(0, 0, 0, 0) >> 16, vs_getRGB888(128, 128, 128), vs_getRGB888(0, 0, 0));
+    item = _screenQuad(slot, 0, 64, 160, 64, 160, _shownRows(), tpage, vs_getUV0Clut(0, 0, 0, 0) >> 16, vs_getRGB888(128, 128, 128),
+        vs_getRGB888(0, 0, 0));
     vs_battle_itemBefore(item, vs_getTpage(0, 0, clut4Bit, semiTransparencyHalf, ditheringOff));
 }
 

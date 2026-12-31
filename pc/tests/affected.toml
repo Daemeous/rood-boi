@@ -493,6 +493,11 @@ paths = ["pc/src/actor_native.c", "pc/src/render_photo.inc", "pc/src/gpu_hw_phot
          "pc/src/photo_actor_pose*", "game/battle/weapon_model.zig", "pc/tests/photo_equipment_smoke.py"]
 suites = ["photo_equipment_smoke"]
 
+# ---- a rewind's restored frames and the textures they keep (gpu_hw.c tex_keep_floor) ----
+[[rule]]
+paths = ["pc/src/gpu_hw_photo.inc"]
+suites = ["tex_resources_smoke"]
+
 # ---- the free camera's view of the room and the sky (photo_full_room; the background sphere) ----
 [[rule]]
 paths = ["pc/src/room_geometry.c", "pc/src/room_native.c", "pc/src/room_editor.h", "pc/src/boot_sdk.c",

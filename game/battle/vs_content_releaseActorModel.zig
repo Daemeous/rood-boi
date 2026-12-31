@@ -83,9 +83,9 @@ pub fn vs_content_releaseActorModel(slot: c_int) callconv(.c) c_int {
                 psx.at(v.g.vs_render_legacyActorTextureSlots(), at).refCount -%= 1;
                 emptied = emptied or psx.at(v.g.vs_render_legacyActorTextureSlots(), at).refCount == 0;
             }
-            // ROOD_PC: the texture's image goes when a slot it spans has no user left (another load may take that slot; an actor
-            // that fell back to sharing slot 0 counts only that one), and page 31 of the slot-20 fallback with it: the original
-            // retired the page at the first release of any actor on slot 20, while others still drew from it.
+            // ROOD_PC: the texture's image goes when a slot it spans has no user left (another load may take that slot), and page 31
+            // of the slot-20 fallback with it: the original retired the page at the first release of any actor on slot 20, while
+            // others still drew from it.
             if (emptied) {
                 model_images.release(.model, temp.textureSlot, @as(c_int, psx.getBits(&temp.instance, "textureSlotCountMinusOne")) +% 1);
                 if (temp.textureSlot == 20) {
@@ -95,6 +95,10 @@ pub fn vs_content_releaseActorModel(slot: c_int) callconv(.c) c_int {
         }
     }
 
+    // ROOD_PC: a record that drew with an unplaced texture (parse_shp.zig: no slot left) leaves its records, the last freeing it; one
+    // record is a slot's user or an unplaced texture's, never both (boot_sdk.c pc_image_unplaced_drop).
+    if (image.pc_image_unplaced_drop(slot) != 0 and psx.getBits(temp, "holdsTextureSlots") != 0)
+        image.pc_image_fault("an actor record released that held texture slots and drew with an unplaced texture", "vs_actors_actorRecords");
     psx.at(v.g.vs_actors_actorRecords(), slot).* = null;
     return 0;
 }

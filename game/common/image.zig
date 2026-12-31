@@ -41,6 +41,11 @@ pub extern fn pc_image_free(image: Image) void;
 pub extern fn pc_image_model_at(x: c_int, y: c_int, given_up: c_int) Image;
 pub extern fn pc_image_parked_move(image: Image, rect: *const anyopaque, x: c_int, y: c_int) c_int;
 pub extern fn pc_image_kept_move(image: Image, rect: *const anyopaque, x: c_int, y: c_int) c_int;
+pub extern fn pc_image_unplaced_place(name: [*c]const u8, w: c_int, h: c_int, depth: c_int, texels: ?*const anyopaque, record: c_int) Image;
+pub extern fn pc_image_unplaced_of(record: c_int) Image;
+pub extern fn pc_image_unplaced_add(record: c_int, from: c_int) void;
+pub extern fn pc_image_unplaced_drop(record: c_int) c_int;
+pub extern fn pc_image_unplaced_move(image: Image, rect: *const anyopaque, x: c_int, y: c_int, ox: c_int, oy: c_int) c_int;
 /// The models' and weapons' textures in the rectangle moved off it (a GIM picture's pages, before it is placed there).
 pub extern fn pc_image_claim_from_models(name: [*c]const u8, x: c_int, y: c_int, w: c_int, h: c_int) void;
 /// The claim of that name given up (its claimer not placed: a load that failed after its claim).

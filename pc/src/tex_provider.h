@@ -118,7 +118,8 @@ void pc_tex_clut(pc_tex_view view, unsigned clut, int wide, uint16_t* out);
 unsigned pc_tex_colour_at(pc_tex_view view, unsigned tpage, unsigned clut, int u, int v);
 /* Host images (pc/docs/plans/2026-12-29-actors-by-image-handle.md S1): images with words, a version and no place in the space, kept by the store of a
  * versions block beside its pages (the renderer's: gpu_hw.c pc_hw_image_*, from the game's records, hw_cmd.c pc_hwc_image_*). An image is at most a page
- * of the 4-bit mode (PC_TEX_IMAGE_W words by PC_TEX_IMAGE_H rows) and is read at the texel size it was made with (0 4-bit, 1 8-bit, 2 16-bit). Its layer
+ * of its texel size (256 texels a row: PC_TEX_IMAGE_W words of the 4-bit mode, twice that at 8 bits, four times at 16; PC_TEX_IMAGE_H rows) and is
+ * read at the texel size it was made with (0 4-bit, 1 8-bit, 2 16-bit). Its layer
  * is decoded as a page's is (256 x 256 texels, row stride 256; texels past the image's edge are 0) and is found by the image's id (1 to PC_TEX_IMAGES),
  * not by a place. Its version moves with every write to it (the versions' epoch: pages and images count on one counter). pc_tex_image_set makes image
  * `id` (or makes it again: its words zero), 0 when the id, the size or the texel size is out of range; pc_tex_image_write writes a rectangle inside it,
@@ -126,9 +127,10 @@ unsigned pc_tex_colour_at(pc_tex_view view, unsigned tpage, unsigned clut, int u
  * for a write). pc_tex_image_handle: its handle (id 0 when there is none), current while no write has reached it (pc_tex_current).
  * pc_tex_image_layer: its decoded texels (NULL when there is none), decoded again only when its version moved: the pointer holds until the next write
  * to it. A store's images are not the texture memory: a reset, a feed or a resync of the space leaves them as they are. */
-#define PC_TEX_IMAGES 64
+#define PC_TEX_IMAGES 128 /* (tex_layout.glsl VK_TEX_IMAGE_IDS: the image table's host images, then the actors' twins) */
 #define PC_TEX_IMAGE_W 64
 #define PC_TEX_IMAGE_H 256
+#define PC_TEX_IMAGE_WORDS (PC_TEX_IMAGE_W * 4) /* (the widest row: 256 texels of 16 bits) */
 int pc_tex_image_set(pc_tex_versions* versions, unsigned id, int w, int h, int depth);
 int pc_tex_image_write(pc_tex_versions* versions, unsigned id, int x, int y, int w, int h, const uint16_t* words);
 void pc_tex_image_drop(pc_tex_versions* versions, unsigned id);

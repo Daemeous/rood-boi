@@ -63,11 +63,12 @@ typedef struct {
     unsigned char data[RECORD];
 } entry_t;
 
-static entry_t table[ENTRIES];
+static entry_t table[ENTRIES + 1]; /* (the last: a zone's record asked for by number, pc_enemy_spawn_zone_entry) */
 static int table_built, table_ok;
 
 static unsigned u32(const unsigned char* p) { return p[0] | p[1] << 8 | p[2] << 16 | (unsigned)p[3] << 24; }
 
+static void read_record(entry_t* t, int asset, const char* path, int zone, int record);
 /* ZONExxx.ZND's enemy part: N, N CD files (sector, bytes), N records. */
 static void read_entry(int e, const unsigned char* mon, unsigned mon_size, entry_t* t)
 {
@@ -89,6 +90,11 @@ static void read_entry(int e, const unsigned char* mon, unsigned mon_size, entry
         snprintf(t->why, sizeof t->why, "zudId %d names no zone ZUD (%s)", zud_id, path ? path : "none");
         return;
     }
+    read_record(t, asset, path, zone, record);
+}
+/* (entry `t` from ZONE<zone>.ZND's enemy record `record`, whose ZUD is asset `asset` at `path`) */
+static void read_record(entry_t* t, int asset, const char* path, int zone, int record)
+{
     snprintf(t->zud, sizeof t->zud, "%s", path);
     t->zone = zone, t->record = record;
     char znd_path[32];
@@ -165,6 +171,24 @@ static void build_table(void)
         table_ok += table[e].ok;
     }
     free(mon);
+}
+
+/* A zone's enemy record by number (a boss or a part no bestiary entry names: a test's), as the spawn's entry ENTRIES; -1 and `why` when it
+ * does not resolve. */
+int pc_enemy_spawn_zone_entry(int zone, int record, char* why, int size)
+{
+    char path[32];
+    snprintf(path, sizeof path, "MAP/Z%03dU%02d.ZUD", zone, record);
+    int asset = pc_asset_find(path);
+    entry_t* t = &table[ENTRIES];
+    memset(t, 0, sizeof *t);
+    if (asset < 0)
+        return snprintf(why, size, "%s is not on the disc", path), -1;
+    read_record(t, asset, path, zone, record);
+    snprintf(t->name, sizeof t->name, "%s", path);
+    if (!t->ok)
+        return snprintf(why, size, "%s", t->why), -1;
+    return ENTRIES;
 }
 
 /* ---- the spawn ---- */
@@ -335,7 +359,7 @@ int pc_enemy_spawn_request(int entry, const int cell[2], const int place[2], int
     char* why, int size)
 {
     build_table();
-    if (entry < 0 || entry >= ENTRIES)
+    if (entry < 0 || entry > ENTRIES)
         return snprintf(why, size, "entry %d is not a bestiary entry (0-%d)", entry, ENTRIES - 1), 0;
     if (!table[entry].ok)
         return snprintf(why, size, "entry %d does not resolve: %s", entry, table[entry].why), 0;

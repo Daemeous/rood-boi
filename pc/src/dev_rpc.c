@@ -2493,7 +2493,8 @@ static void handle_method(int peer, const char* request)
         reply(peer, id, result);
     } else if (!strcmp(method, "spawn_enemy")) {
         /* Training spawns (enemy_spawn.c): {entry, cell: [x, z] | position: [x, z], facing, passive, slot} spawns bestiary
-         * entry `entry` (0-77) into the current room from the free field; {action: "status"} the job, {action: "table"}
+         * entry `entry` (0-77) into the current room from the free field ({zone, record} in place of entry: that zone's enemy
+         * record, MAP/Z<zone>U<record>.ZUD, a boss's or a part's that no entry names); {action: "status"} the job, {action: "table"}
          * the bestiary table (entry -> ZONExxx.ZND record yy, MAP/ZxxxUyy.ZUD, the record's stats); {action: "remove",
          * slot} removes the actor in the slot the game's way at the next free-field frame. */
         extern int pc_enemy_spawn_json(int, char*, int) __attribute__((weak));
@@ -2525,10 +2526,16 @@ static void handle_method(int peer, const char* request)
             reply(peer, id, table);
             return;
         }
-        long long entry = -1, number;
+        long long entry = -1, number, zone = -1, record = -1;
         int cell[2] = { -1, 0 }, place[2] = { 0, 0 }, has_place = 0, passive = 0, facing = -1, slot = 0;
-        if (!params || !number_value(member(params, "entry"), &entry)) {
-            fail(peer, id, -32602, "spawn_enemy needs entry (or action status/table)");
+        if (params && number_value(member(params, "zone"), &zone) && number_value(member(params, "record"), &record)) {
+            extern int pc_enemy_spawn_zone_entry(int, int, char*, int) __attribute__((weak));
+            if (!pc_enemy_spawn_zone_entry || (entry = pc_enemy_spawn_zone_entry((int)zone, (int)record, why, sizeof why)) < 0) {
+                fail(peer, id, -32602, why[0] ? why : "no zone records in this build");
+                return;
+            }
+        } else if (!params || !number_value(member(params, "entry"), &entry)) {
+            fail(peer, id, -32602, "spawn_enemy needs entry, or zone and record (or action status/table)");
             return;
         }
         const char* pair[2] = { member(params, "cell"), member(params, "position") };
@@ -4619,6 +4626,37 @@ static void handle_method(int peer, const char* request)
         int table = 0, allocations = 0;
         if (params && member(params, "allocations"))
             bool_value(member(params, "allocations"), &allocations);
+        int twins = 0;
+        if (params && member(params, "twins") && bool_value(member(params, "twins"), &twins) && twins) {
+            /* {twins: true}: the actors' twins (images.h pc_image_twins_stats, S2): how many are live, their copies and bytes so far by reason
+             * (placed, moved, restored), the twins refused with the pool full, the actor texels no image held (a room gimmick's too) and
+             * the twin faults (actor meshes drawn from the space for want of a twin: 0 in every test). {force: "none"|"full"|"off"}: a
+             * test's, every lookup from then on as if no image held the texels, or every twin were taken (images.h pc_image_twins_forced). */
+            extern int pc_image_twins_stats(unsigned long long*, unsigned long long*, unsigned long long*, unsigned long long*, unsigned long long*)
+                __attribute__((weak));
+            extern void pc_image_twins_forced(int) __attribute__((weak));
+            unsigned long long c[3], by[3], refused, unowned, faults;
+            if (!pc_image_twins_stats || !pc_image_twins_forced) {
+                fail(peer, id, -32000, "no images in this build");
+                return;
+            }
+            const char* force = member(params, "force");
+            if (force) {
+                char how[8] = "";
+                string_value(force, how, sizeof how);
+                if (strcmp(how, "none") && strcmp(how, "full") && strcmp(how, "off")) {
+                    fail(peer, id, -32602, "force: \"none\", \"full\" or \"off\"");
+                    return;
+                }
+                pc_image_twins_forced(!strcmp(how, "none") ? 1 : !strcmp(how, "full") ? 2 : 0);
+            }
+            int live = pc_image_twins_stats(c, by, &refused, &unowned, &faults);
+            snprintf(result, sizeof result, "{\"live\":%d,\"copies\":{\"placed\":%llu,\"moved\":%llu,\"restored\":%llu},"
+                "\"bytes\":{\"placed\":%llu,\"moved\":%llu,\"restored\":%llu},\"refused\":%llu,\"unowned\":%llu,\"faults\":%llu}", live,
+                c[0], c[1], c[2], by[0], by[1], by[2], refused, unowned, faults);
+            reply(peer, id, result);
+            return;
+        }
         if (params && (member(params, "host") || member(params, "read"))) {
             /* Host images and any image's words (images.h pc_image_host, pc_image_read; pc/docs/plans/2026-12-29-actors-by-image-handle.md S1):
              * {host: {name, w, h, kind, depth, words}} makes a host image (no place in the space; at most 64 words by 256 rows) and writes
@@ -4881,6 +4919,13 @@ static void handle_method(int peer, const char* request)
         }
         static char item_census_json[LINE_MAX_BYTES - 1024]; /* (the reply's line must hold it: one cut short has no end, and its client waits for good) */
         pc_item_census_json(item_census_json, (int)sizeof item_census_json, on_flag, reset);
+        /* raw_control: [x, y], one sprite drawn outside any item that reads the texels at (x, y), after the census is on: the
+         * raw count's control (in the next reply) */
+        extern void pc_item_census_raw_control(int x, int y) __attribute__((weak));
+        const char* control = params ? member(params, "raw_control") : NULL;
+        int cx, cy;
+        if (control && pc_item_census_raw_control && sscanf(control, " [ %d , %d ]", &cx, &cy) == 2)
+            pc_item_census_raw_control(cx, cy);
         reply(peer, id, item_census_json);
     } else if (!strcmp(method, "item_placements")) {
         /* The frame's items' placements under the settings now and its placement events (draw_items.c; item_frame_settings_smoke):

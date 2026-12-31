@@ -114,6 +114,8 @@ static struct {
     unsigned char live;
     unsigned char retiring; /* given up (pc_image_release): the game's retirement advances left before the slot is free; 0 in use */
     unsigned char parked; /* a model's texture whose place a claimer took, with no lent page free: its record in pc_image_parked + 1, 0 none */
+    unsigned char unplaced; /* a model's texture born parked (pc_image_unplaced_place): no place in the space, ever; drawn by its twin */
+    unsigned users; /* an unplaced texture's: the actor records that draw with it (bit r: vs_actors_actorRecords[r]), 0 for any other image */
 } pc_image_live[PC_IMAGE_LIVE];
 /* The texels of the models' textures that are parked (pc_image_move_tenants): kept here while the claimer holds their place (its entry
  * of no width: it holds no place), and written back when the place is clear again, or into a lent page that is free (pc_image_unpark).
@@ -124,16 +126,24 @@ static struct {
  * slots' worth at most: sixteen textures, in sixteen strips of a slot's size (a texture in as many strips as its rows need).
  * The ETMs (load_etm.zig: the actors' texture moves' source, named by its page, never moved) are parked under an effect's or a sheet's
  * claim of their page (the scripts' 0x1A-0x1D): one for each shared sequence bank (three: objects 1-3, vs_event_scriptLoadObjectModel),
- * a page of at most 256 rows (four strips) each. The records and strips are one pool, sized as the two counts added. */
+ * a page of at most 256 rows (four strips) each. The claims' records and strips are one pool, sized as the two counts added.
+ * The unplaced textures (pc_image_unplaced_place: a model's load with no texture slot left, which the original drew with slot 0's texels)
+ * have records and strips of their own, past the claims' (a claim never takes them, nor they a claim's). How many at once: on the disc's
+ * rooms none in the game's order of loads and at most one in any order or with page 31 held by other than an actor, two with the debug
+ * zone's event 511 (pc/docs/plans/2026-12-29-actors-by-image-handle.md "Unplaced textures"); so two records, and strips for the widest
+ * texture of the disc (256 texels of 8 bits, 128 words, by 256 rows: eight strips of 32 rows) or two of any texture up to four slots. A
+ * load past them fails by name (pc_image_fail), never on another's texels. */
 enum {
     PC_IMAGE_PARKED_ACTORS = 16, PC_IMAGE_ACTOR_STRIPS = 16,
     PC_IMAGE_PARKED_ETMS = 3, PC_IMAGE_ETM_STRIPS = PC_IMAGE_PARKED_ETMS * 4,
-    PC_IMAGE_PARKED = PC_IMAGE_PARKED_ACTORS + PC_IMAGE_PARKED_ETMS, PC_IMAGE_STRIPS = PC_IMAGE_ACTOR_STRIPS + PC_IMAGE_ETM_STRIPS,
-    PC_IMAGE_STRIP_ROWS = 64, PC_IMAGE_STRIP_WORDS = 64 * PC_IMAGE_STRIP_ROWS
+    PC_IMAGE_PARKED_UNPLACED = 2, PC_IMAGE_UNPLACED_STRIPS = 8,
+    PC_IMAGE_PARKED_CLAIMS = PC_IMAGE_PARKED_ACTORS + PC_IMAGE_PARKED_ETMS, PC_IMAGE_CLAIM_STRIPS = PC_IMAGE_ACTOR_STRIPS + PC_IMAGE_ETM_STRIPS,
+    PC_IMAGE_PARKED = PC_IMAGE_PARKED_CLAIMS + PC_IMAGE_PARKED_UNPLACED, PC_IMAGE_STRIPS = PC_IMAGE_CLAIM_STRIPS + PC_IMAGE_UNPLACED_STRIPS,
+    PC_IMAGE_STRIP_WORDS = 64 * 64, PC_IMAGE_KEPT_W = 128
 };
 static struct {
     short w, h; /* 0 a free record */
-    signed char strips[256 / PC_IMAGE_STRIP_ROWS]; /* its rows' strips in pc_image_strips, a strip of 64 rows each */
+    signed char strips[8]; /* its rows' strips in pc_image_strips: PC_IMAGE_STRIP_WORDS words each, 64 rows of up to 64 words, 32 of up to 128 */
 } pc_image_parked[PC_IMAGE_PARKED];
 static unsigned short pc_image_strips[PC_IMAGE_STRIPS][PC_IMAGE_STRIP_WORDS];
 /* The claims whose claimer is not placed yet (pc_image_claim_from_models): no parked texture goes back into one, nor any into it from
@@ -147,6 +157,8 @@ static struct {
     short x, y, w, h; /* w 0 a free record */
 } pc_image_claims[PC_IMAGE_CLAIMS];
 static void pc_image_unpark(void);
+static void pc_image_extent(int slot, int* w, int* h);
+static int pc_image_unplaced_strips_free(void);
 enum { PC_IMAGE_SHARED = (int)(sizeof pc_image_shared / sizeof pc_image_shared[0]) };
 /* A placed image as a home (its name pointing at the table's own copy), made when it is looked up: host memory, never saved. */
 static pc_image_home pc_image_live_home[PC_IMAGE_LIVE] __attribute__((section(".data.rood_host")));
@@ -163,6 +175,7 @@ static struct {
 extern void pc_hwc_image_set(unsigned, int, int, int) __attribute__((weak));
 extern void pc_hwc_image_write(unsigned, int, int, int, int, const unsigned short*) __attribute__((weak));
 extern void pc_hwc_image_drop(unsigned) __attribute__((weak));
+extern void pc_hwc_image_from_space(unsigned, int, int, int, int, int, int) __attribute__((weak));
 extern int pc_hwc_image_read(unsigned, int, int, int, int, unsigned short*) __attribute__((weak));
 static pc_image pc_image_host_handle(int slot) { return (int)((unsigned)pc_image_hosts[slot].generation << 16) | (PC_IMAGE_HOMES + PC_IMAGE_LIVE + slot + 1); }
 /* The host image `image` names (its slot), or -1: not a host image's handle, or one from before its image was given up. */
@@ -209,7 +222,7 @@ static void pc_image_fail(const char* what, const char* name)
 {
     static int said __attribute__((section(".data.rood_host")));
     int test = getenv("ROOD_TEST") && getenv("ROOD_TEST")[0] == '1';
-    char line[160];
+    char line[256];
     if (!said++ || test) {
         pc_format(line, sizeof line, "image: %s: %s", what, name ? name : "(none)");
         pc_log_line(line);
@@ -279,6 +292,20 @@ pc_image pc_image_named(const char* name)
     pc_image_fail("no image of this name", name);
     return 0;
 }
+/* The census of the actors' textures drawn without a native list (draw_items.c pc_item_census_texels): what kind of actor image the
+ * rectangle meets, 1 a model's texture, 2 a weapon's, 3 an ETM, 0 none. */
+int pc_image_actor_meets(int x, int y, int w, int h)
+{
+    for (int i = 0; i < PC_IMAGE_LIVE; ++i) {
+        char* name = pc_image_live[i].name; /* (not const: the PS1 headers' strncmp) */
+        int kind = !pc_image_live[i].live || pc_image_live[i].w <= 0 ? 0 : strncmp(name, "model.", 6) == 0 ? 1 : strncmp(name, "weapon.", 7) == 0 ? 2
+                 : strncmp(name, "etm.", 4) == 0 ? 3 : 0;
+        if (kind && x < pc_image_live[i].x + pc_image_live[i].w && pc_image_live[i].x < x + w && y < pc_image_live[i].y + pc_image_live[i].h
+            && pc_image_live[i].y < y + h)
+            return kind;
+    }
+    return 0;
+}
 pc_image pc_image_size_named(const char* name, int* w, int* h)
 {
     const pc_image_home* home;
@@ -291,6 +318,8 @@ pc_image pc_image_size_named(const char* name, int* w, int* h)
     for (int i = 0; (image = pc_image_walk(i, &home)) != 0; ++i)
         if (strcmp(home->name, name) == 0) {
             *w = home->w, *h = home->h;
+            if ((image & 0xFFFF) > PC_IMAGE_HOMES) /* (a parked or unplaced one: its kept extent) */
+                pc_image_extent((image & 0xFFFF) - 1 - PC_IMAGE_HOMES, w, h);
             return image;
         }
     *w = *h = 0;
@@ -340,6 +369,7 @@ pc_image pc_image_place(const char* name, int w, int h, pc_image_kind kind, int 
     pc_image_live[slot].x = (short)x, pc_image_live[slot].y = (short)y, pc_image_live[slot].w = (short)w, pc_image_live[slot].h = (short)h;
     pc_image_live[slot].generation = (unsigned short)(pc_image_live[slot].generation % 0x7FFF + 1);
     pc_image_live[slot].live = 1, pc_image_live[slot].retiring = 0, pc_image_live[slot].parked = 0;
+    pc_image_live[slot].unplaced = 0, pc_image_live[slot].users = 0;
     return pc_image_slot_handle(slot);
 }
 pc_image pc_image_host_place(const char* name, int w, int h, pc_image_kind kind, int depth, const char** why)
@@ -405,7 +435,7 @@ int pc_image_unplace(pc_image image, const char** why)
     int slot = (image & 0xFFFF) - 1 - PC_IMAGE_HOMES;
     if (pc_image_live[slot].parked) /* (its slot's last user gone while parked: the texels go with it, never written over what came next) */
         pc_image_parked[pc_image_live[slot].parked - 1].w = 0, pc_image_live[slot].parked = 0;
-    pc_image_live[slot].live = 0;
+    pc_image_live[slot].live = 0, pc_image_live[slot].unplaced = 0, pc_image_live[slot].users = 0;
     pc_image_unpark();
     return 1;
 }
@@ -538,8 +568,8 @@ static pc_image pc_image_alloc_at_(const char* name, int w, int h, pc_image_kind
 pc_image pc_image_model_at(int x, int y, int given_up)
 {
     for (int slot = 0; slot < PC_IMAGE_LIVE; ++slot)
-        if (pc_image_live[slot].live && !pc_image_live[slot].retiring && pc_image_live[slot].x == x && pc_image_live[slot].y == y
-            && pc_image_is_model(pc_image_live[slot].name) && (pc_image_live[slot].w == 0) == (given_up != 0))
+        if (pc_image_live[slot].live && !pc_image_live[slot].retiring && !pc_image_live[slot].unplaced && pc_image_live[slot].x == x
+            && pc_image_live[slot].y == y && pc_image_is_model(pc_image_live[slot].name) && (pc_image_live[slot].w == 0) == (given_up != 0))
             return pc_image_slot_handle(slot);
     return 0;
 }
@@ -593,7 +623,8 @@ void pc_image_advance_retirements(void)
 void pc_image_free_placed(void)
 {
     for (int slot = 0; slot < PC_IMAGE_LIVE; ++slot)
-        pc_image_live[slot].live = 0, pc_image_live[slot].retiring = 0, pc_image_live[slot].parked = 0;
+        pc_image_live[slot].live = 0, pc_image_live[slot].retiring = 0, pc_image_live[slot].parked = 0, pc_image_live[slot].unplaced = 0,
+        pc_image_live[slot].users = 0;
     for (int i = 0; i < PC_IMAGE_PARKED; ++i)
         pc_image_parked[i].w = 0;
     for (int i = 0; i < PC_IMAGE_CLAIMS; ++i)
@@ -617,7 +648,7 @@ int pc_image_allocations_json(char* out, int size)
     int n = pc_format(out, size, "{\"pinned\":%d,\"live\":[", PC_IMAGE_HOMES), first = 1;
     for (int i = 0; i < PC_IMAGE_LIVE && n < size; ++i) {
         char name[PC_IMAGE_NAME * 6 + 1];
-        if (!pc_image_live[i].live)
+        if (!pc_image_live[i].live || pc_image_live[i].unplaced)
             continue;
         pc_image_json_name(name, pc_image_live[i].name);
         n += pc_format(out + n, size - n,
@@ -629,7 +660,21 @@ int pc_image_allocations_json(char* out, int size)
         first = 0;
     }
     if (n < size)
-        n += pc_format(out + n, size - n, "],\"host\":[");
+        n += pc_format(out + n, size - n, "],\"unplaced\":[");
+    first = 1;
+    for (int i = 0; i < PC_IMAGE_LIVE && n < size; ++i) {
+        char name[PC_IMAGE_NAME * 6 + 1];
+        if (!pc_image_live[i].live || !pc_image_live[i].unplaced)
+            continue;
+        pc_image_json_name(name, pc_image_live[i].name);
+        const int r = pc_image_live[i].parked - 1;
+        n += pc_format(out + n, size - n, "%s{\"name\":\"%s\",\"handle\":%d,\"generation\":%u,\"depth\":%d,\"w\":%d,\"h\":%d,\"users\":%u,\"record\":%d}",
+            first ? "" : ",", name, pc_image_slot_handle(i), pc_image_live[i].generation, pc_image_live[i].depth, pc_image_parked[r].w,
+            pc_image_parked[r].h, pc_image_live[i].users, r - PC_IMAGE_PARKED_CLAIMS);
+        first = 0;
+    }
+    if (n < size)
+        n += pc_format(out + n, size - n, "],\"unplaced_strips_free\":%d,\"host\":[", pc_image_unplaced_strips_free());
     first = 1;
     for (int i = 0; i < PC_IMAGE_HOSTS && n < size; ++i) {
         char name[PC_IMAGE_NAME * 6 + 1];
@@ -708,21 +753,37 @@ extern int pc_model_image_may_return(int x, int y, int w, int h) __attribute__((
  * same place in its page (pc_image_lent_place). Its handle stays; its words go with it. On the PS1 the new image wrote over it. One with
  * no free lent page stays, named, and the claim faults. A model's texture with no free lent page is parked: its texels kept by the host,
  * its entry of no width (no place) until the place is clear again (pc_image_unpark); on the PS1 the claimer's texels stayed there. */
-/* (the rows of strip k of a texture of h rows) */
-static int pc_image_strip_rows(int h, int k) { return h - k * PC_IMAGE_STRIP_ROWS < PC_IMAGE_STRIP_ROWS ? h - k * PC_IMAGE_STRIP_ROWS : PC_IMAGE_STRIP_ROWS; }
-/* (record r given free strips for h rows: 0 when there are not enough) */
-static int pc_image_park_strips(int r, int h)
+/* (the rows a strip holds of a kept texture w words wide: 64 up to a page's width, 32 up to two pages') */
+static int pc_image_strip_rows_of(int w) { return w > 64 ? 32 : 64; }
+/* (the rows of strip k of a kept texture w words wide and h rows high) */
+static int pc_image_strip_rows(int w, int h, int k)
 {
-    int k = 0;
-    for (int strip = 0; strip < PC_IMAGE_STRIPS && k * PC_IMAGE_STRIP_ROWS < h; ++strip) {
+    int n = pc_image_strip_rows_of(w);
+    return h - k * n < n ? h - k * n : n;
+}
+/* (row v of parked record r's kept texels: pc_image_parked[r].w words) */
+static unsigned short* pc_image_kept_row(int r, int v)
+{
+    int n = pc_image_strip_rows_of(pc_image_parked[r].w);
+    return pc_image_strips[pc_image_parked[r].strips[v / n]] + (v % n) * pc_image_parked[r].w;
+}
+/* (free record r given its extent, w words by h rows, and free strips of pc_image_strips[first .. last - 1] for them: 0 when there are not
+ * enough, the record left free) */
+static int pc_image_park_strips(int r, int w, int h, int first, int last)
+{
+    int k = 0, n = pc_image_strip_rows_of(w);
+    for (int strip = first; strip < last && k * n < h; ++strip) {
         int used = 0;
         for (int i = 0; !used && i < PC_IMAGE_PARKED; ++i)
-            for (int j = 0; !used && pc_image_parked[i].w && j * PC_IMAGE_STRIP_ROWS < pc_image_parked[i].h; ++j)
+            for (int j = 0; !used && pc_image_parked[i].w && j * pc_image_strip_rows_of(pc_image_parked[i].w) < pc_image_parked[i].h; ++j)
                 used = pc_image_parked[i].strips[j] == strip;
         if (!used)
             pc_image_parked[r].strips[k++] = (signed char)strip;
     }
-    return k * PC_IMAGE_STRIP_ROWS >= h;
+    if (k * n < h)
+        return 0;
+    pc_image_parked[r].w = (short)w, pc_image_parked[r].h = (short)h;
+    return 1;
 }
 static void pc_image_move_tenants(const pc_image_home* e, int models_only)
 {
@@ -746,15 +807,14 @@ static void pc_image_move_tenants(const pc_image_home* e, int models_only)
                 continue;
             }
             int r = 0;
-            while (r < PC_IMAGE_PARKED && pc_image_parked[r].w)
+            while (r < PC_IMAGE_PARKED_CLAIMS && pc_image_parked[r].w)
                 ++r;
-            if (r == PC_IMAGE_PARKED || w > 64 || h > 256 || !pc_image_park_strips(r, h)) {
+            if (r == PC_IMAGE_PARKED_CLAIMS || w > 64 || h > 256 || !pc_image_park_strips(r, w, h, 0, PC_IMAGE_CLAIM_STRIPS)) {
                 pc_image_fail("no room to park a model's texture under a claim", pc_image_live[slot].name);
                 continue;
             }
-            for (int k = 0; k * PC_IMAGE_STRIP_ROWS < h; ++k)
-                pc_image_read(image, 0, k * PC_IMAGE_STRIP_ROWS, w, pc_image_strip_rows(h, k), pc_image_strips[pc_image_parked[r].strips[k]]);
-            pc_image_parked[r].w = (short)w, pc_image_parked[r].h = (short)h;
+            for (int k = 0; k * pc_image_strip_rows_of(w) < h; ++k)
+                pc_image_read(image, 0, k * pc_image_strip_rows_of(w), w, pc_image_strip_rows(w, h, k), pc_image_kept_row(r, k * pc_image_strip_rows_of(w)));
             pc_image_live[slot].parked = (unsigned char)(r + 1), pc_image_live[slot].w = 0;
             if (model && pc_model_image_parked)
                 pc_model_image_parked(x, y, w, h);
@@ -778,7 +838,7 @@ static void pc_image_move_tenants(const pc_image_home* e, int models_only)
 static void pc_image_unpark(void)
 {
     for (int slot = 0; slot < PC_IMAGE_LIVE; ++slot) {
-        if (!pc_image_live[slot].live || !pc_image_live[slot].parked)
+        if (!pc_image_live[slot].live || !pc_image_live[slot].parked || pc_image_live[slot].unplaced) /* (an unplaced texture stays so) */
             continue;
         int r = pc_image_live[slot].parked - 1, x = pc_image_live[slot].x, y = pc_image_live[slot].y, w = pc_image_parked[r].w, h = pc_image_parked[r].h;
         int clear = 1;
@@ -799,8 +859,8 @@ static void pc_image_unpark(void)
         pc_image_live[slot].w = (short)w, pc_image_live[slot].parked = 0, pc_image_parked[r].w = 0;
         if (nx >= 0)
             pc_image_live[slot].x = (short)nx;
-        for (int k = 0; k * PC_IMAGE_STRIP_ROWS < h; ++k)
-            pc_image_write(pc_image_slot_handle(slot), 0, k * PC_IMAGE_STRIP_ROWS, w, pc_image_strip_rows(h, k), pc_image_strips[pc_image_parked[r].strips[k]]);
+        for (int k = 0; k * pc_image_strip_rows_of(w) < h; ++k)
+            pc_image_write(pc_image_slot_handle(slot), 0, k * pc_image_strip_rows_of(w), w, pc_image_strip_rows(w, h, k), pc_image_kept_row(r, k * pc_image_strip_rows_of(w)));
         if (nx >= 0 && !(pc_model_image_moved && pc_model_image_moved(x, y, nx, y, w, h)))
             pc_image_fail("a model's image moved that no texture slot holds", pc_image_live[slot].name);
     }
@@ -811,7 +871,7 @@ static int pc_image_kept_source(const short* rect, unsigned short* words)
 {
     int sx = rect[0], sy = rect[1], w = rect[2], h = rect[3];
     for (int slot = 0; slot < PC_IMAGE_LIVE; ++slot) {
-        if (!pc_image_live[slot].live || !pc_image_live[slot].parked)
+        if (!pc_image_live[slot].live || !pc_image_live[slot].parked || pc_image_live[slot].unplaced) /* (an unplaced one has no place) */
             continue;
         int r = pc_image_live[slot].parked - 1, ix = pc_image_live[slot].x, iy = pc_image_live[slot].y, iw = pc_image_parked[r].w;
         if (!(sx >= ix && sy >= iy && sx + w <= ix + iw && sy + h <= iy + pc_image_parked[r].h))
@@ -819,7 +879,7 @@ static int pc_image_kept_source(const short* rect, unsigned short* words)
         for (int row = 0; row < h; ++row)
             for (int col = 0; col < w; ++col) {
                 int u = sx - ix + col, v = sy - iy + row;
-                words[row * w + col] = pc_image_strips[pc_image_parked[r].strips[v / PC_IMAGE_STRIP_ROWS]][(v % PC_IMAGE_STRIP_ROWS) * iw + u];
+                words[row * w + col] = pc_image_kept_row(r, v)[u];
             }
         return 1;
     }
@@ -831,18 +891,19 @@ static unsigned short pc_image_move_words[64 * 256] __attribute__((section(".dat
  * packet would have made it in the frame. A source in a parked image's place (its own, a scroll's; an ETM's under an effect) is read from
  * that image's kept texels (the claimer's lie there now); any other from the space. The part outside the image is not written. 1 when
  * `image` is a parked image. */
-int pc_image_parked_move(pc_image image, const short* rect, int x, int y)
+static void pc_image_twin_parked_moved(int slot, int x, int y, int w, int h);
+/* (the move into the kept texels of parked image `slot`, its place taken as (ix, iy): its own for one a claimer parked, the place its
+ * draws name for an unplaced one, whose source in that place is its own kept texels too: pc_image_unplaced_move) */
+static void pc_image_move_into_kept(int slot, const short* rect, int x, int y, int ix, int iy)
 {
-    int slot = (image & 0xFFFF) - 1 - PC_IMAGE_HOMES;
-    if ((image & 0xFFFF) <= PC_IMAGE_HOMES || slot >= PC_IMAGE_LIVE || !pc_image_live[slot].live || !pc_image_live[slot].parked
-        || pc_image_live[slot].generation != (unsigned short)((unsigned)image >> 16))
-        return 0;
-    int r = pc_image_live[slot].parked - 1, ix = pc_image_live[slot].x, iy = pc_image_live[slot].y, iw = pc_image_parked[r].w,
-        ih = pc_image_parked[r].h, w = rect[2], h = rect[3];
+    int r = pc_image_live[slot].parked - 1, iw = pc_image_parked[r].w, ih = pc_image_parked[r].h, w = rect[2], h = rect[3];
     unsigned short* words = pc_image_move_words;
     if (w <= 0 || h <= 0 || w > 64 || h > 256)
-        return 1;
-    if (!pc_image_kept_source(rect, words)) {
+        return;
+    if (pc_image_live[slot].unplaced && rect[0] >= ix && rect[1] >= iy && rect[0] + w <= ix + iw && rect[1] + h <= iy + ih) {
+        for (int row = 0; row < h; ++row) /* (a scroll within its own texture) */
+            memcpy(words + row * w, pc_image_kept_row(r, rect[1] - iy + row) + (rect[0] - ix), (size_t)w * 2);
+    } else if (!pc_image_kept_source(rect, words)) {
         RECT from = { rect[0], rect[1], (short)w, (short)h };
         pc_vram_read(&from, (u_long*)words);
     }
@@ -850,9 +911,326 @@ int pc_image_parked_move(pc_image image, const short* rect, int x, int y)
         for (int col = 0; col < w; ++col) {
             int u = x - ix + col, v = y - iy + row;
             if (u >= 0 && v >= 0 && u < iw && v < ih)
-                pc_image_strips[pc_image_parked[r].strips[v / PC_IMAGE_STRIP_ROWS]][(v % PC_IMAGE_STRIP_ROWS) * iw + u] = words[row * w + col];
+                pc_image_kept_row(r, v)[u] = words[row * w + col];
         }
+    pc_image_twin_parked_moved(slot, x - ix, y - iy, w, h); /* (its twin follows its true texels) */
+}
+int pc_image_parked_move(pc_image image, const short* rect, int x, int y)
+{
+    int slot = (image & 0xFFFF) - 1 - PC_IMAGE_HOMES;
+    if ((image & 0xFFFF) <= PC_IMAGE_HOMES || slot >= PC_IMAGE_LIVE || !pc_image_live[slot].live || !pc_image_live[slot].parked
+        || pc_image_live[slot].unplaced || pc_image_live[slot].generation != (unsigned short)((unsigned)image >> 16))
+        return 0;
+    pc_image_move_into_kept(slot, rect, x, y, pc_image_live[slot].x, pc_image_live[slot].y);
     return 1;
+}
+/* ---- the actors' twins (pc/docs/plans/2026-12-29-actors-by-image-handle.md S2) ----
+ * A model's or weapon's placed image has a twin: a host copy of its true texels in the renderer's store (id PC_IMAGE_HOSTS + twin + 1), which
+ * the actors' lists read (actor_native.c, by the slot their mesh's texels lie in). The true texels are its place in the space, or its kept
+ * texels while it is parked under a claim (the space there holds the claimer's). The twin is copied again from them when they change, in the
+ * records' order (after the write and before the draws that follow it): a write into the space that reaches its place (hw_cmd.c
+ * pc_image_twins_space_written: an upload is "placed", a copy or a fill "moved"), a move into its kept texels (pc_image_parked_move: "moved"),
+ * and every twin after a save state, a rewind or an engine reload (pc_image_twins_stale: "restored", at its next draw). S4 makes the moves
+ * write the twin and these copies go. Host memory, never saved: a restore brings back the table and every twin is made current from it. */
+enum { PC_TWIN_PLACED, PC_TWIN_MOVED, PC_TWIN_RESTORED, PC_TWIN_REASONS };
+enum { PC_TWIN_NO_IMAGE = 1, PC_TWIN_NO_UNPLACED, PC_TWIN_NO_FREE, PC_TWIN_NO_ROOM }; /* (why a lookup gave no twin) */
+static struct {
+    short live;                /* its image's slot in pc_image_live, -1 a free twin */
+    unsigned short generation; /* ... and that image's generation */
+    unsigned char stale;       /* to be copied again before its next draw (a restore) */
+} pc_image_twin[PC_IMAGE_TWINS] __attribute__((section(".data.rood_host")));
+static int pc_image_twins_ready __attribute__((section(".data.rood_host")));
+#define PC_TWIN_HOST __attribute__((section(".data.rood_host")))
+static unsigned long long pc_image_twin_copies[PC_TWIN_REASONS] PC_TWIN_HOST, pc_image_twin_bytes[PC_TWIN_REASONS] PC_TWIN_HOST; /* by reason */
+static unsigned long long pc_image_twin_refused PC_TWIN_HOST; /* twins asked for with the pool full */
+static unsigned long long pc_image_twin_unowned PC_TWIN_HOST; /* actor texels no model's or weapon's image holds (a gimmick's too) */
+static unsigned long long pc_image_twin_faults PC_TWIN_HOST; /* actor meshes drawn from the space for want of a twin (pc_image_twin_fault) */
+static int pc_image_twin_why PC_TWIN_HOST;                   /* why the last lookup gave no twin (pc_image_twin_failed): PC_TWIN_NO_* */
+static int pc_image_twins_force PC_TWIN_HOST;                /* a test's forced lookup failure (pc_image_twins_forced) */
+static unsigned short pc_image_twin_words[PC_IMAGE_KEPT_W * 256] __attribute__((section(".data.rood_host")));
+static unsigned pc_image_twin_id(int t) { return (unsigned)(PC_IMAGE_HOSTS + t + 1); }
+static void pc_image_twins_init(void)
+{
+    if (pc_image_twins_ready)
+        return;
+    for (int t = 0; t < PC_IMAGE_TWINS; ++t)
+        pc_image_twin[t].live = -1;
+    pc_image_twins_ready = 1;
+}
+/* The extent of placed image `slot` (its width and height, kept by its parked record while it is parked) */
+static void pc_image_extent(int slot, int* w, int* h)
+{
+    int r = pc_image_live[slot].parked - 1;
+    *w = r >= 0 ? pc_image_parked[r].w : pc_image_live[slot].w;
+    *h = r >= 0 ? pc_image_parked[r].h : pc_image_live[slot].h;
+}
+/* Twin `t`'s rectangle (x, y, w, h, in the image) copied again from its image's true texels. */
+static void pc_image_twin_copy(int t, int x, int y, int w, int h, int reason)
+{
+    int slot = pc_image_twin[t].live, r = pc_image_live[slot].parked - 1;
+    if (w <= 0 || h <= 0)
+        return;
+    if (r >= 0) { /* (parked: its kept texels) */
+        for (int row = 0; row < h; ++row)
+            memcpy(pc_image_twin_words + row * w, pc_image_kept_row(r, y + row) + x, (size_t)w * 2);
+        if (pc_hwc_image_write)
+            pc_hwc_image_write(pc_image_twin_id(t), x, y, w, h, pc_image_twin_words);
+    } else if (pc_hwc_image_from_space)
+        pc_hwc_image_from_space(pc_image_twin_id(t), pc_image_live[slot].x + x, pc_image_live[slot].y + y, x, y, w, h);
+    ++pc_image_twin_copies[reason], pc_image_twin_bytes[reason] += (unsigned long long)w * (unsigned long long)h * 2;
+}
+/* The twin of placed image `slot` (made and copied when it has none or its twin was another image's, copied again when stale), -1 when the
+ * pool is full (counted) or the image is larger than a twin, the cause kept for its draw's fault (pc_image_twin_failed). */
+static int pc_image_twin_of(int slot)
+{
+    int free = -1, w, h;
+    pc_image_twins_init();
+    if (pc_image_twins_force == 2) { /* (a test's: as if every twin were another image's) */
+        ++pc_image_twin_refused, pc_image_twin_why = PC_TWIN_NO_FREE;
+        return -1;
+    }
+    for (int t = 0; t < PC_IMAGE_TWINS; ++t) {
+        int s = pc_image_twin[t].live;
+        if (s == slot && pc_image_twin[t].generation == pc_image_live[slot].generation) {
+            if (pc_image_twin[t].stale) {
+                /* (made again: a restore can bring back another image under the same slot and generation, of another extent, and
+                 * an engine reload's renderer holds no twin) */
+                pc_image_extent(slot, &w, &h);
+                if (w > PC_IMAGE_HOST_W << pc_image_live[slot].depth || h > PC_IMAGE_HOST_H) {
+                    pc_image_twin_why = PC_TWIN_NO_ROOM; /* (its draw's fault: actor_native.c actor_twin) */
+                    return -1;
+                }
+                if (pc_hwc_image_set)
+                    pc_hwc_image_set(pc_image_twin_id(t), w, h, pc_image_live[slot].depth);
+                pc_image_twin_copy(t, 0, 0, w, h, PC_TWIN_RESTORED);
+                pc_image_twin[t].stale = 0;
+            }
+            return t;
+        }
+        if (free < 0 && (s < 0 || !pc_image_live[s].live || pc_image_live[s].generation != pc_image_twin[t].generation))
+            free = t; /* (a free twin, or one whose image is gone) */
+    }
+    if (free < 0) {
+        ++pc_image_twin_refused, pc_image_twin_why = PC_TWIN_NO_FREE;
+        return -1;
+    }
+    pc_image_extent(slot, &w, &h);
+    if (w > PC_IMAGE_HOST_W << pc_image_live[slot].depth || h > PC_IMAGE_HOST_H) {
+        pc_image_twin_why = PC_TWIN_NO_ROOM;
+        return -1;
+    }
+    pc_image_twin[free].live = (short)slot, pc_image_twin[free].generation = pc_image_live[slot].generation, pc_image_twin[free].stale = 0;
+    if (pc_hwc_image_set)
+        pc_hwc_image_set(pc_image_twin_id(free), w, h, pc_image_live[slot].depth);
+    pc_image_twin_copy(free, 0, 0, w, h, PC_TWIN_PLACED);
+    return free;
+}
+int pc_image_twin_for(int page_x, int page_y, const int box[4], int place[4])
+{
+    /* (asked for every mesh drawn, and an actor's meshes lie in one image: the last found is tried first, then the table; placed images
+     * never overlap, so the image found is the table's either way) */
+    static int last __attribute__((section(".data.rood_host")));
+    for (int k = pc_image_twins_force == 1 ? PC_IMAGE_LIVE : -1; k < PC_IMAGE_LIVE; ++k) { /* (forced: as if no image held them) */
+        int iw, ih, slot = k < 0 ? last : k;
+        if ((k >= 0 && k == last) || !pc_image_live[slot].live || pc_image_live[slot].retiring || pc_image_live[slot].unplaced
+            || !pc_image_is_model(pc_image_live[slot].name))
+            continue; /* (an unplaced texture is found by its actor: pc_image_twin_own) */
+        pc_image_extent(slot, &iw, &ih);
+        int shift = pc_image_live[slot].depth == 0 ? 2 : pc_image_live[slot].depth == 1 ? 1 : 0; /* (texels a word) */
+        int x0 = page_x + (box[0] >> shift), x1 = page_x + (box[2] >> shift), y0 = page_y + box[1], y1 = page_y + box[3];
+        int ix = pc_image_live[slot].x, iy = pc_image_live[slot].y;
+        if (x0 < ix || y0 < iy || x1 >= ix + iw || y1 >= iy + ih)
+            continue;
+        int t = pc_image_twin_of(slot);
+        if (t < 0)
+            return 0;
+        last = slot;
+        place[0] = (ix - page_x) << shift, place[1] = iy - page_y, place[2] = iw << shift, place[3] = ih;
+        return (int)pc_image_twin_id(t);
+    }
+    ++pc_image_twin_unowned, pc_image_twin_why = PC_TWIN_NO_IMAGE;
+    return 0;
+}
+const char* pc_image_twin_failed(void)
+{
+    switch (pc_image_twin_why) {
+    case PC_TWIN_NO_IMAGE: return "no model's or weapon's image holds its texels";
+    case PC_TWIN_NO_UNPLACED: return "its unplaced image is gone";
+    case PC_TWIN_NO_FREE: return "every twin is taken";
+    case PC_TWIN_NO_ROOM: return "its image is larger than a twin";
+    default: return "(none)";
+    }
+}
+void pc_image_twin_fault(const char* what, const char* name)
+{
+    ++pc_image_twin_faults;
+    pc_image_fail(what, name);
+}
+void pc_image_twins_forced(int force) { pc_image_twins_force = force >= 0 && force <= 2 ? force : 0; }
+void pc_image_twins_space_written(int x0, int y0, int x1, int y1, int moved)
+{
+    if (!pc_image_twins_ready)
+        return;
+    for (int t = 0; t < PC_IMAGE_TWINS; ++t) {
+        int slot = pc_image_twin[t].live;
+        if (slot < 0 || !pc_image_live[slot].live || pc_image_live[slot].generation != pc_image_twin[t].generation || pc_image_live[slot].parked
+            || pc_image_twin[t].stale)
+            continue; /* (a parked image's true texels are its kept ones: the space there is the claimer's) */
+        int ix = pc_image_live[slot].x, iy = pc_image_live[slot].y, a = x0 > ix ? x0 : ix, b = y0 > iy ? y0 : iy,
+            c = x1 < ix + pc_image_live[slot].w - 1 ? x1 : ix + pc_image_live[slot].w - 1, d = y1 < iy + pc_image_live[slot].h - 1 ? y1 : iy + pc_image_live[slot].h - 1;
+        if (a <= c && b <= d)
+            pc_image_twin_copy(t, a - ix, b - iy, c - a + 1, d - b + 1, moved ? PC_TWIN_MOVED : PC_TWIN_PLACED);
+    }
+}
+static void pc_image_twin_parked_moved(int slot, int x, int y, int w, int h)
+{
+    int iw, ih;
+    pc_image_extent(slot, &iw, &ih);
+    int a = x > 0 ? x : 0, b = y > 0 ? y : 0, c = x + w < iw ? x + w : iw, d = y + h < ih ? y + h : ih;
+    for (int t = 0; pc_image_twins_ready && t < PC_IMAGE_TWINS && a < c && b < d; ++t)
+        if (pc_image_twin[t].live == slot && pc_image_twin[t].generation == pc_image_live[slot].generation && !pc_image_twin[t].stale)
+            pc_image_twin_copy(t, a, b, c - a, d - b, PC_TWIN_MOVED);
+}
+void pc_image_twins_stale(void)
+{
+    if (!pc_image_twins_ready)
+        return;
+    for (int t = 0; t < PC_IMAGE_TWINS; ++t)
+        pc_image_twin[t].stale = pc_image_twin[t].live >= 0;
+}
+int pc_image_twins_stats(unsigned long long copies[3], unsigned long long bytes[3], unsigned long long* refused, unsigned long long* unowned,
+    unsigned long long* faults)
+{
+    int live = 0;
+    for (int t = 0; pc_image_twins_ready && t < PC_IMAGE_TWINS; ++t)
+        live += pc_image_twin[t].live >= 0 && pc_image_live[pc_image_twin[t].live].live
+            && pc_image_live[pc_image_twin[t].live].generation == pc_image_twin[t].generation;
+    for (int r = 0; r < PC_TWIN_REASONS; ++r)
+        copies[r] = pc_image_twin_copies[r], bytes[r] = pc_image_twin_bytes[r];
+    *refused = pc_image_twin_refused, *unowned = pc_image_twin_unowned, *faults = pc_image_twin_faults;
+    return live;
+}
+/* ---- the unplaced textures (pc/docs/plans/2026-12-29-actors-by-image-handle.md "Unplaced textures") ----
+ * A model's load that finds no texture slot (parse_shp.zig: slots 4-11 or 12-19 full and page 31 held) gets an image of its own born
+ * parked: its texels kept in an unplaced record's strips, no place in the space (none is taken, none written, none ever moved into), its
+ * twin read by its draws (pc_image_twin_own, by the actor record: actor_prepare.c). The original drew it with slot 0's texels. Who draws
+ * with it is its mask of actor records (users): the load's record, a copy of it (.copy_shared) and a part that references its texture
+ * (a two-part enemy's second), each added once; each record's release takes itself out (vs_content_releaseActorModel.zig), the last frees
+ * it. A record is in one mask at most, and never also holds slots (those are counted by the slots' refCount instead). Game state with the
+ * table: a save state, a rewind and an engine reload keep it, its twin copied again from the strips. */
+static int pc_image_unplaced_slot(int record)
+{
+    int any = 0; /* (asked for every body drawn: none unplaced, the usual case, answered without the table) */
+    for (int r = PC_IMAGE_PARKED_CLAIMS; r < PC_IMAGE_PARKED; ++r)
+        any |= pc_image_parked[r].w != 0;
+    for (int slot = 0; any && record >= 0 && record < 32 && slot < PC_IMAGE_LIVE; ++slot)
+        if (pc_image_live[slot].live && pc_image_live[slot].unplaced && (pc_image_live[slot].users >> record & 1))
+            return slot;
+    return -1;
+}
+pc_image pc_image_unplaced_place(const char* name, int w, int h, int depth, const unsigned short* texels, int record)
+{
+    const char* why = NULL;
+    int slot = -1, r = PC_IMAGE_PARKED_CLAIMS;
+    if (record < 0 || record >= 32)
+        why = "no such actor record";
+    else if (pc_image_unplaced_slot(record) >= 0)
+        why = "an actor record that draws with an unplaced texture loads another";
+    else if (name == NULL || !name[0] || strlen(name) >= PC_IMAGE_NAME)
+        why = "no name, or a name too long";
+    else if (w <= 0 || h <= 0 || w > PC_IMAGE_KEPT_W || h > 256 || depth < 0 || depth > 1 || texels == NULL)
+        why = "an unplaced texture is at most 128 words by 256 rows, of 4 or 8 bits a texel";
+    else if (pc_image_live_slot(name) >= 0 || pc_image_host_named(name) >= 0)
+        why = "an image of this name is placed already";
+    for (int i = 0; !why && i < PC_IMAGE_LIVE && slot < 0; ++i)
+        if (!pc_image_live[i].live)
+            slot = i;
+    if (!why && slot < 0)
+        why = "no free slot in the table of placed images";
+    while (!why && r < PC_IMAGE_PARKED && pc_image_parked[r].w)
+        ++r;
+    if (!why && (r == PC_IMAGE_PARKED || !pc_image_park_strips(r, w, h, PC_IMAGE_CLAIM_STRIPS, PC_IMAGE_STRIPS)))
+        why = "no room for a model's texture with no texture slot (the unplaced textures' records and strips are all taken)";
+    if (why) {
+        pc_image_fail(why, name);
+        return 0;
+    }
+    memcpy(pc_image_live[slot].name, name, strlen(name) + 1);
+    pc_image_live[slot].kind = PC_IMAGE_TEXTURE, pc_image_live[slot].depth = (unsigned char)depth;
+    pc_image_live[slot].x = pc_image_live[slot].y = pc_image_live[slot].w = pc_image_live[slot].h = 0;
+    pc_image_live[slot].generation = (unsigned short)(pc_image_live[slot].generation % 0x7FFF + 1);
+    pc_image_live[slot].live = 1, pc_image_live[slot].retiring = 0, pc_image_live[slot].parked = (unsigned char)(r + 1);
+    pc_image_live[slot].unplaced = 1, pc_image_live[slot].users = 1u << record;
+    for (int v = 0; v < h; ++v)
+        memcpy(pc_image_kept_row(r, v), texels + (size_t)v * (size_t)w, (size_t)w * 2);
+    return pc_image_slot_handle(slot);
+}
+/* (the unplaced textures' strips no record holds) */
+static int pc_image_unplaced_strips_free(void)
+{
+    int n = 0;
+    for (int strip = PC_IMAGE_CLAIM_STRIPS; strip < PC_IMAGE_STRIPS; ++strip) {
+        int used = 0;
+        for (int i = PC_IMAGE_PARKED_CLAIMS; !used && i < PC_IMAGE_PARKED; ++i)
+            for (int j = 0; !used && pc_image_parked[i].w && j * pc_image_strip_rows_of(pc_image_parked[i].w) < pc_image_parked[i].h; ++j)
+                used = pc_image_parked[i].strips[j] == strip;
+        n += !used;
+    }
+    return n;
+}
+pc_image pc_image_unplaced_of(int record)
+{
+    int slot = pc_image_unplaced_slot(record);
+    return slot >= 0 ? pc_image_slot_handle(slot) : 0;
+}
+int pc_image_unplaced_depth(int record)
+{
+    int slot = pc_image_unplaced_slot(record);
+    return slot >= 0 ? pc_image_live[slot].depth : -1;
+}
+void pc_image_unplaced_add(int record, int from)
+{
+    int slot = pc_image_unplaced_slot(from);
+    if (record < 0 || record >= 32 || slot < 0)
+        pc_image_fail("an actor record added to an unplaced texture that its other record does not draw with", NULL);
+    else if (pc_image_unplaced_slot(record) >= 0)
+        pc_image_fail("an actor record added twice to the unplaced textures", pc_image_live[pc_image_unplaced_slot(record)].name);
+    else
+        pc_image_live[slot].users |= 1u << record;
+}
+int pc_image_unplaced_drop(int record)
+{
+    int slot = pc_image_unplaced_slot(record);
+    if (slot < 0)
+        return 0;
+    pc_image_live[slot].users &= ~(1u << record);
+    if (!pc_image_live[slot].users)
+        pc_image_free(pc_image_slot_handle(slot));
+    return 1;
+}
+int pc_image_unplaced_move(pc_image image, const short* rect, int x, int y, int ox, int oy)
+{
+    int slot = (image & 0xFFFF) - 1 - PC_IMAGE_HOMES;
+    if ((image & 0xFFFF) <= PC_IMAGE_HOMES || slot >= PC_IMAGE_LIVE || !pc_image_live[slot].live || !pc_image_live[slot].unplaced
+        || pc_image_live[slot].generation != (unsigned short)((unsigned)image >> 16))
+        return 0;
+    pc_image_move_into_kept(slot, rect, x, y, ox, oy);
+    return 1;
+}
+int pc_image_twin_own(pc_image image, int place[4])
+{
+    int slot = (image & 0xFFFF) - 1 - PC_IMAGE_HOMES, w, h;
+    if (pc_image_twins_force == 1 || (image & 0xFFFF) <= PC_IMAGE_HOMES || slot >= PC_IMAGE_LIVE || !pc_image_live[slot].live
+        || !pc_image_live[slot].unplaced || pc_image_live[slot].generation != (unsigned short)((unsigned)image >> 16)) {
+        pc_image_twin_why = PC_TWIN_NO_UNPLACED; /* (forced: as if it were) */
+        return 0;
+    }
+    int t = pc_image_twin_of(slot), shift = pc_image_live[slot].depth == 0 ? 2 : 1;
+    if (t < 0)
+        return 0;
+    pc_image_extent(slot, &w, &h);
+    place[0] = 0, place[1] = 0, place[2] = w << shift, place[3] = h;
+    return (int)pc_image_twin_id(t);
 }
 /* A texture move into a placed image whose source lies in a parked image's place (an ETM's frames while an effect holds its page): made
  * now from the kept texels into the image (a move packet would copy the claimer's). The part outside the image is not written. 1 when
@@ -981,6 +1359,16 @@ void pc_image_read(pc_image image, int x, int y, int w, int h, void* words)
             memset(words, 0, (size_t)w * (size_t)h * 2);
             pc_image_fail("a host image's words not held by the renderer", pc_image_hosts[host].name);
         }
+        return;
+    }
+    int slot = (image & 0xFFFF) - 1 - PC_IMAGE_HOMES, r = slot >= 0 && slot < PC_IMAGE_LIVE ? pc_image_live[slot].parked - 1 : -1;
+    if (r >= 0 && pc_image_live[slot].live && pc_image_live[slot].generation == (unsigned short)((unsigned)image >> 16)) {
+        /* (parked by a claim, or unplaced: its kept texels) */
+        if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > pc_image_parked[r].w || y + h > pc_image_parked[r].h)
+            pc_image_fail("a read outside the image", pc_image_live[slot].name);
+        else
+            for (int row = 0; row < h; ++row)
+                memcpy((unsigned short*)words + (size_t)row * (size_t)w, pc_image_kept_row(r, y + row) + x, (size_t)w * 2);
         return;
     }
     const pc_image_home* home = pc_image_home_of(image);

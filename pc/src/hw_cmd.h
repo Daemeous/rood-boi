@@ -153,6 +153,9 @@ int pc_hwc_texmem_view(uint16_t* out); /* the renderer's texture memory, from th
 void pc_hwc_image_set(unsigned id, int w, int h, int depth);
 void pc_hwc_image_write(unsigned id, int x, int y, int w, int h, const uint16_t* words);
 void pc_hwc_image_drop(unsigned id);
+/* ... a rectangle of the space (sx, sy, w, h) copied into (x, y) of image `id`, as the renderer's space holds it when the record is applied (an actor's
+ * twin brought up to date with its place, in the records' order: boot_sdk.c pc_image_twins_space_written). */
+void pc_hwc_image_from_space(unsigned id, int sx, int sy, int x, int y, int w, int h);
 int pc_hwc_image_read(unsigned id, int x, int y, int w, int h, uint16_t* out);
 void pc_hwc_renderer_stats(pc_renderer_stats* out); /* what the renderer counts, every record before applied (RPC render_stats) */
 void pc_hwc_capture_view(pc_rq_readback* reply, int x, int y, int w, int h); /* the display rectangle's pixels, in the reply alone */

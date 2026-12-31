@@ -30,6 +30,7 @@
 #include "actor_rim.h" /* a character's rim light: its slot */
 #include "see_player.h" /* seeing Ashley through walls (render_rules.hole) */
 #include "emissive.h"
+#include "vram_texels.h" /* the census decodes a polygon's page into its place (render_lists_census) */
 #include "hw_cmd.h" /* the emissive matcher's inputs travel as records (T1 R4d) */
 #include "gl_shaders.h" /* PC_GLSL_EMISSIVE (pc/shaders/vulkan/emissive.glsl) */
 /* gpu_hw.c: the emissive slot map is current (its OpenGL texture); the shaders read it. */
@@ -644,6 +645,8 @@ typedef struct {
     uint8_t color[3];
     uint16_t tpage, clut;
     int blend;
+    uint16_t twin; /* render_instance's twin image and its place in the page */
+    int16_t twin_place[4];
     uint32_t owner; /* diagnostics (anim_trace) */
     /* Skeleton blending: each bone's parent as found in the two palettes
      * (SKELETON_ROOT: blended on its own). */
@@ -1491,6 +1494,8 @@ static void list_add_instance(draw_list* list, const render_instance* instance, 
     in->override = instance->override;
     memcpy(in->color, instance->color, sizeof in->color);
     in->tpage = instance->tpage;
+    in->twin = instance->twin;
+    memcpy(in->twin_place, instance->twin_place, sizeof in->twin_place);
     in->clut = instance->clut;
     in->blend = instance->blend;
     in->owner = instance->owner;
@@ -2189,6 +2194,20 @@ static int emit_triangles(uint32_t id, int translucent, int (*keep)(void*, uint3
     }
     return emitted;
 }
+int render_list_images(uint32_t id, int (*visit)(void*, unsigned), void* context)
+{
+    draw_list* list = find_list(id);
+    if (!list)
+        return -1;
+    unsigned last = 0;
+    for (int i = 0; i < list->count; i++) {
+        unsigned twin = list->instances[i].twin;
+        if (twin && twin != last && visit(context, twin))
+            return 1;
+        last = twin ? twin : last; /* (an actor's instances come together: the twin asked again is cheap once current) */
+    }
+    return 0;
+}
 int render_list_pages(uint32_t id, int (*visit)(void*, unsigned, unsigned), void* context)
 {
     draw_list* list = find_list(id);
@@ -2234,6 +2253,41 @@ int render_list_pages(uint32_t id, int (*visit)(void*, unsigned, unsigned), void
         }
     }
     return 0;
+}
+/* The census of the actors' textures drawn without an actor's list (draw_items.c): every textured polygon of the lists begun since the last
+ * call (in game frames after `*last`, which it moves on), of the kinds other than the actors' and the room's: its list's kind, its page,
+ * palette and texel box. */
+void render_lists_census(uint32_t* last, void (*visit)(void* context, int kind, int x, int y, int w, int h, int depth), void* context)
+{
+    uint32_t since = *last;
+    for (int i = 0; i < PHOTO_LIST_COUNT; ++i) {
+        const draw_list* list = &lists[i];
+        if ((int32_t)(list->serial - since) <= 0 || list->kind <= RENDER_LIST_NONE)
+            continue;
+        if ((int32_t)(list->serial - *last) > 0)
+            *last = list->serial;
+        if (list->kind == RENDER_LIST_ACTOR || list->kind == RENDER_LIST_ROOM
+            || list->kind == RENDER_LIST_ROOM_HOLE || list->kind == RENDER_LIST_ROOM_SEE)
+            continue;
+        for (int k = 0; k < list->count; k++) {
+            const list_instance* in = &list->instances[k];
+            mesh_slot* mesh = lookup(in->mesh);
+            for (int p = 0; mesh && mesh->cpu && p < mesh->polygons; p++) {
+                const render_polygon* poly = &mesh->cpu[p];
+                if (!(poly->code & 4))
+                    continue;
+                int corners = poly->flags & RENDER_POLY_QUAD ? 4 : 3, box[4] = { 255, 255, 0, 0 };
+                for (int c = 0; c < corners; c++) {
+                    box[0] = poly->uv[c][0] < box[0] ? poly->uv[c][0] : box[0], box[2] = poly->uv[c][0] > box[2] ? poly->uv[c][0] : box[2];
+                    box[1] = poly->uv[c][1] < box[1] ? poly->uv[c][1] : box[1], box[3] = poly->uv[c][1] > box[3] ? poly->uv[c][1] : box[3];
+                }
+                /* decoded here, where the polygon is known: the place it reads in texels of its depth (0: 4-bit, 1: 8-bit, 2: 15-bit) */
+                int depth = pc_tex_depth(effective_tpage(in, poly)), shift = depth == 0 ? 2 : depth == 1 ? 1 : 0;
+                visit(context, list->kind, pc_tex_page_x(effective_tpage(in, poly)) + (box[0] >> shift),
+                    pc_tex_page_y(effective_tpage(in, poly)) + box[1], ((box[2] - box[0]) >> shift) + 1, box[3] - box[1] + 1, depth);
+            }
+        }
+    }
 }
 int render_list_triangles(uint32_t id, render_triangle_sink emit, void* context)
 {

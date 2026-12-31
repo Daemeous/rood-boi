@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <math.h>
 #include "draw_items.h"
+#include "render.h" /* render_lists_census, RENDER_LIST_KINDS */
 #include "hw_cmd.h"
 #include "menu_edges.h"
 #include "photo_effects.h"
@@ -802,6 +803,8 @@ typedef struct {
     unsigned in_frame, seen_frame;
     unsigned glyphs_free, glyphs_claimed, styles[8], glyph_frames, glyph_seen;
     unsigned untagged; /* its glyphs (not word pictures) no printer tagged (pc_item_text) */
+    unsigned actor[3]; /* its textured primitives that sample an actor's texture (a model's, a weapon's, an ETM's: boot_sdk.c pc_image_actor_meets) */
+    short actor_place[4], actor_depth; /* ... the last of them: the place (x, y, w, h) it reads and its texel depth */
     int claim_kind;
     char text[CENSUS_TEXT], best[CENSUS_TEXT];
     unsigned text_n, best_n;
@@ -811,7 +814,36 @@ static unsigned census_count, census_frames, census_lost;
 extern char* pc_game_stack(size_t*); /* boot_runtime.c */
 static unsigned prim_triangles(const pc_item* it, unsigned* polygons); /* prim_native.inc */
 static unsigned short census_of[ITEMS];
-
+/* The actors' textures drawn without a native list (pc/docs/plans/2026-12-29-actors-by-image-handle.md S2): every textured primitive the
+ * walk sends (hw_cmd.c, a rectangle's or a triangle's) that samples a model's, a weapon's or an ETM's image, counted by the item being drawn
+ * (its site), or as raw when no item is being drawn, with the first few raw ones kept. */
+extern int pc_image_actor_meets(int x, int y, int w, int h) __attribute__((weak)); /* boot_sdk.c */
+static int census_drawing = -1; /* the item draw_run is drawing */
+static unsigned census_actor_raw[3], census_actor_samples;
+static struct { int kind, place[4], depth, immediate; } census_actor_sample[8];
+/* A textured primitive the walk sends (boot_runtime.c pc_vram_census_sample, which decodes it): the place (x, y, w, h) it reads in the
+ * space and its texel depth (0: 4-bit, 1: 8-bit, 2: 15-bit). */
+void pc_item_census_texels(int x, int y, int w, int h, int depth)
+{
+    int kind = census_on && pc_image_actor_meets ? pc_image_actor_meets(x, y, w, h) : 0;
+    if (!kind)
+        return;
+    if (census_drawing >= 0 && census_of[census_drawing] != 0xffff) {
+        census_site* site = &census_table[census_of[census_drawing]];
+        site->actor[kind - 1]++;
+        site->actor_place[0] = (short)x, site->actor_place[1] = (short)y, site->actor_place[2] = (short)w, site->actor_place[3] = (short)h;
+        site->actor_depth = (short)depth;
+        return;
+    }
+    census_actor_raw[kind - 1]++;
+    if (census_actor_samples < 8) {
+        extern int pc_gpu_immediate; /* boot_runtime.c: a draw at once */
+        census_actor_sample[census_actor_samples].kind = kind, census_actor_sample[census_actor_samples].depth = depth;
+        census_actor_sample[census_actor_samples].place[0] = x, census_actor_sample[census_actor_samples].place[1] = y;
+        census_actor_sample[census_actor_samples].place[2] = w, census_actor_sample[census_actor_samples].place[3] = h;
+        census_actor_sample[census_actor_samples++].immediate = pc_gpu_immediate;
+    }
+}
 static void census_note(int index)
 {
 #ifndef _WIN32
@@ -939,9 +971,20 @@ static void census_tag(const pc_item* it, unsigned cp, int style)
         census_tags.style_differ++;
 }
 
+/* A polygon of a list that is not an actor's (render.c render_lists_census): counted by its list's kind when it samples an actor's texture. */
+static unsigned census_actor_lists[RENDER_LIST_KINDS][3];
+static uint32_t census_lists_seen; /* the last game frame whose lists were counted (from the census's start or reset) */
+static void census_list_polygon(void* context, int kind, int x, int y, int w, int h, int depth)
+{
+    (void)context, (void)depth;
+    int actor = pc_image_actor_meets ? pc_image_actor_meets(x, y, w, h) : 0;
+    if (actor && kind > 0 && kind < RENDER_LIST_KINDS)
+        census_actor_lists[kind][actor - 1]++;
+}
 /* The finished frame's items, tallied by site. */
 static void census_frame(void)
 {
+    render_lists_census(&census_lists_seen, census_list_polygon, NULL);
     census_frames++;
     unsigned page = 0;
     for (int i = 0; i < pc_item_frame.count; i++) {
@@ -1008,12 +1051,23 @@ unsigned long long pc_image_load_bias(void)
 }
 #endif
 
+/* The raw count's positive control (pc/tools/actor_census.py --control): a 16 x 16 sprite drawn outside any item (none of the frame's sites
+ * is being drawn), reading the 15-bit texels at (x, y): the census must count it raw when (x, y) is in an actor's image. Its mode names the
+ * texel depth and the 64 x 256 page that holds (x, y). */
+void pc_item_census_raw_control(int x, int y)
+{
+    static const char key; /* (no registry knows it) */
+    const unsigned mode = 0xe1000000u | 2u << 7 | (unsigned)(y >> 8 & 1) << 4 | (unsigned)(x >> 6 & 15);
+    pc_draw_item_rect(&key, 0, 0, 16u << 16 | 16u, (unsigned)(x & 63) | (unsigned)(y & 255) << 8, 0x808080u, 0x65u, &mode, 1, NULL, 0);
+}
 int pc_item_census_json(char* out, int size, int on, int reset)
 {
     int n = 0;
     if (on >= 0) {
         if (on && !census_table)
             census_table = calloc(CENSUS_SITES, sizeof *census_table);
+        if (on && !census_on)
+            census_lists_seen = render_frame_serial();
         census_on = on && census_table != NULL;
     }
     n += snprintf(out + n, (size_t)(size - n), "{\"on\":%d,\"frames\":%u,\"lost\":%u,\"sites\":[", census_on, census_frames, census_lost);
@@ -1038,6 +1092,9 @@ int pc_item_census_json(char* out, int size, int on, int reset)
         for (int k = 0; k < 15; k++)
             n += snprintf(out + n, (size_t)(size - n), "%s%u", k ? "," : "", s->kinds[k]);
         n += snprintf(out + n, (size_t)(size - n), "]");
+        if (s->actor[0] + s->actor[1] + s->actor[2])
+            n += snprintf(out + n, (size_t)(size - n), ",\"actor\":[%u,%u,%u],\"actor_last\":{\"place\":[%d,%d,%d,%d],\"depth\":%d}",
+                s->actor[0], s->actor[1], s->actor[2], s->actor_place[0], s->actor_place[1], s->actor_place[2], s->actor_place[3], s->actor_depth);
         if (s->glyphs_free + s->glyphs_claimed) {
             const char* text = s->text_n > s->best_n ? s->text : s->best;
             n += snprintf(out + n, (size_t)(size - n), ",\"glyphs_free\":%u,\"glyphs_claimed\":%u,\"untagged\":%u,\"glyph_frames\":%u,\"claim\":%d,\"styles\":[",
@@ -1057,7 +1114,27 @@ int pc_item_census_json(char* out, int size, int on, int reset)
         census_tags.style_differ);
     for (unsigned k = 0; k < census_cp_samples; k++)
         n += snprintf(out + n, (size_t)(size - n), "%s[%u,%u,%u]", k ? "," : "", census_cp_sample[k][0], census_cp_sample[k][1], census_cp_sample[k][2]);
-    n += snprintf(out + n, (size_t)(size - n), "]}}");
+    n += snprintf(out + n, (size_t)(size - n), "]},\"actor_raw\":[%u,%u,%u],\"actor_raw_samples\":[", census_actor_raw[0], census_actor_raw[1],
+        census_actor_raw[2]);
+    for (unsigned k = 0; k < census_actor_samples; k++)
+        n += snprintf(out + n, (size_t)(size - n), "%s{\"kind\":%d,\"place\":[%d,%d,%d,%d],\"depth\":%d,\"immediate\":%d}", k ? "," : "",
+            census_actor_sample[k].kind, census_actor_sample[k].place[0], census_actor_sample[k].place[1], census_actor_sample[k].place[2],
+            census_actor_sample[k].place[3], census_actor_sample[k].depth, census_actor_sample[k].immediate);
+    extern int pc_actor_native_census_json(char*, int, int) __attribute__((weak)); /* actor_native.c */
+    n += snprintf(out + n, (size_t)(size - n), "],\"actor_lists\":{");
+    for (int k = 1, first = 1; k < RENDER_LIST_KINDS; k++)
+        if (census_actor_lists[k][0] + census_actor_lists[k][1] + census_actor_lists[k][2])
+            n += snprintf(out + n, (size_t)(size - n), "%s\"%d\":[%u,%u,%u]", first ? "" : ",", k, census_actor_lists[k][0], census_actor_lists[k][1],
+                census_actor_lists[k][2]), first = 0;
+    n += snprintf(out + n, (size_t)(size - n), "},\"native_take\":");
+    n += pc_actor_native_census_json ? pc_actor_native_census_json(out + n, size - n, reset) : snprintf(out + n, (size_t)(size - n), "null");
+    n += snprintf(out + n, (size_t)(size - n), "}");
+    if (reset) {
+        census_lists_seen = render_frame_serial();
+        memset(census_actor_lists, 0, sizeof census_actor_lists);
+        memset(census_actor_raw, 0, sizeof census_actor_raw);
+        census_actor_samples = 0;
+    }
     if (reset && census_table) {
         memset(census_table, 0, CENSUS_SITES * sizeof *census_table);
         census_count = census_frames = census_lost = 0;
@@ -2833,8 +2910,10 @@ static void draw_run(int first, int count)
     uint64_t keys[ITEMS];
     int n = ordered(first, count, keys), mode = -1;
     unsigned window = ~0u; /* (the texture window's box word the GPU is in, when an item set it) */
+    const int census_was = census_drawing; /* (a run drawn inside another's item) */
     for (int k = 0; k < n; k++) {
         int index = (int)(0xffffffffu - (uint32_t)keys[k]);
+        census_drawing = index;
         const int published = !pc_frame_drawing_immediate && ui_walk_item(index); /* (a draw at once: no record holds its items; one that takes
             * them marks them PC_ITEM_HW_HIDDEN) */
         ui_published_item = published ? index : -1;
@@ -2872,6 +2951,7 @@ static void draw_run(int first, int count)
             pc_hwc_photo_effect_end();
     }
     ui_published_item = -1;
+    census_drawing = census_was;
 }
 
 void pc_frame_draw(void)

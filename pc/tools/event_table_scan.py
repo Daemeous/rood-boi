@@ -99,7 +99,7 @@ def scan_shp(data):
         shapes[(width, height, n)] += 1
     print(f"actor shapes (OBJ/*.SHP): {len(files)} files, {shared} share another's texture; (width, height, slots n) -> files: {sorted(shapes.items())}")
     biggest = max((k[2] for k in shapes), default=0)
-    print(f"  a model takes at most {biggest} slots; the search ranges are 12..20 (objects 1 and 16) and (n >= 3) * 4 .. 12, the fallback starts at slot 20: slots 20 + n - 1 = {20 + biggest - 1} at most, the tables hold 24")
+    print(f"  a model takes at most {biggest} slots; the search ranges are 12..20 (objects 1 and 16) and (n >= 3) * 4 .. 12, the fallback is slot 20's four (20-23, the tables hold 24): the original took it for 8 too, slots up to {20 + biggest - 1}; here a texture of more than four slots goes unplaced (parse_shp.zig)")
 
 
 if __name__ == "__main__":

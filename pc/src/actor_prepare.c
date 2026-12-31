@@ -17,6 +17,8 @@
 #include "pc/src/actor_rim.h"
 #include "pc/src/photo_actor_pose.h"
 #include "pc/src/native_model/native_model_formats.h"
+#include "pc/src/images.h"
+extern void pc_object_native_image(pc_image image); /* actor_native.c */
 
 /* The actor record's first member: the body (position, facing, model, tint). */
 #define ACTOR_BODY(a) (((const vs_actors_RecordAppearance*)(a))->instance)
@@ -663,7 +665,6 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
         scratch->model = appearance->instance.model;
         scratch->palette = appearance->clutA;
         scratch->reserved38 = appearance->clutB;
-        scratch->tpage = vs_render_legacyActorTextureSlots[appearance->textureSlot].tpage;
     } else {
         scratch->model = ACTOR_BODY(vs_actors_actorRecords[arg2]).model;
         sourceAppearance = vs_actors_recordAppearance(vs_actors_actorRecords[arg2]);
@@ -671,7 +672,16 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
         draw->geometry = sourceDraw->geometry;
         scratch->palette = sourceAppearance->clutA;
         scratch->reserved38 = sourceAppearance->clutB;
-        scratch->tpage = vs_render_legacyActorTextureSlots[sourceAppearance->textureSlot].tpage;
+    }
+    /* The page word of the texture slot the textured record names (both ways: sourceAppearance is the drawn record's own when arg2 is 0).
+     * ROOD_PC: a record whose texture is unplaced (parse_shp.zig: no slot left) names slot 0 (the game's value), which is another's: its
+     * draws read its own image's twin (actor_native.c), at that image's texel size (the shaders read it from the word); the page word's
+     * place is not read for it. */
+    int textured = arg2 != 0 ? arg2 : appearance->instance.slot, unplaced = pc_image_unplaced_of(textured);
+    scratch->tpage = vs_render_legacyActorTextureSlots[sourceAppearance->textureSlot].tpage;
+    if (unplaced) {
+        scratch->tpage = (scratch->tpage & ~0x180) | (pc_image_unplaced_depth(textured) << 7);
+        pc_object_native_image(unplaced);
     }
 
     blend = 0;
@@ -756,6 +766,8 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
         }
         pc_actor_rim_begin(NULL, 0, NULL, NULL);
     }
+    if (unplaced)
+        pc_object_native_image(0);
     if (arg2 == 0 && draw->soundEnabled) {
         vs_render_drawActorGroundShadow(actor);
     }

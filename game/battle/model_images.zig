@@ -45,6 +45,22 @@ pub fn place(what: What, id: c_int, depth: c_int, texture: *const c.pc_nm_textur
     return true;
 }
 
+/// A model's texture with no texture slot left (parse_shp.zig): the decoded texels (`texture`'s size, `texels` freed here) into an image
+/// born parked that actor record `record` draws with (boot_sdk.c pc_image_unplaced_place: no place in the space, drawn through its twin,
+/// its texels kept with the image table). false when there is no room for it (a fault, named).
+pub fn placeUnplaced(id: c_int, depth: c_int, texture: *const c.pc_nm_texture, texels: ?*anyopaque, record: c_int) bool {
+    defer c.pc_nm_texels_free(texels);
+    if (texels == null) return false;
+    var buf: [40]u8 = undefined;
+    var instance: c_int = 0;
+    var text = name(&buf, .model, id, instance);
+    while (image.pc_image_held(text) != 0) {
+        instance += 1;
+        text = name(&buf, .model, id, instance);
+    }
+    return image.pc_image_unplaced_place(text, texture.words, texture.rows, depth, texels, record) != 0;
+}
+
 /// A slot's place in the native slot tables (its page and where it lies in the page). null outside the kind's table.
 fn slotPlace(what: What, slot: c_int) ?c.pc_nm_texture_slot {
     var place_: c.pc_nm_texture_slot = undefined;
@@ -121,6 +137,19 @@ pub fn move(what: What, slot: c_int, packet: *anyopaque, rect: *const anyopaque,
     if (here != 0 and image.pc_image_kept_move(here, rect, x, y) != 0) return false;
     pc_frame_move(packet, rect, x, y);
     return true;
+}
+
+/// A texture move for actor record `record` drawing with slot `slot` (move's arguments): into the record's unplaced texture when it has
+/// one (its draws name the slot, whose image is another's: the move made now into its kept texels, the slot's place its origin), else
+/// as move.
+pub fn moveFor(record: c_int, slot: c_int, packet: *anyopaque, rect: *const anyopaque, x: c_int, y: c_int) bool {
+    const own = image.pc_image_unplaced_of(record);
+    if (own != 0) {
+        const at = origin(.model, slot) orelse return false;
+        _ = image.pc_image_unplaced_move(own, rect, x, y, at.x, at.y);
+        return false;
+    }
+    return move(.model, slot, packet, rect, x, y);
 }
 
 /// The image the slot holds where it lies, 0 for none (a slot whose image is parked holds none there: given_up, the parked entry instead).

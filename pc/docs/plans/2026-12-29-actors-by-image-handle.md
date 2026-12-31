@@ -33,7 +33,7 @@ subsystem (A7-S20 in 2026-12-22-off-the-ps1-remaining.md), and the T8 direction 
    reads the host store for off-space images); the emissive and material key's indices from the image layer; and `ui_upscale` and
    inspect picks resolving to the image.
 5. **Save states.** The host store's words are game state. They go in a chunk of their own (CHUNK_IMAGES, sparse like TEXMEM), not
-   in the image table's statics: the words are up to 24 + 20 + 3 pages. The format number is asked for when S5 starts.
+   in the image table's statics: the words are up to 24 + 20 + 3 pages. The format number is asked for when S6 starts.
 
 ## Texture moves and the script's patch
 Frame, overlay and scroll moves become host copies at queue time: a source rectangle, then a destination box in the image. The
@@ -43,7 +43,7 @@ table bookkeeping holds. `pc_actor_texture_scroll` (the display-rate atlas motio
 `render_list_pages` makes the image layers current. The script's patch is a write into slot 0's image. The battle sheet source stays
 in the space (pinned).
 
-## What gets deleted (after S6)
+## What gets deleted (after S7)
 - Parking: `pc_image_parked`, `pc_image_strips`, `pc_image_unpark`, `pc_image_parked_move`, `pc_image_kept_move`,
   `pc_image_kept_source`, the `parked` field and its JSON, and the given_up mode of `pc_image_model_at`.
 - Claims for models: the models' and ETMs' part of `pc_image_move_tenants` and of `pc_image_claim_from_models`, plus
@@ -55,7 +55,7 @@ in the space (pinned).
 - Tests: `parks`, the lent and parked parts of `menus-*`, `effects-*`, `moves` and `twenty`. They are rewritten as: an effect over
   pages 25-31 with Death on slot 20 leaves his image untouched during the spell (picture and words), and the blink is right during a
   claim of the ETM's page.
-- **The ETM source and its parking go** with S6. The ETM is an off-space image read only by the moves, so no claim of 0x1A-0x1D
+- **The ETM source and its parking go** with S7. The ETM is an off-space image read only by the moves, so no claim of 0x1A-0x1D
   touches it. The ETM's page reservation stays as the game's bookkeeping. The effects then write a page nothing else holds (what the
   PS1 did, minus the loss).
 
@@ -64,11 +64,38 @@ in the space (pinned).
   decoded by image id; RPC `images {host, read}`. Check: `tex_provider_test` (a host image decoded equal to the same words in a
   page, at each texel size), `image_table_smoke` (a host image made, read back while a page of the space is written, refused where
   its name or size is wrong, given up), ctest, three builds. No picture change: nothing in the game makes a host image yet.
-- **S2 Actor lists by image (mirror).** It starts with the **census of packets drawn without a list**: if any actor draw goes that
-  way, that is brought to the coordinator as a decision before the fallback at `tex_note` is built. Then model and weapon images are
-  written both in the space (as now) and to a host twin, and lists resolve the slots to the twin. Pool: measured with a full fight
-  plus effect 272, and `fills_refused` must stay 0. Check: golden frames, the fight lane and `build_compare --present` at 0 differing
-  frames, `tex_resources_smoke` `tex_unresolved` 0, `material_migration_check` keys equal.
+- **S2 Actor lists by image (mirror).** It starts with the **census of packets drawn without a list** (`pc/tools/actor_census.py`: none
+  raw, with a positive control). Then every model's and weapon's placed image has a host **twin**, and the actors' lists read it. The
+  pictures must equal main's.
+  - **The twin's source** is the image's true texels: its place in the space, or its kept texels while it is parked under a claim. The
+    twin is copied again when the source changes, in the records' order (after the write, before the draws that follow it). The
+    triggers: a write into the space reaching the place (an upload is "placed", a copy or fill "moved"), a move into the kept texels
+    ("moved"), and every twin after a save state, a rewind or an engine reload (marked stale through `pc_hwc_resync`, "restored" at its
+    next draw; the twin made again at its image's extent first, since a restore can bring back another image under the same slot and
+    generation, and an engine reload's renderer holds no twin). The copies are counted by reason (`images {twins}`). S4 makes the moves write the twin, and these copies go.
+  - **An instance names its twin** by the image whose place holds its mesh's texels (the slot they lie in, whatever list carries it:
+    the actors', the photo mode's rejected actors). A textured actor mesh with no twin is a fault (`pc_image_twin_fault`: counted in
+    `images {twins}` as faults, said once per record, texture word and cause, fatal in a test run). The causes: no image holds its
+    texels, its unplaced image is gone or smaller than its box, every twin is taken, or its image is larger than a twin. In a player's
+    game the mesh is drawn as before S2, from the page its texture word names (twin 0), which still holds the image's texels until S6;
+    an unplaced body drawn so shows slot 0's texels, as the original did. The tests read the count and need 0, and `texture_slots_smoke`
+    forces both kinds (no image, pool full) to prove the fault is seen. **The offset is temporary:** the
+    instance carries the twin's id and the image's place in its page, and only the texel fetch (`native_frag.glsl list_texel`, every
+    pass of the native lists) reads the twin at the polygon's (u, v) less that offset. The mesh keeps its page UVs, so every key
+    (material, emissive, tint, atlas motion) stays the page's. A polygon's box outside its image is a fault (the containment test in
+    `boot_sdk.c pc_image_twin_for`); a texel outside it in the shader is drawn magenta, never read from another page.
+  - **Still reading the space after S2** (each moves in a later slice): the rays (`rt_common.glsl`, `probe_bvh.glsl`, `rt_skin.comp`
+    through `ray_res` / `texel_page`; S3), the emissive index sets (`emissive.glsl`, on the page's layer; S3), the material, variant
+    and tint keys (page coordinates; S3), the atlas motion's source (`native_frag.glsl atlas_motion`; S4), the packet path
+    (`hw_frag.glsl`: no actor draws there, by the census), the readers (`ui_upscale`, inspect picks; S3), the OpenGL renderer (left
+    to break), and the rooms' gimmicks (chests, levers: `vs_actors_placeGimmick`, drawn by the actors' builder with no actor, their
+    texels at page 0x11 in no image; counted as unowned by `images {twins}`; they get an image of their own in S5).
+  - A twin holds a page of its image's texel size (an 8-bit image up to 128 words a row, as The Paling's boss's 128 x 256), not only a
+    4-bit page's 64 words. Parking stays at 64 words (`boot_sdk.c pc_image_move_tenants`): no claim reaches a wider image's place today (lent pages 25-30
+    hold none), and one that did would fault there, before any twin.
+  - The parts of a two-part enemy hold the slots they draw with (the commit before S2), so an actor's image lives while any part
+    draws from it. A state saved before that commit (format 58) frees the image under the second part, which a build with the twins
+    stops at: S2 lands after format 59, which refuses 58.
   - Found on the way, fixed before S2 (the original's mistake): an actor's two weapon model records are
     `vs_battle_wepModels[slot * 2]` and the next, a table of 20 for actors 0-9. An actor in slots 10-16 read past it, on the PS1 into
     `vs_content_lastAssetRequestType` and `vs_field_gimmickInstances`, here into `vs_actors_sharedSequenceData` and the actor records,
@@ -77,37 +104,104 @@ in the space (pinned).
     disc's rooms never put an actor with a record past slot 9 (enemies 2-9, second parts at most 9, script actors 2-9, and the room
     objects in 10-15 are gimmicks with no actor record); the training spawn could. Every index into the table goes through
     `game/battle/weapon_records.zig` (C: `pc/src/weapon_records.h`), none past it; a weapon's load into a record past it faults by
-    name (`parse_wep.zig`), and the training spawn takes an armed enemy in slots 1-9 only (`weapon_records_smoke.py`).
-- **S3 Rays and readers by image.** BVH and `ray_res` image entries, the emissive index sets, and inspect picks. Check: PTGI paired
-  frames within the old path's own noise; `tex_resources_smoke` with GI on; the emissive suites.
+    name (`parse_wep.zig`), and the training spawn takes an armed enemy in slots 1-9 only (`weapon_records_smoke.py`). Known, not assumed: a room's
+    unload removes actors 2-15 with their second parts (`vs_field_unloadCurrentRoom` -> `vs_field_removeRoomActors` ->
+    `_removeActorAtIndex`, slot + 4 for a two-part enemy), so a room's spawns find only Ashley's records (0, and 1) from before:
+    a second part's slot is its room's own, at most 9.
+  - **Unplaced textures.** A model's load that finds no texture slot (slots 4-11, or 12-19 for records 1 and 16, full) and cannot take
+    the slot-20 fallback (page 31 held, or a texture of more than its four slots: the original took slot 20 for an 8-slot texture too
+    and counted slots 24-27, past the table of 24; here that is unplaced as well, `parse_shp.zig`) was drawn by the original with slot
+    0's texture: another's texels, counted as one more of slot
+    0's users. Here its texture is an image of its own **born parked** (`boot_sdk.c pc_image_unplaced_place`): its texels in the image
+    table's kept strips, no place in the space (none taken, none written, none ever moved into: a place freed later is not taken), drawn
+    through its twin. Its record keeps the game's values (textureSlot 0, a count of one) but holds no slot (`holdsTextureSlots` 0, no
+    refCount), and the host reads neither for it:
+    - who draws with it is the table entry's mask of actor records: the load's record, a copy of it (`parse_shp.zig .copy_shared`) and a
+      part that references its texture (a two-part enemy's second, `f.shares()`), each added once (a second add faults); each record's
+      release (`vs_content_releaseActorModel.zig`) takes itself out, the last freeing it. A record is in the slots' refCount or in a mask,
+      never both (a release that is in both faults). S6 should leave one of the two: the slots' counts go with the slots.
+    - every reader of an actor record's `textureSlot`: `actor_prepare.c` (the draw's page word: for an unplaced record the page word
+      keeps slot 0's page with the image's texel size, and `actor_native.c actor_twin` reads the image's twin by the record, never slot
+      0's: `pc_object_native_image`; photo mode's rejected actors are drawn there too); the texture moves
+      (`vs_actors_textureFrameMove`, `vs_actors_textureOverlayMove`, `vs_actors_stepTextureScrolling`: through `model_images.zig
+      moveFor`, into its kept texels, its own texture as a scroll's source); `parse_shp.zig fix_uvs` (not run for it: its texture
+      coordinates are the image's own, and a referencing part of it skips it too); `.copy_shared` and `f.shares()` (above);
+      `vs_content_releaseActorModel.zig` (its slot block runs only for records that hold slots); `texture_slots_smoke.py` and
+      `bestiary_zud_probe.py` (reports). The palettes are not read by `textureSlot` but by the record (`object.index`). No effect reads
+      it: the effects that draw an actor draw it through `actor_prepare.c`.
+    - Still on the space for it after S2, as for every actor until S3/S4: the rays, the emissive sets, the material keys and the atlas
+      motion of a scroll read the page its page word names, slot 0's, which holds another's texels (main reads the same page, its draw
+      too). Its scroll is made into its kept texels with no in-between motion.
+    - How many at once (the records and strips): the disc's rooms (each room's placed enemies at their worst flags, with every object
+      its scripts load, `ZND` enemy records, `MPD` spawn lists and the scripts' op 0x20) never run out of slots in the game's order of
+      loads; in any order, or with page 31 held by other than an actor, one at most (zone 27 room 0 in the worst order; 5/1 with its
+      scripts merged), two with the debug zone 250's event 511 (the same with an 8-slot texture past slot 20 counted as unplaced: no room's order reaches it). The table's size alone would allow 13 (14 records of 3-4 slots past the
+      three loads the ranges take). So two records, and eight strips: the widest texture of the disc (256 x 256 at 8 bits, 128 words a
+      row, eight strips of 32 rows) or two of up to four slots. A load past them faults by name and fails; it never takes slot 0's
+      texels. Seen in play: none (read from the disc); seen in tests: the spawns of `texture_slots_smoke.py` (`twenty`, `unplaced`).
+    - Save state format 66 (two more records, eight more strips, the mask). Save, load, rewind and engine reload keep it with the table
+      and the strips; its twin is copied again from the strips.
+  - Effect 272 is reached in play: defeating actor 79 in zone 27 room 1 (The Paling) meets the room's kill trigger 3, which runs
+    `EVENT/0044.EVT`, whose op 0xA0 plays effect 272 (its images at pages 25-31). No action carries it (the action table's effect is a
+    byte).
+  - Pool: measured with a full fight plus effect 272, and `fills_refused` must stay 0. The twins take their layers from the pages'
+    pool (`tex_layout.glsl VK_TEX_LAYERS`, 144). The refusals first seen after a rewind (187 at twenty then unplaced, 52 in
+    `texture_slots_smoke`'s effects-free) were no shortage: the restored frames kept their old recording numbers, so every layer
+    stamped since the mark stayed kept (fixed by `tex_keep_floor`; 288 layers were refused alike). The layers in use (bound, or kept
+    by a recording) peak at 58 over all of `texture_slots_smoke` (twenty, unplaced, eight, the menus, both effects variants) and at
+    41 through The Paling's death with effect 272: 144 holds that peak 2.5 times over, so the pool stays at 144 (palette slots peak
+    at 78 of 1024). `texture_slots_smoke`'s health check holds `fills_refused` at 0. Cost: frame time in a fixed fight against main,
+    twin copies and bytes per frame (an idle fight close to 0), and the store's memory. Check: golden frames, the fight lane and
+    `build_compare --present` at 0 differing frames, `tex_resources_smoke` `tex_unresolved` 0, `material_migration_check` keys equal,
+    the blink scene frame by frame against main, Death under effect 272, a photo-mode picture in the opening with candidate actors.
+- **S3 Rays and readers by image.** BVH and `ray_res` image entries, the emissive index sets, and inspect picks. The material,
+  variant, tint and emissive keys move to the image's coordinates (with S4's atlas boxes, the last users of the page offset). Check:
+  PTGI paired frames within the old path's own noise; `tex_resources_smoke` with GI on; the emissive suites; `material_migration_check`.
 - **S4 Moves into the twin.** Moves and the patch write the twin (host copies), and the atlas motion uses image boxes. Check: the
   opening's blink (`moves` case) equal to S2's run, `cutscene_player_smoke` digests, scroll smoothing captures.
-- **S5 Off the space.** Model and weapon images get no place, and the ETM becomes a host image read by the moves. The save state
-  chunk and its format number come here. Check: `texture_slots_*` rewritten (Death whole during Bloody Sin and effect 272, pictures
+- **S5 Gimmicks by image.** The rooms' gimmicks (`vs_actors_placeGimmick`: chests, levers, and anything else the room's gimmick table
+  places; the one builder take with no actor, named there through `actor_native.c pc_object_native_gimmick`) get an image of their own,
+  "gimmick.<room>.texture" at page 0x11 (64, 256) where their loader writes it today, with its palettes at (0x300 + slot * 16, 0xED /
+  0xFF), freed with the room. Their instances then take a twin as the actors' do, the unowned count falls to 0, and the named take is
+  deleted: every take without an image faults. Check: a chest (opened and closed), a lever (pulled), a door if it draws by the same
+  path (found by the take's census first), each main against branch, pictures equal, and `images {twins}` unowned 0 over those scenes
+  and the fight.
+- **S6 Off the space.** Model and weapon images get no place, and the ETM becomes a host image read by the moves. The save state
+  chunk and its format number come here. With no page left to read, a mesh with no twin can no longer be drawn from the space: S6
+  decides what it does then (a hard stop only if nothing safer exists; S2 draws it from the space). It cannot land while any instance still carries a page offset (S2's temporary
+  `render_instance.twin_place`): the offset and the field are deleted, and a check counts instances drawn with an offset over the
+  fight, the opening and photo mode, which must be 0. Check: `texture_slots_*` rewritten (Death whole during Bloody Sin and effect 272, pictures
   looked at enlarged), the snapshot suites, the Windows build, golden frames. Negative control: an effect writing pages 25-31 with
   Death on slot 20; he must be whole during the spell in every frame, with main's picture beside it.
-- **S6 Delete.** Everything in "What gets deleted". The lint baseline is lowered (`texture_space_calls` and `words` fall). Check: the
+- **S7 Delete.** Everything in "What gets deleted". The lint baseline is lowered (`texture_space_calls` and `words` fall). Check: the
   same suites, and `ps1_address_lint`.
 
 **Cost of the twin steps.** S2, S3 and S4 keep the space copy beside the twin, so every step can be compared picture for picture
 against the current path, but they cost something while both are there. Each of them states it: frame time in a fixed fight against
-main on a quiet machine, and the host store's memory. S5 must not be slower than main is today.
+main on a quiet machine, and the host store's memory. S6 must not be slower than main is today.
+
+S2's cost, measured: The Paling's death (600 vsyncs from the kill), 8 alternating pairs against main, one game at a time. The CPU
+takes +0.21 ms a frame on average (median +0.29, sd 0.65; the branch slower in 7 of 8) of about 20 ms, the GPU nothing. The store's
+pool is unchanged (144 layers, 27 MiB). This is a cost to win back when the twins no longer need both paths (S6): the twins' host
+copies are made beside the space's.
 
 S2 and S3 are the largest slices.
 
 ## B12 and the classic path
-- **B12** (rood.classic off packets, classic_parity retired). S5 waits for B12's S3 and S4, which delete classic_parity's packet
-  comparisons: after S5 those would name pages the actors no longer use. There is no waiver. If B12 slips, the coordinator decides.
+- **B12** (rood.classic off packets, classic_parity retired). S6 waits for B12's S3 and S4, which delete classic_parity's packet
+  comparisons: after S6 those would name pages the actors no longer use. There is no waiver. If B12 slips, the coordinator decides.
 - **The classic look** (PS1 nearest textures, original framing) is unchanged. It is sampling and presentation, not place: the
   decoded layers are the same texels.
-- **OpenGL** is left to break (owner, 2026-12-25: "Leave it to break, don't port"). OpenGL still reads the rectangle, so from S5
+- **OpenGL** is left to break (owner, 2026-12-25: "Leave it to break, don't port"). OpenGL still reads the rectangle, so from S6
   its actors lose their textures. It is not ported to the host store. It must keep compiling, and GL-only bookkeeping that Vulkan
   does not need is culled as the slices reach it.
 
 ## Settled questions (2026-12-29)
-- v is rebased in the mesh, with the cautions in "What the renderer needs".
+- v is rebased in the mesh, with the cautions in "What the renderer needs". **Changed 2026-12-29 for S2:** the mesh keeps its page UVs
+  and the instance carries the twin's offset (see S2), because the keys still read page coordinates; S3 and S4 move the keys, and the
+  offset is gone before S6.
 - The pool is measured in S2 (full fight plus effect 272, `fills_refused` 0).
-- The store's words go in a chunk, and the format number is asked for at S5.
+- The store's words go in a chunk, and the format number is asked for at S6.
 
 ## S1 as built
 - `tex_provider.h` `pc_tex_image_*`: a store's host images (64 ids), each with its words, a version from the versions' epoch, and a
@@ -118,5 +212,5 @@ S2 and S3 are the largest slices.
   `pc_image_read`, `pc_image_named`, `pc_image_create` and `pc_image_free` take host images. Page and palette words of one are an
   image fault. `pc_image_free_placed` leaves them (their loader gives them up). `pc_image_size_named` is the RPC's lookup with no
   fault.
-- Until S5 the words are not in a save state, and the digest by image name does not cover host images. No game image is a host
+- Until S6 the words are not in a save state, and the digest by image name does not cover host images. No game image is a host
   image before S2, and S2's twins are refilled from their space copies after a restore.

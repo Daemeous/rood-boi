@@ -83,8 +83,9 @@ pub fn vs_actors_stepTextureScrolling(actor: ?*v.D_800F4538_t) callconv(.c) void
                     rect.y = psx.conv(i16, originY +% y);
                     rect.w = psx.conv(i16, width);
                     rect.h = psx.conv(i16, height);
-                    // ROOD_PC: within its kept texels when it is parked (model_images.zig move; nothing drawn from it then)
-                    if (!model_images.move(.model, @intCast(page), @ptrCast(packet), @ptrCast(&rect), originX +% destX, originY +% part[1])) continue;
+                    // ROOD_PC: within its kept texels when it is parked or unplaced (model_images.zig moveFor; then no in-between scroll: the
+                    // scroll motion samples the space, S4)
+                    if (!model_images.moveFor(a.instance.slot, @intCast(page), @ptrCast(packet), @ptrCast(&rect), originX +% destX, originY +% part[1])) continue;
                     packetEnd(packet);
                     pc_actor_texture_scroll(a, &rect, originX +% destX, originY +% part[1],
                         originX +% @divTrunc(px, pack), originY +% py);

@@ -1505,6 +1505,7 @@ void pc_hw_photo_rewind_restore_now(void)
         }
     }
     tex_pass_end();
+    tex_rewound(); /* (the frames keep their numbers, from before the restore: tex_frame keeps nothing older than this pass for them) */
     photo_free_recordings(recordings);
     memcpy(recordings, frames, sizeof recordings);
     free(frames);

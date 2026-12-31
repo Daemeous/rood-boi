@@ -286,7 +286,7 @@ typedef struct palette_store {
 } palette_store;
 /* A host image (tex_provider.h): its words, and its layer decoded at the version it was last decoded at (+ 1; 0 not decoded). */
 typedef struct {
-    uint16_t* words;  /* w x h, allocated at the largest size (PC_TEX_IMAGE_W x PC_TEX_IMAGE_H) when first made */
+    uint16_t* words;  /* w x h, allocated at the largest size (PC_TEX_IMAGE_WORDS x PC_TEX_IMAGE_H) when first made */
     uint16_t* texels; /* 256 x 256, allocated when first read */
     uint32_t version, decoded;
     uint16_t w, h;
@@ -718,7 +718,7 @@ void pc_tex_resident_size(pc_tex_view view, int* layers, int* palettes)
             ++*palettes;
 }
 /* Host images (tex_provider.h). The image table's ids are these (images.h). */
-_Static_assert(PC_TEX_IMAGES == PC_IMAGE_HOSTS && PC_TEX_IMAGE_W == PC_IMAGE_HOST_W && PC_TEX_IMAGE_H == PC_IMAGE_HOST_H, "the image table's host images are the store's");
+_Static_assert(PC_TEX_IMAGES == PC_IMAGE_HOSTS + PC_IMAGE_TWINS && PC_TEX_IMAGE_W == PC_IMAGE_HOST_W && PC_TEX_IMAGE_H == PC_IMAGE_HOST_H, "the image table's host images are the store's");
 static image_store* image_of(const pc_tex_versions* t, unsigned id)
 {
     store* st = t && id >= 1 && id <= PC_TEX_IMAGES ? store_of(t) : NULL;
@@ -727,10 +727,10 @@ static image_store* image_of(const pc_tex_versions* t, unsigned id)
 int pc_tex_image_set(pc_tex_versions* t, unsigned id, int w, int h, int depth)
 {
     store* st = t && id >= 1 && id <= PC_TEX_IMAGES ? store_of(t) : NULL;
-    if (!st || w <= 0 || h <= 0 || w > PC_TEX_IMAGE_W || h > PC_TEX_IMAGE_H || depth < 0 || depth > 2)
+    if (!st || depth < 0 || depth > 2 || w <= 0 || h <= 0 || w > PC_TEX_IMAGE_W << depth || h > PC_TEX_IMAGE_H)
         return 0;
     image_store* m = &st->image[id - 1];
-    if (!m->words && !(m->words = malloc((size_t)PC_TEX_IMAGE_W * PC_TEX_IMAGE_H * sizeof *m->words)))
+    if (!m->words && !(m->words = malloc((size_t)PC_TEX_IMAGE_WORDS * PC_TEX_IMAGE_H * sizeof *m->words)))
         abort();
     memset(m->words, 0, (size_t)w * (size_t)h * sizeof *m->words);
     m->w = (uint16_t)w, m->h = (uint16_t)h, m->depth = (uint8_t)depth, m->live = 1;

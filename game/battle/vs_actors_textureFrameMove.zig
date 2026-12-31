@@ -78,8 +78,8 @@ pub fn vs_actors_textureFrameMove(actor: ?*v.D_800F4538_t, index: c_int, frame: 
     rect.h = psx.conv(i16, height);
 
     srcY = place.y +% py;
-    // ROOD_PC: into its kept texels when it is parked (model_images.zig move)
-    if (!model_images.move(.model, slot, @ptrCast(packet), @ptrCast(&rect), dstX +% place.x, srcY)) return;
+    // ROOD_PC: into its kept texels when it is parked or unplaced (model_images.zig moveFor)
+    if (!model_images.moveFor(a.instance.slot, slot, @ptrCast(packet), @ptrCast(&rect), dstX +% place.x, srcY)) return;
 
     // vs_battlePacketEnd: the cursor advances by one DR_MOVE.
     common.scratch.get().nextPrim = psx.at(packet, 1);
