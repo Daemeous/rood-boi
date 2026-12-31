@@ -11,6 +11,7 @@
 #include "../30DB0.h"
 #include "callo.h"
 #include "hooks.h"
+#include "pc/src/snapshot.h" /* PC_SNAPSHOT_POINTERS (merlose.h) */
 
 void vs_mod_spawnCallo(void);
 /* AI state setup / teardown (6E644.c, not yet decompiled) */

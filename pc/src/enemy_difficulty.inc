@@ -1,6 +1,7 @@
 /* Native BATTLE unit only. Card saves retain vanilla-scale room records;
  * exact live values are kept alongside those records until the scene ends. */
 #include "enemy_difficulty_math.h"
+#include "snapshot.h" /* PC_SNAPSHOT_POINTERS */
 extern int pc_difficulty_base_percent, pc_difficulty_clear_percent;
 int pc_difficulty_active_base, pc_difficulty_active_clear, pc_difficulty_active_completions;
 
@@ -17,6 +18,10 @@ static struct {
     short maximum[6];
     pc_difficulty_baseline original;
 } pc_difficulty_cache[32];
+/* Save states keep these as places, not addresses (the actors and room records they point at move between runs). */
+PC_SNAPSHOT_FIELD_POINTERS(pc_difficulty_original[0].actor, 16, sizeof(pc_difficulty_original[0]));
+PC_SNAPSHOT_FIELD_POINTERS(pc_difficulty_cache[0].record, 32, sizeof(pc_difficulty_cache[0]));
+PC_SNAPSHOT_FIELD_POINTERS(pc_difficulty_cache[0].original.actor, 32, sizeof(pc_difficulty_cache[0]));
 
 void pc_difficulty_begin_scene(int completions)
 {

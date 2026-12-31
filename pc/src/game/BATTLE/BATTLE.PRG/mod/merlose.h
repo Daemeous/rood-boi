@@ -590,6 +590,7 @@ void vs_actors_setActorWeaponDrawn(int, int, int);
 
 static u_char _weaponTimer;
 static vs_battle_actor* _weaponActor; /* the spawn last checked */
+PC_SNAPSHOT_POINTERS(_weaponActor, 1);
 static u_char _ashleyDrawn;           /* his weapon at the last check: a change is checked at once */
 static u_char _settleFrames;          /* frames since this spawn appeared, up to SPAWN_SETTLE */
 /* Her draw animations show the weapon only for the crossbow (Ashley's have a cue as his hand
