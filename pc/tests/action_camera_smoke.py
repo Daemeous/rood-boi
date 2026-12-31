@@ -807,7 +807,7 @@ def damaged(out, snap):
     data = bytearray(snap.read_bytes())
     at = snapshot_diff.chunks_start(data)
     while True:
-        tag, _, _, size = snapshot_diff.CHUNK.unpack_from(data, at)
+        tag, _, size = snapshot_diff.CHUNK.unpack_from(data, at)
         at += snapshot_diff.CHUNK.size
         if tag in (0, 8):
             break

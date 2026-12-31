@@ -941,10 +941,11 @@ suites = ["outside_map_smoke"]
 
 # ---- the right stick's free view during actions ----
 [[rule]]
-paths = ["pc/src/camera_stick.*", "pc/src/action_frame.h", "pc/tests/action_camera_smoke.py", "pc/tests/camera_stick_action_smoke.py", "game/battle/vs_render_buildCameraViewMatrix.zig",
+paths = ["pc/src/camera_stick.*", "pc/src/action_frame.h", "pc/tests/action_camera_smoke.py", "pc/tests/camera_stick_action_smoke.py", "pc/tests/cast_turn_smoke.py",
+         "game/battle/vs_render_buildCameraViewMatrix.zig",
          "game/battle/compute_step_and_displacement.zig", "game/battle/vs_field_drawRoomBackground.zig",
          "game/battle/vs_field_applyCameraGeometryOcclusion.zig", "game/battle/scene_submit.zig"]
-suites = ["camera_stick_action_smoke", "action_camera_smoke", "facing_cutaway_smoke",
+suites = ["camera_stick_action_smoke", "cast_turn_smoke", "action_camera_smoke", "facing_cutaway_smoke",
           "display_rate_smoke"]  # (its hit is an action: the view it keeps places the 2D it measures)
 
 # ---- rooms, warps, fast travel ----

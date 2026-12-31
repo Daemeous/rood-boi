@@ -365,6 +365,7 @@ int main(void)
               && !strcmp(pc_camera_stick_context(5, 1, 0x44), "items")
               && !strcmp(pc_camera_stick_context(5, 1, 0x48), "options")
               && !strcmp(pc_camera_stick_context(5, 1, 0x0C), "loot") && !strcmp(pc_camera_stick_context(2, 12, 0x3F), "loot")
+              && !strcmp(pc_camera_stick_context(2, 13, 0x3F), "loot") && !strcmp(pc_camera_stick_context(2, 14, 0x3F), "loot")
               && !strcmp(pc_camera_stick_context(9, 3, 0x0C), "chest") && !strcmp(pc_camera_stick_context(6, 0, 0x3F), "shortcut")
               && !strcmp(pc_camera_stick_context(11, 0, 0x3F), "message"),
         "menu contexts by field mode, camera mode and currentMenu");
@@ -391,6 +392,27 @@ int main(void)
     for (int i = 0; i < 20; i++)
         vsync += 2, menu_moved = pc_camera_stick_menu(&camera, 5, 1, 0x44);
     check(camera.values.yaw == before && !menu_moved, "items (full screen): the stick does nothing");
+    static const struct { int field, camera, menu; const char* what; } unread[] = { { 10, 0, 0x3F, "his weapon drawn" },
+        { 12, 0, 0x3F, "the wait before the field" }, { 5, 1, 0x1F, "a menu closing" }, { 2, 1, 0x3F, "the targeting's first frame" } };
+    for (int k = 0; k < 4; k++) {
+        before = camera.values.yaw, menu_moved = 0;
+        for (int i = 0; i < 10; i++)
+            vsync += 2, menu_moved += pc_camera_stick_menu(&camera, unread[k].field, unread[k].camera, unread[k].menu);
+        snprintf(what, sizeof what, "%s, no input read: the stick turns (%d placements)", unread[k].what, menu_moved);
+        check(camera.values.yaw != before && menu_moved > 0, what);
+    }
+    vsync += 2, pc_camera_stick_menu(&camera, 12, 0, 0x3F);
+    before = camera.values.yaw;
+    vsync += 2, pc_camera_stick_menu(&camera, 1, 0, 0x3F);
+    check(camera.values.yaw != before, "the frame the wait gives the field back in: the stick turns");
+    before = camera.values.yaw;
+    vsync += 2, pc_camera_stick_menu(&camera, 1, 0, 0x3F);
+    check(camera.values.yaw == before, "a later field frame that reads no input: it does not");
+    before = camera.values.yaw;
+    for (int i = 0; i < 10; i++)
+        vsync += 2, menu_moved = pc_camera_stick_menu(&camera, 3, 1, 0x3F);
+    check(camera.values.yaw == before && !menu_moved, "an event: the stick does nothing");
+    pc_camera_stick_menu(&camera, 5, 1, 0);
     stick[0] = 0;
     for (int i = 0; i < 20; i++)
         vsync += 2, pc_camera_stick_menu(&camera, 5, 1, 0);

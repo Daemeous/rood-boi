@@ -101,7 +101,7 @@ int pc_camera_stick_menu(void* spherical, int field_mode, int camera_mode, int c
 /* The menu context of those three, NULL when none: command (the Triangle
  * menu's top level), magic, arts, abilities, items, status, map, data,
  * options, score, manual, menu11, loot, setup, storage, menu15 (the menu
- * open in field mode 5); loot (mode 2, the drops after a fight), chest (mode
+ * open in field mode 5); loot (mode 2, the drops and an ability won after a fight), chest (mode
  * 9: a chest's loot), shortcut (mode 6: the L2 cross), message (mode 11);
  * with the modern menus the shell's tab replaces command (equip: its
  * Equipment tab; pc_camera_stick_menu). */

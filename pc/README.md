@@ -283,8 +283,10 @@ the way round, through every phase of the action (a spell's or item's
 effect too), as the follow camera's does in the field: nothing but the
 stick turns it. When the action ends
 the follow camera takes the turn and the zoom over (the view goes on from where the
-stick left it); where the field does not come back (a cutscene, a menu,
-the loot) it eases back over `camera_stick_action_release`. R3 during an
+stick left it), in the loot and an ability won too; a stick held on turns
+at the field's speed through both ends of the action, and while the weapon
+is drawn or put away. Where the field does not come back (a cutscene, a
+menu) the view eases back over `camera_stick_action_release`. R3 during an
 action eases it back too.
 
 | Setting | Default | |

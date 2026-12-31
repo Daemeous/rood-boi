@@ -44,7 +44,7 @@
  * Menus: vs_field_updateCameraOrbitInput runs only while the field (or a fight's targeting)
  * takes camera input, and the menus' field modes (vs_battle_exec: 5 the
  * Triangle menu and its screens, 6 the L2 shortcut cross, 11 a message, 9
- * a chest's loot, 2 with camera mode 12 the loot after a fight) never call
+ * a chest's loot, 2 with camera modes 12 to 14 the loot and the ability won after a fight) never call
  * it, nor (5, 6, 11) place the camera at all. A ROOD_PC hook just before
  * the frame's camera is derived (vs_field_updateCameraFacingState) calls pc_camera_stick_menu
  * with the field mode, the camera mode and vs_battle_menuState.currentMenu:
@@ -57,7 +57,11 @@
  * (Abilities, Magick and the Lea Monde rows over the scene; Ashley, Equipment,
  * Items and System full screen: ui_shell.cpp pc_ui_shell_camera_context). Only the camera's own values change; the game's are untouched, and
  * the menus never see the stick (a digital pad: 0x41). Closing the menu
- * leaves the yaw and zoom where the stick put them, as the field does. */
+ * leaves the yaw and zoom where the stick put them, as the field does.
+ * The same hook turns the camera in the game frames that show it from the
+ * follow camera, read no input and are no menu (his weapon drawn or put
+ * away, the wait before the field, the frame that gives the field back, a
+ * menu closing, the targeting's first frame): without it a held stick stands still there. */
 #include "camera_stick.h"
 #include "action_frame.h"
 #include "game_clock.h" /* game time: pc_clock_seconds_f */
@@ -137,6 +141,9 @@ static struct {
     int game_distance, placed_distance, placed_pitch, placed_yaw;
     float desired, hit;
     int ticks, turns, resets;
+    float act_moved; /* the orbit's turn in this vsync's step (action_step) */
+    int frame_read; /* the game read the camera's input this game frame (pc_camera_stick_tick) */
+    int frame_mode; /* the field mode at the last frame's end (pc_camera_stick_menu) */
     int stick_yaw, stick_yaw_valid; /* the yaw the stick last wrote */
     /* Menus (pc_camera_stick_menu): the last context seen, whether it was
      * listed, ticks and placements there. */
@@ -724,6 +731,8 @@ static void tick(pc_spherical_camera* camera, int locked, int menu)
 {
     unsigned t = now();
     unsigned gap = s.ticked ? t - s.last_tick : 2;
+    if (gap > 8 || (locked && s.locked))
+        s.rate = 0; /* a turn left behind (the first locked tick keeps it: the action that begins there goes on with it, action_step) */
     s.ticked = 1;
     s.last_tick = t;
     s.locked = locked;
@@ -737,7 +746,9 @@ static void tick(pc_spherical_camera* camera, int locked, int menu)
     if (pc_camera_stick_invert_y)
         y = -y;
     if (!pc_camera_stick || locked) {
-        s.rate = s.fraction = 0;
+        s.fraction = 0;
+        if (!pc_camera_stick)
+            s.rate = 0;
         s.shaped[0] = s.shaped[1] = 0;
         if (!locked && !menu && (eye.engaged || s.ey_held)) { /* the eye view looks round with the stick whatever its setting */
             s.shaped[0] = x, s.shaped[1] = y;
@@ -756,9 +767,8 @@ static void tick(pc_spherical_camera* camera, int locked, int menu)
     if (!menu && eye_tick(camera, dt, t, 1))
         return;
 
-    /* The free view an action left (pc_camera_stick_view): the follow camera takes its turn over. */
-    if (!menu)
-        hand_over(camera);
+    /* The free view an action left (pc_camera_stick_view): the follow camera takes its turn over (in the loot after it too). */
+    hand_over(camera);
 
     /* R3, or the idle timer: back to the 45-degree grid and zoom 1. */
     if (s.r3_latched) {
@@ -800,6 +810,8 @@ static void tick(pc_spherical_camera* camera, int locked, int menu)
         if (step) {
             s.fraction -= (float)step;
             camera->values.yaw = (camera->values.yaw + step) & 0xFFF;
+            if (s.fr_on) /* the view an action left turns with it while it eases back */
+                s.fr_yaw = remainderf(s.fr_yaw + (float)step * (2 * PI / 4096.0f), 2 * PI);
             s.stick_yaw = camera->values.yaw;
             s.stick_yaw_valid = 1;
             /* A room entry takes the last turn's target as its yaw. */
@@ -822,7 +834,11 @@ static void tick(pc_spherical_camera* camera, int locked, int menu)
     s.zoom = z < lo ? lo : z > hi ? hi : z;
 }
 
-void pc_camera_stick_tick(void* spherical, int locked) { tick(spherical, locked, 0); }
+void pc_camera_stick_tick(void* spherical, int locked)
+{
+    s.frame_read = 1;
+    tick(spherical, locked, 0);
+}
 
 const char* pc_camera_stick_context(int field_mode, int camera_mode, int current_menu)
 {
@@ -831,7 +847,8 @@ const char* pc_camera_stick_context(int field_mode, int camera_mode, int current
     case 5: /* the Triangle menu (and a loot list the RPC opens) */
         return m < 16 ? menu_names[m] : NULL; /* (0x1F closing, 0x3F closed) */
     case 2:
-        return camera_mode == 12 ? "loot" : NULL; /* the drops after a fight (vs_items_openPendingEnemyLoot) */
+        /* what a fight gives: the drops (vs_items_openPendingEnemyLoot), then an ability or an art won (13 the wait, 14 its message) */
+        return camera_mode >= 12 && camera_mode <= 14 ? "loot" : NULL;
     case 9:
         return camera_mode == 3 ? "chest" : NULL; /* framed on a chest, its loot or its key's message */
     case 6:
@@ -891,8 +908,17 @@ int pc_camera_stick_menu(void* spherical, int field_mode, int camera_mode, int c
     const char* name = pc_camera_stick_context(field_mode, camera_mode, current_menu);
     if (name && !strcmp(name, "command") && pc_ui_shell_camera_context && pc_ui_shell_camera_context())
         name = pc_ui_shell_camera_context();
+    /* No menu, but game frames that place the follow camera and read no input: 10 his weapon drawn or put away, 12 the wait before the
+     * field, the frame one of those, a menu or a message gives back to the field (its step ran, not the field's; an action's end goes
+     * to the wait after this hook: 2 is the last mode seen here), a menu closing, the targeting's first frame. */
+    int left = s.frame_mode;
+    int follows = !s.frame_read && (field_mode == 10 || field_mode == 12 || (field_mode == 5 && (current_menu & 0x3F) >= 16)
+        || (field_mode == 1 && (left == 2 || left == 5 || left == 6 || (left >= 9 && left <= 12)))
+        || (field_mode == 2 && camera_mode >= 1 && camera_mode <= 3));
+    s.frame_read = 0;
+    s.frame_mode = field_mode;
     s.menu_context = name;
-    s.menu_allowed = name && pc_camera_stick_menu_listed(name);
+    s.menu_allowed = follows || (name && pc_camera_stick_menu_listed(name));
     if (!s.menu_allowed || !pc_camera_stick)
         return 0;
     int yaw = camera->values.yaw;
@@ -1118,7 +1144,8 @@ void pc_camera_stick_frame(void* spherical_values, const int* look_at)
  * camera's; the game's camera values and the matrix the game reads (pc_camera_stick_game_view) stay its own.
  * The cutaway walls, the MPD view triggers and the sky's scroll take the free view's yaw (pc_camera_stick_view_yaw).
  * When the action ends the field's first tick hands the turn and the zoom to the follow camera (hand_over): the view goes on from where the
- * stick left it. Where no field tick comes (a cutscene, a menu, the loot after a fight) the view eases back to the game's over
+ * stick left it; the loot and the ability won do too (pc_camera_stick_menu), and the stick's speed goes over with the turn both
+ * ways, so a held stick turns on without a stop. Where no tick comes (a cutscene, a menu) the view eases back to the game's over
  * camera_stick_action_release; a cut of the game's own camera is a cut of the view too (the orbit is about its look-at). With
  * the stick untouched the orbit is 0 and the zoom 1: nothing changes. Only the stick turns the orbit, all the way round and
  * through every phase (a spell's or an item's casting, its effect and the camera's return alike), as the follow camera's turns
@@ -1160,6 +1187,7 @@ static void action_step(int action, unsigned t)
     unsigned gap = s.act_seen ? t - s.act_vsync : 1;
     s.act_seen = 1;
     s.act_vsync = t;
+    s.act_moved = 0;
     float dt = pc_clock_seconds_f((float)(gap < 1 ? 1 : gap > 8 ? 2 : gap));
     if (action)
         s.act_last = t;
@@ -1182,12 +1210,15 @@ static void action_step(int action, unsigned t)
         if (x || (y && pc_camera_stick_zoom))
             s.act_releasing = 0; /* the stick takes the view again */
         if (!s.act_releasing) {
+            if (s.act_rate == 0 && t - s.last_tick <= 8) /* the turn the stick held on makes already */
+                s.act_rate = s.rate, s.rate = 0;
             /* The follow camera's turn and zoom (tick): its speed, its easing, its range. */
             float target = -x * turn_speed(), k = dt / 0.06f;
             s.act_rate += (target - s.act_rate) * (k > 1 ? 1 : k);
             if (!x && fabsf(s.act_rate) < 4)
                 s.act_rate = 0;
-            s.act_yaw = remainderf(s.act_yaw + s.act_rate * dt * (2 * PI / 4096.0f), 2 * PI);
+            s.act_moved = s.act_rate * dt * (2 * PI / 4096.0f);
+            s.act_yaw = remainderf(s.act_yaw + s.act_moved, 2 * PI);
             if (pc_camera_stick_zoom && y) {
                 room_limits();
                 player_takes_distance();
@@ -1846,7 +1877,7 @@ static void frame_step(int action, unsigned t, int game[2][3], const int* positi
             d[k] = ((double)p[k] - l[k]) / 4096, s.fr_to[k] = (float)(l[k] / 4096.0);
         s.fr_to[3] = (float)sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
         s.fr_yaw = (float)atan2(d[0], d[2]), s.fr_pitch = (float)atan2(d[1], sqrt(d[0] * d[0] + d[2] * d[2]));
-        s.fr_turn = s.act_yaw;
+        s.fr_turn = s.act_yaw - (fresh ? s.act_moved : 0); /* (that view was drawn before this step's turn) */
         if (s.fr_player <= 1)
             s.fr_player = s.fr_to[3], s.fr_base = s.fr_to[3] / placed_zoom();
         if (s.fr_field_h <= 0)
@@ -1895,8 +1926,8 @@ static int frame_view(int action, unsigned t, int game[2][3], int* position, int
     if (!s.fr_on || s.fr_weight <= 0)
         return 0;
     float yaw = s.fr_yaw + s.act_yaw - s.fr_turn, pitch = s.fr_pitch;
-    if (!action) /* (the follow camera has taken the turn over, or eases it back: the view held keeps its own) */
-        yaw = s.fr_yaw;
+    if (!action) /* (the follow camera has taken the turn over: tick turns the view held with it) */
+        yaw = s.fr_yaw, s.fr_turn = s.act_yaw;
     else if (step && s.fr_weight_to >= 1)
         s.fr_yaw = remainderf(yaw, 2 * PI), s.fr_turn = s.act_yaw;
     double dir[3] = { sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch) };
