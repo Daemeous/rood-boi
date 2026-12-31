@@ -143,6 +143,9 @@ pub fn step() bool {
                 },
                 else => {},
             }
+            if (c.pc_room_state_may_spawn(i.*) == 0) { // ROOD_PC: a load, into a room saved without this enemy
+                visible = false;
+            }
             const id: u16 = enemy.id;
             switch (enemy.facing) {
                 0, 3 => param.* = 6,

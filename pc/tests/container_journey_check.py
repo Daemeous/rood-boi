@@ -81,7 +81,7 @@ def main():
             path = folder / "slot1" / f"{cf.save_name(2)}.json"
             doc = json.loads(path.read_bytes())
             storage = doc["storage"]
-            check(doc["version"] == 2 and len(storage["armor"]) == 1 and len(storage["misc"]) == 1,
+            check(doc["version"] == 3 and len(storage["armor"]) == 1 and len(storage["misc"]) == 1,
                   "the JSON save carries both stored items")
         finally:
             s.close()

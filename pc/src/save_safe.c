@@ -89,7 +89,7 @@ static void fill(pc_save_state* s, int menu)
     s->trap = mode == EXEC_TRAP;
     /* an enemy at 0 HP not yet removed: the room remembers it as defeated only then (vs_actors_rememberEnemy) */
     s->busy = (mode != EXEC_FIELD && mode != EXEC_MENU && mode != EXEC_SHORTCUTS) || ashley->actionRecoveryTimer != 0
-        || (motion & MOTION_ACTION) || count(1);
+        || (motion & MOTION_ACTION) || count(1) || pc_room_state_moving();
     s->kinds = pc_room_state_kinds();
     s->supported = pc_room_state_supported();
 }

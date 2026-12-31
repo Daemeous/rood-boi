@@ -2,6 +2,7 @@
 #define ROOD_GAME_SAVE_LIVE_H
 
 #include "game_save.h"
+#include "room_state.h"
 #include "save_place.h"
 #include "ui/container_resident.h"
 
@@ -36,8 +37,10 @@ static inline void pc_game_save_capture_live(pc_game_save* save, int location, i
     save->inventoryIndices = vs_main_inventoryIndices;
     pc_game_save_read_location(&save->location, &vs_state_savedEntryDoor);
     pc_game_save_place_from_location(save);
-    if (save->place.kind == PC_SAVE_PLACE_ROOM) /* he stands where he saved: no step in from the door he came by */
-        save->location.hasEntryStep = save->location.walksIn = 0;
+    if (save->place.kind == PC_SAVE_PLACE_ROOM) {
+        save->location.hasEntryStep = save->location.walksIn = 0; /* he stands where he saved: no step in from the door he came by */
+        pc_room_state_capture(&save->roomState);
+    }
     save->score = vs_main_scoredata;
     save->roomCacheSlot = vs_state_currentRoomStateSlot;
     pc_game_save_read_rooms(save->roomCache, vs_state_recentRoomEnemyStates);
@@ -58,6 +61,7 @@ static inline void pc_game_save_apply_state(const pc_game_save* save)
     vs_main_inventoryIndices = save->inventoryIndices;
     pc_game_save_write_location(&vs_state_savedEntryDoor, &save->location);
     pc_save_place_stage(&save->place);
+    pc_room_state_stage(&save->roomState);
     vs_main_scoredata = save->score;
     vs_state_currentRoomStateSlot = save->roomCacheSlot;
     pc_game_save_write_rooms(vs_state_recentRoomEnemyStates, save->roomCache);

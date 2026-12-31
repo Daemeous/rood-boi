@@ -47,30 +47,6 @@ typedef struct {
 } vs_field_RoomEffectCommand;
 
 typedef struct {
-    int geometryOffset;
-    char needsReset;
-    char startsInactive;
-    char kind;
-    char axis;
-    int angularVelocity;
-    int acceleration;
-    int dampingShift;
-    int angle;
-    int restAngle;
-    int startAngle;
-    int initialVelocity;
-} vs_field_SwingEffectRecord;
-
-typedef struct {
-    char isActive;
-    u_char kindOrObjectCount;
-    char isUpdateEnabled;
-    char reserved03;
-    vs_field_SwingEffectRecord* currentData;
-    vs_field_SwingEffectRecord* originalData;
-} vs_field_RoomEffectInstance;
-
-typedef struct {
     short size;
     short opcode;
 } vs_field_RoomEffectCommandHeader;

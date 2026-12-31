@@ -55,6 +55,31 @@ typedef struct {
     char variant;
 } vs_battle_objectData;
 
+typedef struct {
+    int geometryOffset;
+    char needsReset;
+    char startsInactive;
+    char kind;
+    char axis;
+    int angularVelocity;
+    int acceleration;
+    int dampingShift;
+    int angle;
+    int restAngle;
+    int startAngle;
+    int initialVelocity;
+} vs_field_SwingEffectRecord;
+
+typedef struct {
+    char isActive;
+    u_char kindOrObjectCount;
+    char isUpdateEnabled;
+    char reserved03;
+    vs_field_SwingEffectRecord* currentData;
+    vs_field_SwingEffectRecord* originalData;
+} vs_field_RoomEffectInstance;
+extern vs_field_RoomEffectInstance vs_field_roomEffectInstances[96];
+
 int vs_battle_clamp(short arg0, int arg1, int arg2);
 void vs_field_setWeatherVariationEnabled(int);
 void vs_field_setWeatherIntensity(int);

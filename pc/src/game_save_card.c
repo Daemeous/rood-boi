@@ -139,6 +139,12 @@ void pc_game_save_place_from_location(pc_game_save* save)
         .room = save->location.room,
         .facing = save->location.entryFacing * 1024,
     };
+    pc_game_save_no_room_state(save);
+}
+
+void pc_game_save_no_room_state(pc_game_save* save)
+{
+    save->roomState = (pc_saved_room_state) { .zone = save->place.zone, .room = save->place.room };
 }
 
 static unsigned checksum(const unsigned char* bytes)

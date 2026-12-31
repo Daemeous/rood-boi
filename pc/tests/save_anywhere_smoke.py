@@ -254,8 +254,9 @@ def case_long_name(r, check):
             state["mapCompletion"] = percent
             kind = state.get("place", {}).get("kind", 0)  # (a version 1 save has no place: a save point's)
             if kind == 1:
-                for where in ("place", "location"):
+                for where in ("place", "location", "roomState"):
                     state[where].update(zone=LONG[0], room=LONG[1])
+                state["roomState"].update(parts=[], doors=[], spawns=[])
             kinds.append(kind)
             path.write_text(json.dumps(doc))
         g = r.start(f"long-{percent}", True)

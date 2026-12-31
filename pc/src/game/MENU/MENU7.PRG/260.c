@@ -97,7 +97,7 @@ typedef struct {
     u_int key;
     saveFileSubInfo_t summary;
     unsigned char zone, room; /* a room save's (saveLocation PC_SAVE_LOCATION_ROOM) */
-    char unk46[0x1A];
+    char reserved46[0x1A];
     char iconHeaderBytes[0x20];
 } saveFileInfo_t;
 

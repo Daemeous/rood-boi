@@ -19,13 +19,13 @@ arrived, or every answer would be `warped`; that one is its own case.
   warped     while a Room Browser warp holds, whatever the room
   timer      a room whose entry script starts a countdown
   crate      a room with crates: room_state; one carried: carrying; put down: room_state; a jump at it: climbing, then on_crate
-  door       a door opened in a crate room: busy while it opens, then mechanisms beside crates
+  door       a door opened in a crate room: busy while it opens, then the crates alone: a save records the door
   trap       a floor trap walked onto: trap until it is over, and no menu opens meanwhile; the traps off (the control): nothing
   game_over  his HP gone: game_over, then the event to the game over screen, never ok
   traps, platform  a room with each and no enemies: room_state, that kind
   drops      a room's own enemy, its drop made certain (its drop rate stored), killed with the weapon: no frame from the
              blow to the closed loot screen reads ok, the loot is reported, and after it the room reads ok
-  script     the same fight in a room whose script shows other parts of it once its enemy is dead: refused after it too
+  script     the same fight in a room whose script shows other parts of it once its enemy is dead: a save records them
   event      a cutscene: event
 """
 import argparse
@@ -263,9 +263,9 @@ def case_door(t, check):
     t.goto(CRATES, cell=[1, 0, 3, 1])
     t.g.call("input", vsyncs=8, buttons=["cross"])
     seen = t.codes(400, also=True)
-    check(t.g.value("vs_battle_roomData.sectionA[0].interaction.door.isOpen") == 1 and ("busy", "crates", "mechanisms") in seen
-          and seen[-1] == ("room_state", "crates", "mechanisms"), f"a door opened: {seen}")
-    check(t.safe()["changes"] == ["parts", "door"], f"its record and its parts, swapped for the open ones, are the change: {t.safe()['changes']}")
+    check(t.g.value("vs_battle_roomData.sectionA[0].interaction.door.isOpen") == 1 and ("busy", "crates") in seen
+          and seen[-1] == ("room_state", "crates"), f"a door opened: {seen}")
+    check(t.safe()["changes"] == ["door"], f"the door is the change, one a save records: {t.safe()['changes']}")
 
 
 def fight(t, check, room, end):
@@ -326,8 +326,8 @@ def case_drops(t, check):
 
 
 def case_script(t, check):
-    fight(t, check, LONE_BOSS, ("room_state", "mechanisms"))
-    check(t.safe()["changes"] == ["parts"], f"by the parts shown: {t.safe()['changes']}")
+    fight(t, check, LONE_BOSS, ("ok",))
+    check(t.safe()["changes"] == ["parts"], f"the script changed the parts shown, which a save records: {t.safe()['changes']}")
 
 
 def alive(g, i):

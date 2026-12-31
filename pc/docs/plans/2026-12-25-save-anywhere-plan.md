@@ -374,13 +374,25 @@ Spec step 5, first item: the existing 4-room cache covers enemies, and a test pr
 - [ ] **Step 3: Landing gate** with `room_state_smoke`.
 - [ ] **Step 4: Commit** with `git commit -m "Room state: a test proves cleared rooms stay cleared across save anywhere and Continue"`.
 
-### Task 8: Room state: crates (format v3)
+### Task 7b: Room state: shown parts, inner doors and spawn lines (format v3)
+
+Pulled ahead of the crates: most rooms refused after a fight are refused for these two alone (the parts that mark a locked exit, and a door opened).
+
+**Files:** `room_state.{h,c}`, `game_save.{h,cpp}`, `game_save_card.c`, `game_save_live.h`, `game_save_io.h` (`PC_GAME_SAVE_VERSION = 3`), `room_catalog.c` and `room_warp.h` (each room's count of parts, inner doors and spawn lines, from the disc), `room_warp.c` (applies as the room comes up), `2842C.h` (the room effects' records), `save_store_test.c`, `room_state_smoke.py`.
+
+- JSON `roomState = {zone, room, parts: [{part, shown 0..1}], doors: [{door, open 0..1}], spawns: [{line, standing 0..1}]}`: every part, every inner door and every line of the spawn table of the room, by its number, as it stands, so the record does not depend on what a fresh entry shows. A save point's lists are empty; a version 2 save migrates to empty lists, which restore nothing.
+- The codec refuses, on reading and on writing: another room's record, a number out of order, a count that is not the disc's room's.
+- Applied before the room's first frame and again once its entry is over (an entry script runs in between). Both set an absolute state, so a change the script makes by its own flags and a recorded one agree. A door is turned by the game's own means (`vs_field_startRoomEffect`, `vs_field_finishRoomDoorRotation`, `vs_field_toggleDoorCollision`).
+- A line of the spawn table without its actor when the room was saved brings none on the load (`pc_room_state_may_spawn`, asked by `vs_field_spawnRoomActors`): a room's clearing can set a story flag that calls for other enemies on the next entry, and a load is an entry. 47 rooms have such lines. Leaving and coming back spawns them, as without a load.
+- A door still moving is `busy`. The one door whose effect does not turn a part (32/2), an Unlock spell, a blocked tile, a room effect, a platform and any other change of a part's flags still refuse (`mechanisms`).
+
+### Task 8: Room state: crates (format v4)
 
 Spec step 5, second item. Where crate state lives and how to name it is the builder's (spec "Left to the builder"). The starting points are `vs_field_gimmickInstances` (16 slots), `vs_field_findGimmickBelow`, `vs_actors_placeGimmick.zig` and `vs_field_createGimmickInstance.zig`.
 
 **Files:**
 - Modify: `pc/src/room_state.h`, `pc/src/room_state.c` (capture, stage, apply; `pc_room_state_supported()` gains `PC_ROOM_KIND_CRATES`)
-- Modify: `pc/src/game_save.h` (`pc_saved_room_state`, `room_state` member), `pc/src/game_save_io.h` (`PC_GAME_SAVE_VERSION = 3`), `pc/src/game_save.cpp` (fields, validation, v2 migrated to an empty `room_state`)
+- Modify: `pc/src/game_save.h` (`pc_saved_room_state`, `room_state` member), `pc/src/game_save_io.h` (`PC_GAME_SAVE_VERSION = 4`), `pc/src/game_save.cpp` (fields, validation, v3 migrated to an empty `room_state`)
 - Modify: `pc/src/game_save_live.h` (capture when `place.kind == ROOM`; apply stages it), `pc/src/room_warp.c:202-` (`pc_room_warp_room_spawned` calls `pc_room_state_apply()`)
 - Test: `pc/tests/save_store_test.c`, `pc/tests/room_state_smoke.py`
 
@@ -389,48 +401,48 @@ Spec step 5, second item. Where crate state lives and how to name it is the buil
 - Produces:
   ```c
   typedef struct { unsigned char slot, tileX, tileZ, layer; signed char below; } pc_saved_crate;  /* below: -1 floor */
-  typedef struct { unsigned char present, zone, room, crateCount; pc_saved_crate crates[16]; } pc_saved_room_state;
+  /* pc_saved_room_state (Task 7b) gains: unsigned char crateCount; pc_saved_crate crates[16]; */
   void pc_room_state_capture(pc_saved_room_state* out);
   void pc_room_state_stage(const pc_saved_room_state* in);
   void pc_room_state_apply(void);   /* in the staged room only, before its first presented frame; clears the stage */
   ```
-  JSON `room_state = {zone, room, crates: [{slot 0..15, tileX 0..31, tileZ 0..31, layer 0..7, below -1..15}]}`. It is present only in room-kind saves. Validation: zone and room equal `place`, slots unique, `below` names a listed crate, no cycles. Save-point saves keep no `room_state`, so save points behave as before.
+  JSON `roomState = {zone, room, parts, doors, crates: [{slot 0..15, tileX 0..31, tileZ 0..31, layer 0..7, below -1..15}]}`. It is present only in room-kind saves. Validation: zone and room equal `place`, slots unique, `below` names a listed crate, no cycles. Save-point saves keep no `room_state`, so save points behave as before.
 
-- [ ] **Step 1: Write the failing tests.** In `save_store_test.c`: `v3_room_state_round_trip`, `v2_migrates_empty_room_state`, `crate_below_cycle_refused`, `room_state_other_room_refused`. In `room_state_smoke.py`, case `crates`: in a crate room, push one crate and stack another, save anywhere, Continue. Crate positions, layers and stacking equal the state before the save, and the room now reads `ok` with Ashley off the crates. A second crate room left untouched loads as fresh (**negative control**).
+- [ ] **Step 1: Write the failing tests.** In `save_store_test.c`: `v4_room_state_round_trip`, `v3_migrates_empty_room_state`, `crate_below_cycle_refused`, `room_state_other_room_refused`. In `room_state_smoke.py`, case `crates`: in a crate room, push one crate and stack another, save anywhere, Continue. Crate positions, layers and stacking equal the state before the save, and the room now reads `ok` with Ashley off the crates. A second crate room left untouched loads as fresh (**negative control**).
 - [ ] **Step 2: Run** `ctest room_state_smoke` through run.py. Expected: FAIL (save anywhere still refuses crate rooms; the codec has no `room_state`).
 - [ ] **Step 3: Implement** the interfaces above. A crate room with any other unsupported kind stays refused.
 - [ ] **Step 4: Run** `ctest room_state_smoke save_anywhere_smoke save_safe_smoke autosave_smoke save_native_smoke`. Expected: PASS. In `save_safe_smoke`, the case `on_crate` with Ashley off the crate now reads `ok`; update that expectation in this task.
 - [ ] **Step 5: Landing gate** with the Step 4 suites.
-- [ ] **Step 6: Commit** with `git commit -m "Room state v3: crates saved and restored; crate rooms can be saved anywhere"`.
+- [ ] **Step 6: Commit** with `git commit -m "Room state v4: crates saved and restored; crate rooms can be saved anywhere"`.
 
-### Task 9: Room state: traps (format v4)
+### Task 9: Room state: traps (format v5)
 
 Spec step 5, third item. Starting points: `vs_field_disableTrapAtPosition.zig`, `vs_field_beginTrapInteraction.zig`, `vs_field_checkActorTrapAndFallTriggers.zig`, `vs_main_stateFlags.floorTrapsDisabled20/40`.
 
-**Files:** the same set as Task 8: `room_state.{h,c}`, `game_save.{h,cpp}`, `game_save_io.h` (`PC_GAME_SAVE_VERSION = 4`), `save_store_test.c`, `room_state_smoke.py`.
+**Files:** the same set as Task 8: `room_state.{h,c}`, `game_save.{h,cpp}`, `game_save_io.h` (`PC_GAME_SAVE_VERSION = 5`), `save_store_test.c`, `room_state_smoke.py`.
 
 **Interfaces:**
-- Produces: `pc_saved_room_state` gains `unsigned char trapsSpent[8];`, a bit per trap of the room in the order the room's trap data lists them (sprung or disarmed). JSON `room_state.trapsSpent`: 8 bytes, with bits only for traps the room has. `pc_room_state_supported()` gains `PC_ROOM_KIND_TRAPS`. A v3 save migrates to no traps spent.
+- Produces: `pc_saved_room_state` gains `unsigned char trapsSpent[8];`, a bit per trap of the room in the order the room's trap data lists them (sprung or disarmed). JSON `room_state.trapsSpent`: 8 bytes, with bits only for traps the room has. `pc_room_state_supported()` gains `PC_ROOM_KIND_TRAPS`. A v4 save migrates to no traps spent.
 
-- [ ] **Step 1: Write the failing tests:** `v4_traps_round_trip`, `v3_migrates_no_traps`, `trap_bit_beyond_room_refused`; and `room_state_smoke` case `traps` (spring one trap, disarm another, save, Continue: both stay spent, a third stays armed: **negative control**).
+- [ ] **Step 1: Write the failing tests:** `v5_traps_round_trip`, `v4_migrates_no_traps`, `trap_bit_beyond_room_refused`; and `room_state_smoke` case `traps` (spring one trap, disarm another, save, Continue: both stay spent, a third stays armed: **negative control**).
 - [ ] **Step 2: Run** `ctest room_state_smoke`. Expected: FAIL.
 - [ ] **Step 3: Implement** the interfaces above.
 - [ ] **Step 4: Run** `ctest room_state_smoke save_anywhere_smoke save_safe_smoke`. Expected: PASS.
 - [ ] **Step 5: Landing gate** with the Step 4 suites.
-- [ ] **Step 6: Commit** with `git commit -m "Room state v4: spent traps saved and restored"`.
+- [ ] **Step 6: Commit** with `git commit -m "Room state v5: spent traps saved and restored"`.
 
-### Task 10: Room state: puzzles and mechanisms (format v5)
+### Task 10: Room state: puzzles and mechanisms (format v6)
 
 Spec step 5, last item: switches, doors opened by mechanisms, platforms. Starting points: `mpd_moving_platform.zig`, `vs_field_findMovingPlatformById.zig`, `vs_field_collectMovingPlatformPositions.zig`, `vs_field_applyUnlockEffectToRoomObject.zig`. Mechanism state that is already a script flag needs nothing new, and the test proves it.
 
-**Files:** the same set as Task 8, with `PC_GAME_SAVE_VERSION = 5`.
+**Files:** the same set as Task 8, with `PC_GAME_SAVE_VERSION = 6`.
 
 **Interfaces:**
-- Produces: `pc_saved_room_state` gains `unsigned char mechanismCount; pc_saved_mechanism mechanisms[16];`. Each `pc_saved_mechanism` is `{ unsigned char id, state; short position[3]; }`, where `id` is the room's own object id, `state` the object's mode, and `position` holds platform positions in world units. Validation: ids unique and present in the room's data on load. A save whose mechanism id the room lacks does not load (it decodes, then the load refuses with a log line rather than guessing). `pc_room_state_supported()` gains `PC_ROOM_KIND_MECHANISMS`. A v4 save migrates to none.
+- Produces: `pc_saved_room_state` gains `unsigned char mechanismCount; pc_saved_mechanism mechanisms[16];`. Each `pc_saved_mechanism` is `{ unsigned char id, state; short position[3]; }`, where `id` is the room's own object id, `state` the object's mode, and `position` holds platform positions in world units. Validation: ids unique and present in the room's data on load. A save whose mechanism id the room lacks does not load (it decodes, then the load refuses with a log line rather than guessing). `pc_room_state_supported()` gains `PC_ROOM_KIND_MECHANISMS`. A v5 save migrates to none.
 
-- [ ] **Step 1: Write the failing tests:** `v5_mechanisms_round_trip`, `v4_migrates_no_mechanisms`, `mechanism_duplicate_refused`; and `room_state_smoke` case `mechanisms` (throw a switch, move a platform, save, Continue: switch, opened door and platform as before; an untouched mechanism room loads as fresh: **negative control**).
+- [ ] **Step 1: Write the failing tests:** `v6_mechanisms_round_trip`, `v5_migrates_no_mechanisms`, `mechanism_duplicate_refused`; and `room_state_smoke` case `mechanisms` (throw a switch, move a platform, save, Continue: switch, opened door and platform as before; an untouched mechanism room loads as fresh: **negative control**).
 - [ ] **Step 2: Run** `ctest room_state_smoke`. Expected: FAIL.
 - [ ] **Step 3: Implement** the interfaces above.
 - [ ] **Step 4: Run** `ctest room_state_smoke save_anywhere_smoke save_safe_smoke autosave_smoke golden_frames snapshot_equivalence`. Expected: PASS, plugin-off inertness included.
 - [ ] **Step 5: Landing gate** with the Step 4 suites.
-- [ ] **Step 6: Commit** with `git commit -m "Room state v5: puzzles and mechanisms saved and restored; only rooms with floor drops are still refused"`.
+- [ ] **Step 6: Commit** with `git commit -m "Room state v6: puzzles and mechanisms saved and restored; only rooms with floor drops are still refused"`.

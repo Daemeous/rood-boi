@@ -737,7 +737,7 @@ typedef union {
 } _zndEnemy;
 
 typedef struct {
-    u_char unk0;
+    u_char type;
     u_char unk1;
     u_char hidden;
     u_char unk3;

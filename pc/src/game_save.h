@@ -38,6 +38,17 @@ typedef struct {
     unsigned short facing;
 } pc_saved_place;
 
+/* What a save made in a room (PC_SAVE_PLACE_ROOM) keeps of it past roomCache (room_state.c): each part of the room, by its
+ * number, shown or not; each door inside it, by its index, open or not; and each line of its spawn table, by its number, with
+ * or without its actor. A line without one was defeated, or its story flags did not call for it when the room was entered:
+ * they may since. No parts: a save from before this record, and a save point's. The codec refuses another room's, and counts
+ * the disc's room does not have. */
+enum { PC_SAVE_ROOM_PARTS = 255, PC_SAVE_ROOM_DOORS = 16, PC_SAVE_ROOM_SPAWNS = 32 };
+typedef struct {
+    unsigned char zone, room, partCount, doorCount, spawnCount;
+    unsigned char partShown[PC_SAVE_ROOM_PARTS], doorOpen[PC_SAVE_ROOM_DOORS], spawnStanding[PC_SAVE_ROOM_SPAWNS];
+} pc_saved_room_state;
+
 typedef struct {
     unsigned short titleGlyphs[32];
     unsigned char iconPalette[32];
@@ -74,6 +85,7 @@ struct pc_game_save {
     vs_main_inventoryIndices_t inventoryIndices;
     pc_saved_location location;
     pc_saved_place place;
+    pc_saved_room_state roomState;
     vs_main_scoredata_t score;
     int roomCacheSlot;
     pc_saved_room roomCache[4];
@@ -96,8 +108,9 @@ void pc_game_save_to_card(const pc_game_save* save, void* bytes);
 
 void pc_game_save_read_location(pc_saved_location* to, const _mpdRoomDoorSection_t* from);
 void pc_game_save_write_location(_mpdRoomDoorSection_t* to, const pc_saved_location* from);
-/* The place as its location alone tells it: saves from before `place`, and what the title saves. */
+/* The place as its location alone tells it, and no room state: saves from before `place`, and what the title saves. */
 void pc_game_save_place_from_location(pc_game_save* save);
+void pc_game_save_no_room_state(pc_game_save* save); /* the place's room, nothing recorded of it */
 void pc_game_save_read_rooms(pc_saved_room to[4], const vs_state_RoomEnemyStates from[4]);
 void pc_game_save_write_rooms(vs_state_RoomEnemyStates to[4], const pc_saved_room from[4]);
 

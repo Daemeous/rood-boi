@@ -43,7 +43,7 @@ typedef struct {
     unsigned short mp, mp_max;
     unsigned short unk20[16];
     unsigned char zone, room;       /* a room save's (location PC_SAVE_LOCATION_ROOM) */
-    char unk46[0x1A];
+    char reserved46[0x1A];
     char iconHeaderBytes[0x20];
 } pc_ui_data_menu7_file;
 

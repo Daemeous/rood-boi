@@ -22,6 +22,8 @@ typedef struct {
      * x, z and level */
     int circle_id;
     int circle_cell[3];
+    int parts, inner_doors, spawns; /* its geometry's parts, the doors inside it (MPD section A) and the lines of its spawn
+                                     * table (its enemies and objects), as a save counts them (game_save.h) */
 } pc_room_info;
 
 int pc_rooms_count(void) __attribute__((weak)); /* builds the list once (tens of ms) */

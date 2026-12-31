@@ -79,7 +79,7 @@ def main():
         saved = sf.save_path(saves, 2)
         menu.wait(saved.exists, "native save committed after the temporary write")
         document = json.loads(saved.read_bytes())
-        require(document["version"] == 2 and isinstance(document["state"], dict)
+        require(document["version"] == 3 and isinstance(document["state"], dict)
                 and isinstance(document["storage"], dict), "the save menu wrote a new native JSON save")
         game.run(30)
         menu.press("circle", settle=10)

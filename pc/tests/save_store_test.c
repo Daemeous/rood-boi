@@ -12,6 +12,7 @@
 #include "platform.h"
 #include "memory_card.h"
 #include "game_save.h"
+#include "room_warp.h"
 #include "ui/container_store.h"
 #include "save_store.h"
 
@@ -74,6 +75,16 @@ static void test_payload(void)
 }
 
 /* ---- game_save.cpp: the place, and version 1 without it ---- */
+/* The disc's rooms, a test double (room_catalog.c): the room `placed` is in, with three parts, two doors and two spawn
+ * lines, and its neighbours with as many. */
+static const pc_room_info disc_rooms[] = {
+    { .zone = 9, .room = 18, .parts = 3, .inner_doors = 2, .spawns = 2 },
+    { .zone = 9, .room = 17, .parts = 3, .inner_doors = 2, .spawns = 2 },
+    { .zone = 8, .room = 18, .parts = 3, .inner_doors = 2, .spawns = 2 },
+};
+int pc_rooms_count(void) { return 3; }
+const pc_room_info* pc_rooms_get(int i) { return i >= 0 && i < 3 ? &disc_rooms[i] : NULL; }
+
 static pc_game_save placed(void)
 {
     pc_game_save save = {0};
@@ -82,6 +93,7 @@ static pc_game_save placed(void)
     save.location.room = 18;
     save.location.entryFacing = 3;
     save.place = (pc_saved_place) { PC_SAVE_PLACE_ROOM, 9, 18, 1234 };
+    save.roomState = (pc_saved_room_state) { .zone = 9, .room = 18 };
     return save;
 }
 
@@ -107,6 +119,16 @@ static int decode_with(const char* json, const char* from, const char* to, pc_ga
     return result;
 }
 
+/* `json` without its one `part`, in place. */
+static void cut(char* json, const char* part)
+{
+    char* at = strstr(json, part);
+    CHECK(at && !strstr(at + 1, part));
+    memmove(at, at + strlen(part), strlen(at + strlen(part)) + 1);
+}
+
+static const char room_state[] = ",\"roomState\":{\"zone\":9,\"room\":18,\"parts\":[],\"doors\":[],\"spawns\":[]}";
+
 static void test_place(void)
 {
     const char place[] = ",\"place\":{\"kind\":0,\"zone\":9,\"room\":18,\"facing\":1234}";
@@ -115,7 +137,7 @@ static void test_place(void)
     size_t size;
 
     char* text = encoded(&save);
-    CHECK(!strncmp(text, "{\"version\":2,", 13));
+    CHECK(!strncmp(text, "{\"version\":3,", 13));
     CHECK(pc_game_save_decode_storage(text, strlen(text), &read, NULL) == PC_GAME_SAVE_OK);
     CHECK(read.place.kind == PC_SAVE_PLACE_ROOM && read.place.zone == 9 && read.place.room == 18 && read.place.facing == 1234);
     char* again = encoded(&read);
@@ -128,30 +150,97 @@ static void test_place(void)
     CHECK(decode_with(text, "\"zone\":9,\"room\":18,\"facing\"", "\"zone\":8,\"room\":18,\"facing\"", &read) == PC_GAME_SAVE_INVALID);
     CHECK(decode_with(text, "\"place\":{\"kind\":1", "\"place\":{\"kind\":0", &read) == PC_GAME_SAVE_INVALID); /* no save point */
     CHECK(decode_with(text, "\"place\":{\"kind\":1", "\"place\":{\"kind\":2", &read) == PC_GAME_SAVE_INVALID);
-    CHECK(decode_with(text, "\"version\":2", "\"version\":3", &read) == PC_GAME_SAVE_VERSION_UNSUPPORTED);
-    CHECK(decode_with(text, "\"version\":2", "\"version\":0", &read) == PC_GAME_SAVE_INVALID);
-    CHECK(decode_with(text, "\"version\":2", "\"version\":1", &read) == PC_GAME_SAVE_INVALID); /* version 1 has no place */
+    CHECK(decode_with(text, "\"version\":3", "\"version\":4", &read) == PC_GAME_SAVE_VERSION_UNSUPPORTED);
+    CHECK(decode_with(text, "\"version\":3", "\"version\":0", &read) == PC_GAME_SAVE_INVALID);
+    CHECK(decode_with(text, "\"version\":3", "\"version\":1", &read) == PC_GAME_SAVE_INVALID); /* version 1 has no place */
     free(text);
 
     save.place.room = 17;
     CHECK(pc_game_save_encode_storage(&save, NULL, &json, &size) == -1);
 
-    /* A version 1 save: the same document without the place. */
+    /* A version 1 save: the same document without the place and the room state. */
     save = placed();
     save.saveLocation = 3;
     save.place.kind = PC_SAVE_PLACE_POINT;
     text = encoded(&save);
-    CHECK(decode_with(text, place, "", &read) == PC_GAME_SAVE_INVALID); /* version 2 needs one */
-    char* at = strstr(text, place);
-    CHECK(at);
-    memmove(at, at + strlen(place), strlen(at + strlen(place)) + 1);
-    CHECK(decode_with(text, "\"version\":2", "\"version\":1", &read) == PC_GAME_SAVE_OK);
+    CHECK(decode_with(text, place, "", &read) == PC_GAME_SAVE_INVALID); /* later versions need one */
+    cut(text, place);
+    cut(text, room_state);
+    CHECK(decode_with(text, "\"version\":3", "\"version\":1", &read) == PC_GAME_SAVE_OK);
     CHECK(read.place.kind == PC_SAVE_PLACE_POINT && read.place.zone == 9 && read.place.room == 18 && read.place.facing == 3 * 1024);
     CHECK(read.saveLocation == 3 && read.location.entryFacing == 3 && read.settings.slotState == save.settings.slotState);
     char* migrated = encoded(&read);
-    CHECK(!strncmp(migrated, "{\"version\":2,", 13) && strstr(migrated, "\"facing\":3072}"));
+    CHECK(!strncmp(migrated, "{\"version\":3,", 13) && strstr(migrated, "\"facing\":3072}"));
     free(migrated);
     free(text);
+}
+
+/* The room's parts, doors and spawn lines, and version 2 without them. */
+static void test_room_state(void)
+{
+    const char recorded[] = ",\"roomState\":{\"zone\":9,\"room\":18,"
+                            "\"parts\":[{\"part\":0,\"shown\":1},{\"part\":1,\"shown\":0},{\"part\":2,\"shown\":1}],"
+                            "\"doors\":[{\"door\":0,\"open\":0},{\"door\":1,\"open\":1}],"
+                            "\"spawns\":[{\"line\":0,\"standing\":0},{\"line\":1,\"standing\":1}]}";
+    pc_game_save save = placed(), read, untouched;
+    unsigned char* json;
+    size_t size;
+    save.roomState = (pc_saved_room_state) {
+        .zone = 9, .room = 18, .partCount = 3, .doorCount = 2, .spawnCount = 2,
+        .partShown = { 1, 0, 1 }, .doorOpen = { 0, 1 }, .spawnStanding = { 0, 1 }
+    };
+    char* text = encoded(&save);
+    CHECK(strstr(text, recorded));
+    CHECK(pc_game_save_decode_storage(text, strlen(text), &read, NULL) == PC_GAME_SAVE_OK);
+    CHECK(!memcmp(&read.roomState, &save.roomState, sizeof read.roomState));
+    char* again = encoded(&read);
+    CHECK(!strcmp(text, again));
+    free(again);
+
+    /* The control, one byte from the record: accepted, and read as it says. */
+    CHECK(decode_with(text, "{\"part\":1,\"shown\":0}", "{\"part\":1,\"shown\":1}", &read) == PC_GAME_SAVE_OK && read.roomState.partShown[1] == 1);
+
+    /* Refused, the caller's state left alone: a part, a door or a line the room does not have, one missing, twice, or in no known state; */
+    memset(&read, 0x5a, sizeof read);
+    untouched = read;
+    CHECK(decode_with(text, "{\"part\":2,\"shown\":1}", "{\"part\":2,\"shown\":1},{\"part\":3,\"shown\":1}", &read) == PC_GAME_SAVE_INVALID);
+    CHECK(decode_with(text, ",{\"part\":2,\"shown\":1}", "", &read) == PC_GAME_SAVE_INVALID);
+    CHECK(decode_with(text, "\"part\":2", "\"part\":1", &read) == PC_GAME_SAVE_INVALID);
+    CHECK(decode_with(text, "{\"part\":1,\"shown\":0}", "{\"part\":1,\"shown\":2}", &read) == PC_GAME_SAVE_INVALID);
+    CHECK(decode_with(text, "{\"door\":1,\"open\":1}", "{\"door\":1,\"open\":1},{\"door\":2,\"open\":0}", &read) == PC_GAME_SAVE_INVALID);
+    CHECK(decode_with(text, ",{\"door\":1,\"open\":1}", "", &read) == PC_GAME_SAVE_INVALID);
+    CHECK(decode_with(text, "{\"door\":1,\"open\":1}", "{\"door\":1,\"open\":2}", &read) == PC_GAME_SAVE_INVALID);
+    CHECK(decode_with(text, "{\"door\":1,\"open\":1}", "{\"door\":1,\"open\":1,\"locked\":1}", &read) == PC_GAME_SAVE_INVALID);
+    CHECK(decode_with(text, "{\"line\":1,\"standing\":1}", "{\"line\":1,\"standing\":1},{\"line\":2,\"standing\":0}", &read) == PC_GAME_SAVE_INVALID);
+    CHECK(decode_with(text, ",{\"line\":1,\"standing\":1}", "", &read) == PC_GAME_SAVE_INVALID);
+    CHECK(decode_with(text, "{\"line\":1,\"standing\":1}", "{\"line\":0,\"standing\":1}", &read) == PC_GAME_SAVE_INVALID);
+    CHECK(decode_with(text, "{\"line\":1,\"standing\":1}", "{\"line\":1,\"standing\":2}", &read) == PC_GAME_SAVE_INVALID);
+    /* another room's, */
+    CHECK(decode_with(text, "\"roomState\":{\"zone\":9,\"room\":18", "\"roomState\":{\"zone\":9,\"room\":17", &read) == PC_GAME_SAVE_INVALID);
+    CHECK(decode_with(text, "\"roomState\":{\"zone\":9", "\"roomState\":{\"zone\":8", &read) == PC_GAME_SAVE_INVALID);
+    /* and none at all, but in a version 2 save, which records nothing. */
+    CHECK(decode_with(text, recorded, "", &read) == PC_GAME_SAVE_INVALID);
+    CHECK(!memcmp(&read, &untouched, sizeof read));
+    CHECK(decode_with(text, "\"version\":3", "\"version\":2", &read) == PC_GAME_SAVE_INVALID);
+    cut(text, recorded);
+    CHECK(decode_with(text, "\"version\":3", "\"version\":2", &read) == PC_GAME_SAVE_OK);
+    CHECK(read.place.kind == PC_SAVE_PLACE_ROOM && read.place.facing == 1234);
+    CHECK(read.roomState.zone == 9 && read.roomState.room == 18 && !read.roomState.partCount && !read.roomState.doorCount && !read.roomState.spawnCount);
+    char* migrated = encoded(&read);
+    CHECK(!strncmp(migrated, "{\"version\":3,", 13) && strstr(migrated, room_state));
+    free(migrated);
+    free(text);
+
+    /* Never written: a room the disc does not have, a count that is not the room's, a save point with a room's state. */
+    save.place.room = save.location.room = save.roomState.room = 16;
+    CHECK(pc_game_save_encode_storage(&save, NULL, &json, &size) == -1);
+    save.place.room = save.location.room = save.roomState.room = 18;
+    save.roomState.partCount = 2;
+    CHECK(pc_game_save_encode_storage(&save, NULL, &json, &size) == -1);
+    save.roomState.partCount = 3;
+    save.saveLocation = 3;
+    save.place.kind = PC_SAVE_PLACE_POINT;
+    CHECK(pc_game_save_encode_storage(&save, NULL, &json, &size) == -1);
 }
 
 /* ---- memory_card.c ---- */
@@ -256,8 +345,8 @@ static void test_cards(void)
     CHECK(count_files() == 1);
 
     /* Leave an unsupported version intact even when a save is attempted. */
-    CHECK(length > 12 && payload[11] == '2');
-    payload[11] = '3';
+    CHECK(length > 12 && payload[11] == '3');
+    payload[11] = '4';
     CHECK(!ss_payload_write(file, payload, length));
     CHECK(pc_native_save_read(0, 1, &decoded) == -1);
     CHECK(pc_native_save_write(0, 1, &save, &storage) == -1);
@@ -289,6 +378,7 @@ int main(void)
     snprintf(root, sizeof root, "%s", tmpl);
     test_payload();
     test_place();
+    test_room_state();
     test_cards();
     if (nftw(root, remove_entry, 8, FTW_DEPTH | FTW_PHYS))
         return 1;

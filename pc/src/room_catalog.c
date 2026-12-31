@@ -179,6 +179,8 @@ static int build_catalog(void)
             if (!h)
                 continue;
             unsigned room_offset = le32(h), room_len = le16(h + 4);
+            if (self)
+                self->spawns = (int)(le32(h + 0x24) / 40); /* mpdEnemySpawn (146C.h vs_mpd_file) */
             free(h);
             if (!room_len || room_offset + 0x60 > mpd_size)
                 continue;
@@ -186,20 +188,30 @@ static int build_catalog(void)
             if (!lengths)
                 continue;
             unsigned at = room_offset + 0x60, door_at = 0, door_len = 0, scene_at = 0, floor_at = 0, objects_at = 0,
-                     objects_len = 0;
+                     objects_len = 0, parts_at = 0;
             for (int s = 0; s < 24; s++) {
                 unsigned len = le32(lengths + 4 * s);
+                if (s == 0 && len >= 4)
+                    parts_at = at; /* the geometry: its parts, counted first */
                 if (s == 1 && len >= 4)
                     floor_at = at; /* the collision map: width, height (cells) */
                 if (s == 3)
                     door_at = at, door_len = len;
                 if (s == 8)
                     objects_at = at, objects_len = len; /* section 9: 12-byte objects */
+                if (s == 9 && self)
+                    self->inner_doors = (int)(len / 20); /* _mpdRoomSectionA */
                 if (s == 10 && len >= 0x52)
                     scene_at = at + 0x50;
                 at += len;
             }
             free(lengths);
+            if (self && parts_at && parts_at + 4 <= mpd_size) {
+                unsigned char* count = read_bytes(mpd, parts_at, 4);
+                if (count)
+                    self->parts = (int)le32(count);
+                free(count);
+            }
             if (self && scene_at && scene_at + 2 <= mpd_size) {
                 unsigned char* scene = read_bytes(mpd, scene_at, 2);
                 if (scene) {
@@ -506,8 +518,9 @@ int pc_rooms_json(char* out, int size)
     for (int i = 0; i < n && used + 300 < cap; i++) {
         const pc_room_info* r = &rooms[i];
         used += (size_t)snprintf(out + used, cap - used, "%s{\"zone\":%d,\"room\":%d,\"location\":%d,\"scene\":%d,\"entries\":%d,"
-            "\"floor\":[%d,%d],\"name\":",
-            i ? "," : "", r->zone, r->room, r->location, r->scene, r->entries, r->floor_w, r->floor_h);
+            "\"floor\":[%d,%d],\"parts\":%d,\"inner_doors\":%d,\"spawns\":%d,\"name\":",
+            i ? "," : "", r->zone, r->room, r->location, r->scene, r->entries, r->floor_w, r->floor_h, r->parts,
+            r->inner_doors, r->spawns);
         json_text(out, cap, &used, r->name);
         used += (size_t)snprintf(out + used, cap - used, ",\"area\":");
         json_text(out, cap, &used, r->area);

@@ -18,7 +18,7 @@ return {
     trap = "Wait until the trap is over.",
     busy = "Wait a moment and try again.",
     drops = "Take the loot first.",
-    room_state = "Saving is possible again in the next room.",
+    room_state = "Save in another room or at a save point.",
   },
   other = "Saving is not possible now.",
 }

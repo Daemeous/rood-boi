@@ -15,7 +15,8 @@ copies of the same card. (a) ui_menus off: each change through the original
 menu (Triangle, Items, Equip, the slot, the list row; MENU3 16C.c), Triangle
 closes; (b) ui_menus on: the shell's Equipment tab (Circle on the slot, the
 candidate, Circle; Square takes off), Triangle closes. After every change the
-menu is closed, loads settle, and these are compared byte for byte:
+menu is closed, loads settle, and these are compared byte for byte, a pointer
+as what it points at (Session.places: the two processes' addresses differ):
   vs_main_inventory (weapons, shields, blades, grips, armor, gems, misc) and
   vs_main_inventoryIndices; Ashley's battle record (vs_battle_actor2 behind
   vs_battle_characterState->stats); the character state record
@@ -145,6 +146,20 @@ def decode(raw):
     return " ".join(out.split())
 
 
+def image_range(pid):
+    """(start, size) of the program in a process: its file's mappings and the zeroed data right after them."""
+    program, start, end = os.readlink(f"/proc/{pid}/exe"), None, None
+    for line in pathlib.Path(f"/proc/{pid}/maps").read_text().splitlines():
+        parts = line.split(maxsplit=5)
+        low, high = (int(x, 16) for x in parts[0].split("-"))
+        name = parts[5] if len(parts) > 5 else ""
+        if name == program:
+            start, end = low if start is None else start, high
+        elif not name.startswith(("/", "[")) and low == end:
+            end = high
+    return start, end - start
+
+
 class Session:
     """One game process continued to the save room."""
 
@@ -153,6 +168,21 @@ class Session:
         # Continue from the card (checkpoints.py: booted, or its validated save state).
         self.game = launch_at("save_room", card=card, fast=True, log=out / f"{name}.log", extra_env=env)
         set_offsets(self.game)
+        heap = next(x for x in self.game.call("snapshot", action="ranges")["ranges"] if x["name"] == "heap")
+        self.regions = [(1, heap["start"], heap["size"]), (2, *image_range(self.game.processes[0].pid))]
+
+    def places(self, raw):
+        """`raw` with each address in it as its region (1 the game's heap, 2 the program's image) and the offset there. (An address means
+        nothing in another process: each has its image and its heap where the system puts them. One that is in neither stays as it is,
+        and equals nothing there. The 64-bit records keep pointers in 4-byte steps.)"""
+        out, at = bytearray(raw), 0
+        while at + 8 <= len(raw):
+            word = int.from_bytes(raw[at:at + 8], "little")
+            place = next(((tag << 56) | (word - start) for tag, start, size in self.regions if start <= word < start + size), None)
+            if place is not None:
+                out[at:at + 8] = place.to_bytes(8, "little")
+            at += 4 if place is None else 8
+        return bytes(out)
 
     def close(self):
         self.game.close()
@@ -191,10 +221,10 @@ class Session:
         d = {
             "inventory": self.inv(),
             "indices": self.idx(),
-            "actor": g.data(ACTOR + "[0]"),
+            "actor": self.places(g.data(ACTOR + "[0]")),
             "actor2": g.data(ACTOR2 + "[0]", ACTOR2_BYTES),
         }
-        d["object0"] = g.data("vs_actors_actorRecords[0][0]")
+        d["object0"] = self.places(g.data("vs_actors_actorRecords[0][0]"))
         models = b""
         for i in range(WEP_MODELS):
             models += g.data(f"vs_battle_wepModels[{i}][0]", MODEL_HEADER) if g.value(f"vs_battle_wepModels[{i}]") else bytes(MODEL_HEADER)

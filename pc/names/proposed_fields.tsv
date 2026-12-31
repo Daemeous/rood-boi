@@ -234,7 +234,6 @@ _menuBgTransparencies_t	unk0	-	int	unknown	VS-NativePort:T00318.000	pc/src/game/
 _menuBgTransparencies_t	unk4	-	int	unknown	VS-NativePort:T00318.001	pc/src/game/MENU/MENUE.PRG/494.c declaration; unresolved ledger candidate kScrollFadeLevels[4 * row + 1]
 _menuBgTransparencies_t	unk8	-	int	unknown	VS-NativePort:T00318.002	pc/src/game/MENU/MENUE.PRG/494.c declaration; unresolved ledger candidate kScrollFadeLevels[4 * row + 2]
 _menuBgTransparencies_t	unkC	-	int	unknown	VS-NativePort:T00318.003	pc/src/game/MENU/MENUE.PRG/494.c declaration; unresolved ledger candidate kScrollFadeLevels[4 * row + 3]
-_mpdEnemy	unk0	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration
 _mpdEnemy	unk1	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration
 _mpdEnemy	unk10	-	int	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration
 _mpdEnemy	unk14	-	int	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration
@@ -544,8 +543,6 @@ padSio	unkC	-	short	unknown	rood-boi	pc/src/game/SLUS_010.40/libpad/pad.h declar
 pc_spherical_camera	unk24	-	int	unknown	rood-boi	pc/src/camera_stick.h declaration
 pc_ui_data_menu7_element	unk7	-	char	unknown	rood-boi	pc/src/ui/data_menu7.h declaration
 pc_ui_data_menu7_file	unk20	-	short[16]	unknown	rood-boi	pc/src/ui/data_menu7.h declaration
-pc_ui_data_menu7_file	unk44	-	char[28]	unknown	rood-boi	pc/src/ui/data_menu7.h declaration
-saveFileInfo_t	unk44	reserved44	char[28]	medium	VS-NativePort:T00595.002	pc/src/game/TITLE/TITLE.PRG/22C.c declaration; ledger member name and type class agree
 savedEnemyState	unk0	spawnSlot	char	medium	VS-NativePort:T00597.000	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
 savedEnemyState	unk1E	reserved1e	short	medium	VS-NativePort:T00597.011	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
 soundEventTargets	unk0	reserved0	short	medium	VS-NativePort:T00604.000	pc/src/game/BATTLE/BATTLE.PRG/5BF94.c declaration; ledger member name and type class agree
@@ -711,9 +708,7 @@ vs_field_MpdTriangleColorView	unkE	blue1	char	medium	VS-NativePort:T00457.003	pc
 vs_field_MpdTriangleColorView	unkF	-	char	unknown	VS-NativePort:T00457.004	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; unresolved ledger candidate type
 vs_field_RoomEffectCommand	unk0	-	int	unknown	VS-NativePort:T00456.000	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; unresolved ledger candidate reserved00
 vs_field_RoomTint	unk3	reserved03	char	medium	VS-NativePort:T00231.003	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
-vs_field_TextureFrameEffect	unk4	reserved04	char[3]	low	VS-NativePort:T00447.001	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
 vs_field_TextureScrollEffect	unk13	reserved13	char	low	VS-NativePort:T00449.014	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
-vs_field_TextureScrollEffect	unk4	reserved04	char[3]	low	VS-NativePort:T00449.001	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
 vs_main_flags_t	unk106	reserved106	char[22]	medium	VS-NativePort:T00695.080	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 vs_main_flags_t	unk11E	reserved11e	char[23]	medium	VS-NativePort:T00695.083	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 vs_main_flags_t	unk12	reserved12	char	medium	VS-NativePort:T00695.018	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
@@ -749,7 +744,6 @@ vs_main_flags_t	unkA6	reservedA6	char	medium	VS-NativePort:T00695.042	pc/src/gam
 vs_main_flags_t	unkA9	reservedA9	char	medium	VS-NativePort:T00695.045	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 vs_main_flags_t	unkAA	reservedAa	char	medium	VS-NativePort:T00695.046	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 vs_main_flags_t	unkB	reservedB	char	medium	VS-NativePort:T00695.011	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
-vs_main_flags_t	unkBA	reservedBa	char	medium	VS-NativePort:T00695.054	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 vs_main_flags_t	unkBB	reservedBb	char	medium	VS-NativePort:T00695.055	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 vs_main_flags_t	unkBC	reservedBc	char	medium	VS-NativePort:T00695.056	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 vs_main_flags_t	unkBD	reservedBd	char	medium	VS-NativePort:T00695.057	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree

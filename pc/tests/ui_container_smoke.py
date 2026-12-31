@@ -929,7 +929,7 @@ def p1(mode, out, fx, box, made, sets, check, shots, results):
                 (out / f"{name}-saved.bin").write_bytes(packed)
                 (out / f"{name}-expected.bin").write_bytes(expected)
             doc = json.loads(s.saved_document().read_bytes())
-            check(doc["version"] == 2 and doc["storage"]["available"] == 1,
+            check(doc["version"] == 3 and doc["storage"]["available"] == 1,
                   f"{name}: set 1: resident storage is in the JSON save")
             results[(mode, 1, "S3")] = s3_check(s, check, "set 1")
         # ---- set 2: Store the weapon back; the equipped one refused ----

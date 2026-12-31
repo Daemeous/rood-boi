@@ -18,6 +18,7 @@
 #define RECT SaveSdkRect
 #endif
 #include "game_save.h"
+#include "room_warp.h" /* the disc's rooms */
 #ifdef _WIN32
 #undef RECT
 #endif
@@ -618,6 +619,28 @@ void fields(IO& io, pc_saved_place& record)
     RANGE(facing, 0, 4095);
 }
 
+/* One entry a part, a door and a spawn line, in the order of their numbers. */
+template <typename IO>
+void fields(IO& io, pc_saved_room_state& record)
+{
+    auto list = [&](const char* name, unsigned char& count, int limit, const char* numberName, const char* stateName, unsigned char* states) {
+        io.field(name, [&](auto& array) {
+            int entries = count;
+            array.array(entries, limit, [&](auto& entry, int index) {
+                int number = index;
+                entry.field(numberName, [&](auto& child) { child.number(number, index, index); });
+                entry.field(stateName, [&](auto& child) { child.number(states[index], 0, 1); });
+            });
+            count = static_cast<unsigned char>(entries);
+        });
+    };
+    FIELD(zone);
+    FIELD(room);
+    list("parts", record.partCount, PC_SAVE_ROOM_PARTS, "part", "shown", record.partShown);
+    list("doors", record.doorCount, PC_SAVE_ROOM_DOORS, "door", "open", record.doorOpen);
+    list("spawns", record.spawnCount, PC_SAVE_ROOM_SPAWNS, "line", "standing", record.spawnStanding);
+}
+
 template <typename IO>
 void fields(IO& io, pc_saved_card_art& record)
 {
@@ -666,17 +689,22 @@ void fields(IO& io, pc_game_save& record)
 {
     stateFields(io, record);
     FIELD(place);
+    FIELD(roomState);
 }
 
-/* Version 1 had no place. */
-struct StateV1 {
+/* Version 1 had no place, version 2 no room state. */
+template <int Version>
+struct OldState {
     pc_game_save state;
 };
 
-template <typename IO>
-void fields(IO& io, StateV1& record)
+template <typename IO, int Version>
+void fields(IO& io, OldState<Version>& old)
 {
-    stateFields(io, record.state);
+    auto& record = old.state;
+    stateFields(io, record);
+    if constexpr (Version == 2)
+        FIELD(place);
 }
 
 
@@ -754,6 +782,17 @@ bool validIndices(const unsigned char (&indices)[N])
     return true;
 }
 
+/* Whether the parts, doors and spawn lines a save lists are as many as the disc's room has. */
+static bool roomHas(const pc_saved_room_state& saved)
+{
+    for (int i = 0; i < pc_rooms_count(); ++i) {
+        const pc_room_info* room = pc_rooms_get(i);
+        if (room->zone == saved.zone && room->room == saved.room)
+            return room->parts == saved.partCount && room->inner_doors == saved.doorCount && room->spawns == saved.spawnCount;
+    }
+    return false;
+}
+
 static const char* invalidState(const pc_game_save& state)
 {
     const auto& bag = state.inventory;
@@ -764,6 +803,14 @@ static const char* invalidState(const pc_game_save& state)
         return "place room";
     if ((state.place.kind == PC_SAVE_PLACE_POINT) != (state.saveLocation != 0))
         return "place kind";
+    if (state.roomState.zone != state.place.zone || state.roomState.room != state.place.room)
+        return "room state of another room";
+    if (state.place.kind != PC_SAVE_PLACE_ROOM && (state.roomState.partCount || state.roomState.doorCount || state.roomState.spawnCount))
+        return "room state of a save point";
+    if ((state.roomState.doorCount || state.roomState.spawnCount) && !state.roomState.partCount)
+        return "room state without parts";
+    if (state.roomState.partCount && !roomHas(state.roomState))
+        return "room state: not the room's parts, doors and spawns";
     if (!validIndices(order.weapons) || !validIndices(order.blades) || !validIndices(order.grips)
         || !validIndices(order.shields) || !validIndices(order.armor) || !validIndices(order.gems)
         || !validIndices(order.misc))
@@ -867,10 +914,15 @@ extern "C" enum pc_game_save_result pc_game_save_decode_storage(
         return PC_GAME_SAVE_VERSION_UNSUPPORTED;
     pc_game_save staged{};
     if (version == 1) {
-        StateV1 first{};
+        OldState<1> first{};
         reader.field("state", [&](Reader& field) { field.data(first); });
         staged = first.state;
         pc_game_save_place_from_location(&staged);
+    } else if (version == 2) {
+        OldState<2> second{};
+        reader.field("state", [&](Reader& field) { field.data(second); });
+        staged = second.state;
+        pc_game_save_no_room_state(&staged);
     } else {
         reader.field("state", [&](Reader& field) { field.data(staged); });
     }
@@ -895,8 +947,12 @@ extern "C" enum pc_game_save_result pc_game_save_decode_storage(
             return PC_GAME_SAVE_INVALID;
         }
     }
-    if (!reader.ok || reader.read != root.fields.size() || invalidState(staged) || !validStorage(*stagedStorage))
+    if (!reader.ok || reader.read != root.fields.size() || !validStorage(*stagedStorage))
         return PC_GAME_SAVE_INVALID;
+    if (const char* invalid = invalidState(staged)) {
+        std::fprintf(stderr, "[save] refused: %s\n", invalid);
+        return PC_GAME_SAVE_INVALID;
+    }
     if (storage)
         *storage = *stagedStorage;
     if (save)

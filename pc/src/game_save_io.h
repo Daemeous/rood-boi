@@ -9,7 +9,7 @@ extern "C" {
 
 typedef struct pc_game_save pc_game_save;
 typedef struct pc_store pc_store;
-enum { PC_GAME_SAVE_VERSION = 2, PC_GAME_SAVE_LIMIT = 4 * 1024 * 1024, PC_GAME_CARD_BYTES = 0x6000 };
+enum { PC_GAME_SAVE_VERSION = 3, PC_GAME_SAVE_LIMIT = 4 * 1024 * 1024, PC_GAME_CARD_BYTES = 0x6000 };
 enum pc_game_save_result { PC_GAME_SAVE_OK, PC_GAME_SAVE_INVALID, PC_GAME_SAVE_VERSION_UNSUPPORTED };
 
 /* A failed read leaves the supplied state unchanged. Either output may be

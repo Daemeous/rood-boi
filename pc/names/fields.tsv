@@ -1325,6 +1325,7 @@ vs_battle_textBox	unk4	opaque4	medium	VS-NativePort:T00671.001
 vs_battle_textBox	unk6	opaque6	medium	VS-NativePort:T00671.002
 _mpdRoomSection12	unk8	waypoints	high	VS-NativePort T00331.016 waypoints; resetMovingPlatformWaypoint reads XYZ at currentWaypoint
 _zndEnemy	unk0	bytes	medium	VS-NativePort T00345.000 names the packed bytes; the typed header names the characterKind at byte 2, matching vs_battle_charInitData
+_mpdEnemy	unk0	type	high	mpdEnemySpawn.type is the byte at offset 0 in the local record; the spawn step tells an enemy (0) from an object by it
 _mpdEnemy	unk2	hidden	high	mpdEnemySpawn.hidden is the byte at offset 2 in the local record; VS-NativePort T00320.002 names is_hidden
 D_1F80035C_t	unk84	rotationAngles	high	setGimmickOrientation fills XYZ from the material rotation table, then passes the vector to vs_core_mathRotationYXZ
 func_800D6894_t	unk0	timing	medium	VS-NativePort T00511.000 key timing, plus the action opcode in the upper bits

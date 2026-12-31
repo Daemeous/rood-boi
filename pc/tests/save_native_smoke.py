@@ -145,7 +145,7 @@ def run(cards, out, check):
             state = doc["state"]
             want = cf.stats(cf.decode(cf.read_file(image, name)))
             timer = state["playTime"]
-            check(doc["version"] == 2 and tuple(timer[k] for k in ("hours", "minutes", "seconds")) == want["time"]
+            check(doc["version"] == 3 and tuple(timer[k] for k in ("hours", "minutes", "seconds")) == want["time"]
                   and state["settings"]["cumulativeSaveCount"] == want["saves"]
                   and (state["ashley"]["currentHP"], state["ashley"]["maxHP"]) == want["hp"]
                   and (state["ashley"]["currentMP"], state["ashley"]["maxMP"]) == want["mp"]
@@ -220,7 +220,7 @@ def run(cards, out, check):
 
         bad_export = work / "invalid.mcd"
         for variant in (
-            saved.replace(b'"version":2', b'"version":3', 1),
+            saved.replace(b'"version":3', b'"version":4', 1),
             saved.replace(b'"state":{', b'"state":{"unexpected":0,', 1),
             saved.replace(b'"roomCacheSlot":', b'"unknownSlot":', 1),
             saved.replace(b'"roomCacheSlot":', b'"roomCacheSlot":4,"roomCacheSlot":', 1),

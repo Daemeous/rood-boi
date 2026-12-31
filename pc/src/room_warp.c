@@ -25,6 +25,7 @@ void pc_room_warp_forget(void);
 extern int pc_room_warp_enemies, pc_room_warp_scripts, pc_room_warp_block_saves;
 int pc_fast_travel_poll(void); /* fast_travel.c */
 void pc_fast_travel_room_loaded(void);
+#include "room_state.h"
 #include "save_place.h"
 #include "save_safe.h"
 int pc_story_field_poll(void); /* story_boot.c */
@@ -264,6 +265,7 @@ void pc_room_warp_room_spawned(void)
 {
     int i;
     pc_save_place_apply();
+    pc_room_state_apply();
     if (!bench)
         return;
     benched = actor_slots() & ~occupied;
