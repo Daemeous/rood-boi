@@ -824,6 +824,14 @@ static void vk_draw_instances(vk_draw_state* s, const draw_list* list, const ren
  * room depth (VK_TOKEN_ROOM_KEY / ROOM_ONLY or their twins) the last room
  * list wrote; -1: none (a room list drawn by depth alone since). */
 static int vk_room_keyed = -1;
+/* A room list drawn in PS1 order just now kept its own depth (VK_TOKEN_ROOM_ONLY or its twin); told once. */
+static int vk_room_kept;
+int pc_vk_room_depth_kept(void)
+{
+    int kept = vk_room_kept;
+    vk_room_kept = 0;
+    return kept;
+}
 /* A room list in PS1 order (render.c draw_room_ordered): A, the nearest
  * surface into the native surfaces' depth; B, colour and G-buffer with the
  * order key as depth among the fragments on it (kept: VK_TOKEN_ROOM_KEY);
@@ -890,6 +898,7 @@ static int vk_draw_room_ordered(draw_list* list, const render_target* target)
      * still the room's. */
     pc_vk_hw_copy_depth(target->fbo, samples > 1 ? VK_TOKEN_MS_ROOM_ONLY : VK_TOKEN_ROOM_ONLY, x0, y0, x1, y1);
     vk_room_keyed = set;
+    vk_room_kept = 1;
     if (target->count_stats)
         counting.lists++;
     else

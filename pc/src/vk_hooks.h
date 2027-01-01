@@ -96,6 +96,8 @@ void pc_vk_hw_observed_upload(int x, int y, int w, int h, const uint16_t* words)
 void pc_vk_hw_observed_colour(const struct pc_vk_recorded_colour* page, int capture,
     int sx, int sy, int dx, int dy, int w, int h);
 /* Depth rectangle (scaled pixels, x1/y1 exclusive) between depth tokens. */
+/* Whether the list just drawn was a room list whose depth VK_TOKEN_ROOM_ONLY (MSAA: its twin) now holds (vk_render.inc). */
+int pc_vk_room_depth_kept(void);
 void pc_vk_hw_copy_depth(unsigned from, unsigned to, int x0, int y0, int x1, int y1);
 /* A depth token's rectangle (scaled pixels, x1/y1 exclusive) to far (1). */
 void pc_vk_hw_clear_depth(unsigned token, int x0, int y0, int x1, int y1);
