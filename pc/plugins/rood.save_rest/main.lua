@@ -9,7 +9,7 @@ local anywhere = rood.settings.define("save_anywhere", { type = "boolean", defau
 local autosave = rood.settings.define("autosave", { type = "boolean", default = false, label = "Autosave",
   help = "Saves by itself when a room is cleared of enemies and on entering one without any. Your own saves are never replaced." })
 local auto_slots = rood.settings.define("auto_slots", { type = "number", default = 3, min = 1, max = 20, step = 1,
-  label = "Autosaves kept", help = "How many autosaves there are. A new one replaces the oldest." })
+  label = "Autosaves kept", help = "How many autosaves there are. A new one replaces the oldest, but not the one you continued from: with 1, that one stays beside the new one." })
 M.settings = { save_anywhere = anywhere, autosave = autosave, auto_slots = auto_slots }
 
 M.page = rood.menu.page {

@@ -9,6 +9,9 @@ const psx = common.psx;
 const v = @import("views_44F14");
 const c = @import("c_44F14");
 
+/// ROOD_PC: keeps the view the actors' bones are built in, and the last one (actor_prepare.c).
+extern fn pc_actor_bones_view(view: *const v.MATRIX) void;
+
 /// orig: vs_render_prepareActorCameraMatrices (pc/src/game/BATTLE/BATTLE.PRG/44F14.c)
 /// Builds the camera transform from the view matrix, rotation and zoom, and stores it in vs_actors_boneMatrixScratch with the source's translation.
 pub fn vs_render_prepareActorCameraMatrices(source: ?*v.MATRIX) callconv(.c) void {
@@ -51,9 +54,9 @@ pub fn vs_render_prepareActorCameraMatrices(source: ?*v.MATRIX) callconv(.c) voi
     scratch.scale.vz = i;
     gte.scaleRotationColumns(psx.cptr(c.MATRIX, &scratch.matrix), psx.cptr(c.VECTOR, &scratch.scale));
 
-    // (the original also kept the source's address in vs_render_actorCameraMatrix, which nothing reads: not kept, an address
-    // in the state would differ in every process)
+    // (the original kept the source's address in vs_render_actorCameraMatrix, which nothing read: here it is the matrix)
     const src = source.?;
+    pc_actor_bones_view(src);
 
     v.g.vs_actors_boneMatrixScratch().* = scratch.matrix;
     v.g.vs_actors_boneMatrixScratch().t[0] = src.t[0];

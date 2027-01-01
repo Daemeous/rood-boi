@@ -545,6 +545,14 @@ class Session:
         return self.writes() - w0
 
 
+def container_driver(g, name, out):
+    """Session's container by pad, the classic menus, on a game launched elsewhere (autosave_smoke.py)."""
+    s = Session.__new__(Session)
+    s.name, s.out, s.mode, s.shots, s.shot_n = name, out, "A", False, 0
+    s.g, s.m7 = g, menu7_symbols()
+    return s
+
+
 def diff(a, b):
     return {k: (a[k], b[k]) if isinstance(a[k], str) else changed_ranges(a[k], b[k])[:3] for k in a if a[k] != b[k]}
 

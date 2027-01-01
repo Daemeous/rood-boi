@@ -1136,7 +1136,7 @@ def suites(args, mode="egl"):
                       "enemy, a weapon), the same picture in the flat look from the game's palette and camera, every model the catalog "
                       "names decodes, a normal start draws a character in the rest pose with path tracing",
                  sources=[TESTS / "rood_studio_smoke.py", ROOT / "pc/src/rood_studio.c", ROOT / "pc/src/native_model/native_model.c",
-                          ROOT / "pc/src/native_model/native_model.h", ROOT / "pc/src/studio_stage.c", ROOT / "pc/src/studio.cpp",
+                          ROOT / "pc/src/native_model/native_model.h", ROOT / "pc/src/actor_prepare.c", ROOT / "pc/src/studio_stage.c", ROOT / "pc/src/studio.cpp",
                           ROOT / "pc/src/studio.c", ROOT / "pc/assets/studio/studio.json", ROOT / "pc/assets/studio/catalog.json"])]
           if (ROOT / "disks/SLUS-01040.bin").exists() or os.environ.get("ROOD_DISC") else []),
         *([Suite("mesh_race_stress_test", [PY, str(TESTS / "mesh_race_stress_test.py")], 300,

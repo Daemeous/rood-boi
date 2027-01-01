@@ -36,7 +36,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import rood_rpc  # noqa: E402
-from rood_rpc import OUT, Game  # noqa: E402
+from rood_rpc import OUT, Game, RpcError  # noqa: E402
 from photo_foundation_smoke import ppm  # noqa: E402
 import miniws  # noqa: E402
 import paint_live  # noqa: E402
@@ -49,10 +49,13 @@ HOLD_ITEMS = ((0, 16, 3),)
 WINDOW = (960, 720)
 # a picture is the same where the stage and the model are drawn the same: the share of pixels that differ by more than 24 levels may not pass this
 PICTURE_DIFFERENT = 0.002
-# the Golem's held bones (22 to 29: the animation's pose-lock events hold 22 and 23 from its frame 17, the player puts them where the pose of that frame has them; the game's
-# matrices from its own state at the event differ) are within this of the game's: 10 to 15.9 units of a model 4 times human size over the updates 20 to 25 and the launches measured, so 15 was
-# under the error at some updates; every turn and scale key is exactly the game's (0 of 4096), the other 22 bones are within 3
-GOLEM_HELD_TOLERANCE = 20
+# the Golem's bones (a model 4 times human size), those its animation's pose-lock events hold from its frame 17 included (22 and 23, and 24 to 29 on them), are within
+# this of the game's: 2.02 units at most over 11 starts from vsync 1500 to 1607. (It was 15 and 20 while the game held a bone by an error that went with its camera,
+# 5 to 22.5 units by the start: actor_prepare.c pc_actor_bone_in_world.) Every turn and scale key is exactly the game's
+GOLEM_TOLERANCE = 4
+# the vsyncs the animation is started at: the opening room's camera moves, so each start has another camera; the old errors there were 9.4, 15.4, 16, 22.5 and 12 units.
+# (Not past 1680: the room has then begun something that draws a weapon beside the actor.)
+GOLEM_STARTS = (1500, 1502, 1505, 1507, 1603)
 
 
 def image(path):
@@ -108,28 +111,30 @@ def golem_checks(studio, live):
     """The Golem's animation 164 against the game's own, at each frame of `live`: the bones as the game drew them, then with the script run."""
     results = []
     for target, ref in live.items():
-        code, log = studio("--enemy", "127", "--reference", ref, "--animation", "164", "--tolerance", "15")
-        results.append((code == 0, f"the Golem's animation 164, played by the game (game frame {target}): its bones, the held ones included, match to 15 units\n{log}"))
+        code, log = studio("--enemy", "127", "--reference", ref, "--animation", "164", "--tolerance", str(GOLEM_TOLERANCE))
+        results.append((code == 0, f"the Golem's animation 164, played by the game (game frame {target}): its bones, the held ones included, match to {GOLEM_TOLERANCE} units\n{log}"))
         # the same with the script run (the player updated as the game updates its actor: two game frames an update): the turns and scale keys exactly the game's, the held bones' matrices
-        code, log = studio("--enemy", "127", "--reference", ref, "--animation", "164", "--tolerance", str(GOLEM_HELD_TOLERANCE), "--events", "--steps", str(target // 2), "--steps-window", "2", "--exact-pose")
-        results.append((code == 0, f"the Golem's animation 164 with its script run, game frame {target}: exact turns and scale keys, held bones within {GOLEM_HELD_TOLERANCE} units\n{log}"))
+        code, log = studio("--enemy", "127", "--reference", ref, "--animation", "164", "--tolerance", str(GOLEM_TOLERANCE), "--events", "--steps", str(target // 2), "--steps-window", "2", "--exact-pose")
+        results.append((code == 0, f"the Golem's animation 164 with its script run, game frame {target}: exact turns and scale keys, held bones within {GOLEM_TOLERANCE} units\n{log}"))
     return results
 
 
-def run_aligned(g, frames=1500):
-    """Run `frames` vsyncs from the pause, ending on an even vsync. The actors update every other vsync on the game's own counter, whose parity at the pause
-    depends on when the pause landed after the boot (2 to 77 in practice): without this, "game frame 47" is 23 updates in one launch and 24 in the next, and
-    the held bones' error (GOLEM_HELD_TOLERANCE) is 11 units in one and 15.2 in the other."""
-    g.run(frames + (g.status()["vsync"] & 1))
+def run_to(g, vsync):
+    """Run to `vsync`, wherever the pause landed (vsync 2 to 77 in practice): the actors update every other vsync on the game's own counter, and the camera and the
+    room go by it, so a capture is the same at every launch only from the same vsync."""
+    now = g.status()["vsync"]
+    if now > vsync:
+        raise RpcError(f"paused at vsync {now}, past {vsync}")
+    g.run(vsync - now)
 
 
-def capture_golem(out, env):
-    """The Golem's animation 164 played by the game (the studio's live mode), dumped at game frames 14, 40 and 47: {frame: reference path}."""
+def capture_golem(out, env, start=GOLEM_STARTS[0]):
+    """The Golem's animation 164 played by the game (the studio's live mode) from vsync `start`, dumped at game frames 14, 40 and 47: {frame: reference path}."""
     live = {}
     g = Game.launch(fast=True, log=out / "game_live.log", extra_env={**env, "ROOD_STUDIO_BOOT": "1"})
     try:
         g.pause()
-        run_aligned(g)
+        run_to(g, start)
         g.call("studio", action="look", set="model.animation", value=64)
         g.call("studio", action="live", kind="enemy", id=127)
         step = 0
@@ -137,7 +142,7 @@ def capture_golem(out, env):
             while step < target:
                 g.run(1)
                 step += 1
-            path = out / f"live_golem_{target}.bin"
+            path = out / f"live_golem_{start}_{target}.bin"
             for k in (".0", ".0.pose"):
                 pathlib.Path(f"{path}{k}").unlink(missing_ok=True)
             g.call("studio", action="live_dump", path=str(path))
@@ -153,10 +158,11 @@ def golem_repeat(out, count):
     studio = studio_runner(binary, game_env(work))
     failed = 0
     for n in range(count):
-        results = golem_checks(studio, capture_golem(out, game_env(work)))
+        start = GOLEM_STARTS[n % len(GOLEM_STARTS)]
+        results = golem_checks(studio, capture_golem(out, game_env(work), start))
         bad = [m for ok, m in results if not ok]
         failed += bool(bad)
-        print(f"{n + 1}/{count}: " + ("ok" if not bad else "FAIL\n" + "\n".join(bad)), flush=True)
+        print(f"{n + 1}/{count}, from vsync {start}: " + ("ok" if not bad else "FAIL\n" + "\n".join(bad)), flush=True)
     print(f"{count - failed} of {count} passed")
     return 1 if failed else 0
 
@@ -264,7 +270,7 @@ def run(out):
         oracle = Game.launch(fast=True, log=out / "game_references.log", extra_env={**env, "ROOD_STUDIO_BOOT": "1"})
         try:
             oracle.pause()
-            run_aligned(oracle)
+            run_to(oracle, 1500)
             oracle.mark()
 
             def reference(kind, ident, animation=1, start=0, hold=-1, material=0):
@@ -293,12 +299,12 @@ def run(out):
 
     # the Golem's attack played by the game itself, frame after frame (not started at a frame: its events hold bones 22 and 23 from the animation's
     # frame 17, which the game saves between frames), the pose before the holds, during and after
-    live, idle = capture_golem(out, env), {}
+    golems, idle = {start: capture_golem(out, env, start) for start in GOLEM_STARTS}, {}
     # an idle animation played on: enemy 4's (animation 101, 40 frames) ends with a command that starts it over, so the game's pose comes round again
     g = Game.launch(fast=True, log=out / "game_idle.log", extra_env={**env, "ROOD_STUDIO_BOOT": "1"})
     try:
         g.pause()
-        run_aligned(g)
+        run_to(g, 1500)
         g.call("studio", action="look", set="model.animation", value=1)
         g.call("studio", action="live", kind="enemy", id=4)
         step = 0
@@ -408,8 +414,9 @@ def run(out):
         check(code == 0, f"character {ident} holding weapon {hold} (material {material}): the weapon's polygons, page and CLUT words and key, its pose exactly the game's "
                          f"(read from its record), its placement from the hand matrix within the fixed-point chain's tolerance\n{log}")
 
-    for ok, message in golem_checks(studio, live):
-        check(ok, message)
+    for start, live in golems.items():
+        for ok, message in golem_checks(studio, live):
+            check(ok, f"from vsync {start}: {message}")
 
     def pose_states(path):
         data = pathlib.Path(f"{path}.pose").read_bytes()

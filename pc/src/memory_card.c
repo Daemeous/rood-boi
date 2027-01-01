@@ -518,17 +518,20 @@ int pc_native_save_auto_write(const char* dir, int files, pc_game_save* save, co
     pc_game_save* other = pc_game_save_copy(NULL);
     pc_store* other_storage = malloc(sizeof *other_storage);
     unsigned newest = pc_game_save_generation(save), newest_auto = 0, oldest = 0; /* (the journey's: slot two's saves too) */
-    int target = 0, vacant = 0, last = 0, result = PC_AUTOSAVE_FAILED;
+    const int end = PC_NATIVE_SAVE_AUTO_BASE + files;
+    int target = 0, vacant = 0, last = 0, held = 0, spare = 0, result = PC_AUTOSAVE_FAILED;
     char path[640], picture[640], from[640];
 
     for (int number = 1; other && other_storage && number <= PC_NATIVE_SAVE_AUTO_BASE + PC_NATIVE_SAVE_AUTO_FILES; ++number) {
         if (!is_file(0, number))
             continue;
-        int mine = pc_native_save_is_auto(number) && number <= PC_NATIVE_SAVE_AUTO_BASE + files;
+        int mine = pc_native_save_is_auto(number) && number <= end;
         native_path(dir, number, path);
         if (!exists(path)) {
             if (mine && !vacant)
                 vacant = number;
+            else if (number == end + 1)
+                spare = number;
             continue;
         }
         if (native_read(path, other, NULL)) /* (another version's, or damaged: not this game's to replace) */
@@ -538,11 +541,19 @@ int pc_native_save_auto_write(const char* dir, int files, pc_game_save* save, co
             newest = generation;
         if (pc_native_save_is_auto(number) && generation >= newest_auto)
             newest_auto = generation, last = number;
+        if (pc_native_save_is_auto(number) && pc_game_save_goes_on_from(save, other)) { /* (the save menu and the container look for it) */
+            held = number;
+            continue;
+        }
         if (mine && (!target || generation < oldest))
             oldest = generation, target = number;
+        else if (number == end + 1)
+            spare = number;
     }
     if (vacant)
         target = vacant;
+    if (!target && held) /* one file, and that one stays: the next beside it */
+        target = spare;
     if (!target)
         goto done;
     if (last) {

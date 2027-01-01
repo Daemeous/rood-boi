@@ -514,6 +514,46 @@ static void test_autosaves(void)
     free(manual);
 }
 
+/* The autosave a game was continued from: the save menu and the container look for its file, so it stays. */
+static void test_goes_on_from(void)
+{
+    char folder[600];
+    pc_game_save save = placed(), loaded, read;
+    int file, i;
+
+    path_of(folder, sizeof folder, "goes_on");
+    use_native(folder, NULL);
+    for (i = 0; i < 3; ++i) {
+        save.place.facing = 100 + i;
+        CHECK(auto_write(&save, 3, &file) == PC_AUTOSAVE_WRITTEN && file == 101 + i);
+    }
+    CHECK(!pc_native_save_read(0, 102, &loaded));
+    for (i = 0; i < 5; ++i) { /* the other two take turns */
+        loaded.place.facing = 200 + i;
+        CHECK(auto_write(&loaded, 3, &file) == PC_AUTOSAVE_WRITTEN && file == (i % 2 ? 103 : 101));
+        CHECK(!pc_native_save_read(0, 102, &read) && read.place.facing == 101);
+    }
+    save = loaded; /* saved by the player since: it goes on from that save, and 102 is the oldest again */
+    save.settings.saveFileGeneration = save.fileIdentity.generation = 90;
+    save.place.facing = 300;
+    CHECK(auto_write(&save, 3, &file) == PC_AUTOSAVE_WRITTEN && file == 102);
+
+    /* one file: the one it goes on from and the new one both stay; only the new one is replaced from then on */
+    path_of(folder, sizeof folder, "goes_on_one");
+    use_native(folder, NULL);
+    save = placed();
+    CHECK(auto_write(&save, 1, &file) == PC_AUTOSAVE_WRITTEN && file == 101);
+    save.place.facing = 99;
+    CHECK(auto_write(&save, 1, &file) == PC_AUTOSAVE_WRITTEN && file == 101);
+    CHECK(!pc_native_save_read(0, 101, &loaded));
+    for (i = 0; i < 3; ++i) {
+        loaded.place.facing = 200 + i;
+        CHECK(auto_write(&loaded, 1, &file) == PC_AUTOSAVE_WRITTEN && file == 102);
+        CHECK(!pc_native_save_read(0, 101, &read) && read.place.facing == 99);
+        CHECK(!pc_native_save_read(0, 102, &read) && read.place.facing == 200 + i);
+    }
+}
+
 static int remove_entry(const char* path, const struct stat* st, int type, struct FTW* entry)
 {
     (void)st;
@@ -537,6 +577,7 @@ int main(void)
     test_room_state();
     test_cards();
     test_autosaves();
+    test_goes_on_from();
     if (nftw(root, remove_entry, 8, FTW_DEPTH | FTW_PHYS))
         return 1;
     puts("save_store_test: ok");

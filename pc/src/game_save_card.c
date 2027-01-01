@@ -157,6 +157,12 @@ pc_game_save* pc_game_save_copy(const pc_game_save* from)
 
 unsigned pc_game_save_generation(const pc_game_save* save) { return save->fileIdentity.generation; }
 
+int pc_game_save_goes_on_from(const pc_game_save* save, const pc_game_save* other)
+{
+    return save->settings.slotState == other->fileIdentity.slotState && save->settings.key == other->fileIdentity.key
+        && save->settings.cumulativeSaveCount == other->fileIdentity.cumulativeSaveCount && save->settings.saveFileGeneration == other->fileIdentity.generation;
+}
+
 void pc_game_save_room(const pc_game_save* save, int* zone, int* room)
 {
     *zone = save->place.zone;

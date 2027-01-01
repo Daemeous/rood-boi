@@ -176,6 +176,78 @@ _Static_assert(__builtin_offsetof(bone_link, parentIndex) == __builtin_offsetof(
 _Static_assert(__builtin_offsetof(bone_link, auxiliaryTag) == __builtin_offsetof(_armature_t, auxiliaryTag), "armature tag");
 _Static_assert(__builtin_offsetof(bone_link, poseLockSlot) == __builtin_offsetof(_armature_t, poseLockSlot), "armature pose lock");
 
+/* An animation event that holds a bone (vs_actors_setActorBonePoseLock) runs after the frame's camera is set and before the frame's bones are
+ * built: the bones it reads are the last frame's, in the last frame's camera. The original took a bone into the world with
+ * vs_actors_readAttachmentMatrix, and held it up to 20 units (a large enemy's foot) from where it stood, by an amount that went with the camera:
+ *  - out of this frame's camera: with the camera moving, off by its movement in the frame;
+ *  - through the camera's rotation transposed, whose axes the fixed-point normalisation leaves up to a hundredth off unit length: off by
+ *    that share of the bone's distance from the camera;
+ *  - from the end of a chain that drops part of a unit at every link.
+ * Here the bone is taken out of the view it was built in, by that matrix's inverse, at the sum of its links.
+ *
+ * vs_render_actorCameraMatrix (the original's, which nothing read) is the view the actors' bones are built in, part of the game's state;
+ * bones_view is what it was before this frame's vs_render_prepareActorCameraMatrices: not state, that call sets it before any event reads it. */
+extern MATRIX vs_render_actorCameraMatrix;
+extern int vs_actors_readAttachmentMatrix(int actor, int bone, int* matrix, int* length);
+static MATRIX bones_view __attribute__((section(".data.rood_host")));
+void pc_actor_bones_view(const MATRIX* view)
+{
+    bones_view = vs_render_actorCameraMatrix;
+    vs_render_actorCameraMatrix = *view;
+}
+
+/* The place of `bone` in the view its actor's bones are in: from the root, or the held bone it hangs from, down the links. */
+static void bone_place(const D_800F4538_t* actor, int bone, double place[3])
+{
+    const bone_link* armatures = (const bone_link*)ACTOR_BODY(actor).model->armatures;
+    int at = bone;
+    place[0] = place[1] = place[2] = 0;
+    while (at > 0 && !armatures[at].poseLockSlot && armatures[at].parentIndex < at) {
+        at = armatures[at].parentIndex;
+        const short link = (short)-(int)(u_short)armatures[at].length; /* (the chain's (-length, 0, 0) is an SVECTOR: a short) */
+        for (int a = 0; a < 3; a++)
+            place[a] += link * (actor->bones[at].m[a][0] / 4096.0);
+    }
+    for (int a = 0; a < 3; a++)
+        place[a] += actor->bones[at].t[a];
+}
+
+static int whole(double x) { return (int)__builtin_floor(x + 0.5); }
+
+/* Bone `bone` of the actor in `slot` in the world, as it was last built. */
+void pc_actor_bone_in_world(int slot, int bone, MATRIX* out)
+{
+    const D_800F4538_t* actor = vs_actors_actorRecords[slot];
+    const MATRIX* built = &actor->bones[bone];
+    double m[3][3], inverse[3][3], place[3];
+    for (int a = 0; a < 3; a++)
+        for (int b = 0; b < 3; b++)
+            m[a][b] = bones_view.m[a][b] / 4096.0;
+    for (int a = 0; a < 3; a++)
+        for (int b = 0; b < 3; b++) {
+            int r = (b + 1) % 3, s = (b + 2) % 3, c = (a + 1) % 3, d = (a + 2) % 3;
+            inverse[a][b] = m[r][c] * m[s][d] - m[r][d] * m[s][c];
+        }
+    double determinant = m[0][0] * inverse[0][0] + m[0][1] * inverse[1][0] + m[0][2] * inverse[2][0];
+    if (determinant > -1e-6 && determinant < 1e-6) { /* no view kept: a state saved before there was one, in its first frame */
+        int length;
+        vs_actors_readAttachmentMatrix(slot, bone, (int*)out, &length);
+        return;
+    }
+    bone_place(actor, bone, place);
+    for (int a = 0; a < 3; a++) {
+        double t = 0;
+        for (int b = 0; b < 3; b++) {
+            double e = 0;
+            for (int k = 0; k < 3; k++)
+                e += inverse[a][k] * built->m[k][b];
+            out->m[a][b] = (short)whole(e / determinant);
+            t += inverse[a][b] * (place[b] - bones_view.t[b]);
+        }
+        out->t[a] = whole(t / determinant);
+    }
+}
+
 extern int pc_actor_subunit_offset(int index, int x, int y, int z, float out[3]); /* analog_move.c */
 /* The fraction of a unit each actor's body was last drawn past the game's offset, and the position it was for, is kept by analog_move.c (this
  * unit's statics are the game's state, so not here): what its drop shadow and the weapon it holds (drawn after the

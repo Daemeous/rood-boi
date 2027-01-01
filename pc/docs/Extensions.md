@@ -1725,7 +1725,8 @@ DATA > Save in any room without enemies (`menu.data_save`): the setting `save_an
 Whether a moment is safe is the core's answer (`rood.game.save_safe`); the words for each reason are the plugin's `M.words`. Loading such a
 save needs no plugin.
 
-Autosaves: `autosave` (off by default) asks for `save.auto` on each `room.clear` but a loaded save's, among `auto_slots` files (3), and says "Saved" when one is
+Autosaves: `autosave` (off by default) asks for `save.auto` on each `room.clear` but a loaded save's, among `auto_slots` files (3; never over
+the one the game was continued from, which with 1 stays beside the new one), and says "Saved" when one is
 written (`rood.hud.notice`: while a menu is open it waits for the field), "Autosave failed" when it could not be (once, until one is written again). The lists show them as Auto 1, Auto 2..., newest first among the other
 saves; DATA > Save greys them. Their files are `BASLUS-01040AUTO<n>.json` in slot one's folder, with the newest picture any save took of the
 room (`rooms/`).
