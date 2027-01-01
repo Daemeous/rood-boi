@@ -217,6 +217,7 @@ static int root_track_fraction(const D_800F4538_t* actor, const actorTransformSc
 }
 /* `fraction`: the part of a unit the actor truly is past the whole-unit offset the game draws it at (analog_move.c pc_actor_subunit_offset: the
  * game's position, and the offset, stay whole) and the part the root track's whole-unit sum drops (root_track_fraction). */
+/* Returns how many bones the skeleton has: past the mesh's `bones` come the ones without polygons, where the hands hold. */
 int pc_actor_bone_links(const void* object, const void* model, int bones, int* parent, int* length, int* locked, int offset[3], float fraction[3])
 {
     for (int slot = 0; slot < 17; slot++) {
@@ -225,10 +226,11 @@ int pc_actor_bone_links(const void* object, const void* model, int bones, int* p
             continue;
         pc_actor_drawn_note(slot, 0, 0, 0);
         actorTransformScratch* scratch = VS_XFORM(actorTransformScratch);
-        if (!model || (const void*)scratch->model != model || bones < 1 || bones > 42)
+        const int all = ACTOR_BODY(actor).nBones;
+        if (!model || (const void*)scratch->model != model || bones < 1 || bones > all || all > 42)
             return 0;
         const bone_link* armatures = (const bone_link*)scratch->model->armatures;
-        for (int i = 0; i < bones; i++) {
+        for (int i = 0; i < all; i++) {
             int p = i ? armatures[i].parentIndex : 0;
             if (i && (p < 0 || p >= i))
                 return 0;
@@ -248,7 +250,7 @@ int pc_actor_bone_links(const void* object, const void* model, int bones, int* p
         pc_actor_drawn_note(slot, at, fraction, carried);
         for (int a = 0; a < 3; a++)
             fraction[a] = carried[a];
-        return 1;
+        return all;
     }
     return 0;
 }
@@ -302,6 +304,17 @@ int pc_actor_weapon_fraction(const void* weapon, float out[3])
             return fraction_of_slot(vs_battle_wepModels[i]->actorId, 1, out);
     out[0] = out[1] = out[2] = 0;
     return 0;
+}
+
+/* The actor that holds `weapon` (its record) and the bone it is held at; NULL: not a loaded weapon, or nobody's. */
+const void* pc_actor_weapon_holder(const void* weapon, int* bone)
+{
+    for (int i = 0; i < 20; i++) {
+        const vs_battle_wepModels_t* w = vs_battle_wepModels[i];
+        if (w && (const void*)w == weapon && w->attachmentBone && w->actorId < 17)
+            return *bone = w->attachmentBone, vs_actors_actorRecords[w->actorId];
+    }
+    return NULL;
 }
 
 /* The loaded weapon's rotation keys have the same stride as SVECTOR. */
@@ -695,6 +708,14 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
     if (sourceDraw->actionAnimationState == 15) {
         blend = 1;
     }
+    /* The game's rim light (companionSlot 1, actor_rim.h): carried by the body's own native draw, never a copy. */
+    if (arg2 == 0) {
+        const D_800F4538_unk58_2* rimColor = &appearance->companionColor;
+        const unsigned char rgb[3] = { rimColor->red, rimColor->green, rimColor->blue };
+        const signed char offset[4] = { appearance->companionOffset.offsetX, appearance->companionOffset.offsetY,
+            appearance->companionOffset.offsetZ, (signed char)appearance->companionOffset.depthBias };
+        pc_actor_rim_begin(actor, actor->companionSlot == 1, rgb, offset);
+    }
     if (vs_render_projectModelVertices(actor, actor->bones, -vs_main_nearClip << 2, scratch->model) == 0) {
         draw->isPreviewModel = 1;
         if (capture_photo) {
@@ -717,14 +738,6 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
         }
     } else {
         draw->isPreviewModel = 0;
-        /* The game's rim light (companionSlot 1, actor_rim.h): carried by the body's own native draw, never a copy. */
-        if (arg2 == 0) {
-            const D_800F4538_unk58_2* rimColor = &appearance->companionColor;
-            const unsigned char rgb[3] = { rimColor->red, rimColor->green, rimColor->blue };
-            const signed char offset[4] = { appearance->companionOffset.offsetX, appearance->companionOffset.offsetY,
-                appearance->companionOffset.offsetZ, (signed char)appearance->companionOffset.depthBias };
-            pc_actor_rim_begin(actor, actor->companionSlot == 1, rgb, offset);
-        }
         if (!draw->uvLayout) {
             actor_body_tint(appearance, draw, actor->floorLit, &scratch->offset, &draw->tint);
             if (sourceDraw->actionAnimationState < 4) {
@@ -764,8 +777,8 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
                 vs_render_drawModelGouraudPolygons(&vs_actors_modelRenderContext, actor, &draw->baseColor, scratch->model);
             }
         }
-        pc_actor_rim_begin(NULL, 0, NULL, NULL);
     }
+    pc_actor_rim_begin(NULL, 0, NULL, NULL);
     if (unplaced)
         pc_object_native_image(0);
     if (arg2 == 0 && draw->soundEnabled) {

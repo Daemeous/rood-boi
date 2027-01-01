@@ -400,9 +400,9 @@ static int bright_texels(room_texture texture, int u0, int v0, int u1, int v1, f
     const pc_tex_view view = pc_renderer_tex_view(0);
     if (!pc_tex_view_valid(view))
         return 0;
-    /* (the provider reads the words the polygon carries: its page in the second word's top half, its palette in the first's) */
+    /* (the provider reads the texture's page and palette words; what is sampled does not depend on the blend mode) */
     const int box[4] = { u0, v0, u1 - 1, v1 - 1 };
-    const pc_tex_sampling sampling = pc_tex_describe(view.versions, room_texture_page(texture), room_texture_palette(texture), box);
+    const pc_tex_sampling sampling = pc_tex_describe(view.versions, room_texture_page_word(texture, 0), room_texture_palette(texture), box);
     const int w = u1 - u0, h = v1 - v0, indexed = sampling.mode != PC_TEX_DIRECT16;
     uint16_t texels[64 * 64], colours[256];
     if (pc_tex_box_indices(view, &sampling, texels, 64 * 64) != (size_t)(w * h))
@@ -608,7 +608,7 @@ static void load_room(const unsigned char* data, unsigned count)
                 v0 = f->uv[k][1] < v0 ? f->uv[k][1] : v0, v1 = f->uv[k][1] > v1 ? f->uv[k][1] : v1;
             }
             const int box[4] = { u0, v0, u1 > u0 ? u1 - 1 : u0, v1 > v0 ? v1 - 1 : v0 };
-            const pc_tex_sampling sampling = pc_tex_describe(NULL, room_texture_page(f->texture), room_texture_palette(f->texture), box);
+            const pc_tex_sampling sampling = pc_tex_describe(NULL, room_texture_page_word(f->texture, 0), room_texture_palette(f->texture), box);
             f->reaches = pc_tex_reach(&sampling, f->reach);
             f->content[0] = f->reach[0][0], f->content[1] = f->reach[0][1];
             f->pending = 1;

@@ -187,7 +187,7 @@ int pc_prim_patch(const pc_patch* p, unsigned* ot, unsigned** cursor)
     r->tpage = (unsigned short)p->tpage, r->clut = (unsigned short)p->clut;
     r->depth_add = p->depth_add, r->depth_mode = p->depth_mode, r->near_clip = p->near_clip, r->point = prim_now.points;
     for (int k = 0; k < p->rows; k++)
-        r->row_rgb[k] = p->row_rgb[p->flat ? 0 : k];
+        r->row_rgb[k] = p->row_rgb[p->flat ? 0 : k] & 0xffffff; /* (the fourth byte is no colour: the plugins leave their CVECTORs' unset) */
     for (int c = 0; c < ncols; c++)
         r->ua[c] = p->ua[c], r->ub[c] = p->ub[c];
     for (int k = 0; k < p->rows - 1; k++)

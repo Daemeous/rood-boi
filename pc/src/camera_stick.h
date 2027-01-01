@@ -125,6 +125,9 @@ const void* pc_camera_stick_drawn_view(void);
 /* A MATRIX composed on the game's own view (an actor's bone) as the view drawn composes it, into `out`: 1 when the free
  * view is drawn and `current` (the view in force) is it (a bone's screen place, project_bone_point.zig), else 0. */
 int pc_camera_stick_to_drawn(const void* in, void* out, const void* current);
+/* The same when `current` is the game's own view instead (the actors being posed, battle_exec.zig): a model's place in the
+ * view drawn, by which the host decides what the picture shows of it (actor_native.c, actor_shadow.c). */
+int pc_camera_stick_posed_to_drawn(const void* in, void* out, const void* current);
 /* The last build drew the free view; its yaw from the game's, 4096 to the turn (0 when not): the cutaway walls' facing
  * (scene_submit.zig), the MPD view triggers and the sky's scroll take it. */
 int pc_camera_stick_free_view(void);

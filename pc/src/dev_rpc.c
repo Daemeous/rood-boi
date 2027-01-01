@@ -6844,12 +6844,14 @@ static void open_listener(void)
 }
 
 /* The requests the RPC thread has read since and queued to the game (cut methods, and host methods whose connection had one
- * outstanding), in order, each handled here (on the game thread, at the field boundary). */
-static void service(void)
+ * outstanding), in order, each handled here (on the game thread, at the field boundary): `most` of them at most. How many were served. */
+static int service(int most)
 {
     pc_rpc_peer peer;
     char* line;
-    while (pc_rpc_transport_take(&peer, &line)) {
+    int served = 0;
+    while (served < most && pc_rpc_transport_take(&peer, &line)) {
+        ++served;
         struct client* c = &clients[pc_rpc_peer_slot(peer)];
         if (c->peer != peer) { /* a new connection in that slot: nothing is owed to it yet */
             memset(c, 0, sizeof *c);
@@ -6863,6 +6865,7 @@ static void service(void)
         free(line);
     }
     serve_waiters();
+    return served;
 }
 
 extern void pc_vk_shutdown(void) __attribute__((weak)); /* vk_present.c, 64-bit only */
@@ -7120,7 +7123,7 @@ static void poll_requests(void)
 {
     if (pc_photo_poll)
         pc_photo_poll();
-    service();
+    int served = service(paused && step_budget == 0 ? 1 : INT_MAX); /* (held: one at a time, below) */
     take_snapshot();
     take_mark();
     take_bench_restart();
@@ -7138,9 +7141,12 @@ static void poll_requests(void)
      * (ROOD_PAUSED_REDRAW_HZ), and after
      * every request served, so each request still sees the frame its
      * predecessor's change produced (editor transactions, graphics
-     * settings); a request is served as soon as it arrives instead of
-     * after a fixed 16 ms sleep. */
+     * settings): one at a time, however many are queued (the next one
+     * comes in while this one's reply is still being written, when the
+     * machine is busy). A request is served as soon as it arrives instead
+     * of after a fixed 16 ms sleep. */
     long long next_redraw = 0;
+    /* `served`: more may be queued, their wake already taken: no wait before the next look. */
     while ((paused && step_budget == 0) || host_holding()) {
         extern int pc_present_burst __attribute__((weak));
         focus_sound();
@@ -7177,8 +7183,8 @@ static void poll_requests(void)
             if (pc_photo_poll)
                 pc_photo_poll();
         }
-        pc_clock_wait((int)(next_redraw - now)); /* the game's clock (game_clock.h): a request queued wakes it */
-        service();
+        pc_clock_wait(served ? 0 : (int)(next_redraw - now)); /* the game's clock (game_clock.h): a request queued wakes it */
+        served = service(1);
         take_snapshot();
         take_mark();
         take_bench_restart();

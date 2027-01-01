@@ -42,6 +42,7 @@
 #include "model_key.h"
 #include "native_model/native_model.h"
 #include "view_state.h"
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -436,7 +437,12 @@ static model_mesh* mesh_for(const void* object, const void* model, int kind, uin
     m.vertices = ((const short*)((const char*)model + *(const unsigned*)((const char*)model + 0x38)));
     m.records = ((const unsigned*)((const char*)model + *(const unsigned*)((const char*)model + 0x3c)));
     m.group_counts = model;
-    m.mask = GROUPS(kind) ? obj[0x64] : 0;
+    /* The bits of the groups the model has: the game reads the byte of every object, and a weapon's record has a bone's matrix there, which its
+     * model without groups never looks at. */
+    m.mask = 0;
+    for (int i = 0; i < 24 && GROUPS(kind); i++)
+        if (m.group_counts[i])
+            m.mask |= obj[0x64] & (0x80u >> (i & 7));
     if (!m.group_count || !m.groups || !m.vertices || !m.records)
         return NULL;
     m.vertex_count = m.groups[m.group_count - 1] >> 16;
@@ -805,48 +811,111 @@ static void world_transform(const gte_matrix* mv, render_transform* out)
  * draws the game's matrices as they are. */
 extern int pc_actor_bone_links(const void* object, const void* model, int bones, int* parent, int* length, int* locked, int offset[3], float fraction[3])
     __attribute__((weak));
+/* The skeletons of the actors drawn so this frame: where the game has each (its view, whole units) and where it was drawn (the world). */
+typedef struct {
+    const void* actor;
+    uint32_t serial;
+    int bones, at[RENDER_MAX_BONES][3];
+    double drawn[RENDER_MAX_BONES][3];
+} held_chain;
+static held_chain held[17];
 static void float_bone_chain(const void* object, const void* model, int bones, render_transform* palette)
 {
     int parent[RENDER_MAX_BONES], length[RENDER_MAX_BONES], locked[RENDER_MAX_BONES], offset[3];
     float fraction[3];
-    if (pc_vertex_snap || !pc_actor_bone_links || bones > RENDER_MAX_BONES
-        || !pc_actor_bone_links(object, model, bones, parent, length, locked, offset, fraction))
+    if (pc_vertex_snap || !pc_actor_bone_links || bones > RENDER_MAX_BONES)
+        return;
+    int all = pc_actor_bone_links(object, model, bones, parent, length, locked, offset, fraction);
+    if (!all)
         return;
     double out[RENDER_MAX_BONES][3];
     render_transform chain[RENDER_MAX_BONES];
     double slack = fmax(fabs(fraction[0]), fmax(fabs(fraction[1]), fabs(fraction[2]))); /* the root is drawn that far past the game's offset */
-    memcpy(chain, palette, (size_t)bones * sizeof *chain);
-    for (int i = 0; i < bones; i++) {
+    for (int i = 0; i < all; i++)
+        world_transform(&draw_matrices[i], &chain[i]);
+    for (int i = 0; i < all; i++) {
         double w[3];
         if (i == 0) {
             for (int a = 0; a < 3; a++)
                 w[a] = offset[a] + (double)fraction[a];
         } else if (locked[i]) {
             for (int a = 0; a < 3; a++)
-                w[a] = palette[i].translation[a];
+                w[a] = chain[i].translation[a];
         } else {
             for (int a = 0; a < 3; a++)
                 w[a] = (double)chain[parent[i]].translation[a] + length[i] * (double)chain[parent[i]].rotation[a][0];
         }
         /* each link of the game's chain truncates by up to a unit, so the two drift apart down it (and the root's own whole-unit
          * view of the offset is up to a unit off): beyond that it is not this actor's chain, and the game's stays whole */
-        for (int a = 0; a < 3; a++)
-            if (fabs(w[a] - palette[i].translation[a]) > 2.5 + i + slack)
-                return;
+        for (int a = 0; a < 3 && i < all; a++)
+            if (fabs(w[a] - chain[i].translation[a]) > 2.5 + i + slack) {
+                if (i < bones)
+                    return;
+                all = i; /* (a bone nothing of the body hangs on: what is held there stays the game's) */
+            }
+        if (i >= all)
+            break;
         for (int a = 0; a < 3; a++)
             out[i][a] = w[a], chain[i].translation[a] = (float)w[a];
+    }
+    held_chain* h = NULL;
+    for (int i = 0; i < 17 && !h; i++)
+        if (held[i].actor == object || !held[i].actor)
+            h = &held[i];
+    if (!h)
+        for (int i = 0; i < 17 && !h; i++)
+            if (held[i].serial != render_frame_serial())
+                h = &held[i];
+    if (h)
+        h->actor = object, h->serial = render_frame_serial(), h->bones = all;
+    for (int i = 0; i < all; i++)
+        for (int a = 0; a < 3; a++) {
+            if (i < bones)
+                palette[i].translation[a] = (float)out[i][a];
+            if (h)
+                h->at[i][a] = draw_matrices[i].t[a], h->drawn[i][a] = out[i][a];
+        }
+}
+/* A weapon or shield an actor holds goes with its holder: the game places it at the holder's bone and links its own bones on, whole units of the
+ * game's view at every link. Here it starts from the place that bone was drawn at (float_bone_chain), and its links are summed the same way.
+ * A holder drawn by the game's own whole units gives it the fraction of a unit alone (actor_prepare.c pc_actor_weapon_fraction). */
+extern int pc_actor_weapon_fraction(const void* weapon, float out[3]) __attribute__((weak));
+extern const void* pc_actor_weapon_holder(const void* weapon, int* bone) __attribute__((weak));
+extern int pc_weapon_pose_state(const void* weapon, pc_nm_weapon_pose* pose) __attribute__((weak));
+static int weapon_chain(const void* object, int bones, render_transform* palette)
+{
+    int bone = 0;
+    pc_nm_weapon_pose pose;
+    const void* holder = pc_actor_weapon_holder ? pc_actor_weapon_holder(object, &bone) : NULL;
+    if (!holder || !pc_weapon_pose_state || !pc_weapon_pose_state(object, &pose) || pose.bones < bones)
+        return 0;
+    const held_chain* h = NULL;
+    for (int i = 0; i < 17 && !h; i++)
+        if (held[i].actor == holder && held[i].serial == render_frame_serial() && bone < held[i].bones)
+            h = &held[i];
+    if (!h || memcmp(h->at[bone], draw_matrices[0].t, sizeof h->at[bone]))
+        return 0; /* (not placed on the bone as drawn: another pose) */
+    double out[PC_NM_WEAPON_BONES][3];
+    memcpy(out[0], h->drawn[bone], sizeof out[0]);
+    for (int i = 1; i < bones; i++) {
+        const int p = pose.parent[i];
+        if (p < 0 || p >= i)
+            return 0;
+        for (int a = 0; a < 3; a++) {
+            out[i][a] = out[p][a] + (short)-pose.parent_length[i] * (double)palette[p].rotation[a][0];
+            if (fabs((out[i][a] - out[0][a]) - (palette[i].translation[a] - palette[0].translation[a])) > 2.5 + i)
+                return 0; /* (more than whole units explain: not this chain) */
+        }
     }
     for (int i = 0; i < bones; i++)
         for (int a = 0; a < 3; a++)
             palette[i].translation[a] = (float)out[i][a];
+    return 1;
 }
-/* A weapon or shield an actor holds goes with its holder: the game places it from the holder's bone matrix, whole units, and the holder is drawn
- * its fraction of a unit past them (float_bone_chain; actor_prepare.c pc_actor_weapon_fraction). */
-extern int pc_actor_weapon_fraction(const void* weapon, float out[3]) __attribute__((weak));
-static void weapon_fraction(const void* object, int bones, render_transform* palette)
+static void weapon_place(const void* object, int bones, render_transform* palette)
 {
     float fraction[3];
-    if (pc_vertex_snap || !pc_actor_weapon_fraction || !pc_actor_weapon_fraction(object, fraction))
+    if (pc_vertex_snap || weapon_chain(object, bones, palette) || !pc_actor_weapon_fraction || !pc_actor_weapon_fraction(object, fraction))
         return;
     for (int b = 0; b < bones; b++)
         for (int a = 0; a < 3; a++)
@@ -954,6 +1023,45 @@ static int facing_away(const pc_nm_sort* s, const unsigned* xy)
     long long x1 = (short)xy[s->vertex[1]], y1 = (short)(xy[s->vertex[1]] >> 16);
     long long x2 = (short)xy[s->vertex[2]], y2 = (short)(xy[s->vertex[2]] >> 16);
     return (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0) <= 0;
+}
+/* The model's vertices as drawn, unrounded: x / z, y / z and z before the camera. */
+static int exact_vertices(const void* object, const void* model, const render_transform* palette, int bones, double (*out)[3])
+{
+    const unsigned group_count = ((const unsigned char*)object)[1];
+    const unsigned* groups = (const unsigned*)((const char*)model + *(const unsigned*)((const char*)model + 0x34));
+    const short* vertices = (const short*)((const char*)model + *(const unsigned*)((const char*)model + 0x38));
+    unsigned cursor = 0;
+    for (unsigned g = 0; g < group_count; g++) {
+        const unsigned end = groups[g] >> 16, bone = groups[g] & 0xffff;
+        if (end < cursor || end > 768 || (int)bone >= bones)
+            return 0;
+        for (const render_transform* t = &palette[bone]; cursor < end; cursor++) {
+            const short* v = vertices + cursor * 4;
+            double w[3], q[3];
+            for (int a = 0; a < 3; a++)
+                w[a] = (double)t->translation[a] + (double)t->rotation[a][0] * v[0] + (double)t->rotation[a][1] * v[1]
+                     + (double)t->rotation[a][2] * v[2];
+            for (int a = 0; a < 3; a++)
+                q[a] = camera.translation[a] + camera.rotation[a][0] * w[0] + camera.rotation[a][1] * w[1] + camera.rotation[a][2] * w[2];
+            out[cursor][0] = q[0] / q[2], out[cursor][1] = q[1] / q[2], out[cursor][2] = q[2];
+        }
+    }
+    return 1;
+}
+/* A see-through polygon facing away in whole pixels that one of its triangles does not where it is drawn: a sliver, kept as the shader keeps an
+ * opaque one (render.c objects_main). */
+static int faces_exactly(const pc_nm_sort* s, const double (*v)[3])
+{
+    static const unsigned char corner[2][3] = { { 0, 1, 2 }, { 1, 3, 2 } };
+    for (int i = 0; i < (s->quad ? 4 : 3); i++)
+        if (!(v[s->vertex[i]][2] > 0))
+            return 0;
+    for (int t = 0; t < (s->quad ? 2 : 1); t++) {
+        const double *a = v[s->vertex[corner[t][0]]], *b = v[s->vertex[corner[t][1]]], *c = v[s->vertex[corner[t][2]]];
+        if ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]) > 0)
+            return 1;
+    }
+    return 0;
 }
 /* The pose state of the actors drawn (native_model.h pc_nm_actor_pose): the newest draw of each mesh, read from the actor's record by its names. The model studio's parity
  * dump writes it beside the renderer's input (rood_studio_smoke compares it with the animation player's); a game draw does not use it. */
@@ -1257,11 +1365,36 @@ static void add_actor_pose(uint32_t list, const render_instance* instance, int s
         pose, inherited, slot, attachment);
 }
 
+/* The bodies drawn although they lie behind the game's own eye, this frame: the game leaves out what they hold with them. */
+static struct {
+    const void* object[17];
+    int count;
+    uint32_t serial;
+} past_game;
+int pc_actor_drawn_past_game(const void* actor)
+{
+    for (int i = 0; i < past_game.count && past_game.serial == render_frame_serial(); i++)
+        if (past_game.object[i] == actor)
+            return 1;
+    return 0;
+}
+static const unsigned* drawn_projection(const void* object, const void* model, int* in_front);
+static int counted_take(int kind, const unsigned* xy, const void* object, const void* model, const void* color, unsigned texture);
 void pc_photo_actor_rejected(int kind, const void* object, const void* model, const void* color,
     unsigned texture)
 {
     if (!pc_hw_active || object != last_object || model != last_model || !last_matrices)
         return;
+    int in_front = 0;
+    const unsigned* drawn = drawn_projection(object, model, &in_front);
+    if (drawn && in_front) { /* behind the game's own eye only: the view drawn shows it */
+        if (past_game.serial != render_frame_serial())
+            past_game.count = 0, past_game.serial = render_frame_serial();
+        if (past_game.count < (int)(sizeof past_game.object / sizeof *past_game.object))
+            past_game.object[past_game.count++] = object;
+        counted_take(kind, drawn, object, model, color, texture);
+        return;
+    }
     uint32_t serial = render_frame_serial();
     model_mesh* mesh = mesh_for(object, model, kind, serial);
     if (!mesh || !mesh->mesh || !mesh->bones || !read_camera(serial))
@@ -1273,7 +1406,7 @@ void pc_photo_actor_rejected(int kind, const void* object, const void* model, co
     for (int i = 0; i < mesh->bones; ++i)
         world_transform(&draw_matrices[i], &palette[i]);
     float_bone_chain(object, model, mesh->bones, palette);
-    weapon_fraction(object, mesh->bones, palette);
+    weapon_place(object, mesh->bones, palette);
 
     unsigned rgb = 0x808080;
     if (color && kind != PHOTO_ACTOR_COLORED)
@@ -1441,7 +1574,7 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
     for (int b = 0; b < c->bones; b++)
         world_transform(&draw_matrices[b], &palette[b]);
     float_bone_chain(object, model, c->bones, palette);
-    weapon_fraction(object, c->bones, palette);
+    weapon_place(object, c->bones, palette);
     /* Each actor's body as drawn (before a hidden head collapses): the depth of field's focus on a character. */
     if (pc_dev_actor_body_of) {
         int slot = pc_dev_actor_body_of(object);
@@ -1529,13 +1662,15 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
      * first draw) and the buckets of the translucent ones. */
     int zsf3 = vs_gte_screen_current().zsf3;
     int translucent = blend || c->semi;
+    static double drawn_at[768][3];
+    const int exact = translucent && !pc_vertex_snap && exact_vertices(object, model, palette, c->bones, drawn_at);
     for (int p = 0; c->sort && p < c->polygons; p++) {
         const pc_nm_sort* s = &c->sort[p];
         int depth = polygon_depth(s, depths, zsf3);
         int semi = blend || s->semi;
         if (semi && translucent) {
             /* Culled or beyond the far bucket: no packet, no entry. */
-            if ((!s->twosided && facing_away(s, xy)) || depth + s->bias >= 0x7c0)
+            if ((!s->twosided && facing_away(s, xy) && !(exact && faces_exactly(s, drawn_at))) || depth + s->bias >= 0x7c0)
                 continue;
             int bucket = depth + s->offset;
             bucket = bucket < 0 ? 0 : bucket > 0x7bf ? 0x7bf : bucket;
@@ -1570,6 +1705,33 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
     submitted_index = index;
     return list;
 }
+/* The model's vertices as the view drawn has them (screen words, then depths), when it is not the game's own that the actors are posed on
+ * (camera_stick.c: the action camera, the stick's turn): what faces the camera and what lies behind what. The game's own projection
+ * stays the game's. NULL: the view drawn is the one posed on. `in_front`: whether any vertex is before the camera drawn. */
+extern int pc_camera_stick_posed_to_drawn(const void* in, void* out, const void* current) __attribute__((weak));
+extern unsigned pc_project_bone_vertices(unsigned count, const unsigned* groups, const void* vertices, const void* matrices,
+    unsigned* xy, unsigned* depth) __attribute__((weak)); /* (battle's: the boot program has no actors) */
+static const unsigned* drawn_projection(const void* object, const void* model, int* in_front)
+{
+    static struct {
+        unsigned xy[768], depth[768];
+    } drawn;
+    _Static_assert(offsetof(__typeof__(drawn), depth) == 0xc00, "as vs_render_projectModelVertices leaves them");
+    const unsigned char* header = model;
+    const unsigned* groups = (const unsigned*)(header + *(const unsigned*)(header + 0x34));
+    const unsigned count = ((const unsigned char*)object)[1];
+    gte_matrix bones[RENDER_MAX_BONES];
+    if (!pc_camera_stick_posed_to_drawn || !pc_project_bone_vertices)
+        return NULL;
+    for (unsigned g = 0; g < count; ++g) {
+        const unsigned bone = groups[g] & 0xffff;
+        if (bone >= RENDER_MAX_BONES
+            || !pc_camera_stick_posed_to_drawn((const gte_matrix*)last_matrices + bone, &bones[bone], PC_VIEW_MATRIX))
+            return NULL;
+    }
+    *in_front = pc_project_bone_vertices(count, groups, header + *(const unsigned*)(header + 0x38), bones, drawn.xy, drawn.depth) != 0;
+    return drawn.xy;
+}
 /* The model builders (vs_render_drawModelFlatPolygons, vs_render_drawModelGouraudPolygons, vs_render_drawModelFlatPolygonsWithOverrides, vs_render_drawModelGouraudPolygonsWithOverrides) draw one model through here: no packets are
  * built. `projected` is vs_render_projectModelVertices's output (screen positions, then the depths at + 0xc00). `kind`: the builder (KIND_*).
  * Returns 1 when the model is drawn (or hidden by the photo mode's actor hiding), 0 when nothing could (no hardware path, no
@@ -1594,22 +1756,28 @@ int pc_actor_native_census_json(char* out, int size, int reset)
         memset(take_census, 0, sizeof take_census);
     return n;
 }
-static int take(int kind, const void* projected, const void* object, const void* model, const void* color, int* outcome);
+static int take(int kind, const unsigned* xy, const void* object, const void* model, const void* color, unsigned texture, int* outcome);
 int pc_object_native_take(int kind, const void* projected, const void* object, const void* model, const void* color)
+{
+    int in_front;
+    const unsigned* drawn = pc_hw_active && object == last_object && model == last_model && last_matrices
+        ? drawn_projection(object, model, &in_front) : NULL;
+    return counted_take(kind, drawn ? drawn : projected, object, model, color, PC_XFORM_TEXTURE);
+}
+static int counted_take(int kind, const unsigned* xy, const void* object, const void* model, const void* color, unsigned texture)
 {
     int outcome = TAKE_REFUSED;
     if (kind < PHOTO_ACTOR_FLAT || kind > PHOTO_ACTOR_COLORED_OVERRIDES)
         kind = PHOTO_ACTOR_FLAT;
-    int taken = take(kind, projected, object, model, color, &outcome);
+    int taken = take(kind, xy, object, model, color, texture, &outcome);
     ++take_census[kind - PHOTO_ACTOR_FLAT][taken && outcome == TAKE_REFUSED ? TAKE_LISTED : outcome];
     return taken;
 }
-static int take(int kind, const void* projected, const void* object, const void* model, const void* color, int* outcome)
+static int take(int kind, const unsigned* xy, const void* object, const void* model, const void* color, unsigned texture, int* outcome)
 {
     unsigned* start = PC_PACKET_CURSOR;
     unsigned* end = start;
     uint32_t list = 0;
-    unsigned texture = PC_XFORM_TEXTURE;
     if (&pc_photo_hide_actors && pc_photo_hide_actors && pc_dev_actor_of && pc_hw_active) {
         int slot = pc_dev_actor_of(object);
         if (slot >= 0 && (pc_photo_hide_actors & (slot == 0 ? 1 : 2))) {
@@ -1626,8 +1794,7 @@ static int take(int kind, const void* projected, const void* object, const void*
     }
     *outcome = !pc_hw_active ? TAKE_NO_RENDERER : !(object == last_object && model == last_model && last_matrices) ? TAKE_NO_MATRICES : TAKE_REFUSED;
     if (pc_hw_active && object == last_object && model == last_model && last_matrices) {
-        const unsigned* xy = projected;
-        const unsigned* depths = (const unsigned*)((const char*)projected + 0xc00);
+        const unsigned* depths = xy + 0xc00 / sizeof *xy;
         unsigned* ot = PC_OT_BASE;
         /* vs_render_drawModelGouraudPolygons takes no colour (per-vertex records). */
         unsigned rgb = color && kind != PHOTO_ACTOR_COLORED ? *(const unsigned*)color & 0xffffff : 0x808080;

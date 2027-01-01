@@ -146,3 +146,30 @@ pub fn drawWeaponModel(weapon: ?*v.vs_battle_wepModels_t, source: ?*v.MATRIX) ca
         }
     }
 }
+
+/// ROOD_PC: what drawing a weapon writes: its record (the size's step, its bones), the pose scratch and the projected vertices. Kept and
+/// put back round a weapon the game leaves out and only the view the host draws shows, so the game goes on as if it had not been drawn.
+const Kept = struct {
+    weapon: v.vs_battle_wepModels_t,
+    scratch: v.weaponTransformScratch,
+    pose: [c.PC_NM_WEAPON_BONES]v.MATRIX,
+    projected: [0x1FE0]u8,
+
+    pub fn putBack(kept: *const Kept, weapon: *v.vs_battle_wepModels_t) void {
+        weapon.* = kept.weapon;
+        pad.xform(v.weaponTransformScratch).* = kept.scratch;
+        v.g.vs_actors_skeletonPose()[0..c.PC_NM_WEAPON_BONES].* = kept.pose;
+        projected().* = kept.projected;
+    }
+};
+fn projected() *[0x1FE0]u8 {
+    return @ptrCast(v.g.vs_actors_modelRenderContext());
+}
+pub fn keep(weapon: *const v.vs_battle_wepModels_t) ?Kept {
+    return .{
+        .weapon = weapon.*,
+        .scratch = pad.xform(v.weaponTransformScratch).*,
+        .pose = v.g.vs_actors_skeletonPose()[0..c.PC_NM_WEAPON_BONES].*,
+        .projected = projected().*,
+    };
+}

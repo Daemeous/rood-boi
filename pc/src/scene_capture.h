@@ -2,6 +2,7 @@
 #ifndef ROOD_SCENE_CAPTURE_H
 #define ROOD_SCENE_CAPTURE_H
 #include <stdint.h>
+#include "room_polygon.h"
 
 typedef struct {
     float position[3]; /* world space */
@@ -10,7 +11,8 @@ typedef struct {
 } scene_vertex;
 typedef struct {
     scene_vertex vertex[3];
-    uint16_t tpage, clut;
+    room_texture texture; /* the polygon's (room_polygon.h) */
+    uint8_t blend; /* the polygon's blend mode (room_polygon.blend) */
     uint16_t group;
     uint32_t flags; /* group flags: 0x8000 alternate set, low byte camera-facing cutaway mask */
     uint8_t code; /* GPU polygon command (bit 1 semi-transparent, bit 0 raw texture) */
@@ -19,6 +21,10 @@ typedef struct {
                      * path tracer takes the group from the draw instead (vk_rt.inc's movers) */
     uint32_t polygon; /* the polygon's byte offset in the room data block */
 } scene_triangle;
+/* The words the renderers and their shaders take for a scene triangle's texture (the PS1's: its page word with the blend mode, and
+ * its palette word), put together here and nowhere else. */
+static inline unsigned scene_triangle_page_word(const scene_triangle* t) { return room_texture_page_word(t->texture, t->blend); }
+static inline unsigned scene_triangle_palette_word(const scene_triangle* t) { return room_texture_palette(t->texture); }
 
 #ifdef __cplusplus
 extern "C" {
@@ -37,7 +43,6 @@ const void* pc_scene_room_data(void);
  * polygons do not lie inside the block. */
 const unsigned* pc_room_group_geometry(
     const void* data, unsigned length, unsigned index, unsigned* tris, unsigned* quads);
-#include "room_polygon.h"
 int pc_scene_serial(void);
 /* Where a group the room's data moves (scene_triangle.moving) is now against where it was captured: world_now =
  * rotation * world_captured + translation, from its record in the loaded room block (the game's side; identity and 0

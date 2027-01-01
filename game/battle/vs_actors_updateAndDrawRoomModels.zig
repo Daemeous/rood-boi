@@ -7,7 +7,15 @@ const psx = common.psx;
 const v = @import("views_44F14");
 const c = @import("c_44F14");
 
+const weapon_model = @import("weapon_model.zig");
+
 const Actor = v.D_800F4538_t;
+
+/// pc/src/actor_native.c: the body was drawn this frame although it lies behind the game's own eye.
+fn drawnPastGame(actor: *const Actor) bool {
+    const past = psx.weak(*const fn (*const anyopaque) callconv(.c) c_int, "pc_actor_drawn_past_game") orelse return false;
+    return past(actor) != 0;
+}
 
 const FrameScratch = extern struct {
     primitiveCursor: ?*anyopaque,
@@ -185,9 +193,14 @@ pub fn vs_actors_updateAndDrawRoomModels(camera: [*c]v.MATRIX) callconv(.c) void
             if (psx.getBits(weapon, "shown") != 0 and weapon.attachmentBone != 0) {
                 if (psx.at(entries, psx.getBits(weapon, "actorId")).*) |actor| {
                     const flags = common.object.flags8(actor).*;
-                    if (flags & 1 == 0 and flags & 2 != 0 and flags & 0x1000 == 0) {
+                    // PC: bit 12, the body lies behind the game's own eye: its weapons are left out. Where the view drawn is another
+                    // and shows the body, they are drawn with it, for the picture only.
+                    const passed = flags & 0x1000 != 0;
+                    if (flags & 1 == 0 and flags & 2 != 0 and (!passed or drawnPastGame(actor))) {
+                        const before = if (passed) weapon_model.keep(@ptrCast(weapon)) else null;
                         if (actor.instance.slot == 0) common.analog.poseWeapon(weapon, actor);
                         c.vs_actors_buildWeaponBoneChain(@ptrCast(weapon), @ptrCast(psx.at(&actor.bones, weapon.attachmentBone)));
+                        if (before) |*kept| kept.putBack(@ptrCast(weapon));
                     }
                 }
             }

@@ -434,7 +434,7 @@ void upload_scene()
             memcpy(v.position, sv.position, sizeof v.position);
             v.rgb[0] = sv.rgb[0], v.rgb[1] = sv.rgb[1], v.rgb[2] = sv.rgb[2];
             v.rgb[3] = (uint8_t)(tris[i].flags & 0xff); // cutaway direction mask
-            v.u = sv.u, v.v = sv.v, v.tpage = tris[i].tpage, v.clut = tris[i].clut;
+            v.u = sv.u, v.v = sv.v, v.tpage = scene_triangle_page_word(&tris[i]), v.clut = scene_triangle_palette_word(&tris[i]);
             v.code = tris[i].code;
         }
     smooth_normals(vertices);
@@ -446,7 +446,7 @@ void upload_scene()
         if (group >= 0)
             semi_first[group] = (int)sorted.size();
         for (int i = 0; i < count; i++) {
-            int semi = tris[i].code & 2 ? (tris[i].tpage >> 5) & 3 : -1;
+            int semi = tris[i].code & 2 ? tris[i].blend : -1;
             if (semi == group)
                 sorted.insert(sorted.end(), vertices.begin() + i * 3, vertices.begin() + i * 3 + 3);
         }

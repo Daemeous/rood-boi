@@ -1565,11 +1565,11 @@ std::vector<std::array<float, 9>> texture_triangles(const std::string& clut, con
         const scene_triangle* t = &tris[i];
         if (!(t->code & 4))
             continue; /* untextured */
-        uint32_t id = (uint32_t)(t->tpage & 0x19f) << 16 | t->clut;
+        uint32_t id = room_texture_key(t->texture); /* (the uses' keys: the page word's place and texel size << 16 | the palette) */
         if (!clut.empty()) {
             auto found = palette.find(id);
             if (found == palette.end())
-                found = palette.emplace(id, palette_is(t->tpage & 0x19f, t->clut, clut)).first;
+                found = palette.emplace(id, palette_is(room_texture_page_word(t->texture, 0), room_texture_palette(t->texture), clut)).first;
             if (!found->second)
                 continue;
         } else {
@@ -3537,16 +3537,15 @@ void refresh_lights()
     light_at.assign((size_t)(count > 0 ? count : 0), -1);
     for (int i = 0; any_marks && light_pages && i < count; i++) {
         const scene_triangle* t = &tris[i];
-        unsigned mode = (t->tpage >> 5) & 3;
-        if ((t->code & 2) && (mode == 1 || mode == 3))
+        if ((t->code & 2) && (t->blend == 1 || t->blend == 3))
             continue; /* additive: a glow already */
         float uv[6];
         scene_uv(t, uv);
-        TriangleLight tl = integrate(uv, t->tpage, t->clut, false, [&](const Entry& e) { return room_allows(t, e); });
+        TriangleLight tl = integrate(uv, room_texture_page_word(t->texture, 0), room_texture_palette(t->texture), false, [&](const Entry& e) { return room_allows(t, e); });
         if (!tl.candidate)
             continue;
         light_at[(size_t)i] = (int)found.size();
-        found.push_back({ i, sampling_for_triangle(uv, t->tpage, t->clut), false, { 0, 0, 0 }, 0, 0, tl.reach, tl.lift });
+        found.push_back({ i, sampling_for_triangle(uv, room_texture_page_word(t->texture, 0), room_texture_palette(t->texture)), false, { 0, 0, 0 }, 0, 0, tl.reach, tl.lift });
     }
     /* Another set of light triangles, or another lift (glows.c puts its
      * groups' centres in front of them): the groups again. */
@@ -3589,7 +3588,7 @@ extern "C" int pc_emissive_room_light(int index, float rgb[3])
         const scene_triangle* t = &pc_scene_triangle_data(&count)[index];
         float uv[6];
         scene_uv(t, uv);
-        TriangleLight tl = integrate(uv, t->tpage, t->clut, true, [&](const Entry& e) { return room_allows(t, e); });
+        TriangleLight tl = integrate(uv, room_texture_page_word(t->texture, 0), room_texture_palette(t->texture), true, [&](const Entry& e) { return room_allows(t, e); });
         light_rgb(tl, l.rgb);
         l.texels = tl.texels, l.amount = tl.amount;
         l.fresh = true;
@@ -3886,14 +3885,14 @@ std::vector<SurfaceUse> surface_uses(const std::string& id)
     const scene_triangle* tris = pc_scene_triangle_data(&count);
     for (int i = 0; i < count; i++) {
         const scene_triangle* t = &tris[i];
-        if (!((published() ? pub.marked_pages : marked_pages) & (1u << (t->tpage & 31))))
+        if (!((published() ? pub.marked_pages : marked_pages) & (1u << (room_texture_page_word(t->texture, 0) & 31))))
             continue;
         float uv[6], w[9];
         for (int j = 0; j < 3; j++) {
             uv[j * 2] = t->vertex[j].u, uv[j * 2 + 1] = t->vertex[j].v;
             memcpy(w + j * 3, t->vertex[j].position, sizeof(float) * 3);
         }
-        add_use(s, SURFACE_ROOM, t->polygon, 0, 0, w, uv, t->tpage, t->clut);
+        add_use(s, SURFACE_ROOM, t->polygon, 0, 0, w, uv, room_texture_page_word(t->texture, 0), room_texture_palette(t->texture));
     }
     uint32_t lists[64];
     int n = pc_hw_present_all_lists ? pc_hw_present_all_lists(lists, 64) : 0;

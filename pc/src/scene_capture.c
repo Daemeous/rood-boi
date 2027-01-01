@@ -174,6 +174,7 @@ static void decode_polygon(const unsigned* poly, unsigned shift, int quad, room_
         out->uv[k][1] = (uv[k] >> 8) & 0xff;
     }
     out->texture = room_texture_make(poly[7] >> 16, poly[6] >> 16);
+    out->blend = (uint8_t)room_texture_blend_of(poly[7] >> 16);
     out->code = (uint8_t)(poly[3] >> 24);
     out->quad = (uint8_t)quad;
 }
@@ -499,8 +500,8 @@ void pc_scene_room(const void* data)
                 v[j].v = polygon->uv[j][1];
             }
             scene_triangle t;
-            t.tpage = (uint16_t)room_texture_page(polygon->texture);
-            t.clut = (uint16_t)room_texture_palette(polygon->texture);
+            t.texture = polygon->texture;
+            t.blend = polygon->blend;
             t.group = (uint16_t)g;
             t.flags = flags;
             t.code = polygon->code;
@@ -1055,7 +1056,7 @@ int pc_scene_dump(const char* path)
         }
     for (int i = 0; i < triangle_count; ++i)
         fprintf(f, "f %d %d %d # tpage %04x clut %04x group %d flags %08x uv %d %d %d %d %d %d code %02x quad %d polygon %x\n", i * 3 + 1,
-            i * 3 + 2, i * 3 + 3, triangles[i].tpage, triangles[i].clut, triangles[i].group, triangles[i].flags,
+            i * 3 + 2, i * 3 + 3, scene_triangle_page_word(&triangles[i]), scene_triangle_palette_word(&triangles[i]), triangles[i].group, triangles[i].flags,
             triangles[i].vertex[0].u, triangles[i].vertex[0].v, triangles[i].vertex[1].u, triangles[i].vertex[1].v,
             triangles[i].vertex[2].u, triangles[i].vertex[2].v, triangles[i].code, triangles[i].quad, triangles[i].polygon);
     return fclose(f) ? -1 : 0;

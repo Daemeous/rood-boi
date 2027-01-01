@@ -218,7 +218,7 @@ static int decode_polygons(const room_polygon* polygon, unsigned total, render_p
                 out->uv[k][0] = e->u[k], out->uv[k][1] = e->v[k];
             out->uv_effect = tags[i];
         }
-        out->tpage = (uint16_t)room_texture_page(polygon->texture);
+        out->tpage = (uint16_t)room_texture_page_word(polygon->texture, polygon->blend);
         out->clut = (uint16_t)room_texture_palette(polygon->texture);
         /* Bit 0 of the data's code byte is the double-sided flag; the
          * packet clears it (textures are always modulated). Bit 1:
@@ -226,7 +226,7 @@ static int decode_polygons(const room_polygon* polygon, unsigned total, render_p
         out->code = (uint8_t)(code & 0xfe);
         out->flags = (uint8_t)((quad ? RENDER_POLY_QUAD : 0) | (code & 1 ? RENDER_POLY_DOUBLE_SIDED : 0));
         /* The studio's stage (untextured: no page, palette or texel coordinates) is smooth: its vertices share the normal of the surface the polygons approximate. */
-        if (pc_stage_crease > 0 && !(code & 4) && room_texture_none(polygon->texture) && !polygon->uv[0][0] && !polygon->uv[0][1]
+        if (pc_stage_crease > 0 && !(code & 4) && room_texture_none(polygon->texture) && !polygon->blend && !polygon->uv[0][0] && !polygon->uv[0][1]
             && !polygon->uv[1][0] && !polygon->uv[1][1])
             out->flags |= RENDER_POLY_SMOOTH, any_smooth = 1;
     }

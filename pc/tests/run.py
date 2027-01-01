@@ -917,6 +917,9 @@ def suites(args, mode="egl"):
         Suite("action_camera_smoke", [PY, str(TESTS / "action_camera_smoke.py")], 1500,
               note="the view during actions: everyone an action concerns whole in the picture at a close, the normal and the far zoom, moved only when it must, "
                    "the lens and the player's zoom untouched; Original: the game's framing, a closer zoom let out until both fit"),
+        Suite("action_view_bodies_smoke", [PY, str(TESTS / "action_view_bodies_smoke.py")], 300,
+              note="an enemy's spell in the default action camera with the game's own camera past everybody and on their other side: the same bodies, weapons and "
+                   "shields in the picture, solid and see-through, as when it is left alone"),
         Suite("outside_map_smoke", [PY, str(TESTS / "outside_map_smoke.py")], 900,
               note="an enemy and Ashley two tiles outside the room's map on each side, standing and walking: 200 vsyncs without a stop, a trap, "
                    "a fall or a door; Guildenstern's last fight: his charge, and back from outside by himself"),

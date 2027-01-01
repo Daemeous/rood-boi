@@ -151,7 +151,7 @@ static int find_root(int* parent, int i)
 }
 static int additive_room(const scene_triangle* t)
 {
-    unsigned mode = (t->tpage >> 5) & 3;
+    unsigned mode = t->blend;
     return (t->code & 2) && (mode == 1 || mode == 3);
 }
 static float emitting_size(float area)

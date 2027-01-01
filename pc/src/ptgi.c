@@ -311,7 +311,7 @@ static void update_room_uvs(const scene_triangle* room, int room_count)
             continue;
         const scene_triangle* t = &room[i];
         uint32_t info[2] = { (uint32_t)(t->vertex[0].u | t->vertex[0].v << 8 | t->vertex[1].u << 16 | t->vertex[1].v << 24),
-            (uint32_t)(t->vertex[2].u | t->vertex[2].v << 8) | (uint32_t)t->tpage << 16 };
+            (uint32_t)(t->vertex[2].u | t->vertex[2].v << 8) | (uint32_t)scene_triangle_page_word(t) << 16 };
         int p = room_position[i];
         if (!memcmp(room_sorted[p].info, info, sizeof info))
             continue;
@@ -350,7 +350,7 @@ static int update_scene(void)
                 memcpy(rgb[j], t->vertex[j].rgb, 3);
                 uv[j][0] = t->vertex[j].u, uv[j][1] = t->vertex[j].v;
             }
-            add_triangle(p, rgb, uv, t->tpage, t->clut, t->code, 1u | (t->code & 1 ? 2u : 0u) | (t->code & 2 ? 4u : 0u));
+            add_triangle(p, rgb, uv, scene_triangle_page_word(t), scene_triangle_palette_word(t), t->code, 1u | (t->code & 1 ? 2u : 0u) | (t->code & 2 ? 4u : 0u));
         }
         room_triangles = triangle_count;
         for (int i = 0; i < room_triangles; i++) {
@@ -682,7 +682,7 @@ static int flame_samples(const scene_triangle* t, int steps, int relative, float
                 ++nb;
             }
     }
-    unsigned mode = (t->tpage >> 5) & 3;
+    unsigned mode = t->blend;
     if ((t->code & 2) && (mode == 1 || mode == 3)) /* additive polygons are glows (emitters) already */
         return 0;
     /* The texels as drawn (modulated by the vertex colour), and their mean
@@ -694,7 +694,7 @@ static int flame_samples(const scene_triangle* t, int steps, int relative, float
         const float* w = bary[j];
         float u = w[0] * t->vertex[0].u + w[1] * t->vertex[1].u + w[2] * t->vertex[2].u;
         float v = w[0] * t->vertex[0].v + w[1] * t->vertex[1].v + w[2] * t->vertex[2].v;
-        uint16_t texel = vram_texel((unsigned)(u + 0.5f), (unsigned)(v + 0.5f), t->tpage, t->clut);
+        uint16_t texel = vram_texel((unsigned)(u + 0.5f), (unsigned)(v + 0.5f), room_texture_page_word(t->texture, 0), room_texture_palette(t->texture));
         valid[j] = texel != 0;
         if (!texel)
             continue;
@@ -867,7 +867,7 @@ int pc_ptgi_emitters_gather(float emitter_pos[][4], float emitter_col[][4], floa
     const scene_triangle* room = pc_ph_scene_triangle_data(&room_count);
     for (int i = 0; i < room_count; i++) {
         const scene_triangle* t = &room[i];
-        unsigned mode = (t->tpage >> 5) & 3;
+        unsigned mode = t->blend;
         if (!(t->code & 2) || (mode != 1 && mode != 3))
             continue;
         float p[3][3];
@@ -877,7 +877,7 @@ int pc_ptgi_emitters_gather(float emitter_pos[][4], float emitter_col[][4], floa
             memcpy(rgb[j], t->vertex[j].rgb, 3);
             uv[j][0] = t->vertex[j].u, uv[j][1] = t->vertex[j].v;
         }
-        add_glow(glows, &n, MAX_GLOWS, p, rgb, uv, t->tpage, t->clut, t->code | 4,
+        add_glow(glows, &n, MAX_GLOWS, p, rgb, uv, scene_triangle_page_word(t), scene_triangle_palette_word(t), t->code | 4,
             (uint32_t)PC_GLOW_ORIGIN_ROOM << 28 | (uint32_t)i);
     }
     /* Emissive texels marked as lights (emissive.h): their room triangles

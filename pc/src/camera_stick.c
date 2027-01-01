@@ -2107,10 +2107,18 @@ int pc_camera_stick_free_view(void) { return game_view_valid; }
 /* A matrix composed on the game's view (the actors' bones) taken to the view drawn: the drawn rotation times the game's
  * inverse, through the cameras' translations. 0 (out untouched) unless the free view is drawn and `current` (the view in
  * force) is the drawn one: while the actors are posed the game's own is in force, and its screen places are its own. */
+static int view_to_drawn(const void* in, void* out);
 int pc_camera_stick_to_drawn(const void* in, void* out, const void* current)
 {
-    if (!game_view_valid || memcmp(current, &drawn_view, sizeof drawn_view))
-        return 0;
+    return game_view_valid && !memcmp(current, &drawn_view, sizeof drawn_view) && view_to_drawn(in, out);
+}
+/* The same while the game's own view is in force (the actors being posed): what the picture shows of them is decided there. */
+int pc_camera_stick_posed_to_drawn(const void* in, void* out, const void* current)
+{
+    return game_view_valid && !memcmp(current, &game_view, sizeof game_view) && view_to_drawn(in, out);
+}
+static int view_to_drawn(const void* in, void* out)
+{
     const view_matrix* a = in;
     view_matrix* b = out;
     double g[3][3], inv[3][3], map[3][3];

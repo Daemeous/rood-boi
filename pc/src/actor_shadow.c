@@ -24,6 +24,7 @@ extern void pc_unimplemented(const char*);
 extern unsigned* pc_shadow_native(const void* actor, const void* matrix, int light, const unsigned char* faces,
     const unsigned short* buckets, int count, unsigned* start, unsigned* ot, const unsigned* disc,
     const unsigned* disc_faces, const photo_bone_pose pose[2]) __attribute__((weak));
+extern int pc_camera_stick_posed_to_drawn(const void* in, void* out, const void* current) __attribute__((weak)); /* camera_stick.h */
 extern void pc_shadow_items(const void* start, const void* end) __attribute__((weak));
 /* Drop-shadow mode (lights panel): 0 auto, 1 original, 2 contact only, 3
  * off. Auto: off while the path tracer shadows the baked light around
@@ -129,6 +130,18 @@ transform:;
     }
     *(unsigned*)&actor->soundPosition.vx = xy[0];
     *(unsigned*)&actor->soundPosition.vz = depth[0];
+    /* The triangles kept and their depths are the view drawn's, where it is not the game's own (actor_native.c drawn_projection). */
+    MATRIX placed;
+    unsigned drawn_xy[18], drawn_depth[18];
+    if (pc_camera_stick_posed_to_drawn && pc_camera_stick_posed_to_drawn(&rotation, &placed, camera)) {
+        view = vs_gte_view_of(&placed, screen);
+        for (unsigned i = 0; i < 18; ++i) {
+            SVECTOR vertex = { (short)(vs_render_shadowDiscVertices[i] & 0xffff), 0, (short)(vs_render_shadowDiscVertices[i] >> 16), 0 };
+            vs_gte_result r = vs_gte_project(&view, &vertex);
+            drawn_xy[i] = r.sxy, drawn_depth[i] = r.sz;
+        }
+        xy = drawn_xy, depth = drawn_depth;
+    }
     unsigned rgb = vs_actors_recordAppearance(actor)->shadowBlend.color;
     int light = (((rgb & 255) + ((rgb >> 8) & 255) * 2 + (rgb >> 16)) >> 2) + 64
               - (signed char)vs_actors_recordAppearance(actor)->fadeRed * 4;

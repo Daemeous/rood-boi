@@ -480,7 +480,7 @@ static void vrt_room_uvs(const scene_triangle* room, int room_count)
             continue;
         const scene_triangle* t = &room[i];
         uint32_t info[2] = { (uint32_t)(t->vertex[0].u | t->vertex[0].v << 8 | t->vertex[1].u << 16 | t->vertex[1].v << 24),
-            (uint32_t)(t->vertex[2].u | t->vertex[2].v << 8) | rt_tpage(t->tpage, t->clut) << 16 };
+            (uint32_t)(t->vertex[2].u | t->vertex[2].v << 8) | rt_tpage(scene_triangle_page_word(t), scene_triangle_palette_word(t)) << 16 };
         if (!memcmp(triangles[g].info, info, sizeof info))
             continue;
         memcpy(triangles[g].info, info, sizeof info);
@@ -529,8 +529,8 @@ static int vrt_room(void)
         }
         /* Textured, as the game's room polygons are; a flat-shaded one (the studio's stage: code 0x30 or 0x38, no page, palette or texel coordinates) is not:
          * taken as textured it sampled the texel at VRAM (0, 0), the frame buffer, for its colour and for whether rays pass through it (cut-out) or stop. */
-        int flat = !(t->code & 4) && !t->tpage && !t->clut && !uv[0][0] && !uv[0][1] && !uv[1][0] && !uv[1][1] && !uv[2][0] && !uv[2][1];
-        add_triangle(p, rgb, uv, t->tpage, t->clut, t->code, (flat ? 0u : 1u) | (t->code & 1 ? 2u : 0u) | (t->code & 2 ? 4u : 0u));
+        int flat = !(t->code & 4) && room_texture_none(t->texture) && !t->blend && !uv[0][0] && !uv[0][1] && !uv[1][0] && !uv[1][1] && !uv[2][0] && !uv[2][1];
+        add_triangle(p, rgb, uv, scene_triangle_page_word(t), scene_triangle_palette_word(t), t->code, (flat ? 0u : 1u) | (t->code & 1 ? 2u : 0u) | (t->code & 2 ? 4u : 0u));
     }
     room_triangles = triangle_count;
     /* Opaque first (stable within each part). */

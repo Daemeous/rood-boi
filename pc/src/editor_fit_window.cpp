@@ -47,7 +47,8 @@ bool pane_at(float x, float y, rood_math::Pane& pane, std::string* message)
     for (int i = 0; i < count; i++) {
         for (int c = 0; c < 3; c++)
             memcpy(tris[i].v[c], t[i].vertex[c].position, sizeof tris[i].v[c]);
-        tris[i].texture = (unsigned)t[i].tpage << 16 | t[i].clut;
+        /* (the texture and its blend mode: a pane is one material, and the same image blended otherwise is not the same pane) */
+        tris[i].texture = room_texture_page_word(t[i].texture, t[i].blend) << 16 | room_texture_palette(t[i].texture);
     }
     float eye[3];
     rood_math::view_eye(v.view, eye);

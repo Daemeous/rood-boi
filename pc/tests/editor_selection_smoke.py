@@ -40,6 +40,7 @@ checks one part:
   changes is dropped; nothing of the old room stays selected (the last
   section: it leaves the save room for Workshop "Metal Works", 45/0).
 """
+import json
 import argparse
 import math
 import os
@@ -86,6 +87,18 @@ class Session:
 
     def select(self, **params):
         return self.game.call("editor_select", **params)
+
+    def together(self, *requests):
+        """Requests sent in one write, each waiting before the one ahead of it is answered: their results."""
+        g = self.game
+        for i, (method, params) in enumerate(requests):
+            g.file.write((json.dumps({"jsonrpc": "2.0", "id": f"together-{i}", "method": method, "params": params}) + "\n").encode())
+        g.file.flush()
+        answers = [json.loads(g.file.readline()) for _ in requests]
+        for i, a in enumerate(answers):
+            if a["id"] != f"together-{i}" or "error" in a:
+                raise RpcError(str(a))
+        return [a["result"] for a in answers]
 
     def objects(self):
         return {o["id"]: o for o in self.select()["objects"]}
@@ -227,6 +240,13 @@ def check_rpc(s):
     g.call("editor_undo", action="undo")
     r = s.select()
     s.check(r["selection"] == [s.actor], f"undo: the actor and its selection are back ({r['selection']})")
+    # A paused game draws between two requests, however close they come: the second sees what the first changed.
+    unseen = 0
+    for _ in range(10):
+        s.keys(["delete"])
+        after = s.together(("editor_undo", {"action": "undo"}), ("editor_select", {}))[1]
+        unseen += next(x["screen"] for x in after["objects"] if x["id"] == s.actor) is None
+    s.check(unseen == 0, f"the actor undo brings back is on screen for a request sent with the undo ({unseen} of 10 not)")
 
 
 def check_picking(s):
