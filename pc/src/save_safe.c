@@ -11,6 +11,9 @@
 #include "save_safe.h"
 
 extern int snprintf(char*, __SIZE_TYPE__, const char*, ...);
+#ifdef VS_CALLO
+int vs_mod_isCompanion(int slot); /* Merlose: on the enemies' team, and no enemy (mod/merlose.h) */
+#endif
 extern char vs_event_playbackPhase;     /* an event script is running */
 extern short vs_event_roomChangeState;  /* a script's room change is pending */
 extern u_int vs_battle_execMode;
@@ -45,6 +48,10 @@ static int count(int down)
     int i, n = 0;
     for (i = 1; i < 16; ++i) {
         const vs_battle_actor* a = vs_battle_actors[i];
+#ifdef VS_CALLO
+        if (vs_mod_isCompanion(i))
+            continue;
+#endif
         if (a && is_hostile(a) && a->stats && a->stats->maxHP != 0 && (a->stats->currentHP == 0) == down)
             ++n;
     }

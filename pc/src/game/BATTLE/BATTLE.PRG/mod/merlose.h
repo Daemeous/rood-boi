@@ -859,6 +859,13 @@ int vs_mod_countTeam(int team)
     return count;
 }
 
+/* Whether slot holds her (or she is being made there): what counts the enemies in a room from the actors
+ * themselves leaves her out (pc/src/save_safe.c: saving anywhere and autosaves, never safe beside an enemy). */
+int vs_mod_isCompanion(int slot)
+{
+    return (slot != 0) && ((slot == _calloSpawning) || ((slot == _calloSlot) && (_calloActor() != NULL)));
+}
+
 /* --- Ashley's targeting ---------------------------------------------------------------------------
  * The player's target lists (the attack sphere, area of effect, spells and items) take every
  * character whose status says "targetable" and whose team the action allows - and nearly all

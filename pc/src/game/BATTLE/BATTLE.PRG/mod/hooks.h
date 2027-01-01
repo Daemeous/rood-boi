@@ -35,6 +35,7 @@ void vs_mod_spawnCallo(void);
 int vs_mod_frame(void);
 void vs_mod_hud(void);
 int vs_mod_countTeam(int team);
+int vs_mod_isCompanion(int slot);
 void vs_mod_cutscene(int on);
 unsigned int vs_mod_targetStatus(int actor);
 int vs_mod_aiObjectFallback(int actor, int object);
