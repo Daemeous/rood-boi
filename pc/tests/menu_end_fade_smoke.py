@@ -51,9 +51,9 @@ def shot(scale, smooth, card, out, aa):
     (work / "prefabs").mkdir(parents=True)
     (work / "plugins").mkdir()
     aa_setting = f"aa {aa}\n" if aa else ""
-    (work / "settings.cfg").write_text(f"aspect 4:3\nui_menus 0\ninterpolate 0\n{aa_setting}menu_end_fade {smooth}\n")
+    (work / "settings.cfg").write_text(f"aspect 4:3\nui_menus 0\n{aa_setting}menu_end_fade {smooth}\n")
     env = {"ROOD_WINDOW": "1280x960", "ROOD_LIGHTS": str(work / "lights"), "ROOD_PREFABS": str(work / "prefabs"), "ROOD_GI": "0",
-           "ROOD_OUT": str(work), "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_SCALE": str(scale),
+           "ROOD_OUT": str(work), "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_TEST_INTERPOLATE": "0", "ROOD_SCALE": str(scale),
            "ROOD_PLUGINS": str(work / "plugins")}
     g = launch_at("save_room", card=card, fast=True, log=work / "game.log", extra_env=env)
     try:
@@ -89,9 +89,9 @@ def list_arrows(card, out):
     work = out / "list_arrows"
     (work / "prefabs").mkdir(parents=True)
     (work / "plugins").mkdir()
-    (work / "settings.cfg").write_text("aspect 4:3\nui_menus 0\ninterpolate 0\nmenu_end_fade 1\n")
+    (work / "settings.cfg").write_text("aspect 4:3\nui_menus 0\nmenu_end_fade 1\n")
     env = {"ROOD_WINDOW": "1280x960", "ROOD_LIGHTS": str(work / "lights"), "ROOD_PREFABS": str(work / "prefabs"), "ROOD_GI": "0",
-           "ROOD_OUT": str(work), "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_SCALE": "4", "ROOD_PLUGINS": str(work / "plugins")}
+           "ROOD_OUT": str(work), "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_TEST_INTERPOLATE": "0", "ROOD_SCALE": "4", "ROOD_PLUGINS": str(work / "plugins")}
     g = launch_at("save_room", card=card, fast=True, log=work / "game.log", extra_env=env)
     try:
         recs = [(loot.CURE_ROOT, 90)] + [(loot.CURE_BULB, 1 + k % 9) for k in range(23)]  # (a quantity on every row; more rows than fit)
@@ -139,9 +139,9 @@ def page_values(card, out):
     work = out / "page_values"
     (work / "prefabs").mkdir(parents=True)
     (work / "plugins").mkdir()
-    (work / "settings.cfg").write_text("aspect 4:3\nui_menus 0\ninterpolate 0\nmenu_end_fade 1\n")
+    (work / "settings.cfg").write_text("aspect 4:3\nui_menus 0\nmenu_end_fade 1\n")
     env = {"ROOD_WINDOW": "1280x960", "ROOD_LIGHTS": str(work / "lights"), "ROOD_PREFABS": str(work / "prefabs"), "ROOD_GI": "0",
-           "ROOD_OUT": str(work), "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_SCALE": "4", "ROOD_PLUGINS": str(work / "plugins")}
+           "ROOD_OUT": str(work), "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_TEST_INTERPOLATE": "0", "ROOD_SCALE": "4", "ROOD_PLUGINS": str(work / "plugins")}
     g = launch_at("save_room", card=card, fast=True, log=work / "game.log", extra_env=env)
     try:
         def wait(screen):

@@ -3,6 +3,7 @@
 The owner's decision: smoothness at the display's rate is how the port works. The interp_* settings and their stepped paths are gone
 (30c218e24); the tunables stay. The present tests check against the game frame's own picture pinned to its tick (RPC graphics `pin_tick`),
 not against a game with interpolation off. `interpolate` stays only for the memory lane of `present_steps.both_rates`.
+(2026-12-31: it is no setting any more, and has no row or checkbox: RPC graphics `interpolate` and `ROOD_TEST_INTERPOLATE`, for tests.)
 
 ## The pinned picture
 

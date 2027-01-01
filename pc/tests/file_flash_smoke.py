@@ -57,10 +57,10 @@ def run(out, name, wide, room):
     d = out / name
     d.mkdir(parents=True, exist_ok=True)
     (d / "settings.cfg").write_text(f"ui_upscale mmpx\nui_text font\nui_text_layout line\nwidescreen {int(wide)}\naa msaa2+fxaa\n"
-                                    "ui_menus 0\ninterpolate 0\n")
+                                    "ui_menus 0\n")
     card = d / "card1.mcd"
     save_copy(default_save(), card)
-    env = {"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_WINDOW": "1280x720" if wide else "960x720", "ROOD_AUDIO": "none", "ROOD_GI": "0"}
+    env = {"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_TEST_INTERPOLATE": "0", "ROOD_WINDOW": "1280x720" if wide else "960x720", "ROOD_AUDIO": "none", "ROOD_GI": "0"}
     if wide:
         env["ROOD_WIDESCREEN"] = "1"
     g = launch_at("save_room", card=card, fast=True, log=d / "game.log", extra_env=env)

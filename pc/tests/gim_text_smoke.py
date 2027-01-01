@@ -69,8 +69,8 @@ def frames(work, text, pack, wide=False, step=None, samples=None, skip=0, overla
     frame and run from there, exact: the same frames in every run), as .ppm files."""
     work.mkdir(parents=True, exist_ok=True)
     (work / "prefabs").mkdir(exist_ok=True)
-    (work / "settings.cfg").write_text(f"ui_menus 0\nui_text {text}\ninterpolate 0\nwidescreen {1 if wide else 0}\naspect 0\nui_text_overlay {overlay}\n")
-    env = {"ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_WINDOW": "1280x720" if wide else "1280x960", "ROOD_AUDIO": "none", "ROOD_OUT": str(work),
+    (work / "settings.cfg").write_text(f"ui_menus 0\nui_text {text}\nwidescreen {1 if wide else 0}\naspect 0\nui_text_overlay {overlay}\n")
+    env = {"ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_TEST_INTERPOLATE": "0", "ROOD_WINDOW": "1280x720" if wide else "1280x960", "ROOD_AUDIO": "none", "ROOD_OUT": str(work),
            "ROOD_LIGHTS": str(work / "lights"), "ROOD_PREFABS": str(work / "prefabs"), "ROOD_GIM_TEXT": str(pack), "ROOD_GIM_TEXT_GENERATED": "", "ROOD_SCALE": "1"}
     if wide:
         env["ROOD_WIDESCREEN"] = "1"
@@ -129,8 +129,8 @@ def quote_frames(work, text, pack, overlay="auto", step=4, samples=64, generated
     (the route build_compare's opening_quote plays: the same frames in every run)."""
     work.mkdir(parents=True, exist_ok=True)
     (work / "prefabs").mkdir(exist_ok=True)
-    (work / "settings.cfg").write_text(f"ui_menus 0\nui_text {text}\ninterpolate 0\nwidescreen 0\naspect 0\nui_text_overlay {overlay}\n")
-    env = {"ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_WINDOW": "1280x960", "ROOD_AUDIO": "none", "ROOD_OUT": str(work),
+    (work / "settings.cfg").write_text(f"ui_menus 0\nui_text {text}\nwidescreen 0\naspect 0\nui_text_overlay {overlay}\n")
+    env = {"ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_TEST_INTERPOLATE": "0", "ROOD_WINDOW": "1280x960", "ROOD_AUDIO": "none", "ROOD_OUT": str(work),
            "ROOD_LIGHTS": str(work / "lights"), "ROOD_PREFABS": str(work / "prefabs"), "ROOD_SCALE": "1",
            **({"ROOD_GIM_TEXT": str(pack), **({} if generated else {"ROOD_GIM_TEXT_GENERATED": ""})} if pack is not None else {})}  # (pack None: the game's own lookup, as a player runs it)
     g = launch_at("title", fast=True, log=work / "game.log", extra_env=env)
@@ -162,8 +162,8 @@ def forced_frame(work, text, pack, mode, bright=64):
     """The staff card with its layer's drawer forced to `mode` (1 framebuffer fade) at a partial brightness: no reachable screen draws a card with them."""
     work.mkdir(parents=True, exist_ok=True)
     (work / "prefabs").mkdir(exist_ok=True)
-    (work / "settings.cfg").write_text(f"ui_menus 0\nui_text {text}\ninterpolate 0\nwidescreen 0\naspect 0\n")
-    env = {"ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_WINDOW": "1280x960", "ROOD_AUDIO": "none", "ROOD_OUT": str(work),
+    (work / "settings.cfg").write_text(f"ui_menus 0\nui_text {text}\nwidescreen 0\naspect 0\n")
+    env = {"ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_TEST_INTERPOLATE": "0", "ROOD_WINDOW": "1280x960", "ROOD_AUDIO": "none", "ROOD_OUT": str(work),
            "ROOD_LIGHTS": str(work / "lights"), "ROOD_PREFABS": str(work / "prefabs"), "ROOD_GIM_TEXT": str(pack), "ROOD_GIM_TEXT_GENERATED": "", "ROOD_SCALE": "1"}
     g = launch_at("title", fast=True, log=work / "game.log", extra_env=env)
     try:

@@ -6,6 +6,7 @@
 #include <SDL3/SDL.h>
 #include <math.h>
 #include <stdint.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,6 +16,9 @@
 #include "pad_input.h"
 #include "frame_cost.h"
 #include "present_service.h"
+#include "platform.h" /* pc_thread_name */
+#include "present_pace.h"
+#include <pthread.h>
 #include "present_header.h"
 #include "render_thread.h"
 #include "hw_cmd.h"
@@ -745,6 +749,7 @@ static int header_for_frame(void)
 #endif
     return -1;
 }
+static void show_none(void); /* what was drawn ahead is not shown any more (a picture made and shown at once comes) */
 /* A frame drawn outside a request (the paused developer view's redraw): its own header. */
 struct frame_args {
     pc_present_display display;
@@ -753,6 +758,7 @@ struct frame_args {
 static void frame_image(void* arg)
 {
     struct frame_args* a = arg;
+    show_none();
     pc_present_header_use(a->header);
     pc_cost_redrawing(1);
     window_image(&a->display);
@@ -1225,7 +1231,11 @@ static struct {
     unsigned long long presents, fields, extras, violations, per_field[9];
     int in_field; /* images of the current field so far */
 } stats;
-static void stat_present(long long field, float phase)
+/* The pictures drawn ahead, their schedule and the present statistics are shared with the thread that shows them (present_ahead, below). */
+static pthread_mutex_t show_lock = PTHREAD_MUTEX_INITIALIZER;
+static void show_enter(void) { pthread_mutex_lock(&show_lock); }
+static void show_leave(void) { pthread_mutex_unlock(&show_lock); }
+static void stat_present_now(long long field, float phase)
 {
     long long t = now_ns();
     if (!stats.presents)
@@ -1238,7 +1248,13 @@ static void stat_present(long long field, float phase)
     }
     n->field = field, n->phase = phase;
     stats.at[stats.presents++ % STAT_RING] = stats.last = t;
+}
+static void stat_present(long long field, float phase)
+{
+    show_enter();
+    stat_present_now(field, phase);
     ++stats.in_field;
+    show_leave();
 }
 static long long field_counter; /* game fields presented since the start (the statistics' counts restart; this does not) */
 /* The tests' simulated display (ROOD_PRESENT_SIM_HZ, below): */
@@ -1250,16 +1266,18 @@ static long long previous_sim_present; /* the simulated vblank the last image wa
 void pc_window_resumed(unsigned vsync) { field_counter = vsync ? (long long)vsync - 1 : 0; }
 static void stat_field_begin(void)
 {
+    show_enter();
     ++field_counter;
     if (stats.fields)
         ++stats.per_field[stats.in_field > 8 ? 8 : stats.in_field];
     stats.in_field = 0;
     ++stats.fields;
+    show_leave();
 }
-int pc_present_stats_json(char* out, int size)
+static double show_rest; /* a finished picture's copy to the window takes so long, averaged (ns) */
+static pc_pace pace; /* the real display's (the presenting thread's) */
+static int stats_json(char* out, int size)
 {
-    if (pc_rt_active())
-        pc_rt_drain(); /* The game thread is the only producer. The stats stay idle until it posts again. */
     int n = stats.presents < STAT_RING ? (int)stats.presents : STAT_RING;
     double sum = 0, sq = 0, lo = 1e18, hi = 0, gsum = 0, gsq = 0, glo = 1e18, ghi = 0;
     int count = 0, over18 = 0, over25 = 0, over40 = 0, over100 = 0; /* intervals past a refresh (60 Hz: 16.7 ms) */
@@ -1297,24 +1315,40 @@ int pc_present_stats_json(char* out, int size)
     }
     pc_clock_lateness late;
     pc_clock_lateness_get(&late);
-    used += snprintf(out + used, (size_t)(size - used), "],\"field_start_late_ms\":{\"paced\":%llu,\"max\":%.3f,\"over_4\":%llu,\"over_20\":%llu,\"over_40\":%llu}}",
-        late.paced, (double)late.max_ns / 1e6, late.over4, late.over20, late.over40);
+    used += snprintf(out + used, (size_t)(size - used), "],\"field_start_late_ms\":{\"paced\":%llu,\"max\":%.3f,\"over_4\":%llu,\"over_20\":%llu,\"over_40\":%llu},"
+        "\"pace\":{\"slower\":%d,\"slowed\":%u,\"slowed_late\":%u,\"image_ms\":%.3f,\"card_ms\":%.3f,\"behind_ms\":%.3f,\"refresh_ms\":%.3f,"
+        "\"tells\":%d,\"room_ms\":%.3f,\"ready_ms\":%.3f,\"usual_ms\":%.3f,\"copy_ms\":%.3f,\"waiting\":%d,\"left_out\":%u,\"full\":%u}}",
+        late.paced, (double)late.max_ns / 1e6, late.over4, late.over20, late.over40, pace.slower, pace.slowed, pace.slowed_late, pace.cost / 1e6, pace.card / 1e6,
+        pace.lag / 1e6, pace.refresh_ns / 1e6, pace.tells, pace.room / 1e6, pace.ready / 1e6, pace.usual / 1e6, show_rest / 1e6, pace.behind, pace.left_out, pace.full);
     return used;
+}
+/* (on the renderer's side: after the fields posted) */
+struct stats_args {
+    char* out;
+    int size, used;
+};
+static void stats_call(void* arg) { struct stats_args* a = arg; show_enter(), a->used = stats_json(a->out, a->size), show_leave(); }
+int pc_present_stats_json(char* out, int size)
+{
+    struct stats_args args = { out, size, 0 };
+    pc_rt_call(stats_call, &args);
+    return args.used;
+}
+static void stats_reset(void* unused)
+{
+    (void)unused;
+    show_enter();
+    memset(&stats, 0, sizeof stats);
+    show_leave();
 }
 void pc_present_stats_reset(void)
 {
-    if (pc_rt_active())
-        pc_rt_drain();
-    memset(&stats, 0, sizeof stats);
+    pc_rt_call(stats_reset, NULL);
     pc_clock_lateness_reset();
 }
 
-/* The display's vblanks, as the presents see them (display pacing). Real: each present returns on the swap, which anchors a grid of
- * the observed interval (a running average of the intervals between presents: a variable refresh rate or a compositor moves it and
- * the grid follows). Simulated (ROOD_PRESENT_SIM_HZ=hz[:variation], for tests): a fake clock steps vblank to vblank, nothing
+/* The display's vblanks, as the presents see them (display pacing). Real: present_pace.h. Simulated (ROOD_PRESENT_SIM_HZ=hz[:variation], for tests): a fake clock steps vblank to vblank, nothing
  * waits; with a variation (a fraction) each interval is that much longer or shorter by a seeded random amount, as a VRR display's. */
-static long long vb_anchor_ns;
-static double vb_interval_ns;
 static double sim_hz_value = -1, sim_variation;
 /* The simulated display's place in the game's time goes back with a rewind (state_rewind.c keeps it in the mark): the fields
  * presented and the vblank grid, so the vsync the game runs again meets the same vblanks at the same phases as the first time. A run
@@ -1363,50 +1397,11 @@ static long long sim_vblank_after(long long t_ns) /* the first simulated vblank 
         sim_next_ns += sim_step();
     return sim_next_ns;
 }
-static long long real_vblank_next(long long now, float refresh_hz)
-{
-    double interval = vb_interval_ns;
-    if (interval <= 0)
-        interval = refresh_hz > 1 ? 1e9 / refresh_hz : (double)FIELD_NS;
-    if (!vb_anchor_ns)
-        return now + (long long)interval;
-    long long k = (long long)((double)(now - vb_anchor_ns) / interval);
-    return vb_anchor_ns + (long long)((double)(k < 0 ? 0 : k + 1) * interval);
-}
-static void real_vblank_seen(void)
-{
-    long long now = now_ns();
-    if (vb_anchor_ns) {
-        double gap = (double)(now - vb_anchor_ns);
-        if (vb_interval_ns <= 0) {
-            vb_interval_ns = gap > 2e6 && gap < 5e7 ? gap : (double)FIELD_NS / 2;
-            vb_anchor_ns = now;
-            return;
-        }
-        /* A phase-locked grid: the swap's return time jitters (a wake-up late or early), the display's vblanks do not. The grid point
-         * this return belongs to moves by a tenth of the error, and the interval follows the observed spacing slowly (a variable
-         * refresh rate or a compositor changes it and the grid follows within a few presents). */
-        double n = gap / vb_interval_ns;
-        long long whole = (long long)(n + 0.5);
-        if (whole < 1)
-            whole = 1;
-        long long predicted = vb_anchor_ns + (long long)((double)whole * vb_interval_ns);
-        double error = (double)(now - predicted);
-        if (whole == 1 && gap > 0.6 * vb_interval_ns && gap < 1.6 * vb_interval_ns)
-            vb_interval_ns = 0.95 * vb_interval_ns + 0.05 * gap;
-        if (error > 0.5 * vb_interval_ns || error < -0.5 * vb_interval_ns || whole > 4) { /* lost the grid (a stall): take this one */
-            vb_anchor_ns = now;
-            return;
-        }
-        vb_anchor_ns = predicted + (long long)(0.1 * error);
-        return;
-    }
-    vb_anchor_ns = now;
-}
 /* Display pacing's images for this game field (the frame just drawn is the field's): one for each vblank that falls inside it (at
  * least one), each blended to the real time its vblank puts it on screen over the field's length, so a refresh that is not a whole
  * multiple of the field (90 Hz: 1, 2, 1, 2 images; 144 Hz: 2, 3, 2, 3, 2) moves evenly. The first image is placed the same way
- * (its vblank follows the field's start by up to a refresh). `limit` caps the images (images per vsync). */
+ * (its vblank follows the field's start by up to a refresh). `cap` (settings present_rate, 0: none) takes fewer vblanks, spread evenly
+ * (present_pace.h, which also paces the real display; the simulated one below only counts its own vblanks). */
 /* The UI's own clock for the image (seconds since the last image; 0: the real clock). Pinned to the game frame's tick (gpu_hw.c
  * pc_hw_pin_tick), the images after the tick (the first image of the vsync the newest frame arrived at) are held: inside the frame's interval
  * the presenter shows the tick's whole picture again (vk_present.c), while the UI's state moves on as it does at the display's rate. */
@@ -1421,49 +1416,284 @@ float pc_window_ui_pinned_phase(void) { return ui_pinned_phase; }
 /* The game's field (seconds): the modern menus step by it a vsync, simulated display or not (dev_overlay.cpp), so their glides run with
  * the game, not the wall clock (a headless run steps fields far faster than real time; a paused game steps none). */
 double pc_window_ui_field_delta(void) { return (double)FIELD_NS / 1e9; }
-static void present_display_images(const pc_present_request* r, int limit, int blend)
+/* An input latency probe's image (input_latency.h): on a real display its steps are marked, and the wait for it to be seen follows its present. */
+static void latency_begin(int sim)
+{
+    if (sim || !pc_window_vulkan_frames())
+        return;
+    pc_latency_mark(offsetof(pc_latency_record, drawing), now_ns());
+#ifdef ROOD_VULKAN
+    pc_vk_latency_image(1);
+#endif
+}
+static void latency_end(long long vblank, int sim)
+{
+    const long long returned = now_ns();
+#ifdef ROOD_VULKAN
+    if (!sim && pc_window_vulkan_frames())
+        pc_vk_latency_image(0), pc_vk_latency_wait();
+#endif
+    pc_latency_shown(sim ? vblank : returned, sim);
+}
+static int show_latency; /* the next field's first image shown answers the latency probe */
+static pthread_cond_t show_wake = PTHREAD_COND_INITIALIZER, show_done = PTHREAD_COND_INITIALIZER;
+static int show_running, show_quit;
+static void show_none(void)
+{
+    if (!show_running)
+        return;
+    show_enter();
+    pace.queued = 0;
+    while (pace.showing) /* (one on its way: a refresh at most) */
+        pthread_cond_wait(&show_done, &show_lock);
+    show_leave();
+}
+/* The simulated display's vblank for image k of the field; 0: the field has no more. */
+static long long sim_image(int k, int cap, long long start, long long end)
+{
+    double refresh = 1e9 / sim_hz();
+    pc_pace_plan plan = pc_pace_plan_for(refresh, (double)FIELD_NS, cap);
+    if (plan.images && k >= plan.images)
+        return 0;
+    long long from = start;
+    if (plan.images)
+        from += k * FIELD_NS / plan.images;
+    else if (plan.every > 1 && previous_sim_present > 0 && previous_sim_present + (long long)((plan.every - 0.5) * refresh) > start)
+        from = previous_sim_present + (long long)((plan.every - 0.5) * refresh);
+    long long shown = sim_vblank_after(from);
+    return shown >= end && k > 0 ? 0 : shown;
+}
+static void sleep_until(long long at_ns)
+{
+    struct timespec at = { (time_t)(at_ns / 1000000000LL), (long)(at_ns % 1000000000LL) };
+    if (at_ns > now_ns())
+        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &at, NULL);
+}
+/* One of the field's images, drawn (and shown, unless a slot is set). `delta`: the time since the last one, for what moves by itself; 0: the clock's. */
+static void draw_image(const pc_present_request* r, int k, float own, double delta)
+{
+    const int pinned = &pc_hw_pin_tick && pc_hw_pin_tick;
+    ui_pinned_phase = pinned ? own : -1.0f;
+    if (pc_jitter)
+        pc_jitter(k ? PC_JITTER_FRACTION : PC_JITTER_PRESENT);
+    if (&pc_present_phase)
+        pc_present_phase = pinned ? 0.0f : own;
+    uint64_t cost = pc_cost_begin();
+    ui_present_delta = delta, ui_present_held = delta > 0 && k > 0 && pinned;
+    window_image(&r->display);
+    ui_present_delta = 0, ui_present_held = 0, ui_pinned_phase = -1.0f;
+    if (!k)
+        pc_cost_end(PC_COST_PRESENT, cost);
+    else
+        ++stats.extras;
+    if (&pc_present_phase)
+        pc_present_phase = 0;
+}
+#ifdef ROOD_VULKAN
+/* The thread that shows the pictures drawn ahead, each when its time has come. It is the one that waits for the display. */
+static pthread_t show_thread;
+enum { UNSEEN_MOST = 3 }; /* pictures in a row the display did not tell of: it does not tell */
+/* The latency probe's picture is presented, and seen (0: not told). */
+static void show_answer(const struct pc_pace_show* show, const pc_vk_shown* shown, long long seen)
+{
+    pc_latency_mark(offsetof(pc_latency_record, drawn), shown->drawn ? shown->drawn : show->given);
+    pc_latency_mark(offsetof(pc_latency_record, presented), shown->presented);
+    pc_latency_mark(offsetof(pc_latency_record, seen), seen);
+    show_latency = 0, pc_latency_shown(shown->returned ? shown->returned : now_ns(), 0);
+}
+static void* show_main(void* unused)
+{
+    (void)unused;
+    struct { long long at, presented; unsigned long long id; } out[PC_PACE_QUEUE]; /* (presented, and not known to be seen) */
+    int outs = 0, unseen = 0;
+    pc_thread_name("rood-show");
+    show_enter();
+    while (!show_quit) {
+        struct pc_pace_show show;
+        long long next, now = now_ns();
+        if (!pc_pace_next(&pace, now, &show, &next)) {
+            if (!next) {
+                pthread_cond_wait(&show_wake, &show_lock);
+                continue;
+            }
+            struct timespec until;
+            clock_gettime(CLOCK_REALTIME, &until);
+            long long ns = until.tv_sec * 1000000000LL + until.tv_nsec + next - now;
+            until = (struct timespec) { (time_t)(ns / 1000000000LL), (long)(ns % 1000000000LL) };
+            pthread_cond_timedwait(&show_wake, &show_lock, &until);
+            continue;
+        }
+        const int probe = show.first && show_latency;
+        show_leave();
+        pc_vk_shown shown;
+        int presented = pc_vk_show_ready(show.slot, show.at, &shown);
+        if (presented) {
+            sleep_until(show.at);
+            presented = pc_vk_show_present(&shown);
+        }
+        const int tells = pc_vk_show_tells();
+        show_enter();
+        if (presented)
+            stat_present_now(show.field, show.phase);
+        if (presented) {
+            pc_pace_ready(&pace, &show, shown.drawn, shown.rest);
+            show_rest += ((double)shown.rest - show_rest) / 16;
+        }
+        pc_pace_shown(&pace, shown.waited);
+        pthread_cond_broadcast(&show_done);
+        if (!tells || !presented) {
+            pace.tells = tells && unseen < UNSEEN_MOST, outs = 0;
+            if (probe)
+                show_answer(&show, &shown, presented ? pc_vk_shown_seen(shown.id, 50000000) : 0);
+            continue;
+        }
+        out[outs].at = show.at, out[outs].presented = shown.presented, out[outs++].id = shown.id;
+        /* The next one is not presented before the display has taken this one (but for those a compositor always holds). */
+        while (outs && (outs > pace.behind || probe || outs == PC_PACE_QUEUE)) {
+            show_leave();
+            const int asked = unseen == UNSEEN_MOST; /* (a window out of sight: the reported rate's grid goes on, and it is asked without a wait) */
+            const long long seen = pc_vk_shown_seen(out[0].id, asked ? 0 : 50000000);
+            show_enter();
+            unseen = seen ? 0 : unseen < UNSEEN_MOST ? unseen + 1 : unseen;
+            pace.tells = unseen < UNSEEN_MOST;
+            if (seen && !asked)
+                pc_pace_seen(&pace, out[0].at, out[0].presented, seen);
+            --outs;
+            memmove(out, out + 1, (size_t)outs * sizeof *out);
+            if (probe && !outs)
+                show_answer(&show, &shown, seen);
+        }
+    }
+    show_leave();
+    return NULL;
+}
+/* The renderer thread has ended (render_thread.c pc_rt_stop): nothing is drawn ahead any more, and the device may go. */
+void pc_show_stop(void)
+{
+    if (!show_running)
+        return;
+    show_enter();
+    show_quit = 1, pace.queued = 0;
+    pthread_cond_broadcast(&show_wake);
+    show_leave();
+    pthread_join(show_thread, NULL);
+    show_running = show_quit = 0;
+}
+/* The real display, the renderer on its own thread: the field's images are all drawn now, one after the other, each for its refresh, and another thread
+ * shows them while the renderer goes on with the game's next frame. Drawn at their times, either the game would wait for the renderer the whole field, or
+ * its next frame's records would come between the images and be seen half drawn. */
+static int untimed[PC_PACE_SLOTS], untimed_count; /* the slots drawn whose time on the graphics card is not known yet, in order */
+static int present_ahead(const pc_present_request* r, int cap, long long start)
+{
+    static long long previous_at;
+    struct { long long at; float phase; } plan[PC_PACE_QUEUE];
+    int n = 0, images = 0;
+    if (!show_running && !(show_running = !pthread_create(&show_thread, NULL, show_main, NULL)))
+        return 0;
+    long long took[PC_PACE_SLOTS];
+    int known = 0;
+    while (known < untimed_count && (took[known] = pc_vk_slot_took(untimed[known])) != 0)
+        ++known;
+    memmove(untimed, untimed + known, (size_t)(untimed_count -= known) * sizeof *untimed);
+    show_enter();
+    const long long field = field_counter - 1, first = now_ns(), draw = (long long)pace.cost;
+    for (int i = 0; i < known; i++)
+        if (took[i] > 0)
+            pc_pace_card(&pace, took[i]);
+    if (r->latency_probe)
+        show_latency = 1;
+    pace.apart = pc_vk_show_apart();
+    pc_pace_field(&pace, start, r->pace.posted_ns + draw, first, r->pace.refresh_hz, FIELD_NS, cap, 1);
+    pthread_cond_signal(&show_wake); /* (it may have moved a present up to now) */
+    while (n < PC_PACE_QUEUE && pc_pace_image(&pace, first + draw, &plan[n].at, &plan[n].phase))
+        ++n;
+    for (int i = 0; i < n; i++) {
+        const float phase = plan[i].phase;
+        const int pinned = &pc_hw_pin_tick && pc_hw_pin_tick;
+        if (!pace.apart) { /* (one queue: an image is drawn once the one before it is presented, which would wait for its drawing) */
+            struct timespec until;
+            clock_gettime(CLOCK_REALTIME, &until);
+            until.tv_nsec += FIELD_NS, until.tv_sec += until.tv_nsec / 1000000000, until.tv_nsec %= 1000000000;
+            while ((pace.queued || pace.showing) && !pthread_cond_timedwait(&show_done, &show_lock, &until)) { }
+        }
+        const int slot = pc_pace_slot(&pace);
+        long long at = plan[i].at + (long long)pace.moved;
+        if (slot < 0)
+            continue;
+        show_leave();
+        const long long from = now_ns(), step = at - previous_at;
+        const int probe = r->latency_probe && !i;
+        pc_vk_present_into(slot);
+        if (probe)
+            latency_begin(0);
+        draw_image(r, images++, phase, previous_at && step > 0 && step < 100000000 ? (double)step / 1e9 : 0);
+        if (probe)
+            pc_vk_latency_image(0);
+        pc_vk_present_into(-1);
+        previous_at = at;
+        const int filled = pc_vk_slot_filled(slot);
+        if (filled) {
+            if (untimed_count == PC_PACE_SLOTS)
+                memmove(untimed, untimed + 1, (size_t)--untimed_count * sizeof *untimed);
+            untimed[untimed_count++] = slot;
+        }
+        const long long done = now_ns();
+        show_enter();
+        at = plan[i].at + (long long)pace.moved;
+        pc_pace_drawn(&pace, at, done - from, done);
+        if (!filled)
+            continue;
+        pace.slot = slot;
+        pc_pace_push(&pace, (struct pc_pace_show) { at, slot, images == 1, start, done, field, pinned ? 0.0f : phase });
+        pthread_cond_signal(&show_wake);
+    }
+    stats.in_field = images;
+    show_leave();
+    return 1;
+}
+#else
+void pc_show_stop(void) { }
+#endif
+static void present_display_images(const pc_present_request* r, int cap, int blend)
 {
     int sim = sim_hz() > 0;
     long long field = field_counter - 1, start = sim ? field * FIELD_NS : r->pace.field_start_ns, end = start + FIELD_NS;
-    for (int k = 0; k < (blend ? limit : 1); k++) {
-        long long shown = sim ? sim_vblank_after(start) : real_vblank_next(now_ns(), r->pace.refresh_hz);
-        if (sim && shown >= end && k > 0)
-            break;
-        if (!sim && k > 0 && shown >= end)
-            break;
-        const int pinned = &pc_hw_pin_tick && pc_hw_pin_tick;
-        float own = blend ? (float)((double)(shown - start) / (double)FIELD_NS) : 0.0f;
-        own = own < 0 ? 0 : own > 0.999f ? 0.999f : own;
-        const float phase = pinned ? 0.0f : own;
-        ui_pinned_phase = pinned ? own : -1.0f;
-        if (pc_jitter)
-            pc_jitter(k ? PC_JITTER_FRACTION : PC_JITTER_PRESENT);
-        if (&pc_present_phase)
-            pc_present_phase = phase;
-        uint64_t cost = pc_cost_begin();
+#ifdef ROOD_VULKAN
+    if (!sim && blend && r->pace.refresh_hz * (double)FIELD_NS / 1e9 > 1.02 && pc_window_vulkan_frames() && pc_rt_on_thread() && !pc_rt_caller_waits()
+        && present_ahead(r, cap, start))
+        return;
+#endif
+    show_none();
+    if (!sim)
+        pc_pace_field(&pace, start, r->pace.posted_ns, now_ns(), r->pace.refresh_hz, FIELD_NS, cap, 0);
+    for (int k = 0; blend || !k; k++) {
+        long long shown = start;
+        float own = 0;
+        double delta = 0;
         if (sim) {
-            ui_present_delta = previous_sim_present > 0 && shown > previous_sim_present
-                ? (double)(shown - previous_sim_present) / 1e9 : 1.0 / sim_hz();
+            shown = blend ? sim_image(k, cap, start, end) : sim_vblank_after(start);
+            if (!shown)
+                break;
+            own = (float)((double)(shown - start) / (double)FIELD_NS);
+            delta = previous_sim_present > 0 && shown > previous_sim_present ? (double)(shown - previous_sim_present) / 1e9 : 1.0 / sim_hz();
             previous_sim_present = shown;
-            ui_present_held = k > 0 && pinned;
+        } else if (blend) { /* the game waits for this (the renderer on its thread, or GL): each image at its time */
+            if (!pc_pace_image(&pace, now_ns(), &shown, &own))
+                break;
+            sleep_until(shown);
         }
-        window_image(&r->display);
-        ui_present_delta = 0, ui_present_held = 0, ui_pinned_phase = -1.0f;
-        if (!k)
-            pc_cost_end(PC_COST_PRESENT, cost);
+        own = !blend || own < 0 ? 0 : own > 0.999f ? 0.999f : own;
+        if (!k && r->latency_probe)
+            latency_begin(sim);
+        draw_image(r, k, own, delta);
         if (!k && r->latency_probe) /* a simulated vblank is on the game's clock: placed on the field's real start */
-            pc_latency_shown(sim ? r->pace.field_start_ns + (shown - start) : now_ns(), sim);
-        stat_present(field, phase);
-        if (k)
-            ++stats.extras;
+            latency_end(r->pace.field_start_ns + (shown - start), sim);
+        stat_present(field, &pc_hw_pin_tick && pc_hw_pin_tick ? 0.0f : own);
         if (sim) {
             if (shown < end)
                 sim_next_ns += sim_step(); /* (this vblank is spent) */
-        } else
-            real_vblank_seen();
+        }
     }
-    if (&pc_present_phase)
-        pc_present_phase = 0;
 }
 /* The present service (present_service.h): what a vsync's tick used to do itself. The request's images (pacing, the frame, its fractions)
  * run on the renderer thread when it is on (render_thread.h); the header they read was filled before, on this thread. */
@@ -1474,18 +1704,20 @@ static void present_images(void* arg)
     pc_present_header_use(r->header);
     int interp = r->pace.interp;
     if (r->pace.pacing == 1 && (sim_hz() > 0 || r->pace.paced)) {
-        int limit = r->pace.limit;
-        present_display_images(r, limit, interp);
+        present_display_images(r, r->pace.cap, interp);
         pc_present_header_release(r->header);
         return;
     }
+    show_none();
     if (pc_jitter)
         pc_jitter(PC_JITTER_PRESENT);
     uint64_t cost = pc_cost_begin();
+    if (r->latency_probe)
+        latency_begin(0);
     window_image(&r->display);
     pc_cost_end(PC_COST_PRESENT, cost);
     if (r->latency_probe)
-        pc_latency_shown(now_ns(), 0);
+        latency_end(0, 0);
     stat_present(field_counter - 1, 0.0f);
     /* More images per vsync (frame interpolation at its fractions): present_rate, its "match display" and the vsync cap. */
     int rate = r->pace.rate;
@@ -1511,11 +1743,12 @@ void pc_present_post(const pc_present_request* in)
     r.pace.pacing = pc_present_pacing;
     r.pace.paced = !fast && !fast_forward_held() && !charge_hidden;
     r.pace.rate = pc_window_present_rate();
-    r.pace.limit = &pc_present_rate && pc_present_rate > 0 ? (pc_present_rate > 8 ? 8 : pc_present_rate) : 8;
+    r.pace.cap = &pc_present_rate && pc_present_rate > 0 ? pc_present_rate : 0;
     r.pace.interp = &pc_present_phase && &pc_hw_interpolate && &pc_hw_active && pc_hw_interpolate && pc_hw_active;
     r.pace.refresh_hz = r.pace.pacing == 1 && r.pace.paced ? window_refresh_hz() : 0;
     r.pace.deadline_ns = pc_clock_deadline();
     r.pace.field_start_ns = pc_clock_field_start();
+    r.pace.posted_ns = now_ns();
     r.latency_probe = pc_latency_post();
     sim_hz(); /* (read once here: the environment, for the service that follows) */
     pc_hwc_post(); /* the walk's records go first (the frame is drawn from what they made) */

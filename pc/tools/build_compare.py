@@ -1378,7 +1378,8 @@ def play_menus(binary, card, out, names, sample, claims, aspect="4:3", extra_env
         lines["present_rate"] = str(INTERP)
     lines.update(kv.split(" ", 1) for kv in settings_lines)
     settings.write_text("".join(f"{k} {v}\n" for k, v in lines.items()))
-    env = {"ROOD_SETTINGS": str(settings), "ROOD_PLUGINS": str(out / "plugins"), "ROOD_PLUGIN_DATA": str(out / "plugin_data"),
+    # (the variable and the settings line both: a build from before 2026-12-31 knows the line, a later one the variable)
+    env = {"ROOD_SETTINGS": str(settings), "ROOD_TEST_INTERPOLATE": lines["interpolate"], "ROOD_PLUGINS": str(out / "plugins"), "ROOD_PLUGIN_DATA": str(out / "plugin_data"),
            "ROOD_GI": os.environ.get("BUILD_COMPARE_GI", "0"), "ROOD_AUDIO": "none", "ROOD_WINDOW": "1280x720" if aspect == "16:9" else "960x720", "ROOD_LIGHTS": str(out / "lights"),
            "ROOD_PREFABS": str(out / "prefabs"), "ROOD_OUT": str(out)}
     if aspect == "16:9":  # (the widescreen picture itself, not only a wide window: the setting is off by default)

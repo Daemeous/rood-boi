@@ -39,10 +39,16 @@ void pc_latency_snapshot(unsigned buttons)
         reach(SNAPSHOT);
     }
 }
+void pc_latency_mark(int step, long long when)
+{
+    if (at(POSTED))
+        *(long long*)((char*)&rec + step) = when;
+}
 int pc_latency_post(void)
 {
     if (!at(SNAPSHOT))
         return 0;
+    rec.posted = pc_clock_now();
     reach(POSTED);
     return 1;
 }

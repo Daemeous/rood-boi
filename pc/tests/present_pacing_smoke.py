@@ -6,6 +6,10 @@ before, evenly spaced on the game's clock (the spacing is the refresh interval),
 the refresh over the field rate (90 Hz: 1, 2, 1, 2; 144 Hz: 2, 3, 2, 3, 2). The numbers are read back from RPC present_stats
 (order_violations, image_spacing_ms, images_per_field, recent), the same ones a run on a real display reports.
 
+Settings nobody made show one image for every refresh (present_rate's default, Match display). A cap (present_rate 1..8) spreads its
+images: on 240 Hz, 120 is every second refresh and 60 every fourth; on 144 Hz, which neither goes into, 120 is one refresh apart four times
+and then two, 60 two or three. The real display's pacing is present_pace_probe's (ctest), which plays displays the machine has not got.
+
     python3 pc/tests/present_pacing_smoke.py
 """
 import os
@@ -26,18 +30,41 @@ def check(ok, message):
     return ok
 
 
-def run_case(label, sim, hz, variation):
+def capped(label, hz, rate, steps):
+    """present_rate `rate` on `hz`: each image one of `steps` refreshes after the one before, at the cap's rate."""
+    st = play(label, str(hz), rate)
+    recent = st["recent"]
+    apart = [((b[0] - a[0]) + (b[1] - a[1])) / FIELD_HZ * hz for a, b in zip(recent, recent[1:])]
+    near = [round(step) for step in apart]
+    check(all(abs(step - whole) < 0.02 for step, whole in zip(apart, near)) and set(near) == set(steps),
+          f"{label}: images {sorted(set(near))} refreshes apart, wanted {sorted(steps)} ({near[:12]}...)")
+    images = st["images_per_field"]["mean"] * FIELD_HZ
+    check(abs(images - rate * 60) < 1.5, f"{label}: {images:.1f} images a second")
+    if len(steps) == 1:
+        spacing = st["image_spacing_ms"]  # (the refresh and the field drift apart: once in seconds a step is one refresh longer or shorter)
+        check(spacing["stddev"] < 0.5, f"{label}: even spacing (deviation {spacing['stddev']:.3f} ms)")
+
+
+def play(label, sim, rate):
+    """present_stats of the title on the simulated display; rate None: a settings file nobody wrote."""
+    settings = OUT / f"present-pacing-{label}.cfg"
+    settings.unlink(missing_ok=True)
     game = Game.launch(socket_path=f"/tmp/rood-pace-{os.getpid()}-{label}.sock", log=str(OUT / f"present-pacing-{label}.log"),
-                       extra_env={"ROOD_PRESENT_SIM_HZ": sim, "ROOD_SETTINGS": str(OUT / f"present-pacing-{label}.cfg")}, fast=True)
+                       extra_env={"ROOD_PRESENT_SIM_HZ": sim, "ROOD_SETTINGS": str(settings)}, fast=True)
     try:
         game.wait_title()
-        game.call("graphics", interpolate=True, present_rate=0, present_pacing=1)
+        if rate is not None:
+            game.call("graphics", present_rate=rate)
         game.run(30)
         game.call("present_stats", reset=True)
         game.run(360)
-        st = game.call("present_stats")
+        return game.call("present_stats")
     finally:
         game.close()
+
+
+def run_case(label, sim, hz, variation, rate=0):
+    st = play(label, sim, rate)
     interval = 1000.0 / hz
     spacing, per_field = st["image_spacing_ms"], st["images_per_field"]
     check(st["sim_hz"] == hz and st["pacing"] == 1, f"{label}: the simulated display at {hz} Hz drives display pacing")
@@ -64,6 +91,12 @@ def main():
     run_case("90hz", "90", 90.0, 0.0)
     run_case("144hz", "144", 144.0, 0.0)
     run_case("vrr", "90:0.2", 90.0, 0.2)
+    run_case("240hz-fresh", "240", 240.0, 0.0, rate=None)
+    run_case("144hz-fresh", "144", 144.0, 0.0, rate=None)
+    capped("240hz-120", 240, 2, [2])
+    capped("240hz-60", 240, 1, [4])
+    capped("144hz-120", 144, 2, [1, 2])
+    capped("144hz-60", 144, 1, [2, 3])
     if failures:
         print(f"{len(failures)} check(s) failed")
         return 1

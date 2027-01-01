@@ -411,14 +411,14 @@ class Run:
         # in the environment make the window and the internal resolution): "aa msaa2 fxaa;ui_text font;..."; they come last and win.
         extra = os.environ.get("PRESENT_STEPS_SETTINGS", "").replace(";", "\n")
         (d / "settings.cfg").write_text("render_thread 2\npresent_pacing 1\naa off\n"
-                                        f"ui_menus {ui_menus}\ninterpolate {int(interp)}\n" + settings + extra + "\n")
+                                        f"ui_menus {ui_menus}\n" + settings + extra + "\n")
         copy = d / "card1.mcd"
         if card is None:  # no card: the title's cursor rests on New Game (the opening's checkpoints)
             copy.write_bytes(b"")
         else:
             from rood_rpc import save_copy  # noqa: E402
             save_copy(card, copy)
-        env = {"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_AUDIO": "none", "ROOD_GI": "0", "ROOD_PRESENT_SIM_HZ": str(hz),
+        env = {"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_TEST_INTERPOLATE": str(int(interp)), "ROOD_AUDIO": "none", "ROOD_GI": "0", "ROOD_PRESENT_SIM_HZ": str(hz),
                "ROOD_OUT": str(d),
                # nothing of this machine's: the lights, prefabs, plugins and baked maps change the picture (run.py isolates them the same way)
                "ROOD_LIGHTS": str(d / "lights"), "ROOD_PREFABS": str(d / "prefabs"), "ROOD_PLUGINS": str(d / "plugins"),

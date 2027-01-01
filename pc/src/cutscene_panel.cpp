@@ -23,7 +23,6 @@ extern "C" {
 
 extern "C" {
 unsigned pc_vsync_count(void);
-extern int pc_hw_interpolate;
 int pc_overlay_set_details_tab(const char* name);
 }
 
@@ -206,10 +205,6 @@ void advanced(cutscene::Status& s)
         if (ImGui::RadioButton("1/4", sp == 4))
             set_speed(4);
         ImGui::SameLine();
-        bool interp = pc_hw_interpolate != 0;
-        if (ImGui::Checkbox("Interpolation", &interp))
-            pc_hw_interpolate = interp;
-        tip("Frame interpolation draws in-between pictures: off, every picture is a game frame.");
         static int go_frame = 0;
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
         ImGui::InputInt("##goto", &go_frame, 0);

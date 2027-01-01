@@ -29,8 +29,7 @@
 extern "C" {
 void pc_settings_env_override(const char* key) __attribute__((weak)); /* project_settings.cpp */
 extern int pc_lights_enabled, pc_gi_enabled, pc_rt_shadows, pc_baked_shadows, pc_glow_shadows, pc_shadow_samples,
-    pc_gi_bounces, pc_gi_rays, pc_gi_denoise, pc_fog_steps, pc_hw_active, pc_present_rate,
-    pc_hw_interpolate;
+    pc_gi_bounces, pc_gi_rays, pc_gi_denoise, pc_fog_steps, pc_hw_active, pc_present_rate;
 extern float pc_gi_resolution, pc_shadow_softness, pc_fog_density, pc_shadow_history;
 extern int pc_gl_compute;
 extern int pc_gi_tex_pairs_max; /* project_settings.cpp (gi_tex_pairs_max) */
@@ -1234,13 +1233,8 @@ extern "C" void pc_lighting_panel(void)
     ImGui::SeparatorText("Display (not part of the preset)");
     antialiasing_panel();
     blend_panel();
-    if (pc_hw_interpolate) {
-        ImGui::SliderInt("Frame pacing (images per vsync)", &pc_present_rate, 0, 8,
-            pc_present_rate ? "%d" : "match display");
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
-            ImGui::SetTooltip("Interpolated in-betweens per vsync (2: 120 fps, 4: 240 fps)");
-    } else {
-        dim("Frame pacing: needs frame interpolation (Display and rendering below)");
-    }
+    ImGui::SliderInt("Frame pacing (images per vsync)", &pc_present_rate, 0, 8, pc_present_rate ? "%d" : "match display");
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+        ImGui::SetTooltip("The most images shown per vsync (2: 120 fps, 4: 240 fps; match display: one for every refresh)");
     ImGui::PopID();
 }

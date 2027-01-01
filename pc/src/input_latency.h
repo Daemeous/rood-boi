@@ -16,6 +16,10 @@ extern "C" {
 
 typedef struct {
     long long push, queued, taken, snapshot, shown; /* pc_clock_now; 0: not reached */
+    /* What lies between `snapshot` and `shown`, a real display's only (0 where the driver or the way to the window does not tell): the game's frame was
+     * posted to the renderer, drawing its first image began, the image was submitted, the graphics card was done with it, its present was called, and
+     * the display showed it (VK_KHR_present_wait). `shown` is when the present returned: with pictures waiting before it, long before it is seen. */
+    long long posted, drawing, submitted, drawn, presented, seen;
     long long taken_field_start;                    /* the start of the field the game thread took it in (pc_clock_field_start) */
     long long snapshot_field_start;                 /* the start of the field whose snapshot first held its button */
     long long field_ns;                             /* a field's length */
@@ -31,6 +35,8 @@ int pc_latency_probe(SDL_Keycode key, unsigned bit, double phase, long long hold
 void pc_latency_queued(const SDL_Event* e);    /* the window thread: an event into the game thread's queue */
 void pc_latency_taken(const SDL_Event* e);     /* the game thread: a key press it took (focused) */
 void pc_latency_snapshot(unsigned buttons);    /* the game thread: the field's pad snapshot */
+/* A step between: `step` is one of the record's, pc_latency_mark(offsetof(pc_latency_record, drawn), when). Nothing unless a probe waits for its image. */
+void pc_latency_mark(int step, long long when);
 int pc_latency_post(void);                     /* the game thread: 1 when the present it posts is the first after the snapshot */
 void pc_latency_shown(long long when, int sim); /* the presenter: that present's first image reached the screen at `when` (sim: a
                                                  * simulated display's vblank) */

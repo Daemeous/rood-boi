@@ -50,7 +50,7 @@ TARGET_YAW = 512
 ROOF = 9  # zone 43 room 0: the workshop's roof (flags 0x4210)
 BAND = 140  # rows of the 1280 x 720 picture over the back of the room
 ROOM_ROWS, ROOM_COLS = slice(150, 650), slice(300, 950)  # the room in that picture (no HUD, no map)
-SETTINGS = ("ui_menus 0\nview_aspect 16:9\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 1\ncamera_stick_invert_x 1\n"
+SETTINGS = ("ui_menus 0\nview_aspect 16:9\nqol_skip_charging 0\ncamera_stick 1\ncamera_stick_invert_x 1\n"
             "aa off\npost_dof 0\n"
             # the owner's wall and occlusion lines
             "occlusion fade_silhouette\nocclusion_style soft\nocclusion_visibility 0.3\nocclusion_radius 152\n"
@@ -80,7 +80,7 @@ def main():
     settings = out / "settings.cfg"
     settings.write_text(SETTINGS)
     save_copy(args.card, out / "card.mcd")
-    env = {"ROOD_WINDOW": "1280x720", "ROOD_LIGHTS": str(out / "lights"), "ROOD_GI": "0", "ROOD_SETTINGS": str(settings)}
+    env = {"ROOD_WINDOW": "1280x720", "ROOD_LIGHTS": str(out / "lights"), "ROOD_GI": "0", "ROOD_SETTINGS": str(settings), "ROOD_TEST_INTERPOLATE": "0"}
     if args.binary:
         rood_rpc.BINARY = pathlib.Path(args.binary)
         os.environ["ROOD_TEST_SNAPSHOTS"] = "0"

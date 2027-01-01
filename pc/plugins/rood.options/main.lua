@@ -60,7 +60,7 @@ M.pages = {
     } },
   { id = "display", title = "Display", help = "Widescreen, scaling, the window and brightness.",
     rows = {
-      "view_aspect", "aspect", "filter", "interpolate", "present_rate", "present_pacing", "window_mode", "display", "fullscreen_mode",
+      "view_aspect", "aspect", "filter", "present_rate", "present_pacing", "window_mode", "display", "fullscreen_mode",
       "vsync", "remember_window", "brightness", "renderer",
       { action = "setup.open" }, -- the first-run setup again
     } },

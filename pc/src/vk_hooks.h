@@ -168,6 +168,27 @@ struct SDL_Window;
 struct SDL_Window* pc_vk_create_window(const char* title, int width, int height);
 void pc_vk_resize(int width, int height);
 void pc_vk_present(const pc_present_display* display);
+void pc_vk_present_into(int slot); /* the presents from now on are kept in a slot, not shown (-1: shown) */
+int pc_vk_slot_filled(int slot);
+long long pc_vk_slot_took(int slot); /* its image's time on the graphics card (ns); 0: not known yet, -1: never */
+/* Shows a slot's picture, from one thread, not the renderer's: first it is made ready (copied to an image of the window's), then presented. 0: there was
+ * nothing to show it on. With time left until `at` the copy is waited for before the present, else after it. */
+typedef struct {
+    long long waited;                     /* what the display made it wait (ns) */
+    long long drawn;                      /* when the graphics card was done with its drawing; 0: before it was asked (pc_clock_now) */
+    long long rest;                       /* how long the copy took (ns) */
+    long long presented, returned;        /* when its present was called, and when that returned */
+    unsigned long long id;                /* for pc_vk_shown_seen */
+} pc_vk_shown;
+int pc_vk_show_ready(int slot, long long at, pc_vk_shown* shown);
+int pc_vk_show_present(pc_vk_shown* shown);
+int pc_vk_show_tells(void); /* the display says when a picture was seen (VK_KHR_present_wait, and the swapchain waits for the refresh) */
+long long pc_vk_shown_seen(unsigned long long id, long long wait_ns); /* waits until it is seen, no longer than that: when it was, 0: not known */
+int pc_vk_show_apart(void); /* it has a queue of its own: what the graphics card has to draw does not hold it up */
+
+/* An input latency probe's image (input_latency.h): the next present marks its steps; then, after it returned, wait until it is seen. */
+void pc_vk_latency_image(int on);
+void pc_vk_latency_wait(void);
 
 /* ---- dev_overlay.cpp -> vk_overlay.cpp ---- */
 int pc_vk_overlay_init(void);

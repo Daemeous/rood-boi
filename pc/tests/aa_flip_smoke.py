@@ -87,7 +87,7 @@ def bad_lines(log):
 def flips(out, card_src, steps, seed):
     work, card = prepare(out, card_src, "flips")
     (work / "settings.cfg").write_text(
-        "aspect 16:9\ninterpolate 1\nrender_thread 2\ninternal_resolution auto\naa_downsample lanczos\naa msaa4+smaa\n")
+        "aspect 16:9\nrender_thread 2\ninternal_resolution auto\naa_downsample lanczos\naa msaa4+smaa\n")
     env = dict(base_env(work), ROOD_WINDOW="3840x2160", ROOD_GI="1", ROOD_VK_VALIDATE="1", ROOD_VK_CHECKS="1",
                VK_LAYER_ENABLES="VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT",
                VK_LAYER_VALIDATE_SYNC="1", ROOD_PRESENT_SIM_HZ="140:0.02")

@@ -217,8 +217,8 @@ float pc_ui_glide_curve = 2.0f, pc_ui_glide_max = 48.0f;
 extern "C" int pc_window_display_images(void) __attribute__((weak)); /* boot_window.c: images a vsync can show at the display's refresh */
 /* The modern menus (ui_menus 1) at the display's rate on Vulkan (issue #33, pc/docs/plans/2026-12-01-t2-display-rate.md "Why the modern UI
  * is at 60, not 144"). The overlay is built once per game field; the menus are drawn again, visual only (no input, no requests, no plugin
- * frame), ui_modern_phases times a field at even steps of it, and each image shows the picture nearest its time (with frame interpolation
- * off, or on a 60 Hz display, the overlay is the one build). ui_modern_phases 0 (auto: two for each image a vsync can show, at most 8) | 2 .. 8. */
+ * frame), ui_modern_phases times a field at even steps of it, and each image shows the picture nearest its time (on a 60 Hz
+ * display the overlay is the one build). ui_modern_phases 0 (auto: two for each image a vsync can show, at most 8) | 2 .. 8. */
 int pc_ui_modern_phases = 0;
 extern "C" int pc_present_modern_phases(void)
 {
@@ -545,7 +545,6 @@ const Entry entries[] = {
     F("view_aspect_max", pc_view_aspect_max), /* ... nor wider (a wider window shows bars at the sides) */
     I("perspective_textures", pc_hw_perspective),
     I("subpixel", pc_hw_subpixel),
-    I("interpolate", pc_hw_interpolate),
     I("present_rate", pc_present_rate),
     I("render_thread", pc_render_thread), // 2 (default) the renderer on its own thread, async; 1 lockstep (the game thread waits for each call); 0 the renderer on the game's thread (render_thread.h)
     I("present_pacing", pc_present_pacing), // 0 classic (the fields' deadlines), 1 display (default) (the display's vblank, real-time phase)
@@ -1492,6 +1491,12 @@ extern "C" const char* pc_settings_path(void) { return path(); }
 /* Load the settings file (startup, and again when it changes on disk). */
 extern "C" void pc_settings_load(void)
 {
+    /* ROOD_TEST_INTERPOLATE=0 (tests): no image between the game's frames from the start on, as RPC graphics {interpolate: false}. Not a
+     * setting: a player's game always has them. */
+    static bool interpolate_read;
+    if (const char* v = interpolate_read ? nullptr : getenv("ROOD_TEST_INTERPOLATE"))
+        pc_hw_interpolate = atoi(v) != 0;
+    interpolate_read = true;
     const char* file = path();
     if (!file)
         return;

@@ -87,6 +87,7 @@ def play(binary, card, out):
     sys.path[:0] = [str(ROOT / "pc/tools"), str(ROOT / "pc/tests")]
     from checkpoints import launch_at
     out = pathlib.Path(out)
+    # (the interpolate line: for a build from before 2026-12-31; a later one reads ROOD_TEST_INTERPOLATE)
     (out / "settings.cfg").write_text("qol_skip_charging 0\nui_menus 0\nshader_reload 0\ninterpolate 0\n")
     table = {}
     gi = os.environ.get("PAIRED_GI") == "1"  # with the path-traced GI at Ultra (the lighting the user sees), not the original's look
@@ -97,7 +98,7 @@ def play(binary, card, out):
         from rood_rpc import save_copy  # noqa: E402
         copy = save_copy(card, out / f"saves-{index}")
         g = launch_at(checkpoint, card=str(copy), fast=True, log=out / f"{index}.log", extra_env={
-            "ROOD_GI": "1" if gi else "0", **({"ROOD_LIGHTING_PRESET": "ultra"} if gi else {}), "ROOD_INTERPOLATE": "0", "ROOD_SETTINGS": str(out / "settings.cfg"), "ROOD_AUDIO": "none",
+            "ROOD_GI": "1" if gi else "0", **({"ROOD_LIGHTING_PRESET": "ultra"} if gi else {}), "ROOD_TEST_INTERPOLATE": "0", "ROOD_SETTINGS": str(out / "settings.cfg"), "ROOD_AUDIO": "none",
             "ROOD_WINDOW": "960x720", "ROOD_OUT": str(out)})
         try:
             settings = os.environ.get("PAIRED_SETTINGS_NOW", "")

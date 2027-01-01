@@ -564,7 +564,7 @@ are replaced one by one later.
 The System tab edits the same variables as the editor and `settings.cfg`
 (`project_settings.cpp`), so all three stay in sync:
 
-- Graphics: lighting preset, anti-aliasing, frame interpolation, texture
+- Graphics: lighting preset, anti-aliasing, texture
   filtering, depth of field, haze, renderer (restart).
 - Display: aspect (`widescreen`), window mode, frame pacing, brightness.
 - Interface: **Menus (Modern / Original)**, Text (`ui_text`), UI upscaling,

@@ -77,7 +77,7 @@ int pc_hw_set_scale(int scale);
 extern int pc_hw_scale_setting;
 extern int pc_hw_scale_auto; /* gpu_hw.c: internal_resolution auto */
 extern int pc_gl_filter, pc_gl_aspect, pc_hw_perspective, pc_gl_show_depth;
-extern int pc_hw_subpixel, pc_hw_interpolate, pc_hw_texture_filter, pc_present_rate, pc_present_pacing;
+extern int pc_hw_subpixel, pc_hw_texture_filter, pc_present_rate, pc_present_pacing;
 unsigned pc_vsync_count(void);
 unsigned pc_battle_frame_count(void);
 void pc_rpc_set_paused(int paused);
@@ -1008,29 +1008,19 @@ static void graphics_panel()
         bool subpixel = pc_hw_subpixel != 0;
         if (ImGui::Checkbox("Sub-pixel precision (no vertex jitter)", &subpixel))
             pc_hw_subpixel = subpixel;
-        bool interpolate = pc_hw_interpolate != 0;
-        if (ImGui::Checkbox("Frame interpolation (60 fps motion)", &interpolate))
-            pc_hw_interpolate = interpolate;
-        if (pc_hw_interpolate) {
-            ImGui::Indent();
-            ImGui::SetNextItemWidth(120);
-            ImGui::SliderInt("Images per vsync", &pc_present_rate, 0, 8, pc_present_rate ? "%d" : "match display");
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Present in-betweens at fractions of a vsync (2: 120 fps, 4: 240 fps);\n"
-                                  "the game keeps its own rate");
-            ImGui::SetNextItemWidth(120);
-            ImGui::Combo("Present pacing", &pc_present_pacing, "Classic\0Display\0");
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Classic: the frame loop sleeps to 59.94 Hz deadlines and the in-betweens wait\n"
-                                  "for fractions of a vsync. Display: the display's refresh paces the presents\n"
-                                  "(vsync on) and each in-between is placed by the real time it will be shown;\n"
-                                  "as many as the display's rate fits (images per vsync caps them). The game\n"
-                                  "steps at its own rate either way");
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Poses the game holds for 1-3 frames between changes (animations\n"
-                                  "stepping below the frame rate) blend across the hold (one frame of lag)");
-            ImGui::Unindent();
-        }
+        ImGui::SetNextItemWidth(120);
+        ImGui::SliderInt("Images per vsync", &pc_present_rate, 0, 8, pc_present_rate ? "%d" : "match display");
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("The most images shown a vsync (2: 120 fps, 4: 240 fps); match display:\n"
+                              "one for every refresh. The game keeps its own rate");
+        ImGui::SetNextItemWidth(120);
+        ImGui::Combo("Present pacing", &pc_present_pacing, "Classic\0Display\0");
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Classic: the frame loop sleeps to 59.94 Hz deadlines and the in-betweens wait\n"
+                              "for fractions of a vsync. Display: the display's refresh paces the presents\n"
+                              "(vsync on) and each in-between is placed by the real time it will be shown;\n"
+                              "one a refresh (images per vsync caps them, evenly). The game\n"
+                              "steps at its own rate either way");
         bool filtering = pc_hw_texture_filter != 0;
         if (ImGui::Checkbox("Smooth textures (bilinear, 3D only)", &filtering))
             pc_hw_texture_filter = filtering;

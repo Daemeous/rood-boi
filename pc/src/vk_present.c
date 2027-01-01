@@ -7,6 +7,9 @@
 #include "hw_calls.h"
 #include "vk_hw.h"
 #include "frame_cost.h" /* ROOD_PERF: acquire, present and swapchain timings */
+#include "game_clock.h"
+#include "present_pace.h"
+#include <pthread.h>
 #include "present_header.h" /* the game-owned values the presenter reads (T1 R4a) */
 #include "light_list.h"
 #include "environment.h"
@@ -24,6 +27,7 @@ int pc_vk_shadows_sun(const float dir[3], float matrix[16], float light[4], floa
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 #include <math.h>
+#include <time.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -95,6 +99,8 @@ extern VkImageView pc_vk_shadows_view(void);
 
 static SDL_Window* window;
 static VkSurfaceKHR surface;
+static uint64_t present_id, present_id_before; /* the last present's (VK_KHR_present_id), and the last one's on the swapchain before this */
+static unsigned swapchains_made;
 static VkSwapchainKHR swapchain;
 static VkFormat swapchain_format;
 static VkImage swapchain_images[8];
@@ -103,7 +109,9 @@ static uint32_t swapchain_count;
 static VkExtent2D swapchain_extent; /* its images' size: the window image's while there is a swapchain */
 /* stale: recreate the swapchain at the next frame's start (a size change,
  * OUT_OF_DATE or SUBOPTIMAL). window_w/h: the window image's size. */
-static int swapchain_stale, window_w, window_h;
+static pthread_mutex_t swap_lock = PTHREAD_MUTEX_INITIALIZER; /* the swapchain is one thread's at a time: the renderer's, or the one that shows finished pictures */
+static _Atomic int swapchain_stale; /* (either thread may find it so) */
+static int window_w, window_h;
 static const char* swapchain_why = "initial"; /* ROOD_PERF: why the swapchain is (re)made, the first reason named since the last */
 static void mark_stale(const char* why)
 {
@@ -251,7 +259,9 @@ static int make_swapchain(void)
     if (!surface)
         return 0;
     uint64_t making = pc_cost_begin();
+    pthread_mutex_lock(&swap_lock);
     int made = make_swapchain_now();
+    pthread_mutex_unlock(&swap_lock);
     pc_cost_end(PC_COST_SWAPCHAIN, making);
     return made;
 }
@@ -328,6 +338,7 @@ static int make_swapchain_now(void)
         info.compositeAlpha = VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
     if (!vk_check(vkCreateSwapchainKHR(vk.device, &info, NULL, &swapchain), "vkCreateSwapchainKHR"))
         return 0;
+    present_id_before = present_id, ++swapchains_made;
     swapchain_mode = mode;
     swapchain_format = format.format;
     swapchain_extent = extent;
@@ -487,12 +498,17 @@ extern void pc_window_place(SDL_PropertiesID props, int width, int height); /* b
 /* An engine reload (engine_reload.c): the device and everything on it, the
  * surface and the instance go; the window stays for the next library. */
 static void release_carried_picture(void);
+static void free_shows(void);
 void pc_vk_shutdown(void)
 {
     release_carried_picture(); /* (a quit before the first present; an unload has handed it on: pc_vk_window_picture) */
     if (!vk.instance)
         return;
     pc_vk_hw_release_reads();
+    if (vk.device) {
+        vkDeviceWaitIdle(vk.device);
+        free_shows();
+    }
     vk_core_teardown(surface);
     surface = VK_NULL_HANDLE;
     own_x_surface_gone();
@@ -892,6 +908,9 @@ static void brightness_draw(int view_x, int view_y, int view_w, int view_h)
 }
 
 #include "post_vk.inc" /* the post stack: grade pass, Gaussian and convolution bloom, meter */
+#include "game_clock.h"
+#include "input_latency.h"
+#include <stddef.h>
 
 static pc_light_gpu present_lights[PC_LIGHTS_MAX];
 static int present_light_count;
@@ -1114,40 +1133,75 @@ static void photo_capture(void)
  * the device) or whose image cannot be acquired (OUT_OF_DATE: the window
  * changed) is submitted without presenting, and the next frame recreates
  * the swapchain. */
-static void present_to_swapchain(void)
+/* A probe's image (input_latency.h) tells its steps; pc_vk_latency_wait waits for the last two, on the thread that presented it. */
+static int latency_image;
+static VkFence latency_fence;
+void pc_vk_latency_image(int on) { latency_image = on; }
+/* ROOD_TEST_DISPLAY_HZ: when a display of so many refreshes a second, at times of its own, would show a picture that can be shown from `from` on. */
+static double test_display_ns(void)
 {
-    if (!swapchain || vk.lost || window_image.width != (int)swapchain_extent.width
-        || window_image.height != (int)swapchain_extent.height) {
-        if (swapchain && !vk.lost)
-            mark_stale("window image size differs");
-        vk_frame_submit(VK_NULL_HANDLE, 0, VK_NULL_HANDLE);
-        return;
+    static double ns = -1;
+    if (ns < 0) {
+        const char* hz = getenv("ROOD_TEST_DISPLAY_HZ");
+        ns = hz && atof(hz) > 0 ? 1e9 / atof(hz) : 0;
     }
-    uint32_t index = 0;
-    VkSemaphore wait = acquired[vk.frame];
-    /* Bounded: a window being reconfigured may hold its images for a while. */
+    return ns;
+}
+static long long test_refresh(long long from) { return (long long)(ceil(((double)from + 4e5) / test_display_ns()) * test_display_ns()); }
+static long long test_shown; /* when it shows the last picture given to it */
+/* A picture is given to it: one a refresh, and with two waiting its giver waits. */
+static void test_present(void)
+{
+    const double ns = test_display_ns();
+    if (ns <= 0)
+        return;
+    const long long now = pc_clock_now(), at = test_refresh(now), next = test_shown + (long long)ns;
+    test_shown = at > next - (long long)ns / 2 ? at : next;
+    const long long wait = test_shown - now - (long long)(2 * ns);
+    if (wait > 0)
+        nanosleep(&(struct timespec) { .tv_nsec = (long)wait }, NULL);
+}
+void pc_vk_latency_wait(void)
+{
+    if (!latency_fence || !swapchain || vk.lost)
+        return;
+    vkWaitForFences(vk.device, 1, &latency_fence, VK_TRUE, 1000ull * 1000 * 1000);
+    const long long drawn = pc_clock_now();
+    pc_latency_mark(offsetof(pc_latency_record, drawn), drawn);
+    vkDestroyFence(vk.device, latency_fence, NULL);
+    latency_fence = VK_NULL_HANDLE;
+    if (test_display_ns() > 0)
+        pc_latency_mark(offsetof(pc_latency_record, seen), test_refresh(drawn) > test_shown ? test_refresh(drawn) : test_shown);
+    else if (vk.present_wait && vkWaitForPresentKHR(vk.device, swapchain, present_id, 200ull * 1000 * 1000) == VK_SUCCESS)
+        pc_latency_mark(offsetof(pc_latency_record, seen), pc_clock_now());
+}
+static int into_slot;
+static int keep_in_slot(void);
+/* An image to present into, its semaphore signalled when it is free; 0: none (the next frame recreates the swapchain). */
+static int acquire_image(VkSemaphore free, uint32_t* index)
+{
     uint64_t acquiring = pc_cost_begin();
-    VkResult result
-        = vkAcquireNextImageKHR(vk.device, swapchain, 1000ull * 1000 * 1000, wait, VK_NULL_HANDLE, &index);
+    VkResult result = vkAcquireNextImageKHR(vk.device, swapchain, 1000ull * 1000 * 1000, free, VK_NULL_HANDLE, index); /* (bounded: a window being reconfigured may hold its images for a while) */
     pc_cost_end(PC_COST_ACQUIRE, acquiring);
     pc_cost_mark("acquire");
-    if (result == VK_SUBOPTIMAL_KHR)
+    if (result == VK_SUCCESS)
+        return 1;
+    if (result == VK_SUBOPTIMAL_KHR) {
         mark_stale("suboptimal (acquire)"); /* still presentable: present this one, recreate for the next frame */
-    else if (result != VK_SUCCESS) {
-        if (result == VK_ERROR_OUT_OF_DATE_KHR)
-            mark_stale("out of date (acquire)");
-        else if (result == VK_ERROR_DEVICE_LOST)
-            vk_device_lost("vkAcquireNextImageKHR");
-        else if (result != VK_TIMEOUT && result != VK_NOT_READY) {
-            fprintf(stderr, "[vk] vkAcquireNextImageKHR failed (%d): recreating the swapchain\n", (int)result);
-            mark_stale("acquire failed");
-        }
-        vk_frame_submit(VK_NULL_HANDLE, 0, VK_NULL_HANDLE);
-        return;
+        return 1;
     }
-    vk_section("blit");
-    VkCommandBuffer cmd = vk_cmd();
-    vk_end_rendering();
+    if (result == VK_ERROR_OUT_OF_DATE_KHR)
+        mark_stale("out of date (acquire)");
+    else if (result == VK_ERROR_DEVICE_LOST)
+        vk_device_lost("vkAcquireNextImageKHR");
+    else if (result != VK_TIMEOUT && result != VK_NOT_READY) {
+        fprintf(stderr, "[vk] vkAcquireNextImageKHR failed (%d): recreating the swapchain\n", (int)result);
+        mark_stale("acquire failed");
+    }
+    return 0;
+}
+static void blit_to_swapchain(VkCommandBuffer cmd, const vk_image* from, uint32_t index)
+{
     VkImageMemoryBarrier2 to_transfer = { .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
         .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
         .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
@@ -1158,37 +1212,54 @@ static void present_to_swapchain(void)
         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .image = swapchain_images[index],
         .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 } };
+    VkMemoryBarrier2 drawn = { .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, /* (the picture, an earlier submission's) */
+        .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+        .srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT,
+        .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+        .dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT };
     VkDependencyInfo dependency = { .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+        .memoryBarrierCount = 1,
+        .pMemoryBarriers = &drawn,
         .imageMemoryBarrierCount = 1,
         .pImageMemoryBarriers = &to_transfer };
     vkCmdPipelineBarrier2(cmd, &dependency);
     VkImageBlit blit = { .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
-        .srcOffsets = { { 0, 0, 0 }, { window_image.width, window_image.height, 1 } },
+        .srcOffsets = { { 0, 0, 0 }, { from->width, from->height, 1 } },
         .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
-        .dstOffsets = { { 0, 0, 0 }, { window_image.width, window_image.height, 1 } } };
-    vkCmdBlitImage(cmd, window_image.image, VK_IMAGE_LAYOUT_GENERAL, swapchain_images[index],
+        .dstOffsets = { { 0, 0, 0 }, { from->width, from->height, 1 } } };
+    vkCmdBlitImage(cmd, from->image, VK_IMAGE_LAYOUT_GENERAL, swapchain_images[index],
         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
     VkImageMemoryBarrier2 to_present = to_transfer;
     to_present.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
     to_present.dstAccessMask = 0;
     to_present.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     to_present.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-    dependency.pImageMemoryBarriers = &to_present;
+    dependency.memoryBarrierCount = 0, dependency.pImageMemoryBarriers = &to_present;
     vkCmdPipelineBarrier2(cmd, &dependency);
-    VkSemaphore done = rendered[index];
-    pc_cost_mark("blit_record");
-    vk_frame_submit(wait, VK_PIPELINE_STAGE_TRANSFER_BIT, done);
-    pc_cost_mark("frame_submit");
-    if (vk.lost)
-        return; /* not submitted: nothing signals `done` */
+}
+static void queue_present(uint32_t index)
+{
     VkPresentInfoKHR present = { .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
         .waitSemaphoreCount = 1,
-        .pWaitSemaphores = &done,
+        .pWaitSemaphores = &rendered[index],
         .swapchainCount = 1,
         .pSwapchains = &swapchain,
         .pImageIndices = &index };
+    VkPresentIdKHR id = { .sType = VK_STRUCTURE_TYPE_PRESENT_ID_KHR, .swapchainCount = 1, .pPresentIds = &present_id };
+    if (vk.present_wait)
+        ++present_id, present.pNext = &id;
+    if (latency_image) {
+        pc_latency_mark(offsetof(pc_latency_record, submitted), pc_clock_now());
+        VkFenceCreateInfo fence = { .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
+        if (vkCreateFence(vk.device, &fence, NULL, &latency_fence) == VK_SUCCESS)
+            vkQueueSubmit(vk.queue, 0, NULL, latency_fence); /* (signalled when all given before is done) */
+        pc_latency_mark(offsetof(pc_latency_record, presented), pc_clock_now());
+    }
     uint64_t presenting = pc_cost_begin();
-    result = vkQueuePresentKHR(vk.queue, &present);
+    vk_show_lock(); /* (the two queues may be one) */
+    VkResult result = vkQueuePresentKHR(vk.queue, &present);
+    vk_show_unlock();
+    test_present();
     pc_cost_end(PC_COST_QPRESENT, presenting);
     pc_cost_mark("queue_present");
     if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR)
@@ -1201,6 +1272,45 @@ static void present_to_swapchain(void)
         fprintf(stderr, "[vk] vkQueuePresentKHR failed (%d): recreating the swapchain\n", (int)result);
         mark_stale("present failed");
     }
+}
+static void present_now(void);
+static void present_to_swapchain(void)
+{
+    if (into_slot >= 0) {
+        if (!keep_in_slot())
+            vk_frame_submit(VK_NULL_HANDLE, 0, VK_NULL_HANDLE);
+        return;
+    }
+    pthread_mutex_lock(&swap_lock);
+    present_now();
+    pthread_mutex_unlock(&swap_lock);
+}
+static void present_now(void)
+{
+    if (!swapchain || vk.lost || window_image.width != (int)swapchain_extent.width
+        || window_image.height != (int)swapchain_extent.height) {
+        if (swapchain && !vk.lost)
+            mark_stale("window image size differs");
+        vk_frame_submit(VK_NULL_HANDLE, 0, VK_NULL_HANDLE);
+        return;
+    }
+    uint32_t index = 0;
+    VkSemaphore wait = acquired[vk.frame];
+    if (!acquire_image(wait, &index)) {
+        vk_frame_submit(VK_NULL_HANDLE, 0, VK_NULL_HANDLE);
+        return;
+    }
+    vk_section("blit");
+    VkCommandBuffer cmd = vk_cmd();
+    vk_end_rendering();
+    blit_to_swapchain(cmd, &window_image, index);
+    VkSemaphore done = rendered[index];
+    pc_cost_mark("blit_record");
+    vk_frame_submit(wait, VK_PIPELINE_STAGE_TRANSFER_BIT, done);
+    pc_cost_mark("frame_submit");
+    if (vk.lost)
+        return; /* not submitted: nothing signals `done` */
+    queue_present(index);
 }
 
 
@@ -1336,6 +1446,264 @@ static void upload_carried_picture(void)
     vk_image_destroy_later(&window_image);
     window_image = image;
     window_image_shown = 1;
+}
+/* Pictures drawn ahead of their time (boot_window.c: a field's images are all drawn when it begins, and shown at their refreshes while the renderer
+ * goes on with the game's next frame). A present draws into the window image as ever; with a slot set, what would go to the swapchain is copied into the
+ * slot instead. Showing one is another thread's, and uses nothing of the frame being recorded (vk_core's): its own commands, fences and, where the driver
+ * has a second one, queue. A present may block until the display's next refresh (some drivers' do, in vkQueuePresentKHR itself), and neither the renderer
+ * nor the game is to wait for that. */
+static struct {
+    vk_image image;
+    int filled, timed; /* timed: its times on the graphics card are asked for and not read yet */
+    VkFence drawn;     /* the graphics card is done with it */
+    int given;         /* the fence was handed to the graphics card */
+} slots[PC_PACE_SLOTS];
+static struct {
+    VkCommandPool pool;
+    VkCommandBuffer cmd;
+    VkFence copied;
+    VkSemaphore acquired;
+    int made;
+    int ready; /* a picture is in the swapchain's image `index`, and waits for its time */
+    uint32_t index;
+    unsigned swapchain; /* swapchains_made then */
+    int copying;     /* its copy is given to the graphics card and not waited for yet */
+    long long begun; /* when making it ready began */
+    long long test_seen[PC_PACE_QUEUE]; /* (ROOD_TEST_DISPLAY_HZ) */
+} shows;
+static VkQueryPool slot_times; /* two a slot: before the image, after it */
+static uint64_t card_done;     /* when the card was done with the image read last (its clock) */
+static int into_slot = -1;
+void pc_vk_present_into(int slot)
+{
+    into_slot = slot;
+    if (slot < 0)
+        return;
+    slots[slot].filled = slots[slot].timed = 0;
+    if (!slot_times) {
+        VkQueryPoolCreateInfo info = { .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_TIMESTAMP, .queryCount = 2 * PC_PACE_SLOTS };
+        if (!vk_check(vkCreateQueryPool(vk.device, &info, NULL, &slot_times), "vkCreateQueryPool (slots)"))
+            return;
+    }
+    vk_end_rendering();
+    vkCmdResetQueryPool(vk_cmd(), slot_times, (uint32_t)slot * 2, 2);
+    vkCmdWriteTimestamp(vk_cmd(), VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, slot_times, (uint32_t)slot * 2);
+}
+/* What the slot's image took on the card (ns), once it is known: 0 before, -1 never (read already, or drawn over). Ask in the order they were drawn: one that waited for the one before
+ * it counts from that one's end. */
+long long pc_vk_slot_took(int slot)
+{
+    uint64_t t[2];
+    if (slot < 0 || !slots[slot].timed || !slot_times || vk.lost)
+        return -1;
+    if (vkGetQueryPoolResults(vk.device, slot_times, (uint32_t)slot * 2, 2, sizeof t, t, sizeof t[0], VK_QUERY_RESULT_64_BIT) != VK_SUCCESS)
+        return 0;
+    slots[slot].timed = 0;
+    uint64_t from = t[0] > card_done ? t[0] : card_done;
+    card_done = t[1];
+    return t[1] > from ? (long long)((double)(t[1] - from) * vk.timestamp_period) : 1;
+}
+int pc_vk_slot_filled(int slot) { return slot >= 0 && slots[slot].filled; }
+static void pinned_copy(const vk_image* from, const vk_image* to);
+/* (by the renderer, before the first picture is kept) */
+static int make_shows(void)
+{
+    if (shows.made)
+        return shows.made > 0;
+    shows.made = -1;
+    VkCommandPoolCreateInfo pool = { .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+        .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
+        .queueFamilyIndex = vk.queue_family };
+    if (!vk_check(vkCreateCommandPool(vk.device, &pool, NULL, &shows.pool), "vkCreateCommandPool (shows)"))
+        return 0;
+    VkCommandBufferAllocateInfo buffer = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+        .commandPool = shows.pool,
+        .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+        .commandBufferCount = 1 };
+    VkSemaphoreCreateInfo semaphore = { .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
+    VkFenceCreateInfo fence = { .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
+    if (!vk_check(vkAllocateCommandBuffers(vk.device, &buffer, &shows.cmd), "vkAllocateCommandBuffers (shows)")
+        || !vk_check(vkCreateSemaphore(vk.device, &semaphore, NULL, &shows.acquired), "vkCreateSemaphore (shows)")
+        || !vk_check(vkCreateFence(vk.device, &fence, NULL, &shows.copied), "vkCreateFence (shows)"))
+        return 0;
+    for (int i = 0; i < PC_PACE_SLOTS; i++)
+        if (!vk_check(vkCreateFence(vk.device, &fence, NULL, &slots[i].drawn), "vkCreateFence (slots)"))
+            return 0;
+    shows.made = 1;
+    return 1;
+}
+static int keep_in_slot(void)
+{
+    vk_image* to = &slots[into_slot].image;
+    if (!make_shows())
+        return 0;
+    if (!to->image || to->width != window_image.width || to->height != window_image.height) {
+        vk_image_destroy_later(to);
+        if (!vk_image_create(to, window_image.width, window_image.height, WINDOW_FORMAT, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT))
+            return 0;
+    }
+    vk_end_rendering();
+    pinned_copy(&window_image, to);
+    if (slot_times) {
+        vkCmdWriteTimestamp(vk_cmd(), VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, slot_times, (uint32_t)into_slot * 2 + 1);
+        slots[into_slot].timed = 1;
+    }
+    vk_frame_submit(VK_NULL_HANDLE, 0, VK_NULL_HANDLE);
+    if (vk.lost)
+        return 1;
+    if (latency_image)
+        pc_latency_mark(offsetof(pc_latency_record, submitted), pc_clock_now());
+    if (slots[into_slot].given) /* (a picture left out was never waited for) */
+        vkWaitForFences(vk.device, 1, &slots[into_slot].drawn, VK_TRUE, 1000ull * 1000 * 1000);
+    vkResetFences(vk.device, 1, &slots[into_slot].drawn);
+    slots[into_slot].given = slots[into_slot].filled = vkQueueSubmit(vk.queue, 0, NULL, slots[into_slot].drawn) == VK_SUCCESS; /* (signalled when all given before is done) */
+    return 1;
+}
+static void free_shows(void) /* (the device is idle, and nothing is shown any more) */
+{
+    for (int i = 0; i < PC_PACE_SLOTS; i++) {
+        vk_image_destroy(&slots[i].image);
+        if (slots[i].drawn)
+            vkDestroyFence(vk.device, slots[i].drawn, NULL);
+        slots[i].drawn = VK_NULL_HANDLE, slots[i].filled = slots[i].timed = slots[i].given = 0;
+    }
+    if (shows.copied)
+        vkDestroyFence(vk.device, shows.copied, NULL);
+    if (shows.acquired)
+        vkDestroySemaphore(vk.device, shows.acquired, NULL);
+    if (shows.pool)
+        vkDestroyCommandPool(vk.device, shows.pool, NULL);
+    if (slot_times)
+        vkDestroyQueryPool(vk.device, slot_times, NULL);
+    slot_times = VK_NULL_HANDLE, card_done = 0;
+    memset(&shows, 0, sizeof shows);
+}
+int pc_vk_show_apart(void) { return vk.show_queue != vk.queue; }
+/* The copy is done: the slot may be drawn into again. */
+static void wait_copied(pc_vk_shown* shown)
+{
+    vkWaitForFences(vk.device, 1, &shows.copied, VK_TRUE, 1000ull * 1000 * 1000);
+    vkResetFences(vk.device, 1, &shows.copied);
+    shown->rest = pc_clock_now() - shows.begun, shows.copying = 0;
+}
+int pc_vk_show_ready(int slot, long long at, pc_vk_shown* shown)
+{
+    memset(shown, 0, sizeof *shown);
+    if (vk.lost || !pc_vk_slot_filled(slot))
+        return 0;
+    shows.ready = 0;
+    if (pc_vk_show_apart() && vkGetFenceStatus(vk.device, slots[slot].drawn) == VK_NOT_READY) { /* (on the one queue it comes after its drawing by itself) */
+        vkWaitForFences(vk.device, 1, &slots[slot].drawn, VK_TRUE, 1000ull * 1000 * 1000);
+        shown->drawn = pc_clock_now();
+    }
+    shows.begun = pc_clock_now();
+    pthread_mutex_lock(&swap_lock);
+    uint32_t index = 0;
+    VkResult result = VK_SUCCESS;
+    if (!swapchain || vk.lost || swapchain_stale || slots[slot].image.width != (int)swapchain_extent.width
+        || slots[slot].image.height != (int)swapchain_extent.height)
+        goto done; /* (the next image drawn recreates the swapchain) */
+    long long from = pc_clock_now();
+    result = vkAcquireNextImageKHR(vk.device, swapchain, 1000ull * 1000 * 1000, shows.acquired, VK_NULL_HANDLE, &index);
+    shown->waited = pc_clock_now() - from;
+    if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR)
+        goto done;
+    VkCommandBufferBeginInfo begin = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
+    vkBeginCommandBuffer(shows.cmd, &begin);
+    blit_to_swapchain(shows.cmd, &slots[slot].image, index);
+    vkEndCommandBuffer(shows.cmd);
+    VkPipelineStageFlags stage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+    VkSubmitInfo info = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
+        .waitSemaphoreCount = 1,
+        .pWaitSemaphores = &shows.acquired,
+        .pWaitDstStageMask = &stage,
+        .commandBufferCount = 1,
+        .pCommandBuffers = &shows.cmd,
+        .signalSemaphoreCount = 1,
+        .pSignalSemaphores = &rendered[index] };
+    vk_show_lock();
+    VkResult given = vk_show_submit(&info, shows.copied);
+    vk_show_unlock();
+    if (given != VK_SUCCESS) {
+        vk_device_lost("vkQueueSubmit (show)"); /* (the image acquired can never be given back: nothing to go on with) */
+        goto done;
+    }
+    shows.copying = 1;
+    if (pc_clock_now() < at) /* (waited for here, the present's own wait is the display's alone) */
+        wait_copied(shown);
+    shows.index = index, shows.swapchain = swapchains_made, shows.ready = 1;
+done:
+    if (result == VK_ERROR_DEVICE_LOST)
+        vk_device_lost("a picture's present");
+    else if (result != VK_SUCCESS && result != VK_TIMEOUT && result != VK_NOT_READY)
+        mark_stale("a picture's present");
+    pthread_mutex_unlock(&swap_lock);
+    return shows.ready;
+}
+int pc_vk_show_present(pc_vk_shown* shown)
+{
+    VkPresentInfoKHR present = { .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
+        .waitSemaphoreCount = 1,
+        .pWaitSemaphores = &rendered[shows.index],
+        .swapchainCount = 1,
+        .pSwapchains = &swapchain,
+        .pImageIndices = &shows.index };
+    VkPresentIdKHR id = { .sType = VK_STRUCTURE_TYPE_PRESENT_ID_KHR, .swapchainCount = 1, .pPresentIds = &present_id };
+    pthread_mutex_lock(&swap_lock);
+    if (shows.ready && swapchain && shows.swapchain == swapchains_made && !vk.lost) { /* (made again meanwhile: its image is gone with the old one) */
+        if (vk.present_wait)
+            ++present_id, present.pNext = &id;
+        vk_show_lock();
+        shown->presented = pc_clock_now();
+        const VkResult result = vkQueuePresentKHR(vk.show_queue, &present);
+        vk_show_unlock();
+        test_present();
+        shown->returned = pc_clock_now();
+        shown->waited += shown->returned - shown->presented, shown->id = present_id;
+        if (test_display_ns() > 0)
+            shows.test_seen[present_id % PC_PACE_QUEUE] = test_shown;
+        if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR)
+            __atomic_add_fetch(&pc_window_presents, 1, __ATOMIC_RELAXED);
+        if (result == VK_ERROR_DEVICE_LOST)
+            vk_device_lost("a picture's present");
+        else if (result != VK_SUCCESS)
+            mark_stale("a picture's present");
+    }
+    if (shows.copying)
+        wait_copied(shown);
+    shows.ready = 0;
+    pthread_mutex_unlock(&swap_lock);
+    return shown->returned != 0;
+}
+int pc_vk_show_tells(void)
+{
+    static int off = -1;
+    if (off < 0) {
+        const char* e = getenv("ROOD_TEST_PRESENT_WAIT");
+        off = e && atoi(e) == 0;
+    }
+    return !off && ((vk.present_wait && swapchain_vsync) || test_display_ns() > 0);
+}
+long long pc_vk_shown_seen(unsigned long long id, long long wait_ns)
+{
+    long long seen = 0;
+    if (test_display_ns() > 0) {
+        seen = shows.test_seen[id % PC_PACE_QUEUE];
+        const long long wait = seen - pc_clock_now();
+        if (wait > 0)
+            nanosleep(&(struct timespec) { .tv_nsec = (long)(wait < wait_ns ? wait : wait_ns) }, NULL);
+        return wait < wait_ns ? seen : 0;
+    }
+    pthread_mutex_lock(&swap_lock);
+    if (vk.present_wait && swapchain && !vk.lost && id > present_id_before) {
+        const VkResult result = vkWaitForPresentKHR(vk.device, swapchain, id, (uint64_t)wait_ns);
+        if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR)
+            seen = pc_clock_now();
+        else if (result == VK_ERROR_DEVICE_LOST)
+            vk_device_lost("vkWaitForPresentKHR");
+    }
+    pthread_mutex_unlock(&swap_lock);
+    return seen;
 }
 void pc_vk_present(const pc_present_display* display)
 {

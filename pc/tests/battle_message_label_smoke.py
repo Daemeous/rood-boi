@@ -45,10 +45,10 @@ def label_edge(path):
 def shot(aspect, card, out, menu=False):
     work = pathlib.Path(tempfile.mkdtemp(prefix=f"label-{aspect[0]}-", dir=out))
     (work / "prefabs").mkdir()
-    (work / "settings.cfg").write_text(f"aspect {aspect}\nui_menus 0\ninterpolate 0\n")
+    (work / "settings.cfg").write_text(f"aspect {aspect}\nui_menus 0\n")
     env = {"ROOD_WINDOW": "1280x720" if aspect == "16:9" else "960x720", "ROOD_LIGHTS": str(work / "lights"),
            "ROOD_PREFABS": str(work / "prefabs"), "ROOD_GI": "0", "ROOD_OUT": str(work),
-           "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_SCALE": "1"}
+           "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_TEST_INTERPOLATE": "0", "ROOD_SCALE": "1"}
     if aspect == "16:9":
         env["ROOD_WIDESCREEN"] = "1"
     g = launch_at("save_room", card=card, fast=True, log=work / "game.log", extra_env=env)

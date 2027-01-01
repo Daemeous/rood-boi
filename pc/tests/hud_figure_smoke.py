@@ -105,8 +105,8 @@ def run(out, card, window):
     from checkpoints import launch_at
     import present_steps as ps
     settings = out / "settings.cfg"
-    settings.write_text("aspect 16:9\nui_menus 0\nui_text font\ninterpolate 0\naa off\nhud_figure sprite\nhud_figure_outline 0\n")
-    env = {"ROOD_SETTINGS": str(settings), "ROOD_WINDOW": window}
+    settings.write_text("aspect 16:9\nui_menus 0\nui_text font\naa off\nhud_figure sprite\nhud_figure_outline 0\n")
+    env = {"ROOD_SETTINGS": str(settings), "ROOD_TEST_INTERPOLATE": "0", "ROOD_WINDOW": window}
     g = launch_at("save_room", card=card, fast=True, log=out / "game.log", extra_env=env)
     ashley = "vs_battle_actors[0]->stats"
     limbs = [f"{ashley}.limbs[{i}]" for i in range(5)]

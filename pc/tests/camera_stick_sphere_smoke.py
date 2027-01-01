@@ -48,7 +48,7 @@ def main():
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     (out / "prefabs").mkdir()
-    (out / "settings.cfg").write_text("aspect 16:9\nui_menus 0\ninterpolate 1\ncamera_stick 1\nrender_thread 2\nui_text font\n")
+    (out / "settings.cfg").write_text("aspect 16:9\nui_menus 0\ncamera_stick 1\nrender_thread 2\nui_text font\n")
     card = out / "saves"
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)

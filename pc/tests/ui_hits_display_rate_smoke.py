@@ -29,8 +29,8 @@ STEPS = 4
 
 def play(out, card, interp):
     settings = out / f"settings-{interp}.cfg"
-    settings.write_text(f"render_thread 2\npresent_pacing 1\naa off\ninterpolate {interp}\n")
-    env = {"ROOD_SETTINGS": str(settings), "ROOD_AUDIO": "none", "ROOD_GI": "0", "ROOD_PRESENT_SIM_HZ": "144"}
+    settings.write_text("render_thread 2\npresent_pacing 1\naa off\n")
+    env = {"ROOD_SETTINGS": str(settings), "ROOD_TEST_INTERPOLATE": str(int(interp)), "ROOD_AUDIO": "none", "ROOD_GI": "0", "ROOD_PRESENT_SIM_HZ": "144"}
     s = score.Session(f"hits{interp}", out, card, env, modern=True)
     try:
         g = s.game

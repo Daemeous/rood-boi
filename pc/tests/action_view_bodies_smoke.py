@@ -39,8 +39,8 @@ def main():
         return 77
     out, card = setup
     settings = out / "settings.cfg"
-    settings.write_text("aspect 4:3\ninterpolate 0\nui_menus 0\n")
-    env = {"ROOD_SETTINGS": str(settings), "ROOD_GI": "0", "ROOD_WINDOW": "960x720"}
+    settings.write_text("aspect 4:3\nui_menus 0\n")
+    env = {"ROOD_SETTINGS": str(settings), "ROOD_TEST_INTERPOLATE": "0", "ROOD_GI": "0", "ROOD_WINDOW": "960x720"}
     g = launch_at("save_room", card=card, fast=True, log=out / "game.log", extra_env=env)
     check = Checks()
 

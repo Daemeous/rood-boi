@@ -16,7 +16,7 @@
 #include <vector>
 
 extern "C" {
-extern int pc_hw_interpolate, pc_qol_fast_travel_cost;
+extern int pc_hw_active, pc_qol_fast_travel_cost;
 }
 
 static int failures;
@@ -171,7 +171,7 @@ static void every_row_once()
 {
     std::set<std::string> seen_any;
     for (int state = 0; state < 4; state++) {
-        pc_hw_interpolate = state != 1; // Images per vsync shows with frame interpolation
+        pc_hw_active = state != 1; // Frame rate shows with the hardware renderer
         pc_qol_fast_travel_cost = state == 2 ? PC_FT_COST_FLAT : state == 3 ? PC_FT_COST_SCALED : 0;
         std::vector<std::string> listed;
         // the catalog's homes in order, every screen
@@ -201,7 +201,7 @@ static void every_row_once()
         CHECK(unique.size() == listed.size());
         seen_any.insert(listed.begin(), listed.end());
     }
-    pc_hw_interpolate = 1;
+    pc_hw_active = 1;
     pc_qol_fast_travel_cost = 0;
     CHECK((int)seen_any.size() == pc_ui_settings_catalog_count());
     CHECK(seen_any.count("present_rate") && seen_any.count("qol_fast_travel_flat")
@@ -232,10 +232,10 @@ static void catalog()
     CHECK(pc_ui_settings_catalog_row(pc_ui_settings_catalog_index("bind_circle"), &r));
     CHECK(same(r.home, "rood.options/bindings"));
     // a row the catalog hides now is still in it, by id
-    pc_hw_interpolate = 0;
+    pc_hw_active = 0;
     i = pc_ui_settings_catalog_index("present_rate");
     CHECK(i >= 0 && !pc_ui_settings_catalog_shown(i) && pc_ui_settings_catalog_row(i, &r));
-    pc_hw_interpolate = 1;
+    pc_hw_active = 1;
     CHECK(pc_ui_settings_catalog_shown(i));
     // the JSON names the new kinds (never on a catalog page, but the table covers them)
     char json[65536];
@@ -505,9 +505,9 @@ static void rows_of_every_form()
     pc_option_page_def h = page("t/hidden", "Hidden");
     h.rows = hidden_rows, h.row_count = 1;
     CHECK(define(h) == PC_OPT_OK);
-    pc_hw_interpolate = 0;
+    pc_hw_active = 0;
     CHECK(pc_option_page_rows(pc_option_pages_index("t/hidden"), PC_UI_WHERE_ALL) == 0);
-    pc_hw_interpolate = 1;
+    pc_hw_active = 1;
     CHECK(pc_option_page_rows(pc_option_pages_index("t/hidden"), PC_UI_WHERE_ALL) == 1);
     // the preview (option_peek.h): a setting's own (every value row but the menus' own look) unless the page's row says
     pc_option_row_def preview_rows[] = {{PC_OPT_SETTING, "emissive", nullptr, nullptr, 0, 0},

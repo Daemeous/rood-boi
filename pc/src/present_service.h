@@ -12,11 +12,12 @@ typedef struct {
     int pacing;               /* settings present_pacing: 0 classic, 1 display */
     int paced;                /* the loop paces this vsync (not fast, fast-forward held, or a charge-skipped one) */
     int rate;                 /* images per vsync (pc_window_present_rate) */
-    int limit;                /* display pacing's cap on them (the setting itself, 0 = 8) */
+    int cap;                  /* display pacing's cap on them (the setting itself, 0: none) */
     int interp;               /* frame interpolation is on */
     float refresh_hz;         /* SDL display refresh sampled by the game thread */
     long long deadline_ns;    /* this vsync's deadline (CLOCK_MONOTONIC), 0: none */
     long long field_start_ns; /* when this field began, on the pacing clock */
+    long long posted_ns;      /* when the game posted it */
 } pc_present_pacing_in;
 /* The display: the frame on show and the part of it shown (x, y, w, h), in the frame's logical units (frames.h; frame -1: the target's
  * units), with the frames as the game had them when it set the display. Where it lies is the presenter's (pc_present_display_place). */

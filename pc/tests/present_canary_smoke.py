@@ -39,7 +39,7 @@ def play(route, canary, work, settings=()):
         env["ROOD_PRESENT_CANARY"] = str(canary)
     binary = os.environ.get("ROOD_BINARY") or str(ROOT / "pc/build/boot64/rood_battle_probe")
     cmd = [sys.executable, str(ROOT / "pc/tools/build_compare.py"), binary, "--play-menus", "--menus", route, "--menu-sample", "3",
-           "--env", "ROOD_SCALE=1", "--setting", "interpolate 1", "--setting", "present_rate 4", *[a for line in settings for a in ("--setting", line)], "--out", str(out)]
+           "--env", "ROOD_SCALE=1", "--setting", "present_rate 4", *[a for line in settings for a in ("--setting", line)], "--out", str(out)]
     done = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=1800)
     for line in done.stdout.splitlines():
         if line.startswith("RESULT"):

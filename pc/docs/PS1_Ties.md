@@ -148,10 +148,11 @@ plugins' (section 8 of the plan), so they could leave the field step too.
 ## T2. Logic rate, and what the host fills in
 
 **What it is.** The game advances its world once per game frame, every 2 vsyncs normally, 4 in some scenes
-(`vs_gametime_tickspeed`). The host presents once or more per vsync and, with `pc_hw_interpolate` on (default), draws
+(`vs_gametime_tickspeed`). The host presents once or more per vsync and always draws
 in-between pictures from the previous and current game frames. Two pacings (`present_pacing`): classic (0) sleeps to
 59.94 Hz deadlines and places in-betweens at fixed fractions; display (1, the default since 2026-11-26) follows the
-display's own vblank, so 90 Hz, 144 Hz and variable-rate displays get evenly timed images. Display pacing holds
+display's own vblank (`present_pace.c`), so 90 Hz, 144 Hz and variable-rate displays get evenly timed images. The rate
+(`present_rate`) is the display's unless the player caps it. Display pacing holds
 vertical sync on (the Options row says so); classic pacing makes the setting live again.
 
 The classic UI is moving to the display's rate by *records*: the game publishes what a piece of UI is doing (a fade

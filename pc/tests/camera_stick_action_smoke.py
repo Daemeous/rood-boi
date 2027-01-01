@@ -461,11 +461,11 @@ def card_copy(out):
 
 
 def env_of(out):
-    (out / "settings.cfg").write_text("render_thread 2\ninterpolate 0\nui_menus 0\naspect 4:3\n"
+    (out / "settings.cfg").write_text("render_thread 2\nui_menus 0\naspect 4:3\n"
                                      + ("action_camera 1\n" if CAMERA == "original" else ""))
     for d in ("prefabs", "lighting"):
         (out / d).mkdir(exist_ok=True)
-    return {"ROOD_SETTINGS": str(out / "settings.cfg"), "ROOD_AUDIO": "none", "ROOD_WINDOW": "640x480", "ROOD_GI": "0",
+    return {"ROOD_SETTINGS": str(out / "settings.cfg"), "ROOD_TEST_INTERPOLATE": "0", "ROOD_AUDIO": "none", "ROOD_WINDOW": "640x480", "ROOD_GI": "0",
             "ROOD_LIGHTS": tempfile.mkdtemp(prefix="lights-", dir=out), "ROOD_PREFABS": str(out / "prefabs"),
             "ROOD_LIGHTING": str(out / "lighting")}
 

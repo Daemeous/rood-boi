@@ -82,8 +82,8 @@ def run(out, card):
     shots = out / "shots"
     shots.mkdir(exist_ok=True)
     settings = out / "settings.cfg"
-    settings.write_text("aspect 16:9\nui_menus 0\nui_text font\ninterpolate 0\n")
-    env = {"ROOD_SETTINGS": str(settings), "ROOD_PLUGINS": str(plugins), "ROOD_PLUGINS_SHIPPED": str(shipped),
+    settings.write_text("aspect 16:9\nui_menus 0\nui_text font\n")
+    env = {"ROOD_SETTINGS": str(settings), "ROOD_TEST_INTERPOLATE": "0", "ROOD_PLUGINS": str(plugins), "ROOD_PLUGINS_SHIPPED": str(shipped),
            "ROOD_PLUGIN_DATA": str(out / "plugin_data"), "ROOD_WINDOW": "1280x720"}
     shutil.rmtree(out / "plugin_data", ignore_errors=True)
     g = launch_at("save_room", card=card, fast=True, log=out / "game.log", extra_env=env)

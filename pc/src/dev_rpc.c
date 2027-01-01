@@ -284,10 +284,10 @@
  *                                1 bilinear, 2 supersample), aspect (0 native,
  *                                1 stretch, 2 integer) and the flags
  *                                widescreen, perspective, show_depth,
- *                                subpixel, interpolate, pin_tick (every image the game frame's own picture, drawn as at its
+ *                                subpixel, interpolate (tests only: false, no image between game frames, the reference; never saved), pin_tick (every image the game frame's own picture, drawn as at its
  *                                tick: a test's reference; the reply's arrivals: the vsyncs the two newest game frames
- *                                arrived at), present_rate (images per vsync, 0-8, 0 the display's refresh:
- *                                in-betweens at fractions of a vsync), aa (FXAA),
+ *                                arrived at), present_rate (the most images a vsync, 1-8, or 0, the
+ *                                default: one for every refresh of the display), aa (FXAA),
  *                                texture_filter, ui_upscale ("nearest" | "mmpx"),
  *                                ui_subpixel, ui_text ("original" | "font"),
  *                                ui_lines ("joined" | "legacy"),
@@ -1710,7 +1710,7 @@ static void input_latency_method(int peer, const char* id, const char* params)
     probes = probes < 1 ? 1 : probes > 64 ? 64 : probes;
     SDL_Keycode key = pc_bind_keys[slot][0];
     unsigned bit = pc_keyboard_bits(key);
-    size_t size = 512 + (size_t)probes * 320, used = 0;
+    size_t size = 512 + (size_t)probes * 480, used = 0;
     char* out = malloc(size);
     if (!out)
         return;
@@ -1743,6 +1743,13 @@ static void input_latency_method(int peer, const char* id, const char* params)
             "\"snapshot_field_start\":%s,\"sim\":%s}",
             k ? "," : "", phase, seen ? "true" : "false", steps[0], steps[1], steps[2], steps[3], starts[0], starts[1],
             r.sim ? "true" : "false");
+        static const char* const names[6] = { "posted", "drawing", "submitted", "drawn", "presented", "seen_at" };
+        const long long then[6] = { r.posted, r.drawing, r.submitted, r.drawn, r.presented, r.seen };
+        --used; /* (into the probe's object: its steps on a real display) */
+        for (int s = 0; s < 6; s++)
+            used += then[s] ? (size_t)snprintf(out + used, size - used, ",\"%s\":%.4f", names[s], (double)(then[s] - r.push) / 1e6)
+                            : (size_t)snprintf(out + used, size - used, ",\"%s\":null", names[s]);
+        used += (size_t)snprintf(out + used, size - used, "}");
     }
     snprintf(out + used, size - used, "],\"field_ms\":%.4f}", (double)pc_clock_field_ns() / 1e6);
     host_reply(peer, id, out);
@@ -3131,7 +3138,9 @@ static void handle_method(int peer, const char* request)
         reply(peer, id, result);
     } else if (!strcmp(method, "present_stats")) {
         /* The presents the service made: counts, per second, and the time between them (mean, deviation, min, max over the
-         * last 600); field_start_late_ms: how late the game reached its paced fields' deadlines; {reset: true} starts again. */
+         * last 600); field_start_late_ms: how late the game reached its paced fields' deadlines; pace: the real display's pacing (present_pace.h: steps below the rate asked for, an image's
+         * cost, the refresh kept, how far behind the game's field the pictures are, whether the display
+         * tells when they are seen, the pictures its way there holds, those left out); {reset: true} starts again. */
         extern int pc_present_stats_json(char*, int) __attribute__((weak));
         extern void pc_present_stats_reset(void) __attribute__((weak));
         if (!pc_present_stats_json) {

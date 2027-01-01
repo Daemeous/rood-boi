@@ -35,8 +35,8 @@ def loading_frame(work, text, pack, wide, card, extra="", live=None):
     of the game's: load_screen_smoke)."""
     work.mkdir(parents=True, exist_ok=True)
     (work / "prefabs").mkdir(exist_ok=True)
-    (work / "settings.cfg").write_text(f"ui_menus 0\nui_text {text}\ninterpolate 0\nload_screen always\nwidescreen {1 if wide else 0}\naspect 0\n{extra}")
-    env = {"ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_WINDOW": "1280x720" if wide else "1280x960", "ROOD_AUDIO": "none", "ROOD_OUT": str(work),
+    (work / "settings.cfg").write_text(f"ui_menus 0\nui_text {text}\nload_screen always\nwidescreen {1 if wide else 0}\naspect 0\n{extra}")
+    env = {"ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_TEST_INTERPOLATE": "0", "ROOD_WINDOW": "1280x720" if wide else "1280x960", "ROOD_AUDIO": "none", "ROOD_OUT": str(work),
            "ROOD_LIGHTS": str(work / "lights"), "ROOD_PREFABS": str(work / "prefabs"), "ROOD_GIM_TEXT": str(pack), "ROOD_GIM_TEXT_GENERATED": "", "ROOD_SCALE": "1"}
     if wide:
         env["ROOD_WIDESCREEN"] = "1"

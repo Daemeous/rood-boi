@@ -98,9 +98,9 @@ def main():
         private_card = work / "card.mcd"
         save_copy(card, private_card)
         settings = work / "settings.txt"
-        settings.write_text("ui_menus 0\nwidescreen 0\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 0\n")
+        settings.write_text("ui_menus 0\nwidescreen 0\nqol_skip_charging 0\ncamera_stick 0\n")
         env = dict(_base_env(work), ROOD_ORACLE="1",
-                   ROOD_SETTINGS=str(settings), ROOD_GI="0", ROOD_GAME_LIBRARY=str(library))
+                   ROOD_SETTINGS=str(settings), ROOD_TEST_INTERPOLATE="0", ROOD_GI="0", ROOD_GAME_LIBRARY=str(library))
         rood_rpc.BINARY = DEV / "rood_host"
         os.environ["ROOD_SYMBOLS"] = str(rood_rpc.BINARY)
         # Existing checkpoint files belong to the ordinary binary, not this host.

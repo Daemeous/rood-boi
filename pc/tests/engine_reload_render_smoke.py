@@ -92,7 +92,7 @@ def launch(work, name, card, mode):
                ROOD_SETTINGS=str(work / f"{name}.ini"), ROOD_CARD1=str(card), ROOD_CARD2=str(work / "card2.mcd"),
                ROOD_PLUGINS=str(work / "plugins"), ROOD_PLUGIN_DATA=str(work / "plugin_data"))
     (work / f"{name}.ini").write_text(
-        "qol_skip_charging 0\nui_menus 0\ninterpolate 1\npresent_rate 4\nperspective_textures 1\n"
+        "qol_skip_charging 0\nui_menus 0\npresent_rate 4\nperspective_textures 1\n"
     )
     game = checkpoints.launch_at("save_room", card=card, fast=True, socket_path=f"/tmp/rood-reload-{os.getpid()}-{name}.sock",
                                  log=work / f"{name}.log", extra_env=env)
@@ -226,7 +226,7 @@ def main():
     os.environ["ROOD_TEST_SNAPSHOTS"] = "0"
     os.environ["ROOD_SYMBOLS"] = str(DEV / "rood_host")
     card = work / "card1.mcd"
-    base.save_copy(args.card, card)
+    save_copy(args.card, card)
     edit = edited_library(work)
     results = {}
     for kind in ("fight", "menu"):

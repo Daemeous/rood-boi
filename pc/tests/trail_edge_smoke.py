@@ -180,8 +180,7 @@ def lane(out, weapon, interpolate):
 
     def env_of(folder):
         env = plain_env(folder)
-        cfg = folder / "settings.cfg"
-        cfg.write_text(cfg.read_text().replace("interpolate 0", f"interpolate {interpolate}"))
+        env["ROOD_TEST_INTERPOLATE"] = str(interpolate)
         return env
 
     def room(folder, cls=None, where=None):

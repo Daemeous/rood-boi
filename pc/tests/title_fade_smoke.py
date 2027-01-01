@@ -168,12 +168,12 @@ def main():
     def run_reset(interp):
         work = out / f"reset{interp}"
         work.mkdir()
-        (work / "settings.cfg").write_text(f"interpolate {interp}\nwidescreen 0\ninternal_resolution 2\n")
+        (work / "settings.cfg").write_text("widescreen 0\ninternal_resolution 2\n")
         cards = []
         if card.exists():
             cards = [work / "card.mcd"]
             save_copy(card, cards[0])
-        env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_OUT": str(work)}
+        env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_TEST_INTERPOLATE": str(interp), "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_OUT": str(work)}
         game = launch_at("save_room", card=cards[0] if cards else None, log=work / "game.log", extra_env=env,
                          fast=True, socket_path=f"/tmp/rood-resetfade-{os.getpid()}-{interp}.sock")
         frames = []
@@ -224,12 +224,12 @@ def main():
     def run_game_over(interp):
         work = out / f"over{interp}"
         work.mkdir()
-        (work / "settings.cfg").write_text(f"interpolate {interp}\nwidescreen 0\ninternal_resolution 2\n")
+        (work / "settings.cfg").write_text("widescreen 0\ninternal_resolution 2\n")
         cards = []
         if card.exists():
             cards = [work / "card.mcd"]
             save_copy(card, cards[0])
-        env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_OUT": str(work)}
+        env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_TEST_INTERPOLATE": str(interp), "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_OUT": str(work)}
         game = launch_at("save_room", card=cards[0] if cards else None, log=work / "game.log", extra_env=env,
                          fast=True, socket_path=f"/tmp/rood-gameover-{os.getpid()}-{interp}.sock")
         means = []
@@ -270,10 +270,10 @@ def main():
     def run_file_menu(interp):
         work = out / f"file{interp}"
         work.mkdir()
-        (work / "settings.cfg").write_text(f"interpolate {interp}\nwidescreen 0\ninternal_resolution 2\n")
+        (work / "settings.cfg").write_text("widescreen 0\ninternal_resolution 2\n")
         cards = [work / "card.mcd"]
         save_copy(card, cards[0])
-        env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_OUT": str(work)}
+        env = {"ROOD_WINDOW": "960x720", "ROOD_GI": "0", "ROOD_TEST_INTERPOLATE": str(interp), "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_OUT": str(work)}
         game = launch_at("title", card=cards[0], log=work / "game.log", extra_env=env, fast=True,
                          socket_path=f"/tmp/rood-filefade-{os.getpid()}-{interp}.sock")
         means = []

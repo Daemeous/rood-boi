@@ -54,8 +54,8 @@ def main():
             failures.append(message)
 
     settings = out / "settings.cfg"
-    settings.write_text("ui_menus 0\nui_text font\ninterpolate 0\n")
-    env = {"ROOD_SETTINGS": str(settings), "ROOD_PLUGINS": str(out / "plugins"), "ROOD_PLUGINS_SHIPPED": str(ROOT / "pc/plugins"),
+    settings.write_text("ui_menus 0\nui_text font\n")
+    env = {"ROOD_SETTINGS": str(settings), "ROOD_TEST_INTERPOLATE": "0", "ROOD_PLUGINS": str(out / "plugins"), "ROOD_PLUGINS_SHIPPED": str(ROOT / "pc/plugins"),
            "ROOD_PLUGIN_DATA": str(out / "plugin_data")}
     (out / "plugins").mkdir(exist_ok=True)
     with card_guard(out / "cards", source=args.card) as cards:

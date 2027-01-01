@@ -139,9 +139,9 @@ def main():
     (work / "lights").mkdir()
     save_copy(card, work / "card1.mcd")
     settings = work / "settings.txt"
-    settings.write_text("ui_menus 0\nwidescreen 0\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 0\n")
+    settings.write_text("ui_menus 0\nwidescreen 0\nqol_skip_charging 0\ncamera_stick 0\n")
     env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(work / "lights"), "ROOD_GI": "0", "ROOD_SCALE": "2",
-           "ROOD_SETTINGS": str(settings)}
+           "ROOD_SETTINGS": str(settings), "ROOD_TEST_INTERPOLATE": "0"}
     if os.environ.get("ROOD_RENDERER") == "vulkan" and os.environ.get("VK_LAYER_PATH"):
         env["ROOD_VK_VALIDATE"] = "1"
     game = launch_at("save_room", card=str(work / "card1.mcd"), fast=True, log=out / "game.log", extra_env=env)

@@ -169,6 +169,7 @@ void pc_rt_set_mode(int mode)
 }
 /* The engine reload (engine_reload.c) unloads the library this thread runs in: everything posted runs, the thread ends and is joined; the library
  * loaded next starts its own at its first use (its statics are fresh). */
+extern void pc_show_stop(void) __attribute__((weak)); /* boot_window.c: the thread that shows what this one drew */
 void pc_rt_stop(void)
 {
     if (!rt.started)
@@ -180,6 +181,8 @@ void pc_rt_stop(void)
     pthread_mutex_unlock(&rt.lock);
     pthread_join(rt.thread, NULL);
     rt.started = rt.quit = 0;
+    if (pc_show_stop)
+        pc_show_stop();
     fprintf(stderr, "[render] renderer thread stopped\n");
 }
 /* The process is ending (exit, or the quit that tears the Vulkan device down first): a frame the thread is still drawing must end before

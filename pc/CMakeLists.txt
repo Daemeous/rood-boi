@@ -318,6 +318,13 @@ target_include_directories(display_confirm_probe PRIVATE src)
 target_compile_options(display_confirm_probe PRIVATE -Wall -Wextra -Werror)
 add_test(NAME display_confirm_probe COMMAND display_confirm_probe)
 
+# When a field's images are shown (present_pace.c) against made displays and machines.
+add_executable(present_pace_probe tests/present_pace_probe.c src/present_pace.c)
+target_include_directories(present_pace_probe PRIVATE src)
+target_compile_options(present_pace_probe PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(present_pace_probe PRIVATE m)
+add_test(NAME present_pace_probe COMMAND present_pace_probe)
+
 # The classic look's parity gate (classic/classic_parity.c): the walker and comparison on synthetic packets.
 add_executable(classic_parity_probe tests/classic_parity_probe.c src/classic/classic_parity.c src/classic/classic_records.c)
 target_include_directories(classic_parity_probe PRIVATE src)

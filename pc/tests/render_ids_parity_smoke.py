@@ -23,7 +23,7 @@ from checkpoints import launch_at  # noqa: E402
 import classic_parity  # noqa: E402
 
 TICKS = 120
-SETTINGS = "ui_menus 0\nwidescreen 0\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 0\ngameplay_walls classic\n"
+SETTINGS = "ui_menus 0\nwidescreen 0\nqol_skip_charging 0\ncamera_stick 0\ngameplay_walls classic\n"
 
 
 def main():
@@ -47,7 +47,7 @@ def main():
     (work / "settings.cfg").write_text(SETTINGS)
     save_copy(card, work / "card.mcd")
     g = launch_at("save_room", card=str(work / "card.mcd"), fast=True, log=work / "game.log",
-                  extra_env={"ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_GI": "0"})
+                  extra_env={"ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_TEST_INTERPOLATE": "0", "ROOD_GI": "0"})
     try:
         masks = classic_parity.state_masks(g)
         g.run(4)

@@ -58,9 +58,9 @@ def shot(window, wide, aspect, card, out):
     work = out / f"{window}_w{wide}_a{aspect}"
     (work / "prefabs").mkdir(parents=True)
     (work / "plugins").mkdir()
-    (work / "settings.cfg").write_text(f"ui_menus 0\ninterpolate 0\nrender_thread 2\nwidescreen {wide}\naspect {aspect if wide or aspect else '4:3'}\n")
+    (work / "settings.cfg").write_text(f"ui_menus 0\nrender_thread 2\nwidescreen {wide}\naspect {aspect if wide or aspect else '4:3'}\n")
     env = {"ROOD_WINDOW": window, "ROOD_LIGHTS": str(work / "lights"), "ROOD_PREFABS": str(work / "prefabs"), "ROOD_GI": "0",
-           "ROOD_OUT": str(work), "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_PLUGINS": str(work / "plugins"),
+           "ROOD_OUT": str(work), "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_TEST_INTERPOLATE": "0", "ROOD_PLUGINS": str(work / "plugins"),
            "ROOD_RENDER_THREAD": "2"}
     g = launch_at("save_room", card=card, fast=True, log=work / "game.log", extra_env=env)
     try:

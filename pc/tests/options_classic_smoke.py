@@ -15,8 +15,8 @@ of its own: a header, a help line, settings it defines, an action):
   - Display: rows = rood.menu.rows(id, "classic") in order; the info line is
     the focused row's help (with the preview's hint after it), set as the
     game's own descriptions are (two lines of up to 270 pixels with its
-    newline: Filter's in one box, Frame rate's longer one a box of two lines
-    at a time); Right on Filter changes it live and Cross saves
+    newline: Filter's in one box; one of three boxes, found among all
+    pages', a box of two lines at a time); Right on Filter changes it live and Cross saves
     it (settings.cfg) on the way back; the list's cursor is back on Display
     (an entry past the nine: cursor memory)
   - Display's information box (the INFORMATION header and the text under it) is laid out in the real UI viewport, in 4:3 and in
@@ -240,16 +240,42 @@ def main():
         after = row(o, "filter")["value"]
         check(after != before and o["focus_id"] == "filter", f"Right on Filter: {before} -> {after}")
         filter_value = game.call("settings", get="filter")["line"]
-        o = page_to("present_rate")  # (a help longer than a box: boxes in turn, two lines each; the hint makes three)
-        lines = o["info_lines"]
-        check(o["info_boxes"] == 3 and o["info_box"] == 0 and len(lines) == 2
-              and shown_help(o, "present_rate").startswith(" ".join(lines)),
-              f"Frame rate's longer help: box 1 of {o['info_boxes']}, two lines ({lines})")
         press("cross")
         o = wait("list")
         saved = settings.read_text() if settings.exists() else ""
         check(filter_value in saved.splitlines(), f"Cross: saved '{filter_value}'")
         check(o["list_focus"] == display, f"the list's cursor back on Display ({o['list_focus']} == {display})")
+
+        # ---- a help longer than a box: boxes in turn, two lines each ----
+        # The row is one whose help fills three boxes today, looked for on every page (a box holds up to 90 characters).
+        boxes, long_row = {}, None
+        for page in (e for e in entries if e.startswith("rood.options/")):
+            helps = lua(f'local t = {{}} for _, r in ipairs(rood.menu.rows("{page}", "classic")) do '
+                        f't[#t + 1] = r.id or "" t[#t + 1] = r.help or "" end return table.concat(t, "\\31")')[0].split("\x1f")
+            helps = {i: h for i, h in zip(helps[::2], helps[1::2]) if i and 110 <= len(h) <= 270}
+            if not helps:
+                continue
+            list_to(VANILLA_ROWS + entries.index(page))
+            press("circle")
+            o = wait("page")
+            for row_id in sorted((r["id"] for r in o["rows"] if r["id"] in helps), key=lambda i: abs(len(helps[i]) - 190)):
+                o = page_to(row_id)
+                boxes[row_id] = o["info_boxes"]
+                if o["info_boxes"] == 3:
+                    long_row = row_id
+                    break
+            if long_row:
+                break
+            press("cross")
+            wait("list")
+        check(long_row, f"a row of the option pages has a help of three boxes ({boxes}); with none, the boxes in turn go untested")
+        if long_row:
+            lines = o["info_lines"]
+            check(o["info_box"] == 0 and len(lines) == 2 and helps[long_row].startswith(" ".join(lines)),
+                  f"{long_row}'s longer help: box 1 of {o['info_boxes']}, two lines ({lines})")
+            press("cross")
+            wait("list")
+        list_to(display)
 
         # ---- Scaling: the flyout ----
         press("circle")

@@ -4,6 +4,11 @@
 #include "vk_core.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
+#include <pthread.h>
+#ifdef __linux__
+#include <dirent.h>
+#include <unistd.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -247,6 +252,41 @@ static VKAPI_ATTR void VKAPI_CALL track_destroy_pipeline(VkDevice device, VkPipe
 }
 extern int pc_engine_reload_request(void) __attribute__((weak)); /* engine_host.c (--engine-library) */
 static void hot_install(void); /* shader hot reload, below */
+static pthread_mutex_t show_lock = PTHREAD_MUTEX_INITIALIZER;
+static PFN_vkQueueSubmit queue_submit;
+static PFN_vkQueueWaitIdle queue_wait_idle;
+static PFN_vkDeviceWaitIdle device_wait_idle;
+void vk_show_lock(void) { pthread_mutex_lock(&show_lock); }
+void vk_show_unlock(void) { pthread_mutex_unlock(&show_lock); }
+static VKAPI_ATTR VkResult VKAPI_CALL shared_queue_submit(VkQueue queue, uint32_t count, const VkSubmitInfo* infos, VkFence fence)
+{
+    vk_show_lock();
+    VkResult result = queue_submit(queue, count, infos, fence);
+    vk_show_unlock();
+    return result;
+}
+static VKAPI_ATTR VkResult VKAPI_CALL shared_queue_wait_idle(VkQueue queue)
+{
+    vk_show_lock();
+    VkResult result = queue_wait_idle(queue);
+    vk_show_unlock();
+    return result;
+}
+static VKAPI_ATTR VkResult VKAPI_CALL shared_device_wait_idle(VkDevice device)
+{
+    vk_show_lock();
+    VkResult result = device_wait_idle(device);
+    vk_show_unlock();
+    return result;
+}
+VkResult vk_show_submit(const VkSubmitInfo* info, VkFence fence) { return queue_submit(vk.show_queue, 1, info, fence); }
+static void share_install(void)
+{
+    device_wait_idle = vkDeviceWaitIdle, vkDeviceWaitIdle = shared_device_wait_idle;
+    queue_submit = vkQueueSubmit, queue_wait_idle = vkQueueWaitIdle;
+    if (vk.show_queue == vk.queue)
+        vkQueueSubmit = shared_queue_submit, vkQueueWaitIdle = shared_queue_wait_idle;
+}
 /* After the device's entry points are loaded: hand out the tracking ones. */
 static void track_install(void)
 {
@@ -644,6 +684,57 @@ void vk_pipeline_cache_note(uint64_t ns, const char* first, const char* second, 
             (unsigned long long)vk.serial, ns * 1e-6, first ? first : "?", second ? second : "", blend, samples);
 }
 
+/* The processes that hold a graphics device open (this one among them), as far as the system shows them; -1: not known. */
+static int device_holders(void)
+{
+#ifdef __linux__
+    int holders = 0;
+    DIR* processes = opendir("/proc");
+    for (struct dirent* p; processes && (p = readdir(processes));) {
+        char name[300], to[64];
+        if (p->d_name[0] < '1' || p->d_name[0] > '9')
+            continue;
+        snprintf(name, sizeof name, "/proc/%s/fd", p->d_name);
+        DIR* files = opendir(name); /* (another user's: refused) */
+        int holds = 0;
+        for (struct dirent* f; files && !holds && (f = readdir(files));) {
+            ssize_t n = readlinkat(dirfd(files), f->d_name, to, sizeof to - 1);
+            to[n > 0 ? n : 0] = 0;
+            holds = !strncmp(to, "/dev/dri/renderD", 16) || (!strncmp(to, "/dev/nvidia", 11) && to[11] >= '0' && to[11] <= '9');
+        }
+        if (files)
+            closedir(files);
+        holders += holds;
+    }
+    if (processes)
+        closedir(processes);
+    return processes ? holders : -1;
+#else
+    return -1;
+#endif
+}
+/* A device that was not made: what was asked for, the graphics memory there is, and who else holds the card, so the log explains itself. */
+static void report_no_device(VkResult result, const VkDeviceCreateInfo* asked, int budget)
+{
+    const VkDeviceQueueCreateInfo* queue = asked->pQueueCreateInfos;
+    fprintf(stderr, "[vk] vkCreateDevice failed (%d) on %s, driver %#x: %u queue(s) of family %u%s, extensions", (int)result, vk.properties.deviceName,
+        vk.properties.driverVersion, queue->queueCount, queue->queueFamilyIndex, queue->pNext ? " at low priority" : "");
+    for (uint32_t i = 0; i < asked->enabledExtensionCount; i++)
+        fprintf(stderr, " %s", asked->ppEnabledExtensionNames[i]);
+    VkPhysicalDeviceMemoryBudgetPropertiesEXT room = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT };
+    VkPhysicalDeviceMemoryProperties2 memory = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2, .pNext = budget ? &room : NULL };
+    vkGetPhysicalDeviceMemoryProperties2(vk.gpu, &memory);
+    for (uint32_t i = 0; i < memory.memoryProperties.memoryHeapCount; i++)
+        if (memory.memoryProperties.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) {
+            fprintf(stderr, "; graphics memory %llu MB", (unsigned long long)(memory.memoryProperties.memoryHeaps[i].size >> 20));
+            if (budget)
+                fprintf(stderr, ", %llu MB free for this process", (unsigned long long)(room.heapBudget[i] >> 20));
+        }
+    const int holders = device_holders();
+    if (holders >= 0)
+        fprintf(stderr, "; %d process(es) hold a graphics device open", holders);
+    fprintf(stderr, "\n");
+}
 int vk_core_init(const char* const* instance_extensions, uint32_t extension_count)
 {
     vk_get_instance_proc_addr = (PFN_vkGetInstanceProcAddr)SDL_Vulkan_GetVkGetInstanceProcAddr();
@@ -778,7 +869,7 @@ int vk_core_init(const char* const* instance_extensions, uint32_t extension_coun
     vkEnumerateDeviceExtensionProperties(vk.gpu, NULL, &device_extension_count, NULL);
     VkExtensionProperties* device_extensions = calloc(device_extension_count + 1, sizeof *device_extensions);
     vkEnumerateDeviceExtensionProperties(vk.gpu, NULL, &device_extension_count, device_extensions);
-    const char* enable[16];
+    const char* enable[20];
     uint32_t enable_count = 0;
     if (!has_extension(device_extensions, device_extension_count, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME)) {
         fprintf(stderr, "[vk] %s lacks VK_KHR_push_descriptor\n", vk.properties.deviceName);
@@ -812,6 +903,9 @@ int vk_core_init(const char* const* instance_extensions, uint32_t extension_coun
                 low_priority = 1;
             }
     }
+    const int tells_seen = has_extension(device_extensions, device_extension_count, VK_KHR_PRESENT_ID_EXTENSION_NAME)
+                        && has_extension(device_extensions, device_extension_count, VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
+    const int tells_budget = has_extension(device_extensions, device_extension_count, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
     free(device_extensions);
 
     /* Features. */
@@ -820,6 +914,10 @@ int vk_core_init(const char* const* instance_extensions, uint32_t extension_coun
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR, .pNext = &rq };
     VkPhysicalDeviceVulkan13Features f13 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
         .pNext = ray_query ? &as : NULL };
+    VkPhysicalDevicePresentWaitFeaturesKHR waits = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR, .pNext = f13.pNext };
+    VkPhysicalDevicePresentIdFeaturesKHR ids = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR, .pNext = &waits };
+    if (tells_seen)
+        f13.pNext = &ids;
     VkPhysicalDeviceVulkan12Features f12 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, .pNext = &f13 };
     VkPhysicalDeviceFeatures2 features = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &f12 };
     vkGetPhysicalDeviceFeatures2(vk.gpu, &features);
@@ -848,6 +946,12 @@ int vk_core_init(const char* const* instance_extensions, uint32_t extension_coun
         .scalarBlockLayout = f12.scalarBlockLayout,
         .hostQueryReset = f12.hostQueryReset };
     VkPhysicalDeviceFeatures2 on = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &on12 };
+    vk.present_wait = tells_seen && waits.presentWait && ids.presentId;
+    if (vk.present_wait) {
+        enable[enable_count++] = VK_KHR_PRESENT_ID_EXTENSION_NAME;
+        enable[enable_count++] = VK_KHR_PRESENT_WAIT_EXTENSION_NAME;
+        waits.pNext = on13.pNext, on13.pNext = &ids;
+    }
     on.features.geometryShader = VK_TRUE;
     on.features.independentBlend = VK_TRUE;
     vk.sample_rate_shading = on.features.sampleRateShading = features.features.sampleRateShading;
@@ -863,15 +967,16 @@ int vk_core_init(const char* const* instance_extensions, uint32_t extension_coun
         enable[enable_count++] = VK_KHR_RAY_QUERY_EXTENSION_NAME;
         enable[enable_count++] = VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME;
     }
-    float priority = 1.0f;
+    const float priority[2] = { 0.5f, 1.0f }; /* (a finished picture's copy goes before the next one's drawing) */
+    const uint32_t queues = families[vk.queue_family].queueCount > 1 ? 2 : 1;
     VkDeviceQueueGlobalPriorityCreateInfoKHR queue_priority = {
         .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_GLOBAL_PRIORITY_CREATE_INFO_KHR,
         .globalPriority = VK_QUEUE_GLOBAL_PRIORITY_LOW_KHR };
     VkDeviceQueueCreateInfo queue = { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
         .pNext = low_priority ? &queue_priority : NULL,
         .queueFamilyIndex = vk.queue_family,
-        .queueCount = 1,
-        .pQueuePriorities = &priority };
+        .queueCount = queues,
+        .pQueuePriorities = priority };
     VkDeviceCreateInfo device = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
         .pNext = &on,
         .queueCreateInfoCount = 1,
@@ -885,8 +990,12 @@ int vk_core_init(const char* const* instance_extensions, uint32_t extension_coun
             vk.device = VK_NULL_HANDLE;
             queue.pNext = NULL;
         }
-        if (!vk_check(vkCreateDevice(vk.gpu, &device, NULL, &vk.device), "vkCreateDevice"))
+        const VkResult made = getenv("ROOD_TEST_NO_DEVICE") ? VK_ERROR_DEVICE_LOST : vkCreateDevice(vk.gpu, &device, NULL, &vk.device);
+        if (made != VK_SUCCESS) {
+            vk.device = VK_NULL_HANDLE;
+            report_no_device(made, &device, tells_budget);
             return 0;
+        }
     }
     vk.ray_query = ray_query;
 #define LOAD_DEVICE(name)                                                                                              \
@@ -907,6 +1016,8 @@ int vk_core_init(const char* const* instance_extensions, uint32_t extension_coun
     if (!vkCmdPushDescriptorSetKHR)
         return 0;
     vkGetDeviceQueue(vk.device, vk.queue_family, 0, &vk.queue);
+    vkGetDeviceQueue(vk.device, vk.queue_family, queues - 1, &vk.show_queue);
+    share_install();
     pipeline_cache_init();
     if (ray_query) {
         VkPhysicalDeviceAccelerationStructurePropertiesKHR as_properties = {

@@ -124,10 +124,10 @@ def close(a, b, tol=24):
 
 def launch(work, out, name):
     settings = work / f"settings-{name}.txt"
-    settings.write_text("ui_menus 0\nwidescreen 0\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 0\n"
+    settings.write_text("ui_menus 0\nwidescreen 0\nqol_skip_charging 0\ncamera_stick 0\n"
                         "aa off\n")
     env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(work / "lights"), "ROOD_GI": "0", "ROOD_SCALE": "3",
-           "ROOD_SETTINGS": str(settings),}
+           "ROOD_SETTINGS": str(settings), "ROOD_TEST_INTERPOLATE": "0"}
     if os.environ.get("ROOD_RENDERER") == "vulkan" and os.environ.get("VK_LAYER_PATH"):
         env["ROOD_VK_VALIDATE"] = "1"
     saves = save_copy(work / "saves", work / f"saves-{name}")  # (each run its own copy)

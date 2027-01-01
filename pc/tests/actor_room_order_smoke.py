@@ -74,14 +74,14 @@ def check(ok, message):
 
 def settings_file(out):
     path = out / "settings.txt"
-    path.write_text("ui_menus 0\nwidescreen 0\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 0\n"
+    path.write_text("ui_menus 0\nwidescreen 0\nqol_skip_charging 0\ncamera_stick 0\n"
                     "aa off\n")
     return path
 
 
 def env_for(out):
     return {"ROOD_WINDOW": WINDOW, "ROOD_GI": "0", "ROOD_LIGHTS": str(out / "lights"),
-            "ROOD_SETTINGS": str(settings_file(out)),}
+            "ROOD_SETTINGS": str(settings_file(out)), "ROOD_TEST_INTERPOLATE": "0"}
 
 
 def grab(game, path):

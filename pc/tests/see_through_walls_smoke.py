@@ -42,7 +42,7 @@ from checkpoints import launch_at  # noqa: E402
 
 YAW = "vs_view.camera.angles.vy"
 ZONE, ROOM = 32, 5
-SETTINGS = ("ui_menus 0\nwidescreen 0\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 0\n"
+SETTINGS = ("ui_menus 0\nwidescreen 0\nqol_skip_charging 0\ncamera_stick 0\n"
             "aa off\nocclusion off\npost_dof 0\n")
 # (gameplay_walls_see_whole 1: the window alone, the wall solid elsewhere, which the window checks below measure;
 # wall_pieces_smoke covers the whole piece fading.)
@@ -77,7 +77,7 @@ class Session:
         settings = out / f"settings-{name}.cfg"
         settings.write_text(SETTINGS)
         env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(out / "lights"), "ROOD_GI": "0", "ROOD_SCALE": "3",
-               "ROOD_SETTINGS": str(settings)}
+               "ROOD_SETTINGS": str(settings), "ROOD_TEST_INTERPOLATE": "0"}
         save_copy(card, out / f"card-{name}.mcd")
         launch = {"fast": True, "log": out / f"game-{name}.log", "extra_env": env}
         self.game = launch_at("save_room", card=str(out / f"card-{name}.mcd"), **launch)

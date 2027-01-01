@@ -50,10 +50,10 @@ def main():
     out = pathlib.Path(args.out) if args.out else OUT / "camera_stick_close"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    (out / "settings.cfg").write_text("ui_text font\nwidescreen 1\naspect 16:9\nui_menus 0\nrender_thread 2\npresent_pacing 1\ninterpolate 0\n" + f"camera_stick {os.environ.get('CAMERA_STICK', '1')}\n")
+    (out / "settings.cfg").write_text("ui_text font\nwidescreen 1\naspect 16:9\nui_menus 0\nrender_thread 2\npresent_pacing 1\n" + f"camera_stick {os.environ.get('CAMERA_STICK', '1')}\n")
     card = default_save()
     g = launch_at("save_room", card=card, fast=True, log=out / "game.log", extra_env={
-        "ROOD_SETTINGS": str(out / "settings.cfg"), "ROOD_AUDIO": "none", "ROOD_WINDOW": "880x608", "ROOD_WIDESCREEN": "1", "ROOD_GI": "0"})
+        "ROOD_SETTINGS": str(out / "settings.cfg"), "ROOD_TEST_INTERPOLATE": "0", "ROOD_AUDIO": "none", "ROOD_WINDOW": "880x608", "ROOD_WIDESCREEN": "1", "ROOD_GI": "0"})
     rows = []
 
     def sample(tag, n):

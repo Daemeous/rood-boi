@@ -199,8 +199,8 @@ def main():
         work = pathlib.Path(directory)
         card = rood_rpc.save_copy(str(default_save()), work / "saves")
         settings = work / "settings.txt"
-        settings.write_text("ui_menus 0\nwidescreen 0\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 0\n")
-        env = {"ROOD_SETTINGS": str(settings), "ROOD_GI": "0", "ROOD_AUDIO": "none", "ROOD_OUT": str(work),
+        settings.write_text("ui_menus 0\nwidescreen 0\nqol_skip_charging 0\ncamera_stick 0\n")
+        env = {"ROOD_SETTINGS": str(settings), "ROOD_TEST_INTERPOLATE": "0", "ROOD_GI": "0", "ROOD_AUDIO": "none", "ROOD_OUT": str(work),
                "ROOD_LIGHTS": str(work / "lights"), "ROOD_PREFABS": str(work / "prefabs"), "ROOD_WINDOW": "960x720"}
         room = work / "room.snap"
         g = launch_at("save_room", card=str(card), fast=True, log=work / "boot.log", extra_env=env)

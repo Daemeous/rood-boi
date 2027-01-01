@@ -27,7 +27,7 @@ extern "C" {
 #include <string>
 
 extern "C" {
-extern int pc_hw_active, pc_hw_interpolate, pc_hw_scale_setting, pc_gl_aspect, pc_view_mode, pc_ui_menus,
+extern int pc_hw_active, pc_hw_scale_setting, pc_gl_aspect, pc_view_mode, pc_ui_menus,
     pc_button_prompts, pc_qol_map_invert, pc_qol_map_controls, pc_qol_skip_charging, pc_qol_skip_charging_who, pc_qol_confirm_cross, pc_shortcut_menu;
 extern float pc_emissive, pc_qol_skip_charging_name, pc_qol_skip_charging_hold_mine, pc_qol_skip_charging_hold_enemy;
 extern int pc_dust, pc_present_pacing;
@@ -163,7 +163,7 @@ static void pages()
     for (int k = 0, n = pc_ui_settings_rows(D); k < n; k++) // (Window, Display, Fullscreen mode where the window can)
         CHECK(pc_ui_settings_row(D, k, &pr) && !(pr.confirm && pr.preview));
     CHECK(pc_ui_settings_row(D, find(D, "renderer"), &pr) && !pr.preview);
-    CHECK(pc_ui_settings_rows(D) == 14); // Images per vsync shows: interpolation is on; the last is Setup, an action
+    CHECK(pc_ui_settings_rows(D) == 13); // the last is Setup, an action
     CHECK(pc_ui_settings_rows(A) == (game ? 2 : 1));
     CHECK(pc_ui_settings_rows(I) == 22); // with Container, List paging, Menu opacity, Interface size, Smallest text, Menu tint, Tint red, green, blue, Small text weight after Text, the Wire width after Outline boost, and Battle figure
     CHECK(find(I, "ui_container_split") == 1 && find(I, "list_page_step") == 2 && find(I, "ui_scale") == 4
@@ -252,17 +252,15 @@ static void pages()
     CHECK(pc_ui_settings_rows(-1) == 0 && pc_ui_settings_rows(11) == 0);
     pc_ui_setting_row r;
     CHECK(!pc_ui_settings_row(G, 99, &r));
-    // Images per vsync only while interpolating
-    pc_hw_interpolate = 0;
+    // smooth motion has no switch; the frame rate is there with the hardware renderer
+    CHECK(find(D, "interpolate") < 0);
     CHECK(pc_ui_settings_rows(D) == 13);
-    CHECK(find(D, "present_rate") < 0);
-    pc_hw_interpolate = 1;
-    CHECK(find(D, "present_rate") == 4);
+    CHECK(find(D, "present_rate") == 3);
     int fp = -1, fr = -1;
-    CHECK(pc_ui_settings_find("present_rate", &fp, &fr) == 1 && fp == D && fr == 4);
-    pc_hw_interpolate = 0;
+    CHECK(pc_ui_settings_find("present_rate", &fp, &fr) == 1 && fp == D && fr == 3);
+    pc_hw_active = 0;
     CHECK(pc_ui_settings_find("present_rate", &fp, &fr) == 2); /* exists, not shown now */
-    pc_hw_interpolate = 1;
+    pc_hw_active = 1;
     CHECK(pc_ui_settings_find("no_such_row", &fp, &fr) == 0);
     // game options: there with the bridge, gone without
     CHECK((find(P, "puzzle_mode") >= 0) == game);
@@ -328,9 +326,9 @@ static void values()
     CHECK(value(I, "ui_outline_boost") == "Off");
     CHECK(change(I, "ui_outline_boost", 1) == 1 && value(I, "ui_outline_boost") == "+1 px");
     // present_rate text
-    CHECK(value(D, "present_rate") == "60 fps");
-    CHECK(change(D, "present_rate", -1) == 1 && pc_present_rate == 0 && value(D, "present_rate") == "Match display");
-    CHECK(change(D, "present_rate", 1) == 1 && pc_present_rate == 1);
+    CHECK(value(D, "present_rate") == "Match display");
+    CHECK(change(D, "present_rate", 1) == 1 && pc_present_rate == 1 && value(D, "present_rate") == "60 fps");
+    CHECK(change(D, "present_rate", -1) == 1 && pc_present_rate == 0);
     // renderer info
     pc_ui_setting_row info = row(D, "renderer");
     CHECK(info.kind == PC_UI_SET_INFO && std::string(info.value) == "OpenGL");
@@ -389,7 +387,7 @@ static void greyed()
     CHECK(change(G, "internal_resolution", 1) == 0 && stub.set_scale_calls == calls);
     CHECK(pc_ui_settings_set(G, find(G, "internal_resolution"), 2) == 0);
     CHECK(!row(I, "ui_text").enabled && row(I, "ui_menus").enabled);
-    CHECK(row(D, "view_aspect").enabled && !row(D, "interpolate").enabled);
+    CHECK(row(D, "view_aspect").enabled);
     CHECK(find(D, "present_rate") < 0);
     CHECK(std::string(row(D, "renderer").value) == "OpenGL, software");
     pc_hw_active = 1;

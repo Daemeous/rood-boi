@@ -46,7 +46,7 @@ from rood_rpc import OUT, save_copy  # noqa: E402
 from test_saves import default_save  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
-SETTINGS = ("ui_menus 0\nwidescreen 0\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 0\n"
+SETTINGS = ("ui_menus 0\nwidescreen 0\nqol_skip_charging 0\ncamera_stick 0\n"
             "aa off\nocclusion off\npost_dof 0\n")
 DEFAULTS = {"see_player": "auto", "see_player_style": "soft", "see_player_radius": 90, "see_player_taper": 0.75, "see_player_behind": 8,
             "see_player_softness": 0.4,
@@ -90,7 +90,7 @@ class Session:
         settings = out / "settings.cfg"
         settings.write_text(SETTINGS)
         env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(out / "lights"), "ROOD_GI": "0", "ROOD_SCALE": "3",
-               "ROOD_SETTINGS": str(settings)}
+               "ROOD_SETTINGS": str(settings), "ROOD_TEST_INTERPOLATE": "0"}
         if os.environ.get("VK_LAYER_PATH"):
             env["ROOD_VK_VALIDATE"] = "1"
         save_copy(card, out / "card.mcd")

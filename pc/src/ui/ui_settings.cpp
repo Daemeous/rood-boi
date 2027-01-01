@@ -39,7 +39,7 @@ extern "C" int pc_vk_active __attribute__((weak)); /* vk_core.h: see-through cut
 
 extern "C" {
 extern int pc_hw_active, pc_hw_scale_setting, pc_gl_filter, pc_gl_aspect, pc_view_mode, pc_hw_perspective,
-    pc_hw_subpixel, pc_hw_interpolate, pc_hw_texture_filter, pc_present_rate,
+    pc_hw_subpixel, pc_hw_texture_filter, pc_present_rate,
     pc_present_pacing;
 int pc_hw_set_scale(int scale);
 extern int pc_env_global;        /* environment.cpp: the rooms' sun and sky */
@@ -484,19 +484,16 @@ void build()
         &pc_view_mode, view_aspects, 3));
     d.push_back(choice("aspect", "Scaling", "How the picture fills the window.", &pc_gl_aspect, aspects, 3));
     d.push_back(choice("filter", "Filter", "How the picture is scaled to the window's pixels.", &pc_gl_filter, filters, 3));
-    d.push_back(toggle("interpolate", "Frame interpolation",
-        "Smooth 60 fps motion between the game's frames. Off: the game's own rate.", &pc_hw_interpolate)
-                    .grey(need_hw));
     {
-        // images per vsync (settings present_rate 1-4, 0 match display); the game itself runs at 59.94 Hz
+        // the most images a vsync (settings present_rate 1-4, 0 match display, the default); the game itself runs at 59.94 Hz
         static const char* const rates[] = {"60 fps", "120 fps", "180 fps", "240 fps", "Match display"};
         static const int rate_values[] = {1, 2, 3, 4, 0};
         Row r = choice("present_rate", "Frame rate",
-            "Images shown per second with frame interpolation; the game itself still runs at 60. Match display: as "
-            "many as the display refreshes (120 on a 120 Hz display).",
+            "The most images shown per second; the game itself still runs at 60. Match display: "
+            "one for every refresh of the display (120 on a 120 Hz display).",
             &pc_present_rate, rates, 5);
         r.ichoices = rate_values;
-        r.shown = [](const Row&) { return pc_hw_active && pc_hw_interpolate; };
+        r.shown = [](const Row&) { return pc_hw_active != 0; };
         d.push_back(r);
     }
     {

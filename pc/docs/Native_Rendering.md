@@ -180,6 +180,9 @@ surfaces' depth. Consecutive translucent items that continue one range of one li
 
 ### Frame interpolation
 
+Always on: a player has no switch for it. Tests that need the game frames alone turn it off for a run
+(`ROOD_TEST_INTERPOLATE=0`, or RPC `graphics {interpolate: false}`), never in `settings.cfg`.
+
 A list draw is recorded as an operation of the frame's draw stream (list id, drawing area, offset). The replay
 redraws it from the list ring (`render.c` keeps the last 8) with the interpolated camera; world transforms
 make that exact. A recording's camera is its room list's camera; lighting and path tracing reconstruct through
@@ -906,8 +909,8 @@ false positives and negatives, bone shrink mid-blend, unmatched instances and at
   starts from the pose shown at that moment, so nothing snaps; anything that changes every frame is
   unaffected.
 - *Images per vsync* (`pc_present_rate`, `ROOD_PRESENT_RATE`, RPC/settings `present_rate` 1-8, overlay slider
-  "Images per vsync", default 1): the game presents again at k/n of the vsync with `pc_present_phase` added to
-  the replay's t.
+  "Images per vsync", default 0: one for every refresh of the display): the most images a vsync, each at its own
+  moment (`pc_present_phase` added to the replay's t). `present_pace.h` says which refreshes a cap takes.
 
 What still steps: the room's discrete changes (cutaway walls), vertex
 morphs (SEQ opcodes 36-39 swap vertex data, not palettes) and particles on fixed layers.

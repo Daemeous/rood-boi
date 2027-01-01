@@ -35,9 +35,9 @@ def check(ok, what):
 def shot(card, out, name, extra, live=()):
     d = out / name
     d.mkdir(parents=True, exist_ok=True)
-    (d / "settings.cfg").write_text("ui_menus 0\nui_text font\ninterpolate 0\nwidescreen 0\naspect 0\n" + extra)
+    (d / "settings.cfg").write_text("ui_menus 0\nui_text font\nwidescreen 0\naspect 0\n" + extra)
     save_copy(card, d / "card1.mcd")
-    env = {"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_WINDOW": "1280x960", "ROOD_AUDIO": "none", "ROOD_OUT": str(d),
+    env = {"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_TEST_INTERPOLATE": "0", "ROOD_WINDOW": "1280x960", "ROOD_AUDIO": "none", "ROOD_OUT": str(d),
            "ROOD_LIGHTS": str(d / "lights"), "ROOD_PREFABS": str(d / "prefabs")}
     g = launch_at("save_room", card=str(d / "card1.mcd"), fast=True, log=d / "game.log", extra_env=env)
     try:

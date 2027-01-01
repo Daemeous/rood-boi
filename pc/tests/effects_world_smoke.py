@@ -89,11 +89,11 @@ def main():
     save_copy(args.card, card)
     plugins = out / "plugins"
     shutil.copytree(ROOT / "pc/tests/lua/plugins/test.photo", plugins / "test.photo")
-    (out / "settings.cfg").write_text("render_thread 2\naa off\ninterpolate 0\naspect 4:3\nui_menus 0\npresent_pacing 1\n")
+    (out / "settings.cfg").write_text("render_thread 2\naa off\naspect 4:3\nui_menus 0\npresent_pacing 1\n")
     env = {"ROOD_WINDOW": "960x720", "ROOD_SCALE": "1", "ROOD_GI": "0", "ROOD_LIGHTS": tempfile.mkdtemp(prefix="lights-", dir=out),
            "ROOD_PREFABS": str(out / "prefabs"), "ROOD_LIGHTING": str(out / "lighting"), "ROOD_OUT": str(out), "ROOD_PLUGINS": str(plugins),
            "ROOD_PLUGIN_DATA": str(out / "plugin_data"), "ROOD_PHOTOS": str(out / "photos"), "ROOD_PAUSED_REDRAW_HZ": "60",
-           "ROOD_SETTINGS": str(out / "settings.cfg"), "ROOD_PRESENT_SIM_HZ": "144"}
+           "ROOD_SETTINGS": str(out / "settings.cfg"), "ROOD_TEST_INTERPOLATE": "0", "ROOD_PRESENT_SIM_HZ": "144"}
     (out / "prefabs").mkdir()
     (out / "lighting").mkdir()
     snap = out / "room.snap"

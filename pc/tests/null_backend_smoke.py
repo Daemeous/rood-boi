@@ -16,8 +16,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="null-backend-", dir=rood_rpc.OUT) as directory:
         work = Path(directory)
         settings = work / "settings.cfg"
-        settings.write_text("ui_menus 0\nwidescreen 0\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 0\n")
-        env = {"ROOD_RENDERER": "null", "ROOD_ORACLE": "1", "ROOD_SETTINGS": str(settings),
+        settings.write_text("ui_menus 0\nwidescreen 0\nqol_skip_charging 0\ncamera_stick 0\n")
+        env = {"ROOD_RENDERER": "null", "ROOD_ORACLE": "1", "ROOD_SETTINGS": str(settings), "ROOD_TEST_INTERPOLATE": "0",
                "ROOD_CARD2": str(work / "absent2.mcd"),
                "SDL_VIDEO_DRIVER": "invalid-null-smoke-driver"}
         # Neither probe nor display helper may be reached, even with an inherited

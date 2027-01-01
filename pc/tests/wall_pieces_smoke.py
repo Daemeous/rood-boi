@@ -68,7 +68,7 @@ OWNER_VIEWS = ((2470, False, (21,), (22,)), (2749, True, (17, 19), (21, 22)))
 LAMP, LAMP_WALL, BENCH = (34, 71), 17, 30  # zone 48 room 4
 WORKSHOP, WORKSHOP_SPOT = (42, 0), (448, 800)
 SAWS, SAW_WALL, STANDING = (30, 31), (15, 42), (32, 33, 57)  # zone 42 room 0
-SETTINGS = ("ui_menus 0\nwidescreen 0\ninterpolate 0\nqol_skip_charging 0\ncamera_stick 1\ncamera_stick_invert_x 0\n"
+SETTINGS = ("ui_menus 0\nwidescreen 0\nqol_skip_charging 0\ncamera_stick 1\ncamera_stick_invert_x 0\n"
             "aa off\nocclusion off\npost_dof 0\ngameplay_walls smart\n")
 
 
@@ -147,7 +147,7 @@ def main():
     settings.write_text(SETTINGS)
     save_copy(args.card, out / "card.mcd")
     env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(out / "lights"), "ROOD_GI": "0", "ROOD_SCALE": "3",
-           "ROOD_SETTINGS": str(settings)}
+           "ROOD_SETTINGS": str(settings), "ROOD_TEST_INTERPOLATE": "0"}
     if args.binary:
         rood_rpc.BINARY = pathlib.Path(args.binary)
         os.environ["ROOD_TEST_SNAPSHOTS"] = "0"
