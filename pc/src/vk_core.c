@@ -138,6 +138,10 @@ static PFN_vkFreeMemory real_free_memory;
 static PFN_vkCreateGraphicsPipelines real_graphics_pipelines;
 static PFN_vkCreateComputePipelines real_compute_pipelines;
 static PFN_vkDestroyPipeline real_destroy_pipeline;
+/* The driver's own, whichever wrappers are installed: vk_pipeline_warm_start's threads call these (the wrappers keep tables
+ * for the thread that makes the pipelines it keeps). */
+static PFN_vkCreateGraphicsPipelines driver_graphics_pipelines;
+static PFN_vkDestroyPipeline driver_destroy_pipeline;
 static PFN_vkDestroyDevice real_destroy_device;
 static PFN_vkDeviceWaitIdle real_device_wait_idle;
 static PFN_vkQueueWaitIdle real_queue_wait_idle;
@@ -972,6 +976,7 @@ int vk_core_init(const char* const* instance_extensions, uint32_t extension_coun
 #define LOAD_OPTIONAL(name) name = (PFN_##name)vkGetDeviceProcAddr(vk.device, #name);
     VK_OPTIONAL_DEVICE_FUNCTIONS(LOAD_OPTIONAL)
 #undef LOAD_OPTIONAL
+    driver_graphics_pipelines = vkCreateGraphicsPipelines, driver_destroy_pipeline = vkDestroyPipeline; /* (before any wrapper) */
     track_full = pc_engine_reload_request != NULL; /* recording only where the engine can be reloaded (engine_host.c) */
     if (track_full || pc_cost_on) /* (ROOD_PERF: the wrappers also count and time) */
         track_install();
@@ -1054,6 +1059,7 @@ int vk_core_init(const char* const* instance_extensions, uint32_t extension_coun
 }
 
 static void run_frame_done(int slot);
+static vk_pipeline_warm* warms[8]; /* vk_pipeline_warm_start's not yet waited for (vk_core_teardown waits for them) */
 
 /* Destroy everything: the objects still alive (newest first), the device,
  * `surface` (the presenter's), the debug messenger and the instance. The
@@ -1064,6 +1070,8 @@ void vk_core_teardown(VkSurfaceKHR surface)
     if (!vk.instance)
         return;
     if (vk.device) {
+        for (int i = 0; i < 8; i++)
+            vk_pipeline_warm_wait(warms[i]); /* (their threads use the device, the cache and the caller's shader modules) */
         vkDeviceWaitIdle(vk.device);
         for (int i = 0; i < VK_FRAMES; i++)
             run_frame_done(i);
@@ -2321,7 +2329,7 @@ static VkPipelineColorBlendAttachmentState blend_state(int blend, unsigned mask)
     }
     return s;
 }
-static VkPipeline create_graphics(const vk_pipeline_desc* d)
+static VkPipeline create_graphics_as(const vk_pipeline_desc* d, int warm)
 {
     VkPipelineShaderStageCreateInfo stages[3];
     int stage_count = 0;
@@ -2403,12 +2411,70 @@ static VkPipeline create_graphics(const vk_pipeline_desc* d)
         .pDynamicState = &dynamic,
         .layout = d->layout };
     VkPipeline pipeline = VK_NULL_HANDLE;
+    if (warm) { /* vk_pipeline_warm_start's thread */
+        if (driver_graphics_pipelines(vk.device, vk.pipeline_cache, 1, &info, NULL, &pipeline) == VK_SUCCESS && pipeline)
+            driver_destroy_pipeline(vk.device, pipeline, NULL);
+        return VK_NULL_HANDLE;
+    }
     uint64_t start = SDL_GetTicksNS();
     vk_check(vkCreateGraphicsPipelines(vk.device, vk.pipeline_cache, 1, &info, NULL, &pipeline),
         "vkCreateGraphicsPipelines");
     const hot_module *vs = hot_find_module(d->vertex), *fs = hot_find_module(d->fragment);
     vk_pipeline_cache_note(SDL_GetTicksNS() - start, vs ? vs->name : NULL, fs ? fs->name : NULL, d->blend, d->samples);
     return pipeline;
+}
+static VkPipeline create_graphics(const vk_pipeline_desc* d) { return create_graphics_as(d, 0); }
+struct vk_pipeline_warm {
+    vk_pipeline_desc d;
+    VkFormat formats[6];
+    VkVertexInputBindingDescription binding;
+    VkVertexInputAttributeDescription attributes[16];
+    SDL_Thread* thread;
+    SDL_AtomicInt done;
+};
+static int warm_thread(void* data)
+{
+    vk_pipeline_warm* w = data;
+    create_graphics_as(&w->d, 1);
+    SDL_SetAtomicInt(&w->done, 1);
+    return 0;
+}
+vk_pipeline_warm* vk_pipeline_warm_start(const vk_pipeline_desc* d)
+{
+    if (!vk.pipeline_cache || !driver_graphics_pipelines || !driver_destroy_pipeline || d->color_count > 6 || d->attribute_count > 16)
+        return NULL;
+    int slot = 0;
+    while (slot < 8 && warms[slot])
+        slot++;
+    vk_pipeline_warm* w = slot < 8 ? calloc(1, sizeof *w) : NULL;
+    if (!w)
+        return NULL;
+    w->d = *d;
+    if (d->color_count)
+        memcpy(w->formats, d->color_formats, sizeof *w->formats * (size_t)d->color_count);
+    w->d.color_formats = w->formats;
+    if (d->binding) {
+        w->binding = *d->binding;
+        memcpy(w->attributes, d->attributes, sizeof *w->attributes * (size_t)d->attribute_count);
+        w->d.binding = &w->binding, w->d.attributes = w->attributes;
+    }
+    w->thread = SDL_CreateThread(warm_thread, "pipeline warm", w);
+    if (!w->thread) {
+        free(w);
+        return NULL;
+    }
+    warms[slot] = w;
+    return w;
+}
+int vk_pipeline_warm_ready(vk_pipeline_warm* w) { return !w || SDL_GetAtomicInt(&w->done); }
+void vk_pipeline_warm_wait(vk_pipeline_warm* w)
+{
+    for (int i = 0; w && i < 8; i++)
+        if (warms[i] == w) {
+            SDL_WaitThread(w->thread, NULL);
+            free(w);
+            warms[i] = NULL;
+        }
 }
 static VkPipeline create_compute(VkShaderModule module, VkPipelineLayout layout)
 {
