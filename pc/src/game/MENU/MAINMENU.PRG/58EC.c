@@ -1514,16 +1514,25 @@ static void _renderBackground(int brightness)
 extern void pc_text_glyph(void* const* commands, int count, int glyph, int x, int y,
     int next_x, int advance) __attribute__((weak));
 extern void pc_text_align_hint(int hint) __attribute__((weak));
+extern int pc_text_list(int list) __attribute__((weak));
 /* Each character a row label sets (the list's end rows, MENU9's rows): a row's label always starts 6 pixels from the row's left, so it
  * says left (ui_text.h PC_TEXT_ALIGN_LEFT) rather than have line layout guess it from the label's gaps to the rectangles about it. */
-static void pc_text_char(
-    void* const* commands, int count, int glyph, int x, int y, int advance)
+static void pc_text_char(const vs_battle_menuItem_t* row, void* const* commands, int count,
+    int glyph, int x, int y, int advance)
 {
+    /* The list the row is of (ui_text.h pc_text_list), by its place in the game's rows; a copy of a row (pc_mainmenu_render_row) is of the
+     * list its caller named. */
+    int live = row >= vs_battle_menuItems && row < vs_battle_menuItems + 40, list = 0;
+
+    if (live && pc_text_list)
+        list = pc_text_list(1 /* PC_TEXT_LIST_ROWS */ + (row - vs_battle_menuItems) / 10);
     if (pc_text_align_hint)
         pc_text_align_hint(1 /* PC_TEXT_ALIGN_LEFT */);
     if (pc_text_glyph)
         pc_text_glyph(
             commands, count, glyph, x << 16, y << 16, (x + advance) << 16, advance);
+    if (live && pc_text_list)
+        pc_text_list(list);
 }
 #endif
 
@@ -1545,7 +1554,7 @@ int vs_mainMenu_renderRowLabel(
 
     if ((character < new_var) && (character == ' ')) {
 #ifdef ROOD_PC
-        pc_text_char(NULL, 0, -1, x, menuItem->y, 6);
+        pc_text_char(menuItem, NULL, 0, -1, x, menuItem->y, 6);
 #endif
         do {
             do {
@@ -1572,7 +1581,7 @@ int vs_mainMenu_renderRowLabel(
     }
 
 #ifdef ROOD_PC
-    pc_text_char(strips, 12, character & 0x1FF, x, menuItem->y,
+    pc_text_char(menuItem, strips, 12, character & 0x1FF, x, menuItem->y,
         vs_battle_characterWidths[character]);
 #endif
     return x + vs_battle_characterWidths[character];

@@ -107,6 +107,12 @@ static void photo_bone_capture(photo_bone_pose* pose, const MATRIX* local, const
     }
 }
 
+static void photo_bone_turns(photo_bone_pose* pose, const SVECTOR* turns)
+{
+    pose->has_turns = 1;
+    pose->turns[0] = turns->vx, pose->turns[1] = turns->vy, pose->turns[2] = turns->vz;
+}
+
 static inline void vs_actors_applyLockedBoneTransform(void* actorData, MATRIX* parent, int bone, int saved)
 {
     D_800F4538_t* actor = actorData;
@@ -152,11 +158,6 @@ int pc_actor_pose_state(const void* object, pc_nm_actor_pose* state)
     return 0;
 }
 
-/* The bone links of the actor whose record `object` is, drawn with `model` (the draw's own model block): each bone's parent, the
- * x offset it hangs at (minus the parent's length, as vs_actors_drawActorModel's chain reads it), whether the game placed it by a saved matrix
- * (a locked bone), and the world offset the draw is placed at (scratch->offset, whole units). The chain's translations, which the
- * game truncates to whole units at every link, are recomposed from this in float (actor_native.c). 0 when `object` is not an actor's
- * record or `model` is not the model of its draw. */
 /* C's view of the on-disc armature record. The game and Zig keep the shared _armature_t layout. */
 typedef struct {
     int length;
@@ -339,11 +340,6 @@ int pc_actor_bone_point(int slot, int bone, int along, short out[3])
 }
 
 extern int pc_actor_subunit_offset(int index, int x, int y, int z, float out[3]); /* analog_move.c */
-/* The fraction of a unit each actor's body was last drawn past the game's offset, and the position it was for, is kept by analog_move.c (this
- * unit's statics are the game's state, so not here): what its drop shadow and the weapon it holds (drawn after the
- * body, in the same frame) follow it with (pc_actor_drawn_fraction). */
-extern void pc_actor_drawn_note(int slot, const int at[3], const float fraction[3], const float carried[3]); /* analog_move.c */
-extern int pc_actor_drawn_get(int slot, const int at[3], int carried, float out[3]);
 extern int pc_vertex_snap;
 
 /* The part of a unit the game's root offset drops. The root bone hangs at the animation's root track (blendPose.turns[41], the doubled offset
@@ -408,55 +404,17 @@ int pc_actor_sound_heard(int slot)
     pc_sound_placed(slot, &at, heard);
     return heard;
 }
-/* `fraction`: the part of a unit the actor truly is past the whole-unit offset the game draws it at (analog_move.c pc_actor_subunit_offset: the
- * game's position, and the offset, stay whole) and the part the root track's whole-unit sum drops (root_track_fraction). */
-/* Returns how many bones the skeleton has: past the mesh's `bones` come the ones without polygons, where the hands hold. */
-int pc_actor_bone_links(const void* object, const void* model, int bones, int* parent, int* length, int* locked, int offset[3], float fraction[3])
+/* How far past the whole-unit offset the game draws it at (scratch->offset) an actor's body is drawn: the part of a unit it truly is past its
+ * position (analog_move.c pc_actor_subunit_offset: the game's position, and the offset, stay whole) and the part the root track's whole-unit
+ * sum drops (root_track_fraction). */
+static void body_past(const D_800F4538_t* actor, const actorTransformScratch* scratch, float out[3])
 {
-    for (int slot = 0; slot < 17; slot++) {
-        const D_800F4538_t* actor = vs_actors_actorRecords[slot];
-        if (!actor || (const void*)actor != object)
-            continue;
-        pc_actor_drawn_note(slot, 0, 0, 0);
-        actorTransformScratch* scratch = VS_XFORM(actorTransformScratch);
-        const int all = ACTOR_BODY(actor).nBones;
-        if (!model || (const void*)scratch->model != model || bones < 1 || bones > all || all > 42)
-            return 0;
-        const bone_link* armatures = (const bone_link*)scratch->model->armatures;
-        for (int i = 0; i < all; i++) {
-            int p = i ? armatures[i].parentIndex : 0;
-            if (i && (p < 0 || p >= i))
-                return 0;
-            parent[i] = p;
-            length[i] = i ? (short)-(int)(u_short)armatures[p].length : 0; /* (the chain's (-length, 0, 0) is an SVECTOR: a short) */
-            locked[i] = i && armatures[i].poseLockSlot != 0;
-        }
-        offset[0] = scratch->offset.vx, offset[1] = scratch->offset.vy, offset[2] = scratch->offset.vz;
-        pc_actor_subunit_offset(slot, ACTOR_BODY(actor).position.vx, ACTOR_BODY(actor).position.vy, ACTOR_BODY(actor).position.vz, fraction);
-        const int at[3] = { ACTOR_BODY(actor).position.vx, ACTOR_BODY(actor).position.vy, ACTOR_BODY(actor).position.vz };
-        /* the body is drawn past the offset by the actor's fraction and by what the root track drops (the shadow lies under the actor's own position, the
-         * weapon it holds goes with the bones) */
-        float root[3], carried[3];
-        root_track_fraction(actor, scratch, root);
-        for (int a = 0; a < 3; a++)
-            carried[a] = fraction[a] + root[a];
-        pc_actor_drawn_note(slot, at, fraction, carried);
-        for (int a = 0; a < 3; a++)
-            fraction[a] = carried[a];
-        return all;
-    }
-    return 0;
-}
-
-/* The fraction of a unit actor `slot` was drawn past where the game puts it (zeros: where it says); `carried`: the bones' (what a weapon follows). */
-static int fraction_of_slot(int slot, int carried, float out[3])
-{
-    out[0] = out[1] = out[2] = 0;
-    if (slot < 0 || slot >= 17 || !vs_actors_actorRecords[slot])
-        return 0;
-    const short* position = &ACTOR_BODY(vs_actors_actorRecords[slot]).position.vx;
-    const int at[3] = { position[0], position[1], position[2] };
-    return pc_actor_drawn_get(slot, at, carried, out);
+    const short* at = &ACTOR_BODY(actor).position.vx;
+    float root[3];
+    pc_actor_subunit_offset(ACTOR_BODY(actor).slot, at[0], at[1], at[2], out);
+    root_track_fraction(actor, scratch, root);
+    for (int a = 0; a < 3; a++)
+        out[a] += root[a];
 }
 /* The follow camera's look-at is Ashley's position (x, z; y less 0x5A units) while it is within reach of it (vs_field_updateAshleyFollowCamera:
  * _snapLookAtToPosition sets it to the position exactly, zone clamp and distant-target steps aside), and the camera sits at a fixed offset from the
@@ -480,34 +438,16 @@ int pc_camera_follow_offset(const int look_at[4], float out[3])
             out[a] = sub[a], any = 1;
     return any;
 }
-/* An actor's drop shadow (`actor` is its record) lies under the body: the body's fraction. */
+/* An actor's drop shadow (`actor` is its record) lies under the actor's own position: the fraction of a unit he is past the game's. */
 int pc_actor_drawn_fraction(const void* actor, float out[3])
 {
     for (int i = 0; i < 17; i++)
-        if (vs_actors_actorRecords[i] && (const void*)vs_actors_actorRecords[i] == actor)
-            return fraction_of_slot(i, 0, out);
+        if (vs_actors_actorRecords[i] && (const void*)vs_actors_actorRecords[i] == actor) {
+            const short* at = &ACTOR_BODY(vs_actors_actorRecords[i]).position.vx;
+            return pc_actor_subunit_offset(i, at[0], at[1], at[2], out);
+        }
     out[0] = out[1] = out[2] = 0;
     return 0;
-}
-/* A weapon or shield an actor holds (`weapon` is its record) goes with its holder. */
-int pc_actor_weapon_fraction(const void* weapon, float out[3])
-{
-    for (int i = 0; i < 20; i++)
-        if (vs_battle_wepModels[i] && (const void*)vs_battle_wepModels[i] == weapon)
-            return fraction_of_slot(vs_battle_wepModels[i]->actorId, 1, out);
-    out[0] = out[1] = out[2] = 0;
-    return 0;
-}
-
-/* The actor that holds `weapon` (its record) and the bone it is held at; NULL: not a loaded weapon, or nobody's. */
-const void* pc_actor_weapon_holder(const void* weapon, int* bone)
-{
-    for (int i = 0; i < 20; i++) {
-        const vs_battle_wepModels_t* w = vs_battle_wepModels[i];
-        if (w && (const void*)w == weapon && w->attachmentBone && w->actorId < 17)
-            return *bone = w->attachmentBone, vs_actors_actorRecords[w->actorId];
-    }
-    return NULL;
 }
 
 /* The pose state of a loaded weapon's (or shield's) record by its names (native_model_formats.h pc_nm_weapon_pose): its scale, and for each bone the armature's parent, the
@@ -635,8 +575,10 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
     scratch->rotation.vz &= 0xFFF;
     scratch->rotation.pad = 0;
     vs_core_mathBuildEulerRotationMatrixQuadrant(&scratch->rotation, &scratch->matrix);
-    if (capture_photo)
+    if (capture_photo) {
         photo_bone_capture(&photo_bones[0], &scratch->matrix, &scratch->translation, PHOTO_POSE_VIEW, PHOTO_POSE_VIEW);
+        photo_bone_turns(&photo_bones[0], &scratch->rotation);
+    }
     vs_core_mathPremultiplyRotationMatrix(parent, &scratch->matrix);
 
     if (!draw->isAttached) {
@@ -798,8 +740,10 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
                 vs_core_mathScaleMatrixColumns(&scratch->matrix, &scratch->scale);
             } else {
                 vs_core_mathBuildEulerRotationMatrixQuadrant(&scratch->rotation, &scratch->matrix);
-                if (capture_photo)
+                if (capture_photo) {
                     photo_bone_capture(&photo_bones[i], &scratch->matrix, &scratch->translation, parentBone, parentBone);
+                    photo_bone_turns(&photo_bones[i], &scratch->rotation);
+                }
                 vs_core_mathPremultiplyRotationMatrix(&vs_actors_modelRenderContext.boneMatrices[parentBone], &scratch->matrix);
             }
 
@@ -843,8 +787,11 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
         }
     }
 
-    if (capture_photo)
-        pc_photo_actor_pose(actor->bones, parent, photo_bones, photo_count);
+    if (capture_photo) {
+        float past[3];
+        body_past(actor, scratch, past);
+        pc_photo_actor_pose(actor->bones, parent, photo_bones, photo_count, past);
+    }
     bones_waiting &= ~(1u << appearance->instance.slot);
     if (!draw->isVisible) {
         return;

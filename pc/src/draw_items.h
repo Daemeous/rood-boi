@@ -117,6 +117,7 @@ typedef struct {
     short glyph;
     signed char strip;
     unsigned char style, advance, align, set;
+    unsigned char list; /* which list or text box it is of (ui_text.h PC_TEXT_LIST_*; 0: not said) */
 } pc_item_text;
 
 enum { PC_ITEM_PLACEMENTS = 5 }; /* the combinations of the settings an item's placement can differ by (draw_items.c placement_case) */

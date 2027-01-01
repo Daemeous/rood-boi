@@ -1283,6 +1283,7 @@ void pc_dialogue_arrow(int frame)
 }
 
 extern int pc_text_line_align_now(void) __attribute__((weak)); /* ui_text.c: how the printer at work says it sets its line */
+extern int pc_text_list_now(void) __attribute__((weak)); /* ... and which text box it prints */
 void pc_dialogue_glyph(int code, int bank, int style, unsigned brightness,
     int x, int y, int advance, int scale)
 {
@@ -1293,7 +1294,8 @@ void pc_dialogue_glyph(int code, int bank, int style, unsigned brightness,
         run->text.glyph[run->text.count++] = (pc_ui_dialogue_glyph){
             .code = code, .bank = bank, .style = style, .brightness = brightness,
             .x = x, .y = y, .advance = advance, .scale = scale, .arrow = dialogue_arrow,
-            .align = (signed char)(&pc_text_line_align_now ? pc_text_line_align_now() : 0)
+            .align = (signed char)(&pc_text_line_align_now ? pc_text_line_align_now() : 0),
+            .list = (signed char)(&pc_text_list_now ? pc_text_list_now() : 0)
         };
     } else {
         run->text.count = 0;
@@ -1953,7 +1955,7 @@ void pc_item_text_tag(pc_item* it, unsigned codepoint, int style, unsigned strin
 {
     pc_item_text* t = &it->text;
     t->set = 1, t->codepoint = codepoint, t->style = (unsigned char)style, t->string = string;
-    t->advance = (unsigned char)advance, t->glyph = -1, t->strip = -1, t->align = 0;
+    t->advance = (unsigned char)advance, t->glyph = -1, t->strip = -1, t->align = 0, t->list = 0;
 }
 
 void pc_frame_mode_item(int depth, int mode)

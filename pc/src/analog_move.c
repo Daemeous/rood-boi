@@ -161,7 +161,7 @@ int* pc_analog_step_remainder(int index)
 }
 
 /* Where an actor truly is, past the whole units its position holds (pc_analog_st.subunit; the game's position, collision, AI and saves
- * never read it, the drawn actor does: actor_prepare.c pc_actor_bone_links). Two of the game's moves lose a fraction of a unit
+ * never read it, the drawn actor does: actor_prepare.c body_past). Two of the game's moves lose a fraction of a unit
  * from the whole-unit position, and their fractions are known:
  * - a carried step (above): the game's step code calls pc_actor_step_applied once it has landed whole; the actor is the remainder
  *   past its position;
@@ -239,29 +239,6 @@ void pc_actor_ease_stepped(int index, const int position[3], const int left[3], 
     for (int a = 0; a < 3; a++)
         sub[a] = r->gain[a] * (float)((double)r->start[a] + (double)r->delta[a] * r->done / r->frames - position[a]);
     sub_set(r, position, sub);
-}
-
-/* What each actor's body was last drawn past the game's offset (actor_prepare.c), for the drop shadow and the weapon drawn after it. */
-static struct { int at[3], valid; float fraction[3], carried[3]; } drawn[PC_ANALOG_ACTORS];
-void pc_actor_drawn_note(int slot, const int at[3], const float fraction[3], const float carried[3])
-{
-    if (slot < 0 || slot >= ACTORS)
-        return;
-    drawn[slot].valid = at != 0;
-    for (int a = 0; at && a < 3; a++)
-        drawn[slot].at[a] = at[a], drawn[slot].fraction[a] = fraction[a], drawn[slot].carried[a] = carried[a];
-}
-int pc_actor_drawn_get(int slot, const int at[3], int carried, float out[3])
-{
-    out[0] = out[1] = out[2] = 0;
-    if (pc_vertex_snap || slot < 0 || slot >= ACTORS || !drawn[slot].valid)
-        return 0;
-    for (int a = 0; a < 3; a++)
-        if (drawn[slot].at[a] != at[a])
-            return 0;
-    const float* from = carried ? drawn[slot].carried : drawn[slot].fraction;
-    out[0] = from[0], out[1] = from[1], out[2] = from[2];
-    return 1;
 }
 
 /* The fraction of a unit actor `index` is drawn past (x, y, z), its game position: zeros when it is where the game says. */

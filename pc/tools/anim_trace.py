@@ -141,7 +141,9 @@ def runs(values):
     return out
 
 
-def analyse(frames):
+def analyse(frames, placed=False):
+    """`placed`: a pose is the bones where the model stands, not relative to its root: a whole body's turn counts."""
+    pose_of = (lambda p: p) if placed else local_pose
     per_frame = keyed(frames)
     keys = sorted({k for f in per_frame for k in f})
     # Game frames: the serial each presented image's instance belongs to, and
@@ -180,7 +182,7 @@ def analyse(frames):
         for a, b in zip(serials, serials[1:]):
             if b != a + 1 or game[a]["bones"] != game[b]["bones"]:
                 continue
-            pose_steps.append(displacement(local_pose(game[a]["cur"]), local_pose(game[b]["cur"])))
+            pose_steps.append(displacement(pose_of(game[a]["cur"]), pose_of(game[b]["cur"])))
             root_steps.append(displacement(game[a]["cur"][:1], game[b]["cur"][:1]))
             step_serials.append(b)
         pose_steps = np.array(pose_steps)
@@ -216,7 +218,7 @@ def analyse(frames):
             if j != i + 1:
                 continue
             consecutive += 1
-            d_pose = displacement(local_pose(a["drawn"]), local_pose(b["drawn"]))
+            d_pose = displacement(pose_of(a["drawn"]), pose_of(b["drawn"]))
             d_all = displacement(a["drawn"], b["drawn"])
             # new information: another game frame or another blend (else the
             # game itself repeated a frame: a hitch, not a renderer stall)

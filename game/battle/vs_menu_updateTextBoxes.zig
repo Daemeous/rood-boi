@@ -10,6 +10,7 @@ const Site = *const fn (c_int, ?*anyopaque, c_int, c_int, ?*anyopaque, ?*anyopaq
 const BubbleRect = *const fn (c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
 const BubbleTerminal = *const fn (c_int, ?*anyopaque, ?*anyopaque) callconv(.c) ?*anyopaque;
 const DialogueBox = *const fn (c_int, c_int, c_uint, c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
+const TextList = *const fn (c_int) callconv(.c) c_int;
 const DialogueBegin = *const fn (c_int, c_int, c_int) callconv(.c) void;
 const ItemCount = *const fn () callconv(.c) c_int;
 const DialogueEnd = *const fn (c_int) callconv(.c) void;
@@ -166,6 +167,11 @@ pub fn vs_menu_updateTextBoxes() callconv(.c) void {
         const menu_box = if (psx.weak(MenuBox, "pc_text_box_menu")) |is| is(id) != 0 else false;
         if (menu_box) if (psx.weak(MenuTag, "pc_draw_menu_begin")) |begin| begin();
         defer if (menu_box) if (psx.weak(MenuTag, "pc_draw_menu_end")) |end| end();
+        // The box's words are its own text, no list's rows (ui_text.h pc_text_list, PC_TEXT_LIST_BOX and the box).
+        const list_before: c_int = if (psx.weak(TextList, "pc_text_list")) |set| set(8 + id) else 0;
+        defer if (psx.weak(TextList, "pc_text_list")) |set| {
+            _ = set(list_before);
+        };
         switch (kind) {
             0 => {
                 if (state < 0) {

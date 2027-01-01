@@ -2159,7 +2159,7 @@ static void stream_item(const pc_item* it, const unsigned* lead, int leads, cons
         a[n++] = (int)float_bits(it->span[i]);
     a[n++] = (int)it->text.codepoint, a[n++] = (int)it->text.string;
     a[n++] = (uint16_t)it->text.glyph | (int)(unsigned char)it->text.strip << 16 | it->text.set << 24;
-    a[n++] = it->text.style | it->text.advance << 8 | it->text.align << 16;
+    a[n++] = it->text.style | it->text.advance << 8 | it->text.align << 16 | it->text.list << 24;
     const pc_view_placement placed = &pc_frame_drawing_placement ? pc_frame_drawing_placement : (pc_view_placement){ PC_VIEW_UNPLACED, 0 };
     a[n++] = (int)placed.geometry | placed.exact << 16;
     a[n++] = (&pc_frame_drawing_hidden && pc_frame_drawing_hidden) | (&pc_frame_drawing_picture ? pc_frame_drawing_picture : 0) << 1;

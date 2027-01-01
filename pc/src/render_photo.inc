@@ -139,7 +139,7 @@ void render_list_shadow_candidate(uint32_t id, render_mesh mesh, const render_tr
 void render_list_add_actor(uint32_t id, const render_instance* instance, int bucket_shift,
     const photo_projection* projection, const photo_matrix* matrices,
     const photo_model_vertex* vertices, int vertex_count,
-    const photo_bone_pose* pose, int inherited, int actor_slot, int attachment)
+    const photo_bone_pose* pose, int inherited, int in_world, int actor_slot, int attachment)
 {
     draw_list* list = find_list(id);
     if (!list)
@@ -178,6 +178,7 @@ void render_list_add_actor(uint32_t id, const render_instance* instance, int buc
         memcpy(list->actor_poses + pose_first, pose, (size_t)pose_count * sizeof *pose);
         in->actor_pose_first = pose_first;
         in->actor_pose_inherited = inherited;
+        in->actor_in_world = in_world;
         list->actor_pose_count = pose_end;
     }
 }
@@ -602,9 +603,40 @@ static int photo_fixed_inverse(const photo_matrix* matrix, double inverse[3][3])
     return render_camera_inverse(&camera, inverse);
 }
 
+/* A palette composed in the world is the same from everywhere, but for a bone that faces the camera (and what hangs on it). */
+static void photo_actor_facing(const draw_list* held, const list_instance* in, const photo_projection* view, render_transform* transforms)
+{
+    const photo_bone_pose* pose = held->actor_poses + in->actor_pose_first;
+    int facing = 0;
+    for (int i = 0; i < in->actor_pose_inherited + in->bones; ++i)
+        facing |= pose[i].view_tag >= 7;
+    if (!facing)
+        return;
+    render_camera camera = held->camera;
+    render_transform old[RENDER_MAX_BONES], moved[RENDER_MAX_BONES];
+    for (int r = 0; r < 3; ++r) {
+        for (int c = 0; c < 3; ++c)
+            camera.rotation[r][c] = view->camera.m[r][c] / 4096.0f;
+        camera.translation[r] = (float)view->camera.t[r];
+    }
+    if (!photo_world_pose(pose, in->actor_pose_inherited, in->bones, &held->camera, NULL, old)
+        || !photo_world_pose(pose, in->actor_pose_inherited, in->bones, &camera, NULL, moved))
+        return;
+    for (int b = 0; b < in->bones; ++b)
+        for (int r = 0; r < 3; ++r) {
+            for (int c = 0; c < 3; ++c)
+                transforms[b].rotation[r][c] += moved[b].rotation[r][c] - old[b].rotation[r][c];
+            transforms[b].translation[r] += moved[b].translation[r] - old[b].translation[r];
+        }
+}
+
 static void photo_actor_palette(const draw_list* held, const list_instance* in,
     const photo_projection* view, const double moved_inverse[3][3], render_transform* transforms)
 {
+    if (in->actor_in_world) {
+        photo_actor_facing(held, in, view, transforms);
+        return;
+    }
     photo_matrix matrices[RENDER_MAX_BONES];
     double held_inverse[3][3];
     const photo_matrix* old_camera = &in->actor_projection.camera;

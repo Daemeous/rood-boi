@@ -4325,8 +4325,11 @@ extern const void* pc_gpu_command __attribute__((weak));
 /* The printer string of the piece being applied, as the producer read it (hw_cmd.c): advance < 0, none given (read it now). */
 static unsigned call_string;
 static float call_advance = -1.0f;
-static int call_align;
-void pc_hw_set_call(unsigned string, float advance, int align) { call_string = string, call_advance = advance, call_align = align; }
+static int call_align, call_list;
+void pc_hw_set_call(unsigned string, float advance, int align, int list)
+{
+    call_string = string, call_advance = advance, call_align = align, call_list = list;
+}
 static void text_piece_add(const pc_ui_text_piece_info* info, int sprite, unsigned rgb, unsigned code,
     unsigned window, int mask_set, int mask_check)
 {
@@ -4336,7 +4339,7 @@ static void text_piece_add(const pc_ui_text_piece_info* info, int sprite, unsign
     p->info = *info;
     p->order = primitive_order;
     if (call_advance >= 0.0f)
-        p->info.string = call_string, p->info.advance = call_advance, p->info.align = call_align;
+        p->info.string = call_string, p->info.advance = call_advance, p->info.align = call_align, p->info.list = call_list;
     else
         pc_ui_text_piece_call(&pc_gpu_command ? pc_gpu_command : NULL, &p->info);
     p->sprite = sprite;
@@ -4385,9 +4388,9 @@ void pc_hw_text_piece_apply(const pc_ui_text_piece_info* info, unsigned rgb, uns
     const unsigned window = pc_tex_window_word(box);
     const void* was = pc_gpu_command;
     pc_gpu_command = command;
-    pc_hw_set_call(info->string, info->advance, info->align);
+    pc_hw_set_call(info->string, info->advance, info->align, info->list);
     text_piece_add(info, 0, rgb, code, window, mask_set, mask_check);
-    pc_hw_set_call(0, -1.0f, 0);
+    pc_hw_set_call(0, -1.0f, 0, 0);
     pc_gpu_command = was;
 }
 void pc_hw_text_piece_end(void) { text_piece_end(); }
@@ -9800,7 +9803,7 @@ static void dialogue_text_draw(const pc_ui_dialogue* a, const pc_ui_dialogue* b,
             .u = (encoded % 21) * 12, .v = (encoded / 21) * 12, .h = 12,
             .tpage = run->text.fixed ? 0x0d : 0x2d, .clut = 0x3780 | ((glyph->style + 0x34) & 63),
             .clip = { shown_rect[0], shown_rect[1], shown_rect[2], shown_rect[3] },
-            .string = string, .advance = glyph->advance, .align = glyph->align
+            .string = string, .advance = glyph->advance, .align = glyph->align, .list = glyph->list
         };
         pieces[count] = info;
         text_pieces[count++] = (text_piece){ .info = info, .order = primitive_order, .frame = (int8_t)primitive_frame,
@@ -9918,7 +9921,7 @@ static void draw_menu_row(const pc_ui_menu_row* row, const recording* prior, flo
                 .x = shown_rect[0] + cell.x - lift_x, .y = shown_rect[1] + cell.y - lift_y, .k = 1,
                 .u = cell.u, .v = cell.v, .h = 12, .tpage = 0x2d, .clut = cell.clut,
                 .clip = { shown_rect[0], shown_rect[1], shown_rect[2], shown_rect[3] },
-                .string = (unsigned)cell.line + 1, .advance = cell.advance, .align = cell.align
+                .string = (unsigned)cell.line + 1, .advance = cell.advance, .align = cell.align, .list = cell.list
             };
             pieces[glyphs] = info;
             text_pieces[glyphs] = (text_piece){ .info = info, .order = primitive_order, .frame = (int8_t)primitive_frame, .rgb = cell.bgr,
@@ -10145,7 +10148,7 @@ static void draw_hud_cells(const pc_ui_hud* h, const hud_cell_palette* palettes,
             }
             const pc_ui_text_piece_info info = {
                 .x = shown_rect[0] + c->x, .y = shown_rect[1] + c->y, .k = 1, .u = c->u, .v = c->v, .h = 12, .tpage = 0x2d, .clut = c->clut,
-                .clip = { shown_rect[0], shown_rect[1], shown_rect[2], shown_rect[3] }, .string = (unsigned)c->line + 1, .advance = c->advance, .align = c->align
+                .clip = { shown_rect[0], shown_rect[1], shown_rect[2], shown_rect[3] }, .string = (unsigned)c->line + 1, .advance = c->advance, .align = c->align, .list = c->list
             };
             pieces[glyphs] = info;
             text_pieces[glyphs++] = (text_piece){ .info = info, .order = primitive_order, .frame = (int8_t)primitive_frame,

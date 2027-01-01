@@ -310,14 +310,22 @@ void render_list_shadow_candidate(uint32_t list, render_mesh mesh,
     const render_transform* transform, int actor, const struct photo_bone_pose* pose);
 
 void render_list_add(uint32_t list, const render_instance* instance);
-/* Keep the ordering table displacement relative to this actor list's first draw. */
+/* Keep the ordering table displacement relative to this actor list's first draw.
+ * `in_world`: the instance's palette is `pose` composed in the world (photo_world_pose), not `matrices` taken out of the view. */
 struct photo_projection;
 struct photo_matrix;
 struct photo_model_vertex;
 void render_list_add_actor(uint32_t list, const render_instance* instance, int bucket_shift,
     const struct photo_projection* projection, const struct photo_matrix* matrices,
     const struct photo_model_vertex* vertices, int vertex_count,
-    const struct photo_bone_pose* pose, int inherited, int actor_slot, int attachment);
+    const struct photo_bone_pose* pose, int inherited, int in_world, int actor_slot, int attachment);
+/* An actor's pose (photo_actor_pose.h) in the world: the last `bones` of the chain, or 0 with `palette` left as it is.
+ * The game composes every bone with the view it draws with, each product a whole 4096th and each link floored to a whole unit: taken back
+ * out of that view, a hand lies up to some nine units from where the animation has it, another way for each view, and during an action the
+ * game's camera is not even the one drawn. The operands its chain is made of say the same pose with no camera in it, so it is composed
+ * from them in floating point, `past` (NULL: 0) beyond the whole-unit root. Only a bone made to face the camera needs one: `view`. */
+int photo_world_pose(const struct photo_bone_pose* pose, int inherited, int bones, const render_camera* view, const float past[3],
+    render_transform* palette);
 /* Vertex colour adjustment for the whole list (vs_render_tintRoomGeometryPrimitives on the room
  * packets): fade toward each colour's luminance by fade/4096, then add the
  * signed offsets, clamped to 0..255. */

@@ -702,7 +702,7 @@ static void font_glyph(pc_ui_cell* c, const pc_item* it)
 {
     c->glyph = it->text.set && it->text.glyph >= 0 && it->text.strip < 0; /* (a whole cell: a strip-drawn glyph's rows are not one) */
     if (c->glyph)
-        c->string = it->text.string, c->align = it->text.align, c->advance = it->text.advance;
+        c->string = it->text.string, c->align = it->text.align, c->list = it->text.list, c->advance = it->text.advance;
 }
 
 /* The printers' strings of cells[0 .. count): each font glyph's run is its string. */
@@ -1796,6 +1796,7 @@ static const unsigned short PANEL_SCREENS[PC_HUD_KINDS - PC_HUD_ITEMS_CATEGORY] 
     [PC_HUD_RENAME_BOX - PC_HUD_ITEMS_CATEGORY] = 1u << 8,  /* MENU8 _highlightSelection */
 };
 static unsigned char menu_row_item[PC_CLASSIC_MENU_ITEM_BYTES] HUD_HOST;
+static int menu_row_id HUD_HOST; /* ... the row's number, by which the copy's label is of the row's own list (pc_text_list) */
 _Static_assert(sizeof(vs_battle_menuItem_t) == PC_CLASSIC_MENU_ITEM_BYTES, "menu item record");
 _Static_assert(sizeof(((pc_hud_fields*)0)->menu_item) == PC_CLASSIC_MENU_ITEM_BYTES, "hud.h menu_item"); /* the row the element just recorded drew: d.menu_row's copy */
 /* The Items screen's category icons and STATUS button (MENU3, items0.h _renderItemCategory, 16C.c): their cells moved from where the game had them at the
@@ -1991,6 +1992,7 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
         f->menu_scroll = row->scroll, f->menu_first = row->first, f->menu_slots = row->slots;
         memcpy(f->menu_item, row->item, sizeof f->menu_item);
         memcpy(menu_row_item, row->item, sizeof menu_row_item);
+        menu_row_id = row->id;
         {
             const vs_battle_menuItem_t* item = (const vs_battle_menuItem_t*)row->item;
             f->x = item->x, f->y = item->y, f->w = item->w, f->h = 12;
@@ -2183,6 +2185,7 @@ static void minimap_packets(const pc_hud_classic_cmd* c, int shadowed)
 
 /* A menu row by the game's own emit on a copy of the row just recorded (x, y, w as the command sets them). */
 void pc_mainmenu_render_row(vs_battle_menuItem_t* copy); /* 58EC.c */
+extern int pc_text_list(int list) __attribute__((weak)); /* ui_text.c: what the strings that follow are of (ui_text.h PC_TEXT_LIST_*) */
 /* The map's rooms by MENU5's own draw (4D8.c) from a camera the command gives, into the items being made. */
 void pc_menu5_map_rooms(int yaw, int pitch, int distance, int gx, int gy);
 int vs_encode(const char* utf8, unsigned char* out, int cap, int* bad); /* (the menu charset) */
@@ -2260,7 +2263,10 @@ static void menu_row_packets(const pc_hud_classic_cmd* c, int shadowed)
         vs_scratch.frontOt = &menu_shadow[2];
         menu_shadowed = 1;
     }
+    const int list = &pc_text_list ? pc_text_list(c->type == PC_HUD_CMD_MENU_ITEM ? 5 /* PC_TEXT_LIST_PLUGIN */ : 1 + menu_row_id / 10 /* PC_TEXT_LIST_ROWS */) : 0;
     pc_mainmenu_render_row(&item);
+    if (&pc_text_list)
+        pc_text_list(list);
     vs_scratch.frontOt = slot;
 }
 
@@ -3315,7 +3321,10 @@ static void char_packets(const pc_hud_classic_cmd* c, int shadowed)
     vs_battle_fontBank = (char)c->b, vs_render_fontPaletteStyle = (char)c->c, _fontBrightness = c->d;
     if (&pc_text_align_hint) /* its line's alignment as the printer said it (ui_text.h PC_TEXT_ALIGN_*; 0: nothing said) */
         pc_text_align_hint(c->align);
+    const int list = &pc_text_list ? pc_text_list(8 /* PC_TEXT_LIST_BOX */ + text_box_id) : 0;
     vs_battle_printVariableWidthFontChar((u_int)c->a, c->x, c->y, (shadowed ? box_shadow : vs_menu_activeTextBoxOrderingTable) + text_box_id * 4);
+    if (&pc_text_list)
+        pc_text_list(list);
     if (&pc_text_align_hint)
         pc_text_align_hint(0); /* (a hint no glyph took, as in a muted shadow's copy, is not the next one's) */
     vs_battle_fontBank = table, vs_render_fontPaletteStyle = style, _fontBrightness = brightness;

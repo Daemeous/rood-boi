@@ -133,6 +133,7 @@ typedef struct {
     unsigned string;   /* the printer's string it belongs to (pc_text_glyph; 0: unknown, drawn glyph by glyph) */
     float advance;     /* the printer's advance after it (texels) */
     int align;         /* what the printer said of its string's alignment (pc_text_align_hint; PC_TEXT_ALIGN_*, 0: nothing) */
+    int list;          /* which list, or which text box, the printer said its string is of (pc_text_list; PC_TEXT_LIST_*, 0: nothing) */
 } pc_ui_text_piece_info;
 
 /* The game's text printers (src/, ROOD_PC: vs_battle_printVariableWidthFontChar,
@@ -154,6 +155,14 @@ void pc_text_align_hint(int hint);
  * justify code) says so once; pc_text_line_align_now is what it said (0: nothing). */
 void pc_text_line_align(int align);
 int pc_text_line_align_now(void);
+/* What the strings reported until the next call are of: rows of one of the game's menu lists, or the lines of one text box. Line layout finds
+ * the columns a list is padded into (ui_text.c mark_columns) among strings of one of them only, so a sentence in the information box is never
+ * set in the columns of the rows beside it, wherever either is drawn. The game numbers a menu's rows by list (vs_battle_menuItems: the command
+ * list 0-9, a submenu 10-19, its lists from 20: vs_mainmenu_setMenuRows): PC_TEXT_LIST_ROWS and the row's tens. Returns what it was: a
+ * printer gives that back when it is done. */
+enum { PC_TEXT_LIST_NONE = 0, PC_TEXT_LIST_ROWS = 1, PC_TEXT_LIST_PLUGIN = 5 /* a plugin's rows (d.menu_item) */, PC_TEXT_LIST_BOX = 8 /* and the box's number, 0-7 */ };
+int pc_text_list(int list);
+int pc_text_list_now(void);
 /* The string of the sprite whose key is `command` (gpu_hw.c, as
  * a piece is buffered; found by what it draws: its place and its texels):
  * info->string and info->advance; 0 when no printer reported it. */

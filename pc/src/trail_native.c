@@ -1,6 +1,6 @@
 /* A weapon's trail as drawn. The game samples the two ends of a bone each game frame, in whole units down its own bone chain, and sweeps a surface
- * through the last of them (game/battle/vs_effects_updateBoneTrail.zig). The blade is drawn past that place (actor_native.c float_bone_chain,
- * weapon_place), so the surface made from the game's points stood beside it. Here each sample also keeps where its bone was drawn that frame; the picture
+ * through the last of them (game/battle/vs_effects_updateBoneTrail.zig). The blade is drawn past that place (actor_native.c world_pose), so the
+ * surface made from the game's points stood beside it. Here each sample also keeps where its bone was drawn that frame; the picture
  * is swept through those, in the world, unrounded. The game's points stay the game's: nothing here is read back by it or saved with it. A sample whose
  * drawn place is not known (a state loaded or rewound into the trail, a bone not drawn that frame) is drawn at the game's point. */
 #include "blend_style.h"

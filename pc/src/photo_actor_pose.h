@@ -15,11 +15,14 @@ typedef struct photo_bone_pose {
     short pitch, pivot[3];
     short post_rotation[3][3];
     unsigned char has_post_rotation;
+    unsigned char has_turns; /* `rotation` is of these turns (4096 to one: z, then y, then x), rounded */
+    short turns[3];
 } photo_bone_pose;
 
 /* Register a prepared chain before any submission can use it as a parent.
- * The caller supplies only the pre-composition operands. */
-void pc_photo_actor_pose(const void* matrices, const void* parent, const photo_bone_pose* bones, int count);
+ * The caller supplies only the pre-composition operands, and how far past its whole units the root is drawn (`past`; NULL: where the
+ * pose it hangs on is). */
+void pc_photo_actor_pose(const void* matrices, const void* parent, const photo_bone_pose* bones, int count, const float past[3]);
 void pc_photo_actor_view(int eye[3], int angles[3]);
 
 /* The same material family used for a visible submission. Keep the

@@ -7,7 +7,7 @@ RPC anim_trace records what was drawn per presented image;
 pc/tools/anim_trace.py classifies it.
 
 1. Held poses (New Game, the opening's second scene, vsync ~4000): the
-   characters' idle motion changes only every other game frame (15 Hz).
+   characters turn where they stand, a step every other game frame (15 Hz).
    The game-frame pictures (the control, interpolate 0: every image a game
    frame's own pose) show fewer than 40 distinct poses per second; with the
    hold spread over both frames, at the display's rate: over 50.
@@ -37,7 +37,7 @@ def check(ok, message):
         failures.append(message)
 
 
-def trace(game, name, count, action=None):
+def trace(game, name, count, action=None, placed=False):
     path = OUT / f"animation-{name}.bin"
     game.call("anim_trace", path=str(path), count=count)
     if action:
@@ -45,7 +45,7 @@ def trace(game, name, count, action=None):
     left = game.call("anim_trace")["remaining"]
     if left:
         game.run(left + 2)
-    report = analyse(read(path))
+    report = analyse(read(path), placed)
     path.unlink()
     return report
 
@@ -56,15 +56,15 @@ def held_poses():
         game.run(4000 - game.status()["vsync"])
         game.call("graphics", interpolate=False)
         game.run(4)
-        stepped = trace(game, "game-frames", 100, lambda: game.run(100))
+        stepped = trace(game, "game-frames", 100, lambda: game.run(100), placed=True)
         game.call("graphics", interpolate=True)
         game.run(4)
-        smooth = trace(game, "display-rate", 100, lambda: game.run(100))
+        smooth = trace(game, "display-rate", 100, lambda: game.run(100), placed=True)
     finally:
         game.close()
     assert "[crash]" not in pathlib.Path(game.log).read_text(errors="replace")
     held = [k for k, r in stepped["instances"].items() if r["held_fraction"] > 0.3 and r["moving_fraction"] > 0.2]
-    check(len(held) >= 2, f"control (the game-frame pictures): characters hold their idle pose every other game frame ({len(held)} instances)")
+    check(len(held) >= 2, f"control (the game-frame pictures): characters step their turn every other game frame ({len(held)} instances)")
     for k in held:
         before = stepped["instances"][k].get("effective_fps", 0)
         after = smooth["instances"].get(k, {}).get("effective_fps", 0)

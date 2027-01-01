@@ -1925,9 +1925,10 @@ def suites(args, mode="egl"):
                  note="every menu row's label keeps its place in its band, and agrees with the other rows', on every image at "
                       "60 Hz (the field menu, Magic's classes and the Teleportation list coming in and at rest: no row set centred)")]
           if args.save.exists() else []),
-        *([Suite("ui_text_columns_smoke", [PY, str(TESTS / "ui_text_columns_smoke.py"), "--card", str(args.save)], 300,
+        *([Suite("ui_text_columns_smoke", [PY, str(TESTS / "ui_text_columns_smoke.py"), "--card", str(args.save)], 600,
                  note="ui_text line layout keeps the columns the game pads a list into (the magic class list's \"(ATT)\" "
-                      "starts every row at one x)")]
+                      "starts every row at one x, also in the row that becomes the spells' heading), and sets no sentence in "
+                      "them: the information box beside the list, the Quick Manual's pages, on a 144 Hz display too")]
           if args.save.exists() else []),
         *([Suite("ui_text_info_align_smoke", [PY, str(TESTS / "ui_text_info_align_smoke.py"), "--card", str(args.save)], 600,
                  note="a left-aligned line of the information box stays left at any width (the Equip screen's help as a two-line "

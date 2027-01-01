@@ -94,6 +94,7 @@ extern void pc_photo_actor_view(int eye[3], int angles[3]) __attribute__((weak))
 typedef struct {
     const photo_matrix* matrices;
     int first, inherited, bones;
+    float past[3];
 } staged_photo_pose;
 
 static staged_photo_pose* photo_poses;
@@ -119,7 +120,7 @@ static const staged_photo_pose* find_photo_pose(const void* matrices, int* bone)
     return NULL;
 }
 
-void pc_photo_actor_pose(const void* matrices, const void* parent, const photo_bone_pose* bones, int count)
+void pc_photo_actor_pose(const void* matrices, const void* parent, const photo_bone_pose* bones, int count, const float past[3])
 {
     if (!pc_hw_active || count <= 0 || count > RENDER_MAX_BONES)
         return;
@@ -130,12 +131,16 @@ void pc_photo_actor_pose(const void* matrices, const void* parent, const photo_b
     }
     int parent_bone = 0;
     int inherited = 0, first = 0, external = PHOTO_POSE_VIEW;
+    staged_photo_pose stage = { .matrices = matrices, .bones = count };
+    if (past)
+        memcpy(stage.past, past, sizeof stage.past);
     if (parent != PC_VIEW_MATRIX) {
         const staged_photo_pose* base = find_photo_pose(parent, &parent_bone);
         if (base) {
             first = base->first;
             inherited = base->inherited + parent_bone + 1;
             external = inherited - 1;
+            memcpy(stage.past, base->past, sizeof stage.past);
         } else {
             const photo_matrix zero = {0};
             if (!parent || memcmp(parent, &zero, sizeof zero))
@@ -177,7 +182,8 @@ void pc_photo_actor_pose(const void* matrices, const void* parent, const photo_b
         if (rotation == PHOTO_POSE_VIEW && external >= 0)
             next->rotation_uses_draw = 1;
     }
-    photo_poses[photo_pose_used++] = (staged_photo_pose){ matrices, photo_bone_used, inherited, count };
+    stage.first = photo_bone_used, stage.inherited = inherited;
+    photo_poses[photo_pose_used++] = stage;
     photo_bone_used = end;
 }
 static photo_bone_pose photo_local_pose(int parent, int x, int y, int z)
@@ -204,8 +210,11 @@ void pc_photo_weapon_pose(const void* matrices, const void* source, const pc_nm_
     for (int i = 1; i < weapon->bones; ++i) {
         pose[i] = photo_local_pose(weapon->parent[i], -weapon->parent_length[i], 0, 0);
         memcpy(pose[i].rotation, rotations[i].m, sizeof pose[i].rotation);
+        pose[i].has_turns = 1;
+        for (int axis = 0; axis < 3; ++axis)
+            pose[i].turns[axis] = weapon->turns[i][axis] & 4095;
     }
-    pc_photo_actor_pose(matrices, source, pose, weapon->bones);
+    pc_photo_actor_pose(matrices, source, pose, weapon->bones, NULL);
 }
 
 void pc_photo_gimmick_pose(const void* matrices, const void* camera, const photo_matrix* rotation,
@@ -223,7 +232,7 @@ void pc_photo_gimmick_pose(const void* matrices, const void* camera, const photo
         memcpy(pose[0].post_rotation, post_rotation->m, sizeof pose[0].post_rotation);
     }
     pose[1] = pose[0];
-    pc_photo_actor_pose(matrices, camera, pose, 2);
+    pc_photo_actor_pose(matrices, camera, pose, 2, NULL);
 }
 
 extern const void* pc_pose_blend_matrices(const void*) __attribute__((weak));
@@ -803,123 +812,18 @@ static void world_transform(const gte_matrix* mv, render_transform* out)
         out->translation[a] = (float)sum;
     }
 }
-/* The bone chain's translations without the game's truncation. The game places each bone at its parent's translation plus the parent's
- * matrix applied to (-length, 0, 0) and truncates that to whole units at every link, so a walking actor's bones carry up to a unit of
- * noise each frame. Here the same sum is taken in float in world space from the draw's offset (a whole-unit world position, exact)
- * down the chain, with the game's rotations (the palette's), and a bone keeps the game's own translation where the sum disagrees by
- * more than truncation can (a locked bone, a model that is not an actor's, anything unexpected). Smooth positions only: vertex_snap 1
- * draws the game's matrices as they are. */
-extern int pc_actor_bone_links(const void* object, const void* model, int bones, int* parent, int* length, int* locked, int offset[3], float fraction[3])
-    __attribute__((weak));
-/* The skeletons of the actors drawn so this frame: where the game has each (its view, whole units) and where it was drawn (the world). */
-typedef struct {
-    const void* actor;
-    uint32_t serial;
-    int bones, at[RENDER_MAX_BONES][3];
-    double drawn[RENDER_MAX_BONES][3];
-} held_chain;
-static held_chain held[17];
-static void float_bone_chain(const void* object, const void* model, int bones, render_transform* palette)
+/* The palette of the model being drawn (draw_matrices; read_camera's view) in the world (render.h photo_world_pose), past the
+ * whole-unit root by what the actor truly is (actor_prepare.c): how many bones of `palette` are so, the skeleton's, which for a body go on past
+ * the mesh's `bones` to the hands' holds. 0 with `palette` left as it is: vertex_snap 1 draws the game's matrices as they are, as does a model
+ * no operands were given for. */
+static int world_pose(int bones, render_transform* palette)
 {
-    int parent[RENDER_MAX_BONES], length[RENDER_MAX_BONES], locked[RENDER_MAX_BONES], offset[3];
-    float fraction[3];
-    if (pc_vertex_snap || !pc_actor_bone_links || bones > RENDER_MAX_BONES)
-        return;
-    int all = pc_actor_bone_links(object, model, bones, parent, length, locked, offset, fraction);
-    if (!all)
-        return;
-    double out[RENDER_MAX_BONES][3];
-    render_transform chain[RENDER_MAX_BONES];
-    double slack = fmax(fabs(fraction[0]), fmax(fabs(fraction[1]), fabs(fraction[2]))); /* the root is drawn that far past the game's offset */
-    for (int i = 0; i < all; i++)
-        world_transform(&draw_matrices[i], &chain[i]);
-    for (int i = 0; i < all; i++) {
-        double w[3];
-        if (i == 0) {
-            for (int a = 0; a < 3; a++)
-                w[a] = offset[a] + (double)fraction[a];
-        } else if (locked[i]) {
-            for (int a = 0; a < 3; a++)
-                w[a] = chain[i].translation[a];
-        } else {
-            for (int a = 0; a < 3; a++)
-                w[a] = (double)chain[parent[i]].translation[a] + length[i] * (double)chain[parent[i]].rotation[a][0];
-        }
-        /* each link of the game's chain truncates by up to a unit, so the two drift apart down it (and the root's own whole-unit
-         * view of the offset is up to a unit off): beyond that it is not this actor's chain, and the game's stays whole */
-        for (int a = 0; a < 3 && i < all; a++)
-            if (fabs(w[a] - chain[i].translation[a]) > 2.5 + i + slack) {
-                if (i < bones)
-                    return;
-                all = i; /* (a bone nothing of the body hangs on: what is held there stays the game's) */
-            }
-        if (i >= all)
-            break;
-        for (int a = 0; a < 3; a++)
-            out[i][a] = w[a], chain[i].translation[a] = (float)w[a];
-    }
-    held_chain* h = NULL;
-    for (int i = 0; i < 17 && !h; i++)
-        if (held[i].actor == object || !held[i].actor)
-            h = &held[i];
-    if (!h)
-        for (int i = 0; i < 17 && !h; i++)
-            if (held[i].serial != render_frame_serial())
-                h = &held[i];
-    if (h)
-        h->actor = object, h->serial = render_frame_serial(), h->bones = all;
-    for (int i = 0; i < all; i++)
-        for (int a = 0; a < 3; a++) {
-            if (i < bones)
-                palette[i].translation[a] = (float)out[i][a];
-            if (h)
-                h->at[i][a] = draw_matrices[i].t[a], h->drawn[i][a] = out[i][a];
-        }
-}
-/* A weapon or shield an actor holds goes with its holder: the game places it at the holder's bone and links its own bones on, whole units of the
- * game's view at every link. Here it starts from the place that bone was drawn at (float_bone_chain), and its links are summed the same way.
- * A holder drawn by the game's own whole units gives it the fraction of a unit alone (actor_prepare.c pc_actor_weapon_fraction). */
-extern int pc_actor_weapon_fraction(const void* weapon, float out[3]) __attribute__((weak));
-extern const void* pc_actor_weapon_holder(const void* weapon, int* bone) __attribute__((weak));
-extern int pc_weapon_pose_state(const void* weapon, pc_nm_weapon_pose* pose) __attribute__((weak));
-static int weapon_chain(const void* object, int bones, render_transform* palette)
-{
-    int bone = 0;
-    pc_nm_weapon_pose pose;
-    const void* holder = pc_actor_weapon_holder ? pc_actor_weapon_holder(object, &bone) : NULL;
-    if (!holder || !pc_weapon_pose_state || !pc_weapon_pose_state(object, &pose) || pose.bones < bones)
-        return 0;
-    const held_chain* h = NULL;
-    for (int i = 0; i < 17 && !h; i++)
-        if (held[i].actor == holder && held[i].serial == render_frame_serial() && bone < held[i].bones)
-            h = &held[i];
-    if (!h || memcmp(h->at[bone], draw_matrices[0].t, sizeof h->at[bone]))
-        return 0; /* (not placed on the bone as drawn: another pose) */
-    double out[PC_NM_WEAPON_BONES][3];
-    memcpy(out[0], h->drawn[bone], sizeof out[0]);
-    for (int i = 1; i < bones; i++) {
-        const int p = pose.parent[i];
-        if (p < 0 || p >= i)
-            return 0;
-        for (int a = 0; a < 3; a++) {
-            out[i][a] = out[p][a] + (short)-pose.parent_length[i] * (double)palette[p].rotation[a][0];
-            if (fabs((out[i][a] - out[0][a]) - (palette[i].translation[a] - palette[0].translation[a])) > 2.5 + i)
-                return 0; /* (more than whole units explain: not this chain) */
-        }
-    }
-    for (int i = 0; i < bones; i++)
-        for (int a = 0; a < 3; a++)
-            palette[i].translation[a] = (float)out[i][a];
-    return 1;
-}
-static void weapon_place(const void* object, int bones, render_transform* palette)
-{
-    float fraction[3];
-    if (pc_vertex_snap || weapon_chain(object, bones, palette) || !pc_actor_weapon_fraction || !pc_actor_weapon_fraction(object, fraction))
-        return;
-    for (int b = 0; b < bones; b++)
-        for (int a = 0; a < 3; a++)
-            palette[b].translation[a] += fraction[a];
+    int base = 0;
+    const staged_photo_pose* stage =
+        !pc_vertex_snap && photo_pose_serial == render_frame_serial() ? find_photo_pose(draw_matrices, &base) : NULL;
+    return stage && !base && stage->bones >= bones && stage->bones <= RENDER_MAX_BONES
+            && photo_world_pose(photo_bones + stage->first, stage->inherited, stage->bones, &camera, stage->past, palette)
+        ? stage->bones : 0;
 }
 /* The bones of what was drawn this frame, where they were drawn: each one's place, and its own x axis (a unit of the bone's length) in the world. */
 typedef struct {
@@ -931,7 +835,8 @@ typedef struct {
     int instance, own;
 } drawn_bones;
 static drawn_bones bones_drawn[37]; /* (17 actors, 20 weapons and shields) */
-static void bones_note(const void* object, int bones, const render_transform* palette)
+/* `bones`: the mesh's; `posed`: as many as `palette` has (0: the mesh's alone), past it the hands' holds. */
+static void bones_note(const void* object, int bones, int posed, const render_transform* palette)
 {
     drawn_bones* d = NULL;
     for (int i = 0; i < 37 && !d; i++)
@@ -942,19 +847,10 @@ static void bones_note(const void* object, int bones, const render_transform* pa
             d = &bones_drawn[i];
     if (!d)
         return;
-    d->object = object, d->serial = render_frame_serial(), d->bones = d->own = bones, d->list = 0;
-    for (int b = 0; b < bones; b++)
+    d->object = object, d->serial = render_frame_serial(), d->bones = posed > bones ? posed : bones, d->own = bones, d->list = 0;
+    for (int b = 0; b < d->bones; b++)
         for (int a = 0; a < 3; a++)
             d->at[b][a] = palette[b].translation[a], d->along[b][a] = palette[b].rotation[a][0];
-    /* The bones past the body's mesh (the hands' holds), from its chain. */
-    for (int i = 0; i < 17; i++)
-        if (held[i].actor == object && held[i].serial == d->serial)
-            for (int b = bones; b < held[i].bones; b++, d->bones++) {
-                render_transform t;
-                world_transform(&draw_matrices[b], &t);
-                for (int a = 0; a < 3; a++)
-                    d->at[b][a] = (float)held[i].drawn[b][a], d->along[b][a] = t.rotation[a][0];
-            }
 }
 /* The list instance that draws the bone `bone` of `object` this frame (0: none: a bone the body's mesh ends before). */
 int pc_actor_bone_instance(const void* object, int bone, unsigned* list, int* instance)
@@ -1398,7 +1294,7 @@ static void actor_material(render_instance* instance, const model_mesh* c, const
     actor_twin(instance, c, texture, object, kind);
 }
 
-static void add_actor_pose(uint32_t list, const render_instance* instance, int shift, const void* object, const void* model)
+static void add_actor_pose(uint32_t list, const render_instance* instance, int in_world, int shift, const void* object, const void* model)
 {
     int bones = instance->bones;
     uint32_t serial = render_frame_serial();
@@ -1426,7 +1322,7 @@ static void add_actor_pose(uint32_t list, const render_instance* instance, int s
     if (attachment)
         slot = pc_dev_actor_gear_of(object);
     render_list_add_actor(list, instance, shift, &projection, last_matrices, vertices, vertex_count,
-        pose, inherited, slot, attachment);
+        pose, inherited, in_world, slot, attachment);
 }
 
 /* The bodies drawn although they lie behind the game's own eye, this frame: the game leaves out what they hold with them. */
@@ -1469,15 +1365,14 @@ void pc_photo_actor_rejected(int kind, const void* object, const void* model, co
     render_transform palette[RENDER_MAX_BONES];
     for (int i = 0; i < mesh->bones; ++i)
         world_transform(&draw_matrices[i], &palette[i]);
-    float_bone_chain(object, model, mesh->bones, palette);
-    weapon_place(object, mesh->bones, palette);
+    const int in_world = world_pose(mesh->bones, palette);
 
     unsigned rgb = 0x808080;
     if (color && kind != PHOTO_ACTOR_COLORED)
         memcpy(&rgb, color, 3);
     render_instance instance = {0};
     actor_material(&instance, mesh, object, palette, NULL, kind, model_blend(kind, object), rgb, texture);
-    add_actor_pose(list, &instance, 0, object, model);
+    add_actor_pose(list, &instance, in_world, 0, object, model);
 }
 
 void pc_photo_actor_rejected_flat(int overrides, const void* object, const void* model, const void* color,
@@ -1637,11 +1532,10 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
     render_transform palette[RENDER_MAX_BONES];
     for (int b = 0; b < c->bones; b++)
         world_transform(&draw_matrices[b], &palette[b]);
-    float_bone_chain(object, model, c->bones, palette);
-    weapon_place(object, c->bones, palette);
+    const int in_world = world_pose(c->bones, palette);
     for (int b = 0; gimmick_held && !pc_vertex_snap && b < c->bones; b++)
         memcpy(palette[b].translation, gimmick_at, sizeof gimmick_at);
-    bones_note(object, c->bones, palette);
+    bones_note(object, c->bones, in_world, palette);
     /* Each actor's body as drawn (before a hidden head collapses): the depth of field's focus on a character. */
     if (pc_dev_actor_body_of) {
         int slot = pc_dev_actor_body_of(object);
@@ -1720,7 +1614,7 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
     actor_material(&instance, c, object, palette, has_previous ? previous : NULL, kind, blend, color, texture);
     pc_actor_rim_take(instance.rim, instance.rim_offset); /* the game's rim light on this body (actor_rim.h) */
     int shift = (int)(ot - group.ot);
-    add_actor_pose(list, &instance, shift, object, model);
+    add_actor_pose(list, &instance, in_world, shift, object, model);
     int index = group.instances++;
     for (int i = 0; i < 37; i++)
         if (bones_drawn[i].object == object && bones_drawn[i].serial == serial)
@@ -1781,6 +1675,30 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
 extern int pc_camera_stick_posed_to_drawn(const void* in, void* out, const void* current) __attribute__((weak));
 extern unsigned pc_project_bone_vertices(unsigned count, const unsigned* groups, const void* vertices, const void* matrices,
     unsigned* xy, unsigned* depth) __attribute__((weak)); /* (battle's: the boot program has no actors) */
+/* A place in the world as a matrix on the view drawn (read_camera's). */
+static void drawn_matrix(const render_transform* place, gte_matrix* out)
+{
+    for (int r = 0; r < 3; ++r) {
+        double t = camera.translation[r];
+        for (int c = 0; c < 3; ++c) {
+            double m = 0;
+            for (int k = 0; k < 3; ++k)
+                m += (double)camera.rotation[r][k] * place->rotation[k][c];
+            out->m[r][c] = (short)lrint(fmax(-32768.0, fmin(32767.0, m * 4096)));
+            t += (double)camera.rotation[r][c] * place->translation[c];
+        }
+        out->t[r] = (int)lrint(t);
+    }
+}
+/* A drop shadow's matrix on the view drawn (actor_shadow.c), from its operands; 0 when it is the game's. */
+int pc_shadow_drawn_matrix(const photo_bone_pose pose[2], void* out)
+{
+    render_transform place;
+    if (pc_vertex_snap || !read_camera(render_frame_serial()) || !photo_world_pose(pose, 1, 1, &camera, NULL, &place))
+        return 0;
+    drawn_matrix(&place, out);
+    return 1;
+}
 static const unsigned* drawn_projection(const void* object, const void* model, int* in_front)
 {
     static struct {
@@ -1793,11 +1711,19 @@ static const unsigned* drawn_projection(const void* object, const void* model, i
     gte_matrix bones[RENDER_MAX_BONES];
     if (!pc_camera_stick_posed_to_drawn || !pc_project_bone_vertices)
         return NULL;
+    render_transform palette[RENDER_MAX_BONES];
+    unsigned most = 0;
+    for (unsigned g = 0; g < count; ++g)
+        most = (groups[g] & 0xffff) > most ? groups[g] & 0xffff : most;
+    /* (the pose the model is drawn in, where it is composed in the world: the game's matrices lie elsewhere for each view of its own) */
+    const int in_world = most < RENDER_MAX_BONES && read_camera(render_frame_serial()) && world_pose((int)most + 1, palette);
     for (unsigned g = 0; g < count; ++g) {
         const unsigned bone = groups[g] & 0xffff;
         if (bone >= RENDER_MAX_BONES
             || !pc_camera_stick_posed_to_drawn((const gte_matrix*)last_matrices + bone, &bones[bone], PC_VIEW_MATRIX))
             return NULL;
+        if (in_world)
+            drawn_matrix(&palette[bone], &bones[bone]);
     }
     *in_front = pc_project_bone_vertices(count, groups, header + *(const unsigned*)(header + 0x38), bones, drawn.xy, drawn.depth) != 0;
     return drawn.xy;

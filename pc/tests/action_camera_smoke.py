@@ -39,6 +39,8 @@ import shutil
 import struct
 import sys
 
+import numpy as np
+
 os.environ["ROOD_TEST_SNAPSHOTS"] = "0"
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
@@ -120,6 +122,12 @@ def now(g, slots, half):
     use = {s: picture_use(view, h, p, half) for s, p in bodies(g, slots).items()}
     return {"mode": (g.data("vs_battle_execMode", 1)[0], g.data("_cameraMode", 1)[0]), "eye": stick.eye_of(view), "basis": struct.unpack_from("<9h", view, 0),
             "h": h, "use": use, "stick": state, "feet": {s: feet(g, s) for s in slots}, "game_eye": [x / 4096 for x in struct.unpack("<3i", g.data("vs_view.camera.position", 12))]}
+
+
+def drawn_eye(g):
+    """The eye of the view the picture is drawn with (actor_native.c float_view: the matrix above is in whole units, 1 to 2 of them off)."""
+    raw = g.data("float_view.rotation", 72) + g.data("float_view.translation", 24)
+    return [float(x) for x in -np.linalg.inv(np.frombuffer(raw, "<f8", 9).reshape(3, 3)) @ np.frombuffer(raw, "<f8", 3, 72)]
 
 
 def zoom_to(g, name):
@@ -438,7 +446,7 @@ def cast(r, action, zoom, pic=None):
     zoom_to(g, zoom)
     return record(g, [0], 120 * 16 / 9, driven(g, action), pic, extra=lambda: {
         "shaking": g.data("vs_effects_enabledShakeChannels", 1)[0], "moving": g.value("vs_effects_cameraInterpolationMode"),
-        "own": [x / 4096 for x in struct.unpack("<3i", g.data("vs_effects_effectCamera.position", 12))]})
+        "drawn_eye": drawn_eye(g), "own": [x / 4096 for x in struct.unpack("<3i", g.data("vs_effects_effectCamera.position", 12))]})
 
 
 def shake(out, pics):
@@ -456,10 +464,10 @@ def shake(out, pics):
             shaken = [x for x in rows[start + EASED:field] if x["shaking"] and ACTING(x["mode"])]
             if not check(calm and len(shaken) > 10, f"{name}: the effect shook the camera ({len(shaken)} vsyncs)"):
                 continue
-            still = calm[0]["eye"]
+            still = calm[0]["drawn_eye"]
             game = [[a - b for a, b in zip(x["game_eye"], x["own"])] for x in shaken]
-            off = [math.dist([a - b for a, b in zip(x["eye"], still)], g) for x, g in zip(shaken, game)]
-            check(max(off) <= 3, f"{name}: the view shakes as the game's camera does (up to {max(math.hypot(*g) for g in game):.1f} units; off by {max(off):.1f})")
+            off = [math.dist([a - b for a, b in zip(x["drawn_eye"], still)], g) for x, g in zip(shaken, game)]
+            check(max(off) <= 2, f"{name}: the view shakes as the game's camera does (up to {max(math.hypot(*g) for g in game):.1f} units; off by {max(off):.1f})")
     finally:
         r.close()
 

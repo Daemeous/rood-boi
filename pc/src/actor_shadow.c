@@ -24,6 +24,7 @@ extern void pc_unimplemented(const char*);
 extern unsigned* pc_shadow_native(const void* actor, const void* matrix, int light, const unsigned char* faces,
     const unsigned short* buckets, int count, unsigned* start, unsigned* ot, const unsigned* disc,
     const unsigned* disc_faces, const photo_bone_pose pose[2]) __attribute__((weak));
+extern int pc_shadow_drawn_matrix(const photo_bone_pose pose[2], void* out) __attribute__((weak)); /* actor_native.c */
 extern int pc_camera_stick_posed_to_drawn(const void* in, void* out, const void* current) __attribute__((weak)); /* camera_stick.h */
 extern void pc_shadow_items(const void* start, const void* end) __attribute__((weak));
 /* Drop-shadow mode (lights panel): 0 auto, 1 original, 2 contact only, 3
@@ -130,10 +131,21 @@ transform:;
     }
     *(unsigned*)&actor->soundPosition.vx = xy[0];
     *(unsigned*)&actor->soundPosition.vz = depth[0];
+    photo_bone_pose pose[2] = {
+        { .translation = {origin.vx, origin.vy, origin.vz},
+            .scale = {{4096, 4096, 4096}, {4096, 4096, 4096}}, .draw_scale = {4096, 4096, 4096},
+            .translation_parent = PHOTO_POSE_VIEW, .rotation_parent = PHOTO_POSE_VIEW },
+        { .scale = {{scale.vx, scale.vy, scale.vz}, {4096, 4096, 4096}}, .draw_scale = {4096, 4096, 4096},
+            .translation_parent = 0, .rotation_parent = 0 },
+    };
+    memcpy(pose[0].rotation, local_terrain.m, sizeof pose[0].rotation);
+    memcpy(pose[1].rotation, local_rotation.m, sizeof pose[1].rotation);
     /* The triangles kept and their depths are the view drawn's, where it is not the game's own (actor_native.c drawn_projection). */
     MATRIX placed;
     unsigned drawn_xy[18], drawn_depth[18];
     if (pc_camera_stick_posed_to_drawn && pc_camera_stick_posed_to_drawn(&rotation, &placed, camera)) {
+        if (pc_shadow_drawn_matrix)
+            pc_shadow_drawn_matrix(pose, &placed);
         view = vs_gte_view_of(&placed, screen);
         for (unsigned i = 0; i < 18; ++i) {
             SVECTOR vertex = { (short)(vs_render_shadowDiscVertices[i] & 0xffff), 0, (short)(vs_render_shadowDiscVertices[i] >> 16), 0 };
@@ -197,15 +209,6 @@ transform:;
      * triangle in the mode B-F placed in its bucket by a marker. */
     unsigned* native = NULL;
     if (pc_shadow_native) {
-        photo_bone_pose pose[2] = {
-            { .translation = {origin.vx, origin.vy, origin.vz},
-                .scale = {{4096, 4096, 4096}, {4096, 4096, 4096}}, .draw_scale = {4096, 4096, 4096},
-                .translation_parent = PHOTO_POSE_VIEW, .rotation_parent = PHOTO_POSE_VIEW },
-            { .scale = {{scale.vx, scale.vy, scale.vz}, {4096, 4096, 4096}}, .draw_scale = {4096, 4096, 4096},
-                .translation_parent = 0, .rotation_parent = 0 },
-        };
-        memcpy(pose[0].rotation, local_terrain.m, sizeof pose[0].rotation);
-        memcpy(pose[1].rotation, local_rotation.m, sizeof pose[1].rotation);
         native = pc_shadow_native(actor, &rotation, base_light, kept, kept_bucket, kept_count, start, ot,
             vs_render_shadowDiscVertices, vs_render_shadowDiscFaces, pose);
     }

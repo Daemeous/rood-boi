@@ -141,11 +141,14 @@ unsigned* pc_shadow_native(const void* actor, const void* matrix, int light, con
         render_mesh mesh = pc_native_camera(&camera) ? shadow_mesh(light) : 0;
         render_transform now;
         if (mesh) {
-            pc_native_world_transform(matrix, &now);
-            /* The actor's fraction of a unit (actor_prepare.c); the floor is whole. */
-            float fraction[3];
-            if (!pc_vertex_snap && pc_actor_drawn_fraction && pc_actor_drawn_fraction(actor, fraction))
-                now.translation[0] += fraction[0], now.translation[2] += fraction[2];
+            /* Composed in the world, as the bodies are, past the game's by the actor's fraction of a unit (actor_prepare.c); the floor is
+             * whole. */
+            float fraction[3] = { 0 };
+            if (pc_actor_drawn_fraction)
+                pc_actor_drawn_fraction(actor, fraction);
+            fraction[1] = 0;
+            if (pc_vertex_snap || !photo_world_pose(pose, 1, 1, &camera, fraction, &now))
+                pc_native_world_transform(matrix, &now);
             pc_room_native_shadow_candidate(mesh, &now, pc_dev_actor_of ? pc_dev_actor_of(actor) : -1, pose);
         }
         if (mesh && count > 0) {

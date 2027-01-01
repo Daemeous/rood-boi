@@ -52,7 +52,7 @@ extern void pc_hw_ui_position(uint64_t order);
 extern void pc_hw_frame_ui(const pc_ui_record*, int);
 extern void pc_hw_frame_shapes(const pc_ui_shape*, int, int);
 extern void pc_hw_set_suppress(int);
-extern void pc_hw_set_call(unsigned, float, int);
+extern void pc_hw_set_call(unsigned, float, int, int);
 #include "view.h"
 extern __thread int pc_present_inside;
 extern void pc_hw_draw_area(int frame, const int* local, const int* offset, int* clip, int* origin);
@@ -617,6 +617,7 @@ typedef struct {
     int immediate;
     int marked, area[4]; /* the producer marked `area` stale (the renderer marks its own set when it applies the record) */
     int align;       /* what the printer said of its string's alignment (ui_text.h PC_TEXT_ALIGN_*), carried with the string below */
+    int list;        /* ... and which list or text box it is of (PC_TEXT_LIST_*) */
     unsigned string; /* the printer's string and advance the packet belongs to, read where the walk is (the call table is the game's) */
     float advance;
 } rect_record;
@@ -643,7 +644,7 @@ void pc_hwc_rect(int x, int y, int w, int h, int u, int v, unsigned color, unsig
     {
         pc_ui_text_piece_info call = { 0 };
         if (pc_ui_text_piece_call(pc_gpu_command, &call))
-            r.string = call.string, r.advance = call.advance, r.align = call.align;
+            r.string = call.string, r.advance = call.advance, r.align = call.align, r.list = call.list;
     }
     memcpy(record(C_RECT, sizeof r), &r, sizeof r);
     if (inline_now())
@@ -1361,12 +1362,12 @@ static void apply_batch(batch* b)
             pc_gpu_command = q.command;
             int was_immediate = pc_gpu_immediate;
             pc_gpu_immediate = q.immediate;
-            pc_hw_set_call(q.string, q.advance, q.align);
+            pc_hw_set_call(q.string, q.advance, q.align, q.list);
             q.x += draw_place[0], q.y += draw_place[1], q.area[0] += draw_place[0], q.area[1] += draw_place[1];
             if (q.marked)
                 pc_hw_mark_drawn(q.area);
             pc_hw_rect(q.x, q.y, q.w, q.h, q.u, q.v, q.color, q.code, q.tpage, q.clut, q.window, draw_clip, q.mask_set, q.mask_check);
-            pc_hw_set_call(0, -1.0f, 0);
+            pc_hw_set_call(0, -1.0f, 0, 0);
             pc_gpu_immediate = was_immediate;
             pc_gpu_command = was;
             at += 1 + (int)sizeof q;

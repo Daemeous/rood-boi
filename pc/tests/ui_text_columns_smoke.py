@@ -17,7 +17,14 @@ And a page scrolling is not a list (the Quick Manual's Basic Controls, "Shortcut
 drawn a line higher each step of the scroll, was recorded at every height it was drawn at in the last frames and counted as that many
 rows of a list, which made "class" in "Open menus for each class of magic." (at WARLOCK's offset in its row) start a column: a hole
 the width of the game's cells before it for the frames after each step. Checked every frame of three steps of the scroll: the gap
-before "class" is a word space of its line."""
+before "class" is a word space of its line.
+
+And a sentence beside a list is no row of it (Magic with no spell learned, which fast travel opens): "yet" in the information box's
+"Ashley has yet to learn" starts at the offset of the class list's "(ATT)", and so does "(recovery)" in "any Shaman (recovery) spells.":
+each was set in the list's column, a hole before it. Checked every game frame from the list sliding in, over its rows, to its sliding out,
+with the classic look's drawing and the game's own: no word of the box stands further from the one before than the box's words do, and every
+row's "(" keeps its offset from its row's start. And every image a 144 Hz display shows while the list slides in and out, the images between two
+game frames too: the same of the sentence, and the gaps between the glyphs of every string on the screen stay what they are."""
 import argparse
 import json
 import re
@@ -73,6 +80,73 @@ def word_gaps(line):
     glyphs = sorted((g for g in line["glyphs"] if g["rows"]), key=lambda g: g["x"])
     gaps = [(b, min(r[1] for r in b["rows"]) - max(r[2] for r in a["rows"])) for a, b in zip(glyphs, glyphs[1:]) if b["x"] - a["x"] >= 12]
     return glyphs, gaps
+
+
+def spaced(line):
+    """A line's glyphs by x, and [(the glyph after spaces, the spaces the game left before it (its pixels), the laid-out ink gap)]."""
+    glyphs = sorted((g for g in line["glyphs"] if g["rows"]), key=lambda g: g["x"])
+    out = []
+    for a, b in zip(glyphs, glyphs[1:]):
+        left = b["x"] - a["x"] - a["advance"]
+        if left >= 2.5 and not (a["picture"] or b["picture"] or a["icon"] or b["icon"]):
+            out.append((b, left, min(r[1] for r in b["rows"]) - max(r[2] for r in a["rows"])))
+    return glyphs, out
+
+
+def manual_pages(g, out, wait, menue):
+    """The rest of Basic Controls, a page of tables and sentences: a line with no padding is never set in a table's column, and a table's
+    columns hold; then Status's "EXCELLENT Excellent condition", a row one space wide of a padded table."""
+    def scroll(steps):
+        holes, tables, lines_seen = [], [], 0
+        for step in range(steps):
+            g.press("down", vsyncs=2, settle=2)
+            for line in rows(g, out):
+                glyphs, gaps = spaced(line)
+                text = "".join(chr(x["c"]) for x in glyphs)
+                if gaps and max(left for _, left, _ in gaps) < 12:  # (one space between its words: a sentence)
+                    lines_seen += 1
+                    usual = sorted(gap for *_, gap in gaps)[len(gaps) // 2]
+                    if len(gaps) > 1:
+                        holes += [(step, text, round(gap - usual, 1)) for _, _, gap in gaps if gap > usual + HOLE]
+                for b, left, _ in gaps:
+                    if left >= 15:
+                        tables.append((step, text, round(line["top"]), round(b["x"], 1), round(min(r[1] for r in b["rows"]) - b["ink"][0], 2)))
+        return holes, tables, lines_seen
+
+    holes, tables, seen = scroll(150)
+    check(seen >= 300 and not holes, f"Basic Controls: no word of a sentence is set apart ({seen} lines, {len(holes)} words apart: {sorted({h[1:] for h in holes})[:4]})")
+    starts = [t for t in tables if t[1].startswith("SELECTbutton")]
+    beside = {t[0] for t in tables if t[1].startswith(("-Notused-", "-Zoomin-"))}
+    off = [t for t in starts if t[0] in beside and abs(t[4]) > 1.0]
+    check(len([t for t in starts if t[0] in beside]) >= 5 and not off,
+          f"Basic Controls: \"START button\" stands over its table's column ({len(starts)} sightings, {len(off)} off: {off[:2]})")
+    g.press("cross", vsyncs=3, settle=10)
+    wait(lambda: menue("_showMenuState") == 2)
+    g.run(30)
+    for _ in range(3):
+        g.press("down", vsyncs=3, settle=12)
+    g.press("circle", vsyncs=3, settle=10)
+    wait(lambda: menue("_showMenuState") == 5)
+    g.run(30)
+    cells, whole = {}, 0
+    for _ in range(40):
+        g.press("down", vsyncs=2, settle=2)
+        found = {}
+        for line in rows(g, out):
+            glyphs, gaps = spaced(line)
+            text = "".join(chr(x["c"]) for x in glyphs)
+            name = next((n for n in CONDITIONS if text.startswith(n) and text.endswith(("condition", "damaged", "injured"))), None)
+            if name:
+                found[name] = gaps[0][0]["pen"]
+        if len(found) == len(CONDITIONS):
+            whole += 1
+            cells.update({n: max(abs(x - found["GOOD"]), cells.get(n, 0)) for n, x in found.items()})
+            if whole == 1:
+                g.present_screenshot(out / "manual_conditions.png")
+    check(whole >= 3 and max(cells.values()) <= 1.5, f"Status: the conditions' words start at one x, EXCELLENT's after one space too ({whole} frames, {cells})")
+
+
+CONDITIONS = ("EXCELLENT", "GOOD", "AVERAGE", "BAD", "DYING")
 
 
 def manual_scroll(args, out):
@@ -149,8 +223,143 @@ def manual_scroll(args, out):
                     wide.append((step, n, round(before[-1], 2), round(max(others), 2)))
         check(frames >= 12, f"frames with the class row and the line both laid out: {frames}")
         check(not wide, f"the gap before \"class\" is a word space of its line in every frame of the scroll ({len(wide)} frames wider: {wide[:4]})")
+        manual_pages(g, out, wait, menue)
     finally:
         g.close()
+
+
+SENTENCE = "Ashleyhasyettolearn"
+CLASS_ROWS = ("WARLOCK(ATT)", "SHAMAN(REC)", "SORCERER(AID)", "ENCHANTER(AFF)")
+HOLE = 3.0  # PS1 pixels: a word this much further from the one before than the words are is set apart (a column is some ten further)
+
+
+def prose_beside_list(args, out):
+    """Magic's class list and the information box under it, every game frame: the box's words are never set in the list's column."""
+    for look, claim in (("the classic look's drawing", 1), ("the game's own drawing", 0)):
+        tag = f"prose_{claim}"
+        card = out / f"{tag}_saves"
+        save_copy(args.card, card)
+        env = {"ROOD_WINDOW": "1280x720", "ROOD_GI": "0", "ROOD_OUT": os.environ.get("ROOD_OUT") or str(out)}
+        g = launch_at("save_room", card=card, log=str(out / f"{tag}.log"), extra_env=env, fast=True)
+        gaps, offsets, words = [], {}, {}  # gaps: (step, frame, the word's line, its first letter's place in it, the gap)
+
+        def watch(step, frames):
+            for n in range(frames):
+                g.run(1)
+                lines = rows(g, out)
+                for line in lines:
+                    glyphs, between = word_gaps(line)
+                    text = "".join(chr(x["c"]) for x in glyphs)
+                    if any(x.islower() for x in text):  # (the box's words; the rows are capitals)
+                        words[text] = words.get(text, 0) + 1
+                        gaps.extend((step, n, text, glyphs.index(b), round(gap, 2)) for b, gap in between)
+                for _, ink, text, first in parens(lines):
+                    if first is not None:
+                        offsets.setdefault(text, []).append((step, n, round(ink - first, 2)))
+
+        try:
+            g.call("ui_menu", modern=False)
+            g.call("graphics", ui_text="font", ui_text_layout="line", interpolate=False, aa="off")
+            g.call("settings", apply=["qol_fast_travel 1", f"hud_classic_menu_row {claim}", f"hud_classic_box_text {claim}"])
+            g.store("vs_main_settings.cursorMemory", 0)
+            g.run(4)
+            g.press("triangle", vsyncs=3, settle=90)
+            g.call("input", buttons=["circle"], vsyncs=3)
+            watch("the list slides in", 70)
+            for row in range(1, 4):
+                g.call("input", buttons=["down"], vsyncs=3)
+                watch(f"down to row {row}", 40)
+            g.present_screenshot(out / f"{tag}_last_row.png")
+            for row in range(2, -1, -1):
+                g.call("input", buttons=["up"], vsyncs=3)
+                watch(f"up to row {row}", 40)
+            g.present_screenshot(out / f"{tag}_first_row.png")
+            g.call("input", buttons=["cross"], vsyncs=3)
+            watch("the list slides out", 50)
+        finally:
+            g.close()
+        check(words.get(SENTENCE, 0) >= 60 and any("(recovery)" in t for t in words),
+              f"{look}: the sentence is seen beside the list, and the Shaman's ({words.get(SENTENCE, 0)} frames)")
+        usual = sorted(gap for *_, gap in gaps)[len(gaps) // 2] if gaps else 0
+        apart = [x for x in gaps if x[4] > usual + HOLE]
+        check(gaps and not apart, f"{look}: no word of the information box is set apart (the usual gap {usual}; {len(apart)} wider: {apart[:3]})")
+        check(set(offsets) == set(CLASS_ROWS), f"{look}: the four rows are seen ({sorted(offsets)})")
+        for text, seen in offsets.items():
+            rest = [o for step, n, o in seen if step == "down to row 1" and n >= 30]
+            moved = [x for x in seen if not rest or abs(x[2] - rest[0]) > 0.5]
+            check(rest and not moved, f"{look}: '{text}' keeps its column in {len(seen)} frames ({len(moved)} off: {moved[:3]})")
+
+
+def chosen_row(args, out):
+    """The class chosen goes up to be the heading of its spells while the others leave: its "(AID)" stays where the list's column had it."""
+    card = out / "chosen_saves"
+    save_copy(args.card, card)
+    env = {"ROOD_WINDOW": "1280x720", "ROOD_GI": "0", "ROOD_OUT": os.environ.get("ROOD_OUT") or str(out)}
+    g = launch_at("save_room", card=card, log=str(out / "chosen.log"), extra_env=env, fast=True)
+    seen = []
+
+    def watch(step, frames):
+        for n in range(frames):
+            g.run(1)
+            seen.extend((step, n, round(ink - first, 2)) for _, ink, text, first in parens(rows(g, out)) if text == "SORCERER(AID)" and first is not None)
+
+    try:
+        g.call("ui_menu", modern=False)
+        g.call("graphics", ui_text="font", ui_text_layout="line", interpolate=False, aa="off")
+        g.store("vs_main_settings.menuFlags", g.value("vs_main_settings.menuFlags") | 1)
+        for i in range(256):
+            g.store(f"vs_main_actions[{i}].unlocked", 1)
+        g.store("vs_main_settings.cursorMemory", 0)
+        g.run(4)
+        g.press("triangle", vsyncs=3, settle=90)
+        g.press("circle", vsyncs=3, settle=90)
+        for _ in range(2):
+            g.press("down", vsyncs=3, settle=17)
+        watch("at rest", 10)
+        g.call("input", buttons=["circle"], vsyncs=3)
+        watch("the spells come", 90)
+        g.present_screenshot(out / "chosen_heading.png")
+        g.call("input", buttons=["cross"], vsyncs=3)
+        watch("back to the classes", 90)
+    finally:
+        g.close()
+    rest = seen[0][2] if seen else None
+    moved = [x for x in seen if abs(x[2] - rest) > 0.5]
+    check(len([x for x in seen if x[0] == "the spells come"]) >= 80 and not moved,
+          f"the chosen class keeps its column as the spells' heading ({len(seen)} frames, {len(moved)} off: {moved[:3]})")
+
+
+def prose_between_frames(args):
+    """The same list sliding in and out on a 144 Hz display: every image of it, the ones between two game frames too."""
+    import menu_present_smoke as P
+    P.STRING_BREAK = 120.0  # (a word set in a column is still of its line)
+
+    def at_magic(g):
+        P.setup_command(g)
+        P.top_command(g, 0)
+        g.run(40)
+
+    def in_magic(g):
+        at_magic(g)
+        g.call("input", buttons=["circle"], vsyncs=3)
+        g.run(120)
+
+    breaks = (6, 9, 12, 14)  # (the glyphs that start a word)
+    alike = [SENTENCE.index(c) for c in SENTENCE]  # (the log names glyphs by their picture: the sentence by which of its letters are the same)
+    for name, setup, button in (("magic_in", at_magic, "circle"), ("magic_out", in_magic, "cross")):
+        P.SCENES[name] = (setup, P.act_button(button, 100), "Magic's class list", {"box": None, "count": 200})
+        seen = P.string_gaps(P.glyph_log(args.card, 144, name, "2", "1280x960", "ui_text font;qol_fast_travel 1"))
+        sentence = []
+        for sightings in seen.values():
+            for (letters, gaps), images in sightings.items():
+                if gaps and len(letters) >= len(SENTENCE) and [letters.index(c) for c in letters[:len(SENTENCE)]] == alike:
+                    sentence.append((images, [gaps[i - 1] for i in breaks]))
+        shown = sum(n for n, _ in sentence)
+        check(shown >= 10, f"144 Hz, {name}: the sentence is on {shown} images")
+        holes = [(n, g) for n, g in sentence if g[1] > max(g[0], *g[2:]) + 4 * HOLE]  # (4 target pixels a PS1 pixel)
+        check(not holes, f"144 Hz, {name}: \"yet\" is a word space from \"has\" on every image ({sum(n for n, _ in holes)} not: {holes[:2]})")
+        bad = P.changing(seen)
+        check(not bad, f"144 Hz, {name}: every string's glyphs keep their distances on every image ({len(bad)} strings change)")
 
 
 def main():
@@ -207,6 +416,9 @@ def main():
     finally:
         s.close()
     manual_scroll(args, out)
+    prose_beside_list(args, out)
+    chosen_row(args, out)
+    prose_between_frames(args)
     print("FAIL" if failures else "PASS")
     return 1 if failures else 0
 

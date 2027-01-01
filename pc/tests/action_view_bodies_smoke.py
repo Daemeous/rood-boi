@@ -4,7 +4,7 @@
 The action camera (setting action_camera, by default the player's view kept) and the stick draw a view of their own while the actors are
 posed on the game's. An enemy acts in zone 48 room 10; from one mark the same frames are drawn with the game's camera left alone, past
 everybody and looking on, and looking at them from the other side. The view drawn is the same in all three, and so must the
-picture be: the models drawn, Ashley's weapon and shield, the see-through bodies' facing polygons, the shadows. With the bodies hidden the
+picture be, to the pixel: the models drawn, Ashley's weapon and shield, the see-through bodies' facing polygons, the shadows. With the bodies hidden the
 picture must differ from it, so that the comparison has something to compare."""
 import argparse
 import math
@@ -27,31 +27,6 @@ FRAMES = 6
 FADING = 7  # an appearance transition's state: a body fading out, see-through (actor_native.c model_blend)
 POSITION, LOOK_AT = "vs_view.camera.position", "vs_view.camera.lookAt"
 YAW = "vs_battle_cameraCurrentSpherical.values.yaw"  # (the game places its camera about the look-at from this each frame)
-
-
-# The view drawn is the same and so is the pose; only the bones' turns are whole 4096ths of the game's own view, rounded otherwise when that
-# looks from elsewhere. Of each bone's farthest vertex, measured here against the same chain in floating point, none was drawn more than 0.63
-# pixels apart for it: an outline stands at most a pixel from its place, and of eight pixels side by side at most one changes, by at most all
-# it has.
-BESIDE = 1
-BLOCK = 8
-CLEAR = 24  # levels from the picture without the bodies: seen beyond doubt
-
-
-def outside(a, b, without):
-    """The pixels where `a` clearly shows a body and `b` none within a pixel."""
-    seen, other = (np.abs(p - without).max(axis=2) for p in (a, b))
-    other = np.pad(other, BESIDE)
-    h, w = seen.shape
-    steps = range(2 * BESIDE + 1)
-    return int(((seen > CLEAR) & (np.max([other[y:y + h, x:x + w] for y in steps for x in steps], axis=0) == 0)).sum())
-
-
-def blocks_apart(a, b):
-    """The most the mean colour of a block of pixels differs, in levels."""
-    h, w = (n // BLOCK * BLOCK for n in a.shape[:2])
-    mean = [p[:h, :w].reshape(h // BLOCK, BLOCK, w // BLOCK, BLOCK, 3).mean(axis=(1, 3)) for p in (a, b)]
-    return float(np.abs(mean[0] - mean[1]).max())
 
 
 def main():
@@ -136,11 +111,8 @@ def main():
                 check(there, f"{tag}{name}: the game's own camera is there ({[x >> 12 for x in now_eye]}, {[x >> 12 for x in eye]} left alone)")
                 check(held == place, f"{tag}{name}: the same view is drawn ({held[:2]})")
                 check(now == seen, f"{tag}{name}: the same models are drawn ({len(now & seen)} of {len(seen)}, {len(now - seen)} more){sorted(now ^ seen)[:6]}")
-                stray, apart = outside(picture, whole, bare) + outside(whole, picture, bare), blocks_apart(picture, whole)
-                check(stray == 0, f"{tag}{name}: every body, weapon and shield stands where it does ({stray} pixels more than one beside)")
-                check(apart <= 255 * BESIDE / BLOCK, f"{tag}{name}: and looks the same (blocks of {BLOCK} pixels at most {apart:.1f} levels apart)")
-                if camera[0] != look:
-                    check((picture == whole).all(), f"{tag}{name}: the game looks the same way, the pictures are equal")
+                apart = np.abs(picture - whole).max(axis=2)
+                check(not apart.any(), f"{tag}{name}: and the pictures are equal ({(apart > 0).sum()} pixels differ, by at most {apart.max()} levels)")
     finally:
         g.close()
     return check.finish("action_view_bodies_smoke")

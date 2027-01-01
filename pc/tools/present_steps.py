@@ -1052,7 +1052,8 @@ def fixed_particles(out, card, hz, interp):
 
 
 EYE_LIGHT_OPEN = 150  # eye light (vertex_morph) at which the eyes count as opening: the faint flashes before the opening stay under 60
-EYE_PAIRS = 4         # image pairs read from the image before it: the opening's ramp starts with 4 steps of 50 or more
+EYE_STEP = 50         # ... and the least change of it that is a step of the ramp
+EYE_PAIRS = 4         # image pairs read from the ramp's start, which has 4 steps or more
 
 
 @scene
@@ -1072,9 +1073,11 @@ def vertex_morph(out, card, hz, interp):
             opening = np.nonzero(light >= EYE_LIGHT_OPEN)[0]
             if len(opening) == 0 or opening[0] < 1 or opening[0] + EYE_PAIRS > len(light):
                 raise RuntimeError(f"vertex_morph: the eyes never opened in the burst's {len(light)} images (eye light at most {int(light.max())})")
-            first = int(opening[0]) - 1  # (from the last image before the light passes the mark: the ramp's start)
+            first = int(opening[0]) - 1  # (from the last image before the light passes the mark, and back to where the ramp starts:
+            while first > 0 and light[first] - light[first - 1] >= EYE_STEP:  # the game frame after it opens the eyes far slower)
+                first -= 1
             light = light[first:first + EYE_PAIRS + 1]
-            steps = np.count_nonzero(np.abs(np.diff(light)) >= 50)
+            steps = np.count_nonzero(np.abs(np.diff(light)) >= EYE_STEP)
             r.results["eyes open"] = {"eye_light": {"pairs_changed": int(steps), "first_image": first,
                 "pairs": len(light) - 1, "per_second": round(hz * steps / (len(light) - 1), 1)}}
     finally:

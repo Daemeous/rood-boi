@@ -654,7 +654,7 @@ typedef struct {
     int actor_bucket_shift;
     int actor_slot, actor_attachment;
     int actor_matrix_first;
-    int actor_pose_first, actor_pose_inherited;
+    int actor_pose_first, actor_pose_inherited, actor_in_world;
     int actor_vertex_first, actor_vertex_count;
     photo_projection actor_projection;
     int first, bones; /* palette in the list's transforms; the previous one follows when has_previous */

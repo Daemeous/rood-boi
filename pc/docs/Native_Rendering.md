@@ -96,10 +96,11 @@ keeps all of them.
    world integers and transform alike. `pc/tests/vertex_seams_smoke.py` holds them integral and counts gap
    pixels at 4x. RPC `vertex_trace {path, count}` writes the camera, each instance's origin and a few vertices'
    view and screen positions, with and without the floor, for the next `count` images.
-4. *Character bones.* Each bone's camera-composed translation is truncated at every link. `float_bone_chain`
-   (`actor_native.c`) takes the actor's offset (`pc_actor_bone_links`, `actor_prepare.c`) and sums the chain in
-   float in world space with the game's rotations. A bone the sum disagrees with by more than a chain of
-   truncations can is left as the game built it; a locked bone keeps the game's own.
+4. *Character bones.* The game composes each bone with its view, every product and link truncated, so a body moves
+   as the camera turns. `photo_world_pose` (`photo_actor_pose.inc`; `world_pose` in `actor_native.c`) composes the
+   same operands (the bones' turns, lengths and scales: `photo_actor_pose.h`) in the world in floating point, with no
+   camera in them but for a bone made to face it, which faces the view drawn. What an actor holds or carries hangs on
+   the same chain. A model no operands were given for is drawn as the game built it.
 5. *An actor's position.* The game adds a step to an actor's whole-unit position each tick and drops the
    fraction. Two moves lose a known fraction: a carried step (`vs_actors_moveActorWithCollision` truncates the
    stick's step; its remainder is `pc_analog_st.remainders`, noted by `pc_actor_step_applied`), and an eased

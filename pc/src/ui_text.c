@@ -1796,6 +1796,16 @@ static void shift_texels(uint32_t* w, int du)
             w[k] = (w[k] & ~255u) | (((w[k] & 255) + (unsigned)du) & 255);
 }
 
+/* What the printer at work says its strings are of (pc_text_list): said and given back within its call. */
+static int text_list;
+int pc_text_list(int list)
+{
+    const int before = text_list;
+    text_list = list;
+    return before;
+}
+int pc_text_list_now(void) { return text_list; }
+
 #include "oracle.h"
 static int glyph_now(void* const* commands, int count, int glyph, int x, int y, int next_x, int advance)
 {
@@ -1828,7 +1838,7 @@ static int glyph_now(void* const* commands, int count, int glyph, int x, int y, 
         if (item >= 0) { /* (the item carries what its printer said) */
             pc_frame_text_tag(item, charset[glyph % 189], glyph >= 189 ? PC_UI_TEXT_DIALOGUE : PC_UI_TEXT_MENU, pen->string, advance);
             pc_item_text* t = &pc_frame_item(item)->text;
-            t->glyph = (short)glyph, t->strip = (signed char)(count > 1 ? i : -1), t->align = (unsigned char)hint;
+            t->glyph = (short)glyph, t->strip = (signed char)(count > 1 ? i : -1), t->align = (unsigned char)hint, t->list = (unsigned char)text_list;
         }
     }
     return glyph;
@@ -1868,7 +1878,7 @@ int pc_ui_text_piece_call(const void* command, pc_ui_text_piece_info* info)
     const pc_item_text* t = command ? pc_frame_key_text(command) : NULL;
     if (!t || t->glyph < 0) /* (a font glyph's: its printer's string, advance and alignment, as its item carries them) */
         return 0;
-    info->string = t->string, info->advance = (float)t->advance, info->align = t->align;
+    info->string = t->string, info->advance = (float)t->advance, info->align = t->align, info->list = t->list;
     return 1;
 }
 
@@ -2062,6 +2072,7 @@ typedef struct {
     int seg;           /* its segment in the line (set_pens; 0: placed in its own cell) */
     unsigned run;      /* its segment's number in the layout call (the line's first glyph's place in the order, and seg; 0: none): pc_ui_text_quad.run */
     int column;        /* it starts a column of a list (mark_columns): a segment starts here */
+    int list;          /* which list or text box its printer said it is of (PC_TEXT_LIST_*; 0: not said) */
     int told;          /* what its printer said of its string's alignment (PC_TEXT_ALIGN_*; 0: nothing) */
     int boxed, align;  /* its string's box was found (box: x0, y0, x1, y1), and its alignment (ALIGN_*) */
     float box[4], room[2]; /* ... and the room it was set in (screen pixels, left and right limit of its ink) */
@@ -2080,6 +2091,7 @@ typedef struct {
     float advance;         /* the printer's advance (texels) */
     unsigned string;       /* the printer's string */
     float ink[4];          /* its ink (screen) */
+    int list;              /* which list or text box it is of (PC_TEXT_LIST_*) */
     int boxed, align, told; /* its string's box found, its alignment (ALIGN_*), what its printer said of it (PC_TEXT_ALIGN_*) */
     float box[4], room[2]; /* the box (screen), the limits its string's ink was set within */
     float pen, quad_x;     /* laid out: the pen and the image's left edge on screen (a picture: its cell's left) */
@@ -2232,12 +2244,16 @@ static float apart(const glyph_metrics* p, const glyph_metrics* q, float slant)
 /* Columns of a list: the game pads the names of a list with spaces so that the next field starts at one place in every row
  * ("WARLOCK   (ATT)", "SHAMAN    (REC)": the class list). A segment starts after a gap of more than three spaces only, so
  * a row padded by fewer was set after its name in the font's advances and its field drifted off the column. A glyph that
- * starts after spaces (a gap of one or more) in one string, at the same offset from its row's first glyph (and style and
- * size) in at least COLUMN_ROWS rows of a list (rows that start at one x), one of them padded (a gap of more than two spaces: words of text that
- * happen to start at one offset are not a column), starts a column: its row's segment starts at its original x
- * (run_glyph.column). The rows of a list come in runs of their own (each row is drawn between other things), so the
- * candidates are kept for the last few game frames (pc_ui_text_recording): a row sees the rows drawn after it a frame ago. Offsets, not
- * x: a list sliding in moves its rows together. */
+ * starts after spaces (a gap of one or more) in one string, at the same offset from its row's first glyph (and style and size) as
+ * in other rows of its list, some of them padded (a gap of more than two spaces: words of text that happen to start at one offset are not a
+ * column), starts a column: its row's segment starts at its original x (run_glyph.column). Offsets, not x: a list sliding in has its rows
+ * staggered. Which rows are one list is therefore not seen in where they are but said by their printers (pc_text_list): "yet" in the
+ * information box's "Ashley has yet to learn" starts at the offset of the class list's "(ATT)", and is no row of it.
+ * - The rows of a menu: COLUMN_ROWS of one list, one of them padded. They come in runs of their own (each row is drawn between other
+ *   things), so the candidates are kept for the last few game frames (pc_ui_text_recording): a row sees the rows drawn after it a frame ago.
+ *   A row once in its list's column stays in it while it is drawn (the chosen row goes up to be the heading of the next list as the
+ *   others leave).
+ * - The lines of a text box (text_column): a text holds tables and sentences both, so the rows are lines directly under one another. */
 #define COLUMN_ROWS 3
 #define COLUMN_PADDING 15.0f /* texels: a gap of more than two spaces is padding (a space between words is one) */
 #define COLUMN_SAME 0.75f /* texels: the same offset */
@@ -2245,7 +2261,8 @@ static float apart(const glyph_metrics* p, const glyph_metrics* q, float slant)
 #define COLUMN_AGE 6 /* game frames a record lives */
 static struct {
     float offset, start, top, k; /* (start: the row's first glyph's x) */
-    int style, wide;
+    int style, wide, list;
+    int column; /* the row was in its list's column */
     unsigned frame;
     uint32_t row; /* which row: its letters up to the column (row_key) */
 } column_record[COLUMN_RECORDS];
@@ -2261,12 +2278,120 @@ static uint32_t row_key(const int* order, int start, int j)
 }
 /* A restore: the rows the columns were learned from are another time's (the game's frames after the state's), forgotten as if aged out. */
 void pc_ui_text_restored(void) { column_frame += COLUMN_AGE + 1, column_active = 0; }
+
+/* The lines of the text boxes as last drawn, each with where its words start, for the tables in them (text_column). A box's lines come in
+ * runs of any number of lines (something drawn between two lines ends a run), so a line is looked up among the lines of its own picture so far
+ * and of the pictures just before: by its letters, as the text scrolls. */
+#define TEXT_PITCH 13.0f /* texels from a line of a text box to the next (the game's printers) */
+#define TEXT_LINES 96
+#define TEXT_LINE_WORDS 24
+#define TEXT_AGE 3 /* game frames a line lives */
+static struct text_line {
+    int list, style, composed, words;
+    float k, top;
+    uint32_t letters; /* row_key of the whole line */
+    unsigned frame;
+    float word[TEXT_LINE_WORDS]; /* texels from the line's first glyph to a word after spaces */
+    unsigned char padded[TEXT_LINE_WORDS]; /* ... which are more than two spaces */
+} text_lines[TEXT_LINES];
+
+static void text_line_note(const int* order, int a, int b, int composed)
+{
+    const run_glyph* first = &run[order[a]];
+    const uint32_t letters = row_key(order, a, b);
+    struct text_line* l = &text_lines[0];
+    for (int i = 0; i < TEXT_LINES; i++) {
+        struct text_line* o = &text_lines[i];
+        if (o->frame == column_frame && o->composed == composed && o->list == first->list && o->style == first->m.g.style && o->k == first->k
+            && o->top == first->top && o->letters == letters) {
+            l = o;
+            break;
+        }
+        if (o->frame < l->frame)
+            l = o; /* (the oldest) */
+    }
+    *l = (struct text_line){ .list = first->list, .style = first->m.g.style, .composed = composed, .k = first->k, .top = first->top,
+        .letters = letters, .frame = column_frame };
+    for (int j = a + 1; j < b && l->words < TEXT_LINE_WORDS; j++) {
+        const run_glyph *prev = &run[order[j - 1]], *r = &run[order[j]];
+        const float gap = (r->x - prev->x) / r->k - prev->advance;
+        if (gap < 2.5f || !prev->ok || !r->ok || prev->m.picture || r->m.picture || prev->m.icon || r->m.icon)
+            continue;
+        l->word[l->words] = (r->x - first->x) / r->k, l->padded[l->words++] = gap >= COLUMN_PADDING;
+    }
+}
+
+/* Whether line `l` has a word at `offset`: 0 no, 1 yes, 2 padded to it. */
+static int text_line_word(const struct text_line* l, float offset)
+{
+    for (int i = 0; i < l->words; i++)
+        if (fabsf(l->word[i] - offset) <= COLUMN_SAME)
+            return 1 + l->padded[i];
+    return 0;
+}
+
+/* The line of l's picture `way` (-1 above, 1 below) it in its box; NULL: none. */
+static const struct text_line* text_line_beside(const struct text_line* l, int way)
+{
+    for (int i = 0; i < TEXT_LINES; i++) {
+        const struct text_line* o = &text_lines[i];
+        if (o->frame == l->frame && o->composed == l->composed && o->list == l->list && o->style == l->style && o->k == l->k
+            && fabsf(o->top - l->top - (float)way * TEXT_PITCH * l->k) <= 0.5f)
+            return o;
+    }
+    return NULL;
+}
+
+/* Whether the word `offset` texels into the line [a, b) of a text box starts a column of a table in the text: of the lines one directly under
+ * another that each have a word at that offset, its own among them, two are padded to it. (One is not enough: the manual leaves room in its
+ * sentences for a button's picture, "or the    button at".) */
+static int text_column(const int* order, int a, int b, int composed, float offset)
+{
+    const run_glyph* first = &run[order[a]];
+    const uint32_t letters = row_key(order, a, b);
+    for (unsigned age = 0; age < TEXT_AGE; age++) {
+        const struct text_line* own = NULL; /* (the same letters twice in a text: the nearer) */
+        for (int i = 0; i < TEXT_LINES; i++) {
+            const struct text_line* o = &text_lines[i];
+            if (o->frame + age == column_frame && o->composed == composed && o->list == first->list && o->style == first->m.g.style
+                && o->k == first->k && o->letters == letters && (!own || fabsf(o->top - first->top) < fabsf(own->top - first->top)))
+                own = o;
+        }
+        if (!own)
+            continue;
+        int padded = text_line_word(own, offset) == 2;
+        for (int way = -1; way <= 1; way += 2)
+            for (const struct text_line* l = text_line_beside(own, way); l && text_line_word(l, offset); l = text_line_beside(l, way))
+                padded += text_line_word(l, offset) == 2;
+        if (padded >= 2)
+            return 1;
+    }
+    return 0;
+}
+
+static int same_row(const run_glyph* p, const run_glyph* q)
+{
+    return p->m.g.style == q->m.g.style && p->top == q->top && p->k == q->k && !memcmp(p->clip, q->clip, sizeof p->clip);
+}
+static int row_end(const int* order, int start, int glyphs)
+{
+    int end = start + 1;
+    while (end < glyphs && same_row(&run[order[start]], &run[order[end]]))
+        ++end;
+    return end;
+}
+
 static void mark_columns(const int* order, int glyphs)
 {
+    const int learn = !(pc_ui_text_composed_run && pc_ui_text_between) && !pc_ui_text_untaught;
+    for (int a = 0, b; learn && a < glyphs; a = b) { /* (every line of the run first: a line sees those above and below it) */
+        b = row_end(order, a, glyphs);
+        if (run[order[a]].list >= PC_TEXT_LIST_BOX)
+            text_line_note(order, a, b, pc_ui_text_composed_run != 0);
+    }
     for (int j = 1, start = 0; j < glyphs; j++) {
         run_glyph *prev = &run[order[j - 1]], *r = &run[order[j]];
-        if (r->m.g.style != prev->m.g.style || r->top != prev->top || r->k != prev->k
-            || memcmp(r->clip, prev->clip, sizeof r->clip)) {
+        if (!same_row(r, prev)) {
             start = j; /* another row */
             continue;
         }
@@ -2277,17 +2402,21 @@ static void mark_columns(const int* order, int glyphs)
         if (gap < 2.5f)
             continue;
         float offset = (r->x - run[order[start]].x) / r->k;
-        int free_slot = 0, found = 0, rows = 0, wide = gap >= COLUMN_PADDING;
-        const uint32_t row = row_key(order, start, j);
-        const int learn = !(pc_ui_text_composed_run && pc_ui_text_between) && !pc_ui_text_untaught;
         column_active |= learn;
+        if (r->list >= PC_TEXT_LIST_BOX) {
+            r->column = text_column(order, start, row_end(order, start, glyphs), pc_ui_text_composed_run != 0, offset);
+            continue;
+        }
+        int free_slot = 0, found = 0, rows = 0, wide = gap >= COLUMN_PADDING, column = 0;
+        const uint32_t row = row_key(order, start, j);
         for (int i = 0; i < COLUMN_RECORDS; i++) {
             if (column_record[i].frame + COLUMN_AGE < column_frame) /* (stale) */
                 free_slot = i;
-            else if (column_record[i].style == r->m.g.style && column_record[i].k == r->k
+            else if (column_record[i].list == r->list && column_record[i].style == r->m.g.style && column_record[i].k == r->k
                 && fabsf(column_record[i].offset - offset) <= COLUMN_SAME) {
                 /* (the offset within the row, not where the row is: a list sliding in has its rows staggered, row by row) */
                 wide |= column_record[i].wide;
+                column |= column_record[i].row == row && column_record[i].column;
                 /* (a row's padding is what it is now: a row once set as one line, a window's records sliding in, is not padded for ever) */
                 if (column_record[i].top == r->top || column_record[i].row == row) { /* (this row, here or a moment ago elsewhere) */
                     if (learn)
@@ -2303,11 +2432,16 @@ static void mark_columns(const int* order, int glyphs)
             column_record[free_slot].offset = offset, column_record[free_slot].top = r->top;
             column_record[free_slot].start = run[order[start]].x;
             column_record[free_slot].k = r->k, column_record[free_slot].style = r->m.g.style;
+            column_record[free_slot].list = r->list;
             column_record[free_slot].frame = column_frame;
             column_record[free_slot].wide = gap >= COLUMN_PADDING, column_record[free_slot].row = row;
         }
-        if (rows >= COLUMN_ROWS && wide)
-            run[order[j]].column = 1;
+        column |= rows >= COLUMN_ROWS && wide;
+        r->column = column;
+        for (int i = 0; learn && i < COLUMN_RECORDS; i++)
+            if (column_record[i].frame == column_frame && column_record[i].list == r->list && column_record[i].style == r->m.g.style
+                && column_record[i].k == r->k && column_record[i].row == row && fabsf(column_record[i].offset - offset) <= COLUMN_SAME)
+                column_record[i].column = column;
     }
 }
 
@@ -2661,7 +2795,7 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
             memset(r, 0, sizeof *r);
             r->ok = metrics(view, p->tpage, p->clut, g.box_u, g.box_v, 12, &r->m);
             r->x = p->x, r->top = top, r->k = p->k, r->tpage = p->tpage, r->clut = p->clut;
-            r->string = p->string, r->advance = p->advance, r->told = p->align;
+            r->string = p->string, r->advance = p->advance, r->told = p->align, r->list = p->list;
             r->m.g = g; /* (identity even when the metrics failed) */
             memcpy(r->clip, p->clip, sizeof r->clip);
             r->image = -1;
@@ -2671,6 +2805,8 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
             run[found].string = 0; /* its pieces disagree: glyph by glyph */
         if (run[found].told != p->align)
             run[found].told = 0;
+        if (run[found].list != p->list)
+            run[found].list = 0;
         last = found;
         of_piece[i] = found;
     }
@@ -2730,7 +2866,7 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
                     e->x = r->x + at, e->top = r->top, e->k = k, e->advance = r->advance, e->string = r->string;
                     for (int c = 0; c < 4; c++)
                         e->ink[c] = (c % 2 ? r->top : r->x + at) + m->ink[c] * k;
-                    e->boxed = r->boxed, e->align = r->align, e->told = r->told;
+                    e->boxed = r->boxed, e->align = r->align, e->told = r->told, e->list = r->list;
                     for (int c = 0; c < 4; c++)
                         e->box[c] = r->box[c] + (c % 2 ? 0.0f : at);
                     for (int c = 0; c < 2; c++)
@@ -2769,7 +2905,7 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
                 e->x = r->x + at, e->top = r->top, e->k = k, e->advance = r->advance, e->string = r->string;
                 e->ink[0] = r->x + at + m->ink[0] * k, e->ink[1] = r->top + m->ink[1] * k;
                 e->ink[2] = r->x + at + m->ink[2] * k, e->ink[3] = r->top + m->ink[3] * k;
-                e->boxed = r->boxed, e->align = r->align, e->told = r->told;
+                e->boxed = r->boxed, e->align = r->align, e->told = r->told, e->list = r->list;
                 for (int c = 0; c < 4; c++)
                     e->box[c] = r->box[c] + (c % 2 ? 0.0f : at);
                 for (int c = 0; c < 2; c++)
@@ -3697,9 +3833,9 @@ int pc_ui_text_lines_json(char* out, int size)
         const glyph_field* f = e->picture ? NULL : drawn_field(e->image.style, e->image.drawn);
         used += snprintf(out + used, (size_t)(size - used),
             "{\"c\":%u,\"seg\":%d,\"str\":%u,\"x\":%.3f,\"advance\":%g,\"ink\":[%.3f,%.3f,%.3f,%.3f],\"pen\":%.3f,"
-            "\"align\":\"%s\",\"told\":%d,\"box\":[%.3f,%.3f,%.3f,%.3f],\"room\":[%.3f,%.3f],\"left\":%.3f,\"picture\":%d,\"icon\":%d,\"rows\":[",
+            "\"align\":\"%s\",\"told\":%d,\"list\":%d,\"box\":[%.3f,%.3f,%.3f,%.3f],\"room\":[%.3f,%.3f],\"left\":%.3f,\"picture\":%d,\"icon\":%d,\"rows\":[",
             e->codepoint, e->segment, e->string, e->x, (double)e->advance, e->ink[0], e->ink[1], e->ink[2], e->ink[3], e->pen,
-            align_names[e->align], e->told, e->boxed ? e->box[0] : 0.0f, e->boxed ? e->box[1] : 0.0f, e->boxed ? e->box[2] : 0.0f,
+            align_names[e->align], e->told, e->list, e->boxed ? e->box[0] : 0.0f, e->boxed ? e->box[1] : 0.0f, e->boxed ? e->box[2] : 0.0f,
             e->boxed ? e->box[3] : 0.0f, e->room[0], e->room[1], e->quad_x, e->picture, e->icon);
         int first = 1;
         if (e->picture) /* (drawn: its original ink, moved from x to quad_x) */
