@@ -1758,7 +1758,7 @@ static const struct rpc_method {
     CUT("editor_inspect"), CUT("editor_library"), CUT("editor_overlay"), CUT("editor_place"), CUT("editor_schema"),
     CUT("editor_select"), CUT("editor_shell"), CUT("editor_snap"), CUT("editor_transform"), CUT("editor_ui"),
     CUT("editor_undo"), CUT("editor_view"), CUT("effect_sites"), CUT("emissive"), CUT("end_screen_font"), CUT("ending"), CUT("environment"),
-    CUT("fast_travel"), CUT("field"), CUT("fixtures"), CUT("flames"), CUT("focus"), CUT("game_state"), CUT("gi_dump"), CUT("gi_probe"),
+    CUT("fail_actor_textures"), CUT("fast_travel"), CUT("field"), CUT("fixtures"), CUT("flames"), CUT("focus"), CUT("game_state"), CUT("gi_dump"), CUT("gi_probe"),
     CUT("gim_text"), CUT("glows"), CUT("gpu_dump"), CUT("graphics"), CUT("heap"), CUT("hud"), CUT("hw_calls"),
     CUT("hw_meter"), CUT("images"), CUT("input"), HOST("input_latency", input_latency_method), CUT("input_record"), CUT("item_census"), CUT("item_draw"), CUT("item_placements"), CUT("items"),
     CUT("kept_runs"), CUT("lighting"),
@@ -2491,10 +2491,24 @@ static void handle_method(int peer, const char* request)
             return;
         }
         reply(peer, id, result);
+    } else if (!strcmp(method, "fail_actor_textures")) {
+        /* A test's: {who: "others" | "ashley" | "none"} every actor texture load of the records but Ashley's, of his, or none fails
+         * from now on, as a file that does not decode would (enemy_spawn.c pc_actor_textures_fail). */
+        extern void pc_actor_textures_fail(int) __attribute__((weak));
+        char who[16] = "";
+        string_value(member(params, "who"), who, sizeof who);
+        int mask = !strcmp(who, "others") ? 2 : !strcmp(who, "ashley") ? 1 : !strcmp(who, "none") ? 0 : -1;
+        if (mask < 0 || !pc_actor_textures_fail) {
+            fail(peer, id, -32602, "who: \"others\", \"ashley\" or \"none\"");
+            return;
+        }
+        pc_actor_textures_fail(mask);
+        reply(peer, id, "{\"ok\":true}");
     } else if (!strcmp(method, "spawn_enemy")) {
-        /* Training spawns (enemy_spawn.c): {entry, cell: [x, z] | position: [x, z], facing, passive, slot} spawns bestiary
+        /* Training spawns (enemy_spawn.c): {entry, cell: [x, z] | position: [x, z], facing, passive, slot, fail_texture} spawns bestiary
          * entry `entry` (0-77) into the current room from the free field ({zone, record} in place of entry: that zone's enemy
-         * record, MAP/Z<zone>U<record>.ZUD, a boss's or a part's that no entry names); {action: "status"} the job, {action: "table"}
+         * record, MAP/Z<zone>U<record>.ZUD, a boss's or a part's that no entry names; fail_texture, a test's: its texture
+         * load fails as a file that does not decode would); {action: "status"} the job, {action: "table"}
          * the bestiary table (entry -> ZONExxx.ZND record yy, MAP/ZxxxUyy.ZUD, the record's stats); {action: "remove",
          * slot} removes the actor in the slot the game's way at the next free-field frame. */
         extern int pc_enemy_spawn_json(int, char*, int) __attribute__((weak));
@@ -2560,6 +2574,10 @@ static void handle_method(int peer, const char* request)
             slot = (int)number;
         bool_value(member(params, "passive"), &passive);
         int got = pc_enemy_spawn_request((int)entry, cell, place, has_place, facing, passive, slot, why, sizeof why);
+        int fail_texture = 0; /* (a test's: the spawn's texture load fails, as a file that does not decode would) */
+        extern void pc_enemy_spawn_fail_texture(void) __attribute__((weak));
+        if (got && bool_value(member(params, "fail_texture"), &fail_texture) && fail_texture && pc_enemy_spawn_fail_texture)
+            pc_enemy_spawn_fail_texture();
         if (!got) {
             fail(peer, id, -32602, why);
             return;

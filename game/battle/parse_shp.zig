@@ -51,9 +51,46 @@ fn holdSlots(textures: anytype, actor: *v.D_800F4538_t) void {
     }
 }
 
+/// ROOD_PC: a load that failed leaves nothing half-made for the game to use. What it made is given back (its model and the sequence it
+/// loaded; it holds no slot and placed no image by then: below), and the record becomes the game's empty model (0x7F, as a model-less
+/// object's: no bones, no texture slot), which nothing draws, moves, animates or copies, and whose release frees nothing more. The
+/// original left the record half-made: drawn every frame with its texture slot 0xFF (vs_render_legacyActorTextureSlots[255], past the
+/// 24-slot table), its texture moves run on it, and a later load of the same model copying it. The queue drops the loads that build on
+/// it (process_object_data_queue.zig), and the spawn that asked for it installs no actor (vs_actors_spawnRoomEnemy.zig). Returns -2.
+fn failed(actor: *v.D_800F4538_t, why: [*:0]const u8) c_int {
+    v.g.vs_content_modelParsePass().* = 0; // (a failure in the second pass left the next parse in it)
+    if (psx.get(actor.instance.model)) |model| c.vs_main_freeHeap(model);
+    psx.put(&actor.instance.model, null);
+    if (psx.get(actor.ownedSequence)) |seq| c.vs_main_freeHeap(seq);
+    psx.put(&actor.ownedSequence, null);
+    var line: [112]u8 = undefined;
+    _ = c.sprintf(&line, @constCast("[actor] record %d: model %d did not load (%s): left as the empty model"), @as(c_int, actor.instance.slot),
+        @as(c_int, actor.modelId), why);
+    pc_log(&line);
+    actor.modelId = 0x7F;
+    actor.instance.nBones = 0;
+    actor.instance.nVertexGroups = 0;
+    actor.instance.nTriangles = 0;
+    actor.instance.nQuads = 0;
+    actor.instance.nOther = 0;
+    actor.textureSlot = 0xFF;
+    psx.setBits(actor, "holdsTextureSlots", 0);
+    psx.setBits(&actor.instance, "skip", 1);
+    psx.setBits(&actor.instance, "visible", 0);
+    return -2;
+}
+
+/// A line in the game's log (boot_runtime.c).
+extern fn pc_log(message: [*c]const u8) void;
+
+/// A test's forced failure of record `record`'s actor texture load (enemy_spawn.c: RPC spawn_enemy {fail_texture}, the next load;
+/// RPC fail_actor_textures, every load of Ashley's record or the others'): 1 when it fails.
+extern fn pc_actor_texture_fails(record: c_int) c_int;
+
 /// The file's texels into the texture slot and its palettes into `cluts`, through the file decoded by native_model (`file` the file's start: the model block is 0xF8 bytes in):
 /// the texture an image the host places, "model.<model>.texture", `depth` its texel size (0 4-bit, 1 8-bit), at the slot's place.
-fn loadTexture(slot: u8, model: c_int, depth: c_int, file: [*]const u8, cluts: ?*anyopaque) bool {
+fn loadTexture(record: c_int, slot: u8, model: c_int, depth: c_int, file: [*]const u8, cluts: ?*anyopaque) bool {
+    if (pc_actor_texture_fails(record) != 0) return false; // (a test's: as a file that does not decode)
     var texture: c.pc_nm_texture = undefined;
     return model_images.place(.model, model, depth, &texture, c.pc_nm_shp_load_texture(file, slot, cluts, &texture));
 }
@@ -126,6 +163,7 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
                 stage = .copy_shared;
             } else {
                 a.modelId = psx.conv(u16, object.modelId);
+                a.instance.slot = psx.conv(u8, object.index); // (named in a failure's line: set again below)
                 data = object_payload.of(object).file;
             }
         }
@@ -161,7 +199,7 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
         const model: ?*v.vs_actors_ShpModel = @ptrCast(@alignCast(common.heap.sized(c, v.vs_actors_ShpModel, psx.conv(c_uint, f.model_size))));
         _ = memcpy(model, f.model, @as(u32, @bitCast(f.model_size)));
         psx.put(&actor.instance.model, model);
-        if (model == null) return -2;
+        if (model == null) return failed(actor, "no heap for its model");
 
         var queued: v.vs_battle_objectData = undefined;
         queued.dataType = 8;
@@ -181,8 +219,11 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
             while (i < 17) : (i += 1) { // i < 17: the actor slots
                 other = actors[@intCast(i)];
                 if (other != null and @as(c_int, other.?.modelId) == size) break;
+                other = null; // (ROOD_PC: none found is null, not the last record looked at)
             }
-            const o = other.?;
+            // ROOD_PC: the model whose texture it draws with did not load (or never was): this one fails too (the original read
+            // whatever the last record was)
+            const o = other orelse return failed(actor, "the model whose texture it shares is not loaded");
             actor.instance.copiedWordCount = o.instance.copiedWordCount;
             clutCount.* = actor.instance.copiedWordCount;
             c.vs_main_memcpy(&actor.palettes, &o.palettes, @as(c_uint, clutCount.*) * 4);
@@ -241,11 +282,10 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
                     // texture coordinates stay the image's own (no slot's rows added: no fix_uvs). A load with no room for it fails.
                     var texture: c.pc_nm_texture = undefined;
                     const texels = c.pc_nm_shp_load_texture(f.model - 0xF8, 0, &actor.palettes, &texture);
-                    if (!model_images.placeUnplaced(actor.modelId, psx.getBits(actor, "is8bitTexture"), &texture, texels, object.index)) {
-                        psx.setBits(actor, "holdsTextureSlots", 0);
-                        actor.textureSlot = 0xFF;
-                        return -2;
-                    }
+                    const forced = pc_actor_texture_fails(actor.instance.slot) != 0; // (a test's: as a file that does not decode)
+                    if (forced) c.pc_nm_texels_free(texels);
+                    if (forced or !model_images.placeUnplaced(actor.modelId, psx.getBits(actor, "is8bitTexture"), &texture, texels, object.index))
+                        return failed(actor, "its texture did not load (no slot left, and no room for an image of its own)");
                     actor.textureSlot = 0;
                     psx.setBits(&actor.instance, "textureSlotCountMinusOne", 0);
                     psx.setBits(actor, "holdsTextureSlots", 0);
@@ -262,11 +302,9 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
                 // ROOD_PC: a load that fails leaves no slot counted, no image and no page reserved (the original counted the slots
                 // first and left them taken): the texture placed, then the slots counted.
                 // the palettes into the actor and the texels into the texture slot, from the file decoded by native_model
-                if (!loadTexture(psx.conv(u8, i), actor.modelId, psx.getBits(actor, "is8bitTexture"), f.model - 0xF8, &actor.palettes)) {
+                if (!loadTexture(actor.instance.slot, psx.conv(u8, i), actor.modelId, psx.getBits(actor, "is8bitTexture"), f.model - 0xF8, &actor.palettes)) {
                     if (reserved) _ = c.vs_render_retireTexturePages(31, 1, 4);
-                    psx.setBits(actor, "holdsTextureSlots", 0);
-                    actor.textureSlot = 0xFF;
-                    return -2;
+                    return failed(actor, "its texture did not load");
                 }
                 var j: c_int = 0;
                 while (j < n) : (j += 1) psx.at(textures, i +% j).refCount = 1;
@@ -283,9 +321,14 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
         const modelBytes: [*]u8 = @ptrCast(header);
         const prim: [*]u8 = @ptrCast(psx.at(modelBytes, header.polyOffset));
         const slot_index: c_int = actor.textureSlot;
-        if (c.pc_table_index_ok("actor texture slots", slot_index, 24, "actor texture slot", @intCast(slot_index), 0) == 0) return -2;
+        // (Neither refusal leaves a slot counted: both refuse only a slot past the 24 (pc_nm_actor_texture_slot checks the range
+        // alone). A record counts slots only at a slot of the table: its own, from the search (at most 20 plus its count, to 24) or
+        // the fallback at 20 (four slots at most), or a shared model's, held only when that one holds them at a slot (holdSlots).
+        // What comes here past the table is a shared model's texture held by none, 0xFF: nothing counted.)
+        if (c.pc_table_index_ok("actor texture slots", slot_index, 24, "actor texture slot", @intCast(slot_index), 0) == 0)
+            return failed(actor, "no texture slot");
         var place: c.pc_nm_texture_slot = undefined;
-        if (c.pc_nm_actor_texture_slot(slot_index, &place) == 0) return -2;
+        if (c.pc_nm_actor_texture_slot(slot_index, &place) == 0) return failed(actor, "no texture slot");
         const texV: c_int = place.v_add;
         // the slot's rows added to every texture coordinate (native_model's: the flat records, or the coloured ones when the texture block's flags say so)
         c.pc_nm_fix_records(prim, actor.instance.nTriangles, actor.instance.nQuads, actor.instance.nOther, psx.getBits(&actor.instance, "uvLayout"), 0, texV);

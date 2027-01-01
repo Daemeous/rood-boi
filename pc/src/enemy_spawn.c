@@ -19,6 +19,7 @@
  * (vs_actors_rememberEnemy.zig), and killCounted is set so its killing blow counts no weapon kill. Passive: its
  * commandState held at 0x40 (the game's "held after a cutscene": the AI's frame skips it) each free-field frame, so it
  * stands and takes blows but neither moves nor attacks. */
+#include <string.h>
 #include "common.h"
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/146C.h"
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/30DB0.h"
@@ -40,7 +41,7 @@ int vs_menu9_zudCount(void);
 extern int pc_ui_text_decode(const unsigned char* text, int max_bytes, char* out, int out_size) __attribute__((weak));
 /* vs_actors_spawnRoomEnemy.zig */
 extern vs_battle_actor* pc_enemy_spawn_queue(int id, vs_battle_charInitData* data, void* file, void* spawn, int flags);
-extern void pc_enemy_spawn_install(int id, vs_battle_charInitData* data, void* spawn, int flags, vs_battle_actor* actor, int passive);
+extern int pc_enemy_spawn_install(int id, vs_battle_charInitData* data, void* spawn, int flags, vs_battle_actor* actor, int passive);
 extern u_char vs_actors_usesSecondaryBodyModel[];
 extern int vs_battle_getEmptyObjectDataSlot(void); /* 30DB0.c */
 extern int vs_battle_processObjectDataQueue(void);
@@ -287,7 +288,10 @@ int pc_enemy_spawn_poll(void)
             vs_battle_processObjectDataQueue();
         if (vs_battle_getEmptyObjectDataSlot() != 0)
             return 0;
-        pc_enemy_spawn_install(job.slot, &job.data, job.spawn.bytes, job.flags, job.actor, job.passive);
+        if (!pc_enemy_spawn_install(job.slot, &job.data, job.spawn.bytes, job.flags, job.actor, job.passive)) {
+            finish("its models did not load: nothing spawned");
+            return 0;
+        }
         D_800F4538_t* r = record_at(job.slot);
         D_800F4538_t* ashley = record_at(0);
         if (r && job.has_place) {
@@ -308,6 +312,29 @@ int pc_enemy_spawn_poll(void)
         finish(text);
     }
     return 0;
+}
+
+/* A test's forced failures of actor texture loads, as a file that does not decode would fail (parse_shp.zig loadTexture), host
+ * state: RPC spawn_enemy {fail_texture: true} fails the next load (taken by it); RPC fail_actor_textures {who} fails every load
+ * until set back: "others" every record's but Ashley's (a room's enemies, a scene's actors), "ashley" his (record 0), "none";
+ * ROOD_TEST_FAIL_ACTOR_TEXTURES, the same from the start. */
+static int texture_fail __attribute__((section(".data.rood_host")));
+static int texture_fail_who __attribute__((section(".data.rood_host"))); /* 1 Ashley's, 2 the others' */
+void pc_enemy_spawn_fail_texture(void) { texture_fail = 1; }
+void pc_actor_textures_fail(int who) { texture_fail_who = who; }
+int pc_actor_texture_fails(int record)
+{
+    extern char* getenv(const char*); /* (the host's: the game's stdlib.h has none) */
+    static int read __attribute__((section(".data.rood_host")));
+    if (!read) { /* ROOD_TEST_FAIL_ACTOR_TEXTURES=ashley|others: the same from the start (a test's: Ashley's first load) */
+        const char* who = getenv("ROOD_TEST_FAIL_ACTOR_TEXTURES");
+        read = 1;
+        if (who)
+            texture_fail_who = !strcmp(who, "ashley") ? 1 : !strcmp(who, "others") ? 2 : 0;
+    }
+    int fail = texture_fail || (texture_fail_who & (record == 0 ? 1 : 2));
+    texture_fail = 0;
+    return fail;
 }
 
 /* ---- RPC spawn_enemy (dev_rpc.c) ---- */

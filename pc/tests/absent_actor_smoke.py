@@ -11,6 +11,13 @@ and a door the scene barred for a fight that cannot happen opens. One case a kin
   after     53/1's boss defeated, then 48/3 and 14/0: the scene ends, the log says so, the story's flags stay, he walks out
   sweep     after 53/1 too: every room whose entry script bars the doors: the game runs, the scene ends, and barred doors
             have an enemy to fight
+  lost      models that do not load (forced: RPC fail_actor_textures, as damaged files would): 48/3's boss as the story reaches
+            him, and a room whose entry script bars the doors for its enemies, first as it is (the control: enemies, barred),
+            then with them lost: none is there, the player is told, no door stays barred, he walks out; no win stands in
+            for theirs (the boss's end's story flags and the room's clear flags stay). in_order and sweep: a room that lost no
+            actor is left as it is, its player not told
+  scene_spawn  a scene's actor (op 0x20, installed before its model loads) whose model does not load: taken out, the scene ends
+  ashley    Ashley's own model does not load: a plain error in the log, and the game closes (status 3)
 
     python3 pc/tests/absent_actor_smoke.py [--card pc/build/test-saves] [--cases a,b] [--out DIR]
 """
@@ -31,6 +38,7 @@ from save_safe_smoke import ASHLEY, Room  # noqa: E402
 from test_saves import default_save  # noqa: E402
 
 BOSS = (53, 1)
+CLEAR_ROOM = (32, 19)  # no enemies, crates, traps or platforms
 ROOMS = {(48, 3): 293, (14, 0): 190}  # the room and the flag its scene plays on
 DOORS = {(48, 3): (5, 1, -1), (14, 0): (6, 13, 1)}  # the cell before a door of each, and which way in z the door is
 PROGRESS, BARRED = 187, 40
@@ -114,6 +122,7 @@ def case_in_order(r, check):
         check(enemies(g) and flag(g, BARRED) == 1, f"enemies {enemies(g)}, doors barred {flag(g, BARRED)}")
         check(PASSED not in log_of(g), "no opcode passed over")
         check(walks_out(g, where) is None, "the door says it is barred")
+        check(not lost_lines(g), f"no actor lost, the fight not asked, the player not told: {lost_lines(g)[:2]}")
 
 
 def case_after(r, check):
@@ -154,6 +163,112 @@ def case_sweep(r, check):
         check(arrived and ended and not stuck, f"{where}: arrived {arrived}, scene ended {ended}, enemies {len(enemies(g))}, "
               f"doors barred {flag(g, BARRED)} {note}")
     check(passed > 0, f"{passed} rooms with an absent actor")
+    check(not lost_lines(g), f"no actor lost in them, no fight asked for one, the player not told (barred doors with no enemy "
+                             f"standing are the game's own): {lost_lines(g)[:2]}")
+
+
+LOST = "did not load"
+OPENED, TOLD, TAKEN = "for actors that did not load, and no enemy is left: they open", "told the player: Someone in this room", \
+    "the scene's actor did not load: taken out"
+CLEARED = (201,)  # the flag 12/1's fight end sets (its door script 1, with the doors unbarred)
+
+
+def lost_lines(g):
+    """The log's lines of a lost actor: its barred doors opened, the player told (script_actors.zig lostActors)."""
+    return [x for x in log_of(g).splitlines() if OPENED in x or TOLD in x]
+
+
+def settle(g):
+    """A scene that starts after (none should, for the lost actors: script_actors.zig lostActors), to its end."""
+    for _ in range(12):
+        g.run(10)
+        if g.value("vs_event_playbackPhase"):
+            return scene(g)
+    return True
+
+
+def case_lost(r, check):
+    where, story = (48, 3), ROOMS[(48, 3)]
+    g = r.field("lost-boss", True)
+    before = flag(g, PROGRESS), flag(g, story)
+    g.call("fail_actor_textures", who="others")
+    check(Room(g).goto(where, enemies=True), f"{where} entered, story flag {PROGRESS} at {before[0]}, its boss's models failing")
+    check(scene(g) and settle(g), "its scene ends")
+    lines = [x for x in log_of(g).splitlines() if LOST in x]
+    check(not enemies(g) and lines, f"no enemy there ({enemies(g)}), the log says why: {lines[:2]}")
+    check(TOLD in log_of(g), "the player is told: an enemy did not load, the files may be damaged, back to a save")
+    check((flag(g, PROGRESS), flag(g, story)) == before, f"no win stands in for the boss's: story flags {PROGRESS} and {story} as "
+                                                         f"before, {before} ({(flag(g, PROGRESS), flag(g, story))})")
+    check(flag(g, BARRED) == 0, f"doors barred {flag(g, BARRED)}")
+    check(walks_out(g, where) is True, "he walks out")
+    r.close()
+
+    g = r.field("lost-doors", True)
+    room = Room(g)
+    for where in (w for w in barring_rooms() if w not in ROOMS and w != BOSS):
+        if room.goto(where, enemies=True) and scene(g) and enemies(g) and flag(g, BARRED) == 1:
+            break
+    else:
+        check(False, "a room whose entry script bars the doors for enemies there")
+        return
+    check(not lost_lines(g), f"{where} as it is (the control): enemies {enemies(g)}, doors barred, the fight not asked, no word")
+    heal(g)
+    cleared = [flag(g, n) for n in CLEARED]
+    g.call("fail_actor_textures", who="others")
+    check(room.goto(CLEAR_ROOM) and room.goto(where, enemies=True), f"{where} entered again, its enemies' models failing")
+    check(scene(g) and settle(g), "its scene ends")
+    check(not enemies(g) and LOST in log_of(g), f"no enemy there ({enemies(g)}), the log says why")
+    check(TOLD in log_of(g), "the player told")
+    check([flag(g, n) for n in CLEARED] == cleared, f"no win stands in for the fight's: flags {CLEARED} as before, {cleared}")
+    check(flag(g, BARRED) == 0 and OPENED not in log_of(g), "its scene, which needs the enemy, did not bar the doors (nothing opened)")
+    # (a room whose doors are barred with a lost enemy and none standing, as a scene that bars them without asking for him would
+    # leave it: the room's lost count and the flag set as that scene would, and the doors open)
+    g.store("vs_actors_lostRoomActors", 1)
+    g.store_data("vs_main_stateFlags", [1], offset=BARRED)
+    g.run(20)
+    told = log_of(g).count(TOLD)
+    check(flag(g, BARRED) == 0 and OPENED in log_of(g) and told == 1, f"barred so, the doors open, the log says why, the player told "
+                                                                       f"once a room ({told}): doors barred {flag(g, BARRED)}")
+    check(flag(g, BARRED) == 0, f"doors barred {flag(g, BARRED)}")
+    g.call("fail_actor_textures", who="none")
+
+
+SCENE_SPAWNS = [(32, 6), (32, 2), (9, 4), (20, 0), (32, 17), (33, 0)]  # rooms whose entry script spawns actors (op 0x20)
+
+
+def case_scene_spawn(r, check):
+    g = r.field("lost-scene", True)
+    room = Room(g)
+    g.call("fail_actor_textures", who="others")
+    for where in SCENE_SPAWNS:
+        arrived = room.goto(CLEAR_ROOM) and room.goto(where)
+        if arrived and TAKEN in log_of(g):
+            break
+    else:
+        check(False, f"a scene spawned an actor whose model failed, in one of {SCENE_SPAWNS}")
+        return
+    check(scene(g) and settle(g), f"{where}: the scene that spawned the actor ends, with it taken out")
+    taken = [x for x in log_of(g).splitlines() if TAKEN in x]
+    slots = [int(x.split("slot ")[1].split(":")[0]) for x in taken]
+    left = [k for k in slots if g.value(f"vs_battle_actors[{k}]")]
+    check(slots and not left, f"the actors taken out are not there ({taken[:2]}; left: {left})")
+    g.run(120)
+    check(g.status().get("vsync", 0) > 0 and TOLD in log_of(g), "the game goes on, the player told")
+    g.call("fail_actor_textures", who="none")
+
+
+def case_ashley(r, check):
+    env, r.env = r.env, dict(r.env, ROOD_TEST_FAIL_ACTOR_TEXTURES="ashley")
+    try:
+        r.field("lost-ashley", True)
+        check(False, "the game went on without Ashley's model")
+    except (OSError, RpcError):
+        pass
+    finally:
+        r.env = env
+    status = r.game.processes[0].wait(timeout=60) if r.game else None
+    lines = [x for x in log_of(r.game).splitlines() if "Ashley's model did not load" in x] if r.game else []
+    check(status == 3 and lines, f"the game closed with status {status}, the log says why: {lines[:1]}")
 
 
 CASES = {name[5:]: f for name, f in list(globals().items()) if name.startswith("case_")}

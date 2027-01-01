@@ -11,6 +11,8 @@ const c = @import("c_4A0A8");
 pub fn loadMpdClearedScriptDoorSections(cleared_section: ?*anyopaque, cleared_section_len: u16, _: ?*anyopaque,
     script_section_len: u16, door_section: ?*anyopaque, door_section_len: u16, start_state: c_int) callconv(.c) c_int {
     c.vs_battle_setStateFlag(0xA9, 0);
+    psx.Global(c_int, "vs_actors_lostRoomActors").ptr().* = 0; // ROOD_PC: none of this room's lost yet (script_actors.zig)
+    psx.Global(c_int, "vs_actors_lostRoomTold").ptr().* = 0;
     if (start_state == 0) {
         var i: i16 = 32;
         while (i < 64) : (i += 1) c.vs_battle_setStateFlag(i, 0); // i < 64: no overflow

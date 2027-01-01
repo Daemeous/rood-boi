@@ -9,6 +9,7 @@
 int pc_cost_on;
 static uint64_t sums[PC_COST_SECTIONS], counts[PC_COUNTERS];
 static uint64_t vsyncs, game_from;
+static int redrawing; /* pc_cost_redrawing (the presenter's thread) */
 /* This vsync's sections: a frame whose game and presenting took more than
  * SLOW_NS is logged with them (ROOD_PERF), to see what a hitch was doing. */
 static uint64_t frame[PC_COST_SECTIONS];
@@ -36,9 +37,10 @@ void pc_cost_end(int section, uint64_t start)
 }
 void pc_cost_count(int counter, unsigned n)
 {
-    if (pc_cost_on)
+    if (pc_cost_on && !redrawing)
         counts[counter] += n;
 }
+void pc_cost_redrawing(int on) { redrawing = on; }
 void pc_cost_vsync(void)
 {
     if (!pc_cost_on)
@@ -138,7 +140,7 @@ static uint64_t mark_start, mark_last;
 static uint64_t stall_ns;
 void pc_cost_marks_begin(void)
 {
-    if (!pc_cost_on)
+    if (!pc_cost_on || redrawing)
         return;
     if (!stall_ns) {
         const char* v = getenv("ROOD_PERF_STALL_MS");

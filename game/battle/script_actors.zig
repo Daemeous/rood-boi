@@ -94,6 +94,38 @@ pub fn eventEnded() void {
     log("[event] the fight this event barred the doors for cannot end without the actor who isn't there: the doors open");
 }
 
+/// A room whose enemies (or a scene's actors) did not load (vs_actors_lostRoomActors: process_object_data_queue.zig lost,
+/// vs_actors_spawnRoomEnemy.zig abandon; only then: a room that lost none is never touched here, so a vanilla room's barred doors
+/// with no enemy standing, between waves or before a scene brings one, are the game's own), once no scene runs:
+/// - the player is told, once a room load, on screen (pc_game_warn_player): someone here did not load, the game files may be
+///   damaged, go back to a save. The room cannot play as the story has it, and nothing stands in for the fight's win: no trigger
+///   is asked for the lost one, so neither a boss's end (48/3's EVT 54: story flag 187 to 19 and 293 to 1, which later rooms test)
+///   nor a room's clear (12/1's door script 1: flag 201) plays for an enemy who was never there;
+/// - once none of its enemies is left standing, barred doors open (the game's own scene skips a fight whose enemy is not there, as
+///   12/1's does, or bars the doors for one: those are what the player could not leave).
+pub fn lostActors() void {
+    const lost = psx.Global(c_int, "vs_actors_lostRoomActors").ptr();
+    if (lost.* == 0 or field.vs_event_playbackPhase().* != 0) return;
+    const told = psx.Global(c_int, "vs_actors_lostRoomTold").ptr();
+    if (told.* == 0) {
+        told.* = 1;
+        @extern(*const fn ([*:0]const u8) callconv(.c) void, .{ .name = "pc_game_warn_player" })("Someone in this room (an enemy, or a " ++
+            "scene's character) did not load, so the room cannot play as the story has it. The game files may be damaged: check " ++
+            "them against the disc image, and go back to a save.");
+    }
+    for (1..16) |i| {
+        const a = psx.at(actors.vs_battle_actors(), i).* orelse continue;
+        if (a.allegiance & 0x7FFF == enemy_allegiance and a.defeated == 0 and psx.get(a.stats).?.currentHP != 0) return;
+    }
+    lost.* = 0;
+    if (c.vs_battle_getStateFlag(doors_barred_flag) == 1) {
+        c.vs_battle_setStateFlag(doors_barred_flag, 0);
+        log("[event] the room's doors were barred for actors that did not load, and no enemy is left: they open");
+    }
+}
+
+const enemy_allegiance = 4; // (an actor's allegiance, its high bit aside: an enemy's)
+
 /// Whether a trigger asked during a fight has all its actors here, or the room has no such trigger (something else
 /// opens its doors).
 fn fightCanEnd() bool {

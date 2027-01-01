@@ -13,6 +13,11 @@ extern int (*const _opcodeFunctionTable[])(u_char*, short);
 u_char* vs_event_jumpTarget;
 /* The opcodes the running event passed over because their actor isn't there (game/battle/script_actors.zig). */
 int vs_event_absentActorOps;
+/* The room's actors whose model did not load (game/battle/process_object_data_queue.zig lost, vs_actors_spawnRoomEnemy.zig), since
+ * the room loaded: the player is told, and doors barred with none of its enemies left open (game/battle/script_actors.zig lostActors). */
+int vs_actors_lostRoomActors;
+/* Whether the player was told this room lost one (game/battle/script_actors.zig lostActors). */
+int vs_actors_lostRoomTold;
 extern unsigned char vs_event_scriptControlledActors[17];
 extern vs_main_DiscRead vs_event_eventFileDiscRequest;
 extern vs_main_AssetFile vs_event_eventFileDiscLocation;

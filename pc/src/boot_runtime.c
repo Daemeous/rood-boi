@@ -325,6 +325,26 @@ void pc_unimplemented(const char* name)
     exit(2);
 }
 void pc_log(const char* message) { fprintf(stderr, "[boot] %s\n", message); }
+/* The game cannot go on (Ashley's model did not load: game/battle/process_object_data_queue.zig): the reason in the log and, for
+ * a player (no RPC), in a message box the window shows (boot_window.c; weak: probes link this file alone), then the game closes. */
+extern void pc_window_error_message(const char* text) __attribute__((weak));
+/* What the player must know and the game goes on (a room's enemy did not load: game/battle/script_actors.zig): in the log, and in a
+ * message box for a player (no RPC), the game waiting for it to close. */
+extern void pc_window_warning_message(const char* text) __attribute__((weak));
+void pc_game_warn_player(const char* message)
+{
+    fprintf(stderr, "[boot] told the player: %s\n", message);
+    if (pc_window_warning_message && !getenv("ROOD_RPC"))
+        pc_window_warning_message(message);
+}
+void pc_game_cannot_go_on(const char* message)
+{
+    fprintf(stderr, "[boot] %s\n", message);
+    fflush(stderr);
+    if (pc_window_error_message && !getenv("ROOD_RPC"))
+        pc_window_error_message(message);
+    exit(3);
+}
 /* A table index the data should not produce (a table declared with the extent the disc's data needs, pc/tools/event_table_scan.py): the access is refused
  * by the caller; this logs it once per table, with where it came from. */
 void pc_table_index_refused(const char* table, long index, long length, const char* where, unsigned long first, unsigned long second)

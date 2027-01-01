@@ -76,6 +76,10 @@ int pc_cost_json(char* out, int size, int reset, const char* extra);
 void pc_cost_marks_begin(void);
 void pc_cost_mark(const char* name);
 void pc_cost_marks_end(void);
+/* A paused game's redraw (the RPC's held loop and the like, boot_window.c pc_window_frame): 1 as it starts, 0 when it is done (on the
+ * presenter's thread). Its counters and marks are not counted: how many redraws fall between two requests is the wall clock's, and the
+ * counters are each vsync's work and the marks each stepped image's. Its sections (times) still are. */
+void pc_cost_redrawing(int on);
 
 #ifdef __cplusplus
 }

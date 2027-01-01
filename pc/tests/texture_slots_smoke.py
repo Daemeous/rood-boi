@@ -35,6 +35,9 @@ their own).
   (the sheet's texels where X's were, as the original; X's kept by the host) and back at its place with its own texels once the
   menu has given its sheet up; with two Xs sharing the slot the first keeps it after the second's release; menus-full: a rewind to
   before the manual has nothing parked.
+- A model whose texture does not load (failed-load; forced by RPC spawn_enemy {fail_texture}, as a file that does not decode would):
+  a one-part enemy and a two-part one. Nothing of it is left (no record, actor, slot, image or queued load), the game goes on with
+  no table refusal, and the same enemy spawned after loads whole.
 - Game Over with an enemy on slot 20 (game_over): the Game Over screen comes up with no image fault.
 - An actor mesh with no twin (twin-faults; processes of its own), forced by RPC images {twins, force}: "none" (as if no image held its
   texels) and "full" (as if every twin were taken). In a player's game (ROOD_TEST=0) the game goes on: each record's mesh is counted
@@ -140,10 +143,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--card", default=str(default_save()))
     parser.add_argument("--out")
-    parser.add_argument("--cases", default="pair,twenty,unplaced,menus-reserved,game_over,menus-full,menus-free,twin-faults",
+    parser.add_argument("--cases", default="pair,twenty,unplaced,menus-reserved,failed-load,game_over,menus-full,menus-free,twin-faults",
                         help="the cases to run: pair (the 2-slot search), twenty (the slot-20 fallback), unplaced (no slot left), menus-full, "
                              "menus-reserved, menus-free "
-                             "(the shared sheets over slot 20), game_over, twin-faults (an actor mesh with no twin, forced); parks, moves, effects-free, effects-full (parked textures in chains, an effect's "
+                             "(the shared sheets over slot 20), failed-load (a model whose texture does not load), game_over, twin-faults (an actor mesh with no twin, forced); parks, moves, effects-free, effects-full (parked textures in chains, an effect's "
                              "pages over an enemy's: run.py's texture_slots_effects_smoke)")
     args = parser.parse_args()
     cases = set(args.cases.split(","))
@@ -227,6 +230,10 @@ def main():
             check(not leaked and not bare, f"{case}: after the removal, the images are the slots in use, both ways (at no used slot: {leaked}; "
                                            f"used slots in no image: {bare})")
             return gone
+
+        def table_refusals():
+            """The game's table refusals so far ("[table] ...": an index past its table, boot_runtime.c pc_table_index_refused)."""
+            return [line for line in log.read_text(errors="replace").splitlines() if line.startswith("[table]")]
 
         def healthy(case, spawned):
             _, leaked, bare = model_slots.mismatches(game)
@@ -582,6 +589,52 @@ def main():
                 said = [line for line in image_faults(out / f"game-twins-test-{force}.log") if "with no twin" in line]
                 check(died not in (None, 0) and said and cause in said[0],
                       f"twin faults (test run, {force}): the game stops at the fault, named ({died}; {said[:1]})")
+
+        def failed_load():
+            """A model whose texture does not load (forced: spawn_enemy {fail_texture}, as a file that does not decode would), from the
+            marked room: a one-part enemy and a two-part one (its body's load fails). Nothing of it is left: no record, no actor, no
+            slot counted, no image, nothing queued (the loads that built on it dropped: its sequences, its weapons or second part), and
+            the game goes on with no table refusal (a record with no texture slot drawn or moved: slot 0xFF read in a 24-slot table).
+            The same enemy spawned after loads whole: its own texture slot, parsed (a later load of the model copies nothing of the
+            failed one)."""
+            case = "failed load"
+            game.rewind()
+            parted = next((e["entry"] for e in table if e.get("ok") and e.get("two_part")), None)
+            check(parted is not None, f"{case}: the bestiary has a two-part enemy")
+            images = lambda: sorted(n for n in model_slots.mismatches(game)[0])  # noqa: E731
+            for entry in [one[0]] + ([parted] if parted is not None else []):
+                two_part = entry == parted
+                order = range(2, 8) if two_part else range(2, 10) if entry in armed else range(10, 16)
+                free = [k for k in order if not record(k) and not val(f"vs_battle_actors[{k}]")
+                        and (not two_part or (not record(k + 4) and not val(f"vs_battle_actors[{k + 4}]")))]
+                if not free:
+                    check(False, f"{case}: a free record for {names[entry]}")
+                    continue
+                slot, refused = free[0], len(table_refusals())
+                held, placed = refs(), images()
+                game.call("spawn_enemy", entry=entry, passive=True, slot=slot, fail_texture=True)
+                st = {}
+                for _ in range(60):
+                    game.run(2)
+                    st = game.call("spawn_enemy", action="status")
+                    if st["phase"] == 0:
+                        break
+                what = f"{names[entry]}{' (two parts)' if two_part else ''}"
+                check(st.get("message") == "its models did not load: nothing spawned", f"{case}: {what}: the spawn says its models did not load ({st})")
+                left = [k for k in ([slot, slot + 4] if two_part else [slot]) if record(k) or val(f"vs_battle_actors[{k}]")]
+                check(not left, f"{case}: {what}: no record or actor left (in {left})")
+                check(refs() == held and images() == placed, f"{case}: {what}: no slot counted, no image left ({held} -> {refs()}; "
+                                                             f"{placed} -> {images()})")
+                check(val("vs_battle_objectDataSlots[0].dataType") == 0, f"{case}: {what}: nothing left in the load queue")
+                game.run(120)
+                check(game.status().get("vsync", 0) > 0 and len(table_refusals()) == refused,
+                      f"{case}: {what}: the game goes on, no table refused (no record with texture slot 0xFF used: {table_refusals()[refused:]})")
+                again = spawn(entry)
+                r = record(again) if again else None
+                check(r is not None and r["parsed"] and r["texture"] < 24, f"{case}: {what} spawned again: whole, its own texture slot ({r})")
+                healthy(f"{case}: {what} spawned again", [again] if again else [])
+                if again:
+                    remove(again, case)
 
         vsyncs_run = [0]  # (the vsyncs the last start_effect or end_effect ran)
 
@@ -1158,6 +1211,9 @@ def main():
                 relaunch()  # (unplaced moves the mark: the next cases fill from the room's)
         if "menus-reserved" in cases:
             menus("reserved")
+            ran = True
+        if "failed-load" in cases:
+            failed_load()
             ran = True
         if "game_over" in cases:
             game_over()

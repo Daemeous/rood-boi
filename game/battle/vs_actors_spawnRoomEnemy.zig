@@ -202,11 +202,43 @@ pub fn step(id: c_int, enemy: *v.mpdEnemySpawn, data: *v.vs_battle_charInitData,
 
 /// orig: vs_actors_spawnRoomEnemy (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Install the actor after its model and equipment queue finishes.
+/// ROOD_PC: none (null) when its models did not load (abandon).
 pub fn vs_actors_spawnRoomEnemy(id: c_int, spawn: ?*v.mpdEnemySpawn, init: ?*v.vs_battle_charInitData, flags: c_int) callconv(.c) ?*v.vs_battle_actor {
     const actor = pendingActor.ptr().*.?;
     pendingActor.ptr().* = null;
+    if (abandon(id, init.?, actor)) {
+        psx.Global(c_int, "vs_actors_lostRoomActors").ptr().* += 1; // (the room's: script_actors.zig lostActors)
+        return null;
+    }
     install(id, spawn.?, init.?, flags, actor, savedState(spawn.?.index));
     return actor;
+}
+
+/// A line in the game's log (boot_runtime.c).
+extern fn pc_log(message: [*c]const u8) void;
+
+/// ROOD_PC: whether the actor's models did not load (its body's, or a two-part enemy's second part's: parse_shp.zig failed left the
+/// record as the empty model, or none, and the queue dropped what built on it). Then nothing of it stays: the records it has are
+/// released (with the weapons that loaded), its block freed, and it is never installed: the room goes on without that enemy. The
+/// original installed it on the half-made record, drawn and fought with no texture of its own.
+fn abandon(id: c_int, data: *v.vs_battle_charInitData, actor: *v.vs_battle_actor) bool {
+    if (data.characterKind == 0x7F) return false; // (a model-less enemy: none was asked for)
+    const records = v.g.vs_actors_actorRecords();
+    const parts: c_int = if (actor.allocationKind == 2) 2 else 1;
+    var whole = true;
+    var k: c_int = 0;
+    while (k < parts) : (k += 1) {
+        const r = psx.at(records, id + 4 * k).*;
+        whole = whole and r != null and psx.getBits(&r.?.instance, "isParsed") != 0;
+    }
+    if (whole) return false;
+    var line: [96]u8 = undefined;
+    _ = c.sprintf(&line, @constCast("[actor] slot %d: the enemy's models did not load: not spawned"), id);
+    pc_log(&line);
+    k = 0;
+    while (k < parts) : (k += 1) _ = c.vs_content_releaseActorModel(id + 4 * k);
+    c.vs_main_freeHeap(actor);
+    return true;
 }
 
 /// The actor `actor` (its models loaded) installed in slot `id` from its record and its spawn: its stats, drops, settings
@@ -295,15 +327,17 @@ export fn pc_enemy_spawn_queue(id: c_int, data: *v.vs_battle_charInitData, file:
 
 /// ROOD_PC: the actor pc_enemy_spawn_queue made, installed in slot `id` once its models are loaded (no remembered state),
 /// marked a training spawn (trainingIndex): no kill, loot, kill flag or remembered state comes of it, and its blows count
-/// no weapon kills (killCounted already set).
+/// no weapon kills (killCounted already set). 0 when its models did not load (abandon: nothing spawned, the actor freed).
 export fn pc_enemy_spawn_install(id: c_int, data: *v.vs_battle_charInitData, spawn: *v.mpdEnemySpawn, flags: c_int, actor: *v.vs_battle_actor,
-    passive: c_int) void {
+    passive: c_int) c_int {
+    if (abandon(id, data, actor)) return 0;
     install(id, spawn, data, flags, actor, null);
     // the room's load enables every actor after its spawns (vs_field_finishRoomLoad: vs_actors_enableAllActorModels):
     // without it the actor neither animates nor leaves its first command
     c.vs_actors_enableActorModel(id);
     actor.roomSpawnIndex = trainingIndex(id, passive != 0);
     actor.killCounted = 1;
+    return 1;
 }
 
 /// ROOD_PC: a training spawn's roomSpawnIndex: 0x60 + its slot, 0x70 + its slot when passive. A room's spawns are numbered

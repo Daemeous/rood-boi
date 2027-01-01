@@ -7,6 +7,7 @@ const sprite_item = common.sprite_item;
 const field_frame = @import("vs_render_presentFieldFrame.zig");
 const zone_load = @import("finish_load_znd.zig");
 const room_actors = @import("vs_field_spawnRoomActors.zig");
+const script_actors = @import("script_actors.zig");
 const room_load = @import("vs_field_finishRoomLoad.zig");
 const room_unload = @import("vs_field_unloadCurrentRoom.zig");
 
@@ -153,6 +154,8 @@ fn prepareFrame() bool {
                     c.vs_event_enterQueuedOrPreparedCutscene();
                     break :mode;
                 }
+                // ROOD_PC: a room whose enemies did not load tells the player, and leaves no door barred (script_actors.zig).
+                script_actors.lostActors();
                 // ROOD_PC: the editor's Room Browser: a requested warp starts here, as a door would (pc/src/room_warp.c).
                 if (c.pc_room_warp_poll() != 0) {
                     break :mode;

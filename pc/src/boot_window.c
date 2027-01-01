@@ -374,6 +374,9 @@ static void message_box(SDL_MessageBoxFlags flags, const char* text)
     struct message_call m = { flags, text };
     pc_host_window_call(message_now, &m);
 }
+/* A message box the player closes, the game waiting (boot_runtime.c pc_game_cannot_go_on). */
+void pc_window_error_message(const char* text) { message_box(SDL_MESSAGEBOX_ERROR, text); }
+void pc_window_warning_message(const char* text) { message_box(SDL_MESSAGEBOX_WARNING, text); }
 static void device_lost_tick(void)
 {
     static int handled, noted;
@@ -748,7 +751,9 @@ static void frame_image(void* arg)
 {
     struct frame_args* a = arg;
     pc_present_header_use(a->header);
+    pc_cost_redrawing(1);
     window_image(&a->display);
+    pc_cost_redrawing(0);
     pc_present_header_release(a->header);
 }
 void pc_window_frame(const pc_present_display* display)
