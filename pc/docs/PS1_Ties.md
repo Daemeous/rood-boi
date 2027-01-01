@@ -649,14 +649,16 @@ rotating surfaces are kept as state so they turn along their arcs between game f
 display's instant (`render_wave`), so a wave keeps its height between game frames (2026-12-14). The trails, particle ribbons,
 lines and meshes hand the renderer their samples in the world, widths in pixels, colours and texels; the renderer builds
 each ribbon's edges from the samples' projections at whichever camera looks, with the game's angle and join rules, so a
-ribbon faces a free camera and keeps its width (2026-12-20).
+ribbon faces a free camera and keeps its width (2026-12-20). A weapon's trail is a surface in the world through the
+places its blade was drawn at, its newest edge on the blade at every instant shown (`trail_native.c`, 2026-12-31); the
+game's own samples of the bone stay as they are.
 
 **Player feels.** Effects and weather move with a free camera and at the display's rate; the sky dome is still projected
 through the game's view rotation, so it does not turn with a free camera.
 
 **Status.** Mostly native. Each plugin's own particles and fades are done (census 2026-12-20). Left: the sky dome as a
-world-space dome (a GTE screen disc that steps between ticks, `sky_native.inc`); weapon and bone trails, still screen
-quads that sample the drawn frame (`vs_effects_drawTrailSegment.zig`, `mapTrailFramebufferTexture.zig`); effects
+world-space dome (a GTE screen disc that steps between ticks, `sky_native.inc`); the kind of weapon
+trail that shows the drawn frame, still screen quads (`vs_effects_drawTrailSegment.zig`, `mapTrailFramebufferTexture.zig`; no effect file on the disc, animation event or script asks for it); effects
 sorted by the game camera's depth with 36 per-plugin `vs_gte_project` calls (`prim_native.inc`); the 320-pixel weather
 cull; a prim fallback (`prim_native.inc`); platform shadows (`effect_native.c`, `room_shadows.zig`); and the GI's reads
 of the texture space (`environment.cpp`). Plans: `plans/2026-12-05-t24-effects.md`,

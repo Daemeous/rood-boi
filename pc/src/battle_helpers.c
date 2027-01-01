@@ -438,6 +438,13 @@ void vs_battle_gt4Item(int depth, int semi, int tpage, int clut, const int* rgb,
         it->rgb[i][0] = (unsigned char)rgb[i], it->rgb[i][1] = (unsigned char)(rgb[i] >> 8), it->rgb[i][2] = (unsigned char)(rgb[i] >> 16);
     }
 }
+/* The staged polygons (pc_prim_stage_polygon) as one item of `owner`'s at their slots of the same table. */
+void vs_battle_commitPrims(const void* owner)
+{
+    unsigned* cursor = cursor_get();
+    pc_prim_commit_owned(owner, vs_scratch_menu()->orderingTable, &cursor);
+    cursor_set(cursor);
+}
 /* The item (from vs_battle_lineItem, vs_battle_ft4Item) left out of the hardware picture, still in the game's own. */
 void vs_battle_itemHardwareHidden(int item)
 {

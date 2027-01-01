@@ -300,6 +300,13 @@ paths = ["pc/src/sky_native.inc", "pc/src/weather_native.inc", "pc/src/bubble_na
 suites = ["sky_native_smoke", "weather_native_smoke", "weather_box_smoke", "bubbles_native_smoke", "game_sky_smoke", "ui_lines_smoke"]
 
 [[rule]]
+# A weapon's trail on the blade drawn.
+paths = ["pc/src/trail_native.c", "game/battle/vs_effects_updateBoneTrail.zig", "game/battle/vs_effects_drawTrailSegment.zig", "game/battle/bone_view_point.zig",
+         "pc/src/actor_native.c", "pc/src/actor_prepare.c", "pc/src/prim_native.inc", "pc/src/effect_native.c", "pc/src/render.c",
+         "pc/tests/trail_edge_smoke.py"]
+suites = ["trail_edge_smoke"]
+
+[[rule]]
 # The effect plugins' primitives (draw_items.c's prim_native.inc; the shared helpers in src/game/EFFECT, the plugins' own ring loops) and rood.effects.
 paths = ["pc/src/prim_native.inc", "pc/src/effect_particles.c", "pc/src/effect_native.c", "pc/src/lua/lua_api_effects.cpp", "pc/src/game/EFFECT/*",
          "pc/src/game/EFFECT/*/*", "pc/tests/lua/plugins/test.effects/*", "pc/tests/prims_native_smoke.py"]
@@ -359,6 +366,12 @@ paths = ["game/battle/vs_menu_drawInformationBoxBackdrop.zig", "game/battle/vs_m
 suites = ["info_box_smoke", "battle_message_label_smoke", "text_fade_smoke", "classic_hud_smoke", "menu_edges_screens_smoke", "options_classic_smoke"]
 
 # ---- sound ----
+# (where a sound in the world is heard from: the view drawn)
+[[rule]]
+paths = ["pc/src/actor_prepare.c", "pc/src/game/SLUS_010.40/main.c", "pc/src/camera_stick.*", "game/battle/vs_audio_play*.zig",
+         "game/battle/vs_actors_runAnimationEvents.zig", "pc/tests/sound_view_smoke.py"]
+suites = ["sound_view_smoke", "audio_golden_smoke"]
+
 [[rule]]
 paths = ["pc/src/audio*", "pc/src/sound_bank.*", "pc/src/sound_stream.*", "pc/src/game/SLUS_010.40/25AC.c",
          "pc/third_party/psycross-audio/src/audio/PsyX_SPUCore.*"]

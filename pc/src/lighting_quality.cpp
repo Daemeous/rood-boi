@@ -888,6 +888,9 @@ void blend_panel()
     pc_blend_settings settings = pc_blend_get();
     bool changed = ImGui::Combo("World blending", &settings.style[0], pc_blend_names, PC_BLEND_STYLE_COUNT);
     changed |= ImGui::Combo("2D blending", &settings.style[1], pc_blend_names, PC_BLEND_STYLE_COUNT);
+    changed |= ImGui::Combo("Weapon trail blending", &settings.trail_world, pc_trail_blend_names, 2);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+        ImGui::SetTooltip("classic: added to the picture's own values, whatever the world's style; world: as the other effects. Settings key trail_blend");
     if (settings.style[0] == PC_BLEND_MODERN || settings.style[1] == PC_BLEND_MODERN) {
         changed |= ImGui::SliderFloat("Additive gain", &settings.add_gain, 0.0f, PC_BLEND_ADD_GAIN_MAX);
         changed |= ImGui::SliderFloat("Half-blend opacity", &settings.half_alpha, 0.0f, 1.0f);

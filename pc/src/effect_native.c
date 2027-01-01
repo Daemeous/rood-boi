@@ -1164,6 +1164,13 @@ int pc_effect_batch_native(const void* owner, const pc_native_cell* cells, int c
         in.palette = now;
         in.previous = has_was ? was : NULL;
         in.bones = n * 4;
+        in.blend_effect = cells[c0].blend_effect;
+        for (int k = 0; k < n; k++)
+            if (cells[c0 + k].carried) { /* (one carrier an instance: a trail's newest edge) */
+                in.carried |= (uint64_t)cells[c0 + k].carried << (k * 4);
+                in.carried_list = cells[c0 + k].carried_list;
+                in.carried_instance = cells[c0 + k].carried_instance, in.carried_bone = cells[c0 + k].carried_bone;
+            }
         render_list_add(patch_list, &in);
         pc_effect_patches_blended += has_was;
     }

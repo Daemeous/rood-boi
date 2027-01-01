@@ -921,6 +921,59 @@ static void weapon_place(const void* object, int bones, render_transform* palett
         for (int a = 0; a < 3; a++)
             palette[b].translation[a] += fraction[a];
 }
+/* The bones of what was drawn this frame, where they were drawn: each one's place, and its own x axis (a unit of the bone's length) in the world. */
+typedef struct {
+    const void* object;
+    uint32_t serial;
+    int bones;
+    float at[RENDER_MAX_BONES][3], along[RENDER_MAX_BONES][3];
+    uint32_t list; /* the instance that drew them (0: none yet), and how many of them it has */
+    int instance, own;
+} drawn_bones;
+static drawn_bones bones_drawn[37]; /* (17 actors, 20 weapons and shields) */
+static void bones_note(const void* object, int bones, const render_transform* palette)
+{
+    drawn_bones* d = NULL;
+    for (int i = 0; i < 37 && !d; i++)
+        if (bones_drawn[i].object == object)
+            d = &bones_drawn[i];
+    for (int i = 0; i < 37 && !d; i++)
+        if (!bones_drawn[i].object || bones_drawn[i].serial != render_frame_serial())
+            d = &bones_drawn[i];
+    if (!d)
+        return;
+    d->object = object, d->serial = render_frame_serial(), d->bones = d->own = bones, d->list = 0;
+    for (int b = 0; b < bones; b++)
+        for (int a = 0; a < 3; a++)
+            d->at[b][a] = palette[b].translation[a], d->along[b][a] = palette[b].rotation[a][0];
+    /* The bones past the body's mesh (the hands' holds), from its chain. */
+    for (int i = 0; i < 17; i++)
+        if (held[i].actor == object && held[i].serial == d->serial)
+            for (int b = bones; b < held[i].bones; b++, d->bones++) {
+                render_transform t;
+                world_transform(&draw_matrices[b], &t);
+                for (int a = 0; a < 3; a++)
+                    d->at[b][a] = (float)held[i].drawn[b][a], d->along[b][a] = t.rotation[a][0];
+            }
+}
+/* The list instance that draws the bone `bone` of `object` this frame (0: none: a bone the body's mesh ends before). */
+int pc_actor_bone_instance(const void* object, int bone, unsigned* list, int* instance)
+{
+    for (int i = 0; i < 37; i++)
+        if (bones_drawn[i].object == object && bones_drawn[i].serial == render_frame_serial() && bones_drawn[i].list && bone >= 0 && bone < bones_drawn[i].own)
+            return *list = bones_drawn[i].list, *instance = bones_drawn[i].instance, 1;
+    return 0;
+}
+int pc_actor_bone_drawn(const void* object, int bone, float at[3], float along[3])
+{
+    for (int i = 0; i < 37; i++)
+        if (bones_drawn[i].object == object && bones_drawn[i].serial == render_frame_serial() && bone >= 0 && bone < bones_drawn[i].bones) {
+            memcpy(at, bones_drawn[i].at[bone], sizeof bones_drawn[i].at[bone]);
+            memcpy(along, bones_drawn[i].along[bone], sizeof bones_drawn[i].along[bone]);
+            return 1;
+        }
+    return 0;
+}
 /* For the other native submitters (effect_native.c): the game's camera this
  * frame as a render_camera, and a GTE matrix (camera-composed, as the GTE
  * uses it) as a model -> world transform. */
@@ -1283,7 +1336,8 @@ static void actor_twin_fault(const model_mesh* c, unsigned texture, const void* 
 /* The twin image an instance reads (S2, pc/docs/plans/2026-12-29-actors-by-image-handle.md): the model's or weapon's image whose place holds
  * its mesh's texels (the slot they lie in, whatever list the instance is in: the actors', the photo mode's rejected), found by the place
  * the texture word and the mesh's box name, and the image's offset in its page (temporary: S3 and S4 move the keys to the image's
- * coordinates and S6 deletes it). Every polygon's box lies in the image, so no texel of a draw falls outside it (native_frag.glsl
+ * coordinates and S6 deletes it); or, for a mesh whose texels run past its image's head or foot (zone 63's shade), the image's column
+ * of its whole page, the rows around it the space's (boot_sdk.c). Every polygon's box lies in the twin, so no texel of a draw falls outside it (native_frag.glsl
  * list_texel). A body whose texture is unplaced (no slot: pc_object_native_image) reads its own image's twin, its texture coordinates the
  * image's own. A room gimmick's mesh (named by vs_actors_placeGimmick: page 0x11, no image of its own until S5) reads the space, counted
  * as unowned.
@@ -1575,6 +1629,7 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
         world_transform(&draw_matrices[b], &palette[b]);
     float_bone_chain(object, model, c->bones, palette);
     weapon_place(object, c->bones, palette);
+    bones_note(object, c->bones, palette);
     /* Each actor's body as drawn (before a hidden head collapses): the depth of field's focus on a character. */
     if (pc_dev_actor_body_of) {
         int slot = pc_dev_actor_body_of(object);
@@ -1655,6 +1710,9 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
     int shift = (int)(ot - group.ot);
     add_actor_pose(list, &instance, shift, object, model);
     int index = group.instances++;
+    for (int i = 0; i < 37; i++)
+        if (bones_drawn[i].object == object && bones_drawn[i].serial == serial)
+            bones_drawn[i].list = list, bones_drawn[i].instance = index;
 
     /* Every polygon's ordering-table index from the depths vs_render_projectModelVertices
      * just computed: the PS1's paint order (opaque polygons, PS1 order

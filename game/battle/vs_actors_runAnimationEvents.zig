@@ -5,6 +5,8 @@ const common = @import("common");
 const psx = common.psx;
 const v = @import("views_44F14");
 const c = @import("c_44F14");
+/// ROOD_PC: the pan and volume heard, by the view the player sees (pc/src/actor_prepare.c).
+extern fn pc_actor_sound_heard(slot: c_int) c_int;
 
 /// How an executed command continues (the C's labels).
 const Tail = enum { next, reload, done };
@@ -21,14 +23,12 @@ fn modelVertex(actor: *v.D_800F4538_t, index: c_int) *align(1) v.SVECTOR {
     return psx.at(vertices, index);
 }
 
-/// The sound pan of `target` (cases 5, 7, 8): 0x80 when it is a spectator, else from its position.
+/// The sound pan of `target` (cases 5, 7, 8), from its place.
 fn targetPan(id: c_int, target: *v.D_800F4538_t) c_int {
     if (psx.bitsAt(c_int, &target.instance._bits_skip, 0).* & 0x3F9F00 != 0x8000) {
         _ = c.vs_actors_targetPoint(id, 0xFF, @ptrCast(&target.soundPosition), 0);
     }
-    const point = target.soundPosition;
-    const packed_xy: c_int = @bitCast([2]i16{ point.vx, point.vy });
-    return c.vs_main_computeSfxPan(packed_xy, point.vz);
+    return pc_actor_sound_heard(id);
 }
 
 /// `delta << 8 | lo` minus `base`, as the motion fields take it.

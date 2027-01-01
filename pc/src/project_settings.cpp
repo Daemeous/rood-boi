@@ -433,8 +433,9 @@ extern "C" char pc_gim_text_fill[1024];
 extern "C" int pc_gim_text_fill_force;
 
 const char* const pc_blend_names[PC_BLEND_STYLE_COUNT] = { "classic", "linear", "modern", "opaque", "alpha" };
+const char* const pc_trail_blend_names[2] = { "classic", "world" };
 static std::mutex blend_mutex;
-static pc_blend_settings blend_settings = { { PC_BLEND_MODERN, PC_BLEND_CLASSIC }, 0.5f, 1.0f, 1.0f };
+static pc_blend_settings blend_settings = { { PC_BLEND_MODERN, PC_BLEND_CLASSIC }, 0.5f, 1.0f, 1.0f, 0 };
 
 pc_blend_settings pc_blend_get(void)
 {
@@ -463,7 +464,7 @@ struct BlendOverrides {
         FILE* file = fopen(path && *path ? path : "pc/assets/blend/overrides.txt", "r");
         if (!file)
             return;
-        const char* const names[] = { "", "save_point" };
+        const char* const names[] = { "", "save_point", "trail" };
         static_assert(sizeof names / sizeof names[0] == PC_BLEND_EFFECT_COUNT);
         char line[256];
         while (fgets(line, sizeof line, file)) {
@@ -500,6 +501,10 @@ struct BlendOverrides {
 
 void pc_blend_apply_effect(pc_blend_effect effect, int* style, pc_blend_settings* settings)
 {
+    if (effect == PC_BLEND_EFFECT_TRAIL && !settings->trail_world) {
+        *style = PC_BLEND_CLASSIC;
+        return;
+    }
     if (*style != PC_BLEND_MODERN || effect <= PC_BLEND_EFFECT_NONE || effect >= PC_BLEND_EFFECT_COUNT)
         return;
     static const BlendOverrides overrides;
@@ -1000,6 +1005,19 @@ int apply_line(const char* line, int* scale, bool now)
                 return 1;
             }
         }
+        fprintf(stderr, "[settings] %s: unknown value '%s'\n", key, name);
+        return 1;
+    }
+    if (!strcmp(key, "trail_blend")) { /* classic (default) | world: how a weapon's trail is blended */
+        char name[32] = "";
+        sscanf(rest, "%31s", name);
+        for (int i = 0; i < 2; i++)
+            if (!strcmp(name, pc_trail_blend_names[i])) {
+                pc_blend_settings settings = pc_blend_get();
+                settings.trail_world = i;
+                pc_blend_set(settings);
+                return 1;
+            }
         fprintf(stderr, "[settings] %s: unknown value '%s'\n", key, name);
         return 1;
     }
@@ -1534,6 +1552,7 @@ extern "C" void pc_settings_write(FILE* f)
         fprintf(f, "internal_resolution %d\n", pc_hw_scale_setting);
     const pc_blend_settings blend = pc_blend_get();
     fprintf(f, "blend_style %s\nblend_style_2d %s\n", pc_blend_names[blend.style[0]], pc_blend_names[blend.style[1]]);
+    fprintf(f, "trail_blend %s\n", pc_trail_blend_names[blend.trail_world]);
     fprintf(f, "blend_modern_add_gain %g\n", blend.add_gain);
     fprintf(f, "blend_modern_half_alpha %g\nblend_modern_sub_strength %g\n", blend.half_alpha, blend.sub_strength);
     fprintf(f, "aa %s\n", pc_aa_string());

@@ -10,6 +10,15 @@ const sprite_item = common.sprite_item;
 /// orig: vs_effects_drawTrailSegment (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// Projects the segment's four points (RotAverage4) and, inside the depth range, adds a quad: Gouraud from table vs_effects_trailColors (config 6, through vs_effects_mapTrailFramebufferTexture), else textured from vs_effects_trailAdditiveColors, the head and tail brightnesses scaling the colours.
 pub fn vs_effects_drawTrailSegment(trail: ?*v.effectTrailState, head: c_int, tail: c_int) callconv(.c) void {
+    drawSegment(trail, head, tail, false);
+}
+
+const Segment = *const fn () callconv(.c) void;
+const Stage = *const fn (*const gte.View, *const [4]*const v.SVECTOR, c_int, *const [4][2]u8, *const [4]c_int, c_int, c_int, c_int, c_int) callconv(.c) c_int;
+const look: c_int = 1 | 4 | 8 | 16; // pc/src/draw_items.h: PC_ITEM_SEMI, _TEXTURED, _SHADED, _BRACKET
+
+/// `swept`: the textured quad is drawn from the trail's own curve (pc/src/trail_native.c), at the slot and with the colours the game gives it here.
+pub fn drawSegment(trail: ?*v.effectTrailState, head: c_int, tail: c_int, swept: bool) void {
     const t = trail.?;
     const frame = gte.frame();
     const projected = gte.average4(&frame, &t.previousFirst, &t.currentFirst, &t.previousSecond, &t.currentSecond);
@@ -54,6 +63,15 @@ pub fn vs_effects_drawTrailSegment(trail: ?*v.effectTrailState, head: c_int, tai
             const b = psx.conv(u8, @divTrunc(@as(c_int, table[color].b) *% weight, 8));
             rgb[k] = @as(c_int, r) | (@as(c_int, g) << 8) | (@as(c_int, b) << 16);
         }
-        sprite_item.gt4(depth, true, page, 0x3C30, &rgb, &xy, &uv);
+        if (swept) {
+            var texels: [4][2]u8 = undefined;
+            for (0..4) |k| texels[k] = .{ @truncate(@as(c_uint, @bitCast(uv[k]))), @truncate(@as(c_uint, @bitCast(uv[k])) >> 8) };
+            const corners = [4]*const v.SVECTOR{ &t.previousFirst, &t.currentFirst, &t.previousSecond, &t.currentSecond };
+            if (psx.weak(Stage, "pc_prim_stage_polygon").?(&frame, &corners, 4, &texels, &rgb, look, page, 0x3C30, depth) != 0) {
+                psx.weak(Segment, "pc_trail_segment").?();
+            }
+        } else {
+            sprite_item.gt4(depth, true, page, 0x3C30, &rgb, &xy, &uv);
+        }
     }
 }

@@ -2,6 +2,8 @@
 const psx = @import("common").psx;
 const v = @import("views_44F14");
 const c = @import("c_44F14");
+/// ROOD_PC: the pan and volume heard, by the view the player sees (pc/src/actor_prepare.c).
+extern fn pc_actor_sound_heard(slot: c_int) c_int;
 
 /// orig: vs_audio_playActorSoundPair (pc/src/game/BATTLE/BATTLE.PRG/44F14.c)
 /// Plays sound `sfx` for `owner`'s slot, panned by its position, and `altSfx` too when nonzero.
@@ -24,10 +26,7 @@ pub fn vs_audio_playActorSoundPair(arg0: ?*v.D_800F4538_t, arg1: c_int, arg2: c_
             _ = c.vs_actors_targetPoint(@as(c_int, arg0.?.instance.slot), @as(c_int, 0xFF), @ptrCast(&temp.soundPosition), @as(c_int, 0));
         }
 
-        const temp_v0: c_int = c.vs_main_computeSfxPan(
-            @as(c_int, @bitCast([2]i16{ temp.soundPosition.vx, temp.soundPosition.vy })),
-            @as(c_int, temp.soundPosition.vz),
-        );
+        const temp_v0: c_int = pc_actor_sound_heard(@as(c_int, arg0.?.instance.slot));
         sp10[0] = temp_v0 >> 16;
 
         if (temp.actorSoundOverride.sfxOverride.pan != 0) {

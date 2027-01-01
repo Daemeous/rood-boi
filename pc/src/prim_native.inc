@@ -286,6 +286,39 @@ int pc_prim_stage_polygon(const void* view, const short* const* corner, int vert
     return 1;
 }
 
+void pc_prim_stage_corners(const float (*corner)[3])
+{
+    if (prim_staged)
+        memcpy(prim_stage[prim_staged - 1].world, corner, sizeof prim_stage[0].world);
+}
+
+int pc_prim_stage_closed(const float* point)
+{
+    pc_native_cell* c = prim_staged ? prim_stage_cell(prim_stage_depth[prim_staged - 1]) : NULL;
+    if (!c)
+        return 0;
+    *c = c[-1];
+    c->carried = 0;
+    memset(c->rgb, 0, sizeof c->rgb);
+    for (int k = 0; k < 4; k++)
+        memcpy(c->world[k], point, sizeof c->world[k]);
+    return 1;
+}
+
+void pc_prim_stage_blend(int effect)
+{
+    if (prim_staged)
+        prim_stage[prim_staged - 1].blend_effect = (unsigned char)effect;
+}
+
+void pc_prim_stage_carried(int corners, unsigned list, int instance, int bone)
+{
+    if (!prim_staged)
+        return;
+    pc_native_cell* c = &prim_stage[prim_staged - 1];
+    c->carried = (unsigned char)corners, c->carried_list = list, c->carried_instance = instance, c->carried_bone = bone;
+}
+
 extern int pc_effect_ribbon_sample(const void* view, const short* point, int sxy, float world[3], float jitter[2]) __attribute__((weak));
 int pc_prim_stage_ribbon(const pc_ribbon* r)
 {

@@ -101,12 +101,12 @@ def heal_input(game):
 # name, checkpoint (None for the intro), vsyncs, MD5 of interleaved s16le PCM
 SPANS = (
     ("title", "title", 600, "26f7ad21f8c6ea982182446832ff21d6"),
-    ("opening", "opening", 600, "87dc5a612a7d7f40f0a36e50739eb1a6"),
-    ("fight", "save_room", 600, "63626b922d9643ecddc32a789d6ac926"),
-    ("menu", "save_room", 300, "b068c5c84d2ec9e3fb6608bfe31efd9c"),
-    ("heal", "save_room", 480, "613ba56b955c456f52d38d77d8ad64dc"),
+    ("opening", "opening", 600, "10359160c72c062b764e133c931a25ce"),
+    ("fight", "save_room", 600, "42f70dba5876c767b5c2bb485708b7a5"),
+    ("menu", "save_room", 300, "1dab137d1186bea02211ddaf50c16072"),
+    ("heal", "save_room", 480, "940c1351b67ac074560ec4962d270412"),
     ("intro", None, 900, "0f64dfa85a1ef5928ec8390c1257b5c2"),
-    ("ending", "save_room", 900, "fe41c5a61cee1b5f914077acc8690c48"),
+    ("ending", "save_room", 900, "089a7f2a7fcfc0af171dab31e10ddd92"),
 )
 INPUT = {"title": title_input, "opening": opening_input, "menu": menu_input, "heal": heal_input}
 

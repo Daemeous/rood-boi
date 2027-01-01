@@ -656,6 +656,9 @@ typedef struct {
     uint32_t carrier_list;
     uint16_t carrier_instance;
     uint8_t carrier_bone;
+    uint64_t carried; /* render_instance's */
+    uint32_t carried_list;
+    int carried_instance, carried_bone;
     float blend_offset, blend_scale; /* render_instance's (scale 1 when 0) */
     float cut, cut_previous; /* render_instance's dithered share left out (see-through walls: the region's share) */
     int see_faces, blend_effect;
@@ -1510,6 +1513,10 @@ static void list_add_instance(draw_list* list, const render_instance* instance, 
     memcpy(in->rim_offset, instance->rim_offset, sizeof in->rim_offset);
     in->blend_scale = instance->blend_scale > 0 ? instance->blend_scale : 1.0f;
     in->carrier_list = 0;
+    in->carried = instance->carried;
+    in->carried_list = instance->carried_list;
+    in->carried_instance = instance->carried_instance;
+    in->carried_bone = instance->carried_bone;
     in->wave = -1;
     if (previous && instance->wave) {
         if (list->wave_count == list->wave_capacity)
@@ -1664,7 +1671,28 @@ static void wave_palette(const render_wave* w, int bones, float t, render_transf
 }
 /* The palette to draw `in` with at blend t into `out`; returns 1 when it
  * was blended. A jump (teleport, respawn into the same slot) is not. */
+static int blended_palette(const draw_list* list, const list_instance* in, float t, render_transform* out);
 static int instance_palette(const draw_list* list, const list_instance* in, float t, render_transform* out)
+{
+    int blended = blended_palette(list, in, t, out);
+    const draw_list* holder = in->carried ? find_list(in->carried_list) : NULL;
+    if (!holder || in->carried_instance >= holder->count || in->carried_bone >= holder->instances[in->carried_instance].bones)
+        return blended;
+    const list_instance* c = &holder->instances[in->carried_instance];
+    render_transform drawn[RENDER_MAX_BONES];
+    if (!blended_palette(holder, c, t, drawn))
+        return blended;
+    const render_transform* to = &drawn[in->carried_bone];
+    for (int b = 0; b < in->bones; b++) {
+        float at[3];
+        if (!(in->carried >> b & 1) || !local_offset(&holder->transforms[c->first + in->carried_bone], &list->transforms[in->first + b], at))
+            continue;
+        for (int k = 0; k < 3; k++)
+            out[b].translation[k] = to->rotation[k][0] * at[0] + to->rotation[k][1] * at[1] + to->rotation[k][2] * at[2] + to->translation[k];
+    }
+    return 1;
+}
+static int blended_palette(const draw_list* list, const list_instance* in, float t, render_transform* out)
 {
     const render_transform* now = &list->transforms[in->first];
     if (in->has_previous)
@@ -1683,7 +1711,7 @@ static int instance_palette(const draw_list* list, const list_instance* in, floa
     const draw_list* holder = in->carrier_list ? find_list(in->carrier_list) : NULL;
     const list_instance* c = holder && in->carrier_instance < holder->count ? &holder->instances[in->carrier_instance] : NULL;
     int carried = c && c->has_previous && in->carrier_bone < c->bones && !instance_jumps(holder, c)
-               && instance_palette(holder, c, t, palette);
+               && blended_palette(holder, c, t, palette);
     if (carried) {
         carrier[1] = holder->transforms[c->first + in->carrier_bone];
         carrier[0] = holder->transforms[c->first + c->bones + in->carrier_bone];

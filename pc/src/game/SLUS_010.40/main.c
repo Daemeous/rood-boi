@@ -10201,6 +10201,23 @@ int vs_main_computeSfxPan(int coords, int z)
     return (coords << 16) + new_var2;
 }
 
+extern const void* pc_camera_stick_drawn_view(void) __attribute__((weak)); /* camera_stick.h */
+extern int pc_gte_anchored;                                                /* widescreen.h */
+extern void pc_sound_placed(int slot, const SVECTOR* at, int heard);       /* dev_rpc.c: RPC sfx "placed" */
+/* Where a sound in the world is heard from: its place in the view the player sees. While the actors are posed, vs_view holds the game's own
+ * view (battle_exec.zig); during an action another one is drawn (camera_stick.c: the stick's turn, the action camera's framing, the eye
+ * view), and a sound panned by the game's came from the other side of the picture. A wide picture pans as the 4:3 one: by the
+ * projection at its own width. */
+vs_gte_result pc_sound_seen(SVECTOR* at)
+{
+    const MATRIX* drawn = pc_camera_stick_drawn_view ? pc_camera_stick_drawn_view() : NULL;
+    vs_gte_view view = vs_gte_view_of(drawn ? drawn : &vs_view.viewMatrix, vs_gte_screen_current());
+    pc_gte_anchored++;
+    vs_gte_result seen = vs_gte_project(&view, at);
+    pc_gte_anchored--;
+    return seen;
+}
+
 static void _do_panSfx(int arg0, int arg1, int coords, int z)
 {
     coords = vs_main_computeSfxPan(coords, z);
@@ -10213,9 +10230,9 @@ static void _do_panSfx(int arg0, int arg1, int coords, int z)
 
 void vs_main_panSfx(int arg0, int arg1, SVECTOR* vec)
 {
-    vs_gte_view view = vs_gte_view_of(&vs_view.viewMatrix, vs_gte_screen_current());
-    vs_gte_result projected = vs_gte_project(&view, vec);
+    vs_gte_result projected = pc_sound_seen(vec);
 
+    pc_sound_placed(-1, vec, vs_main_computeSfxPan(projected.sxy, projected.otz));
     _do_panSfx(arg0, arg1, projected.sxy, projected.otz);
 }
 

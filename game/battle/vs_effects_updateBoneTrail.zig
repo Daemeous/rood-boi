@@ -1,6 +1,16 @@
 //! The effect trail's renderer (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c).
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
+const psx = @import("common").psx;
+const bones = @import("bone_view_point.zig");
+
+// ROOD_PC: the trail as drawn goes with the blade as drawn (pc/src/trail_native.c); the points here stay the game's.
+const Sample = *const fn (*const anyopaque, c_int, ?*const anyopaque, c_int, c_int, *const anyopaque, *const anyopaque) callconv(.c) void;
+const Begin = *const fn (*const anyopaque, *const anyopaque, *const anyopaque) callconv(.c) c_int;
+const Point = *const fn (c_int, c_int) callconv(.c) void;
+const End = *const fn (c_int) callconv(.c) void;
+const draw = @import("vs_effects_drawTrailSegment.zig").drawSegment;
+const max_segments = 11; // one before the newest sample but one, two for each of the five after it
 
 export const pc_snapshot_bone_trail_bytes: usize = @sizeOf(v.effectTrailState);
 
@@ -26,8 +36,16 @@ pub fn vs_effects_updateBoneTrail(node_arg: [*c]v.func_800D4910_t, mode: c_uint,
         2 => {
             const t = trail.?;
             t.index = (t.index +% 1) & 7;
-            c.vs_actors_getBoneEndpointByIndex(t.config.bytes[0], t.config.bytes[1], @ptrCast(&t.first[@intCast(t.index)]), 0);
-            c.vs_actors_getBoneEndpointByIndex(t.config.bytes[0], t.config.bytes[1], @ptrCast(&t.second[@intCast(t.index)]), 1);
+            const near = bones.boneViewPoint(t.config.bytes[0], t.config.bytes[1], @ptrCast(&t.first[@intCast(t.index)]), 0);
+            const far = bones.boneViewPoint(t.config.bytes[0], t.config.bytes[1], @ptrCast(&t.second[@intCast(t.index)]), 1);
+            if (near < 0 or far < 0) { // ROOD_PC: the weapon or its actor is gone: the trail closes up where it last was, as with a weapon not drawn
+                t.first[@intCast(t.index)] = t.first[@intCast((t.index -% 1) & 7)];
+                t.second[@intCast(t.index)] = t.second[@intCast((t.index -% 1) & 7)];
+            }
+            if (psx.weak(Sample, "pc_trail_sample")) |sample| {
+                const drawn = bones.drawnBone(t.config.bytes[0], t.config.bytes[1]);
+                sample(t, t.index, drawn.object, drawn.bone, drawn.end, &t.first[@intCast(t.index)], &t.second[@intCast(t.index)]);
+            }
             t.age +%= 1;
             if (t.age >= 4) {
                 var segments: c_int = 5;
@@ -35,14 +53,18 @@ pub fn vs_effects_updateBoneTrail(node_arg: [*c]v.func_800D4910_t, mode: c_uint,
                     segments = t.age - 3;
                 }
                 @import("common").gte.setFrame(&v.g.vs_view().viewMatrix);
+                // (the trail that shows the frame buffer takes its texels from where the game's corners are: its quads stay the game's)
+                const swept = (t.config.value & 0xF00000) != 0x600000 and if (psx.weak(Begin, "pc_trail_begin")) |begin| begin(t, &t.first, &t.second) != 0 else false;
                 spline(t, "first", t.index, -4096, &t.previousFirst);
                 spline(t, "second", t.index, -4096, &t.previousSecond);
+                if (swept) psx.weak(Point, "pc_trail_point").?(t.index, -4096);
                 var weight: c_int = (segments + 1) * 2; // segments 1..5
                 var span: c_int = -2048;
                 while (span < 0) : (span += 2048) {
                     spline(t, "first", t.index, span, &t.currentFirst);
                     spline(t, "second", t.index, span, &t.currentSecond);
-                    c.vs_effects_drawTrailSegment(@ptrCast(t), @divTrunc(weight, 2), @divTrunc(weight - 1, 2));
+                    if (swept) psx.weak(Point, "pc_trail_point").?(t.index, span);
+                    draw(@ptrCast(t), @divTrunc(weight, 2), @divTrunc(weight - 1, 2), swept);
                     weight -= 1;
                     t.previousFirst = t.currentFirst;
                     t.previousSecond = t.currentSecond;
@@ -53,12 +75,14 @@ pub fn vs_effects_updateBoneTrail(node_arg: [*c]v.func_800D4910_t, mode: c_uint,
                     while (phase < 4096) : (phase += 2048) {
                         spline(t, "first", t.index -% span, phase, &t.currentFirst);
                         spline(t, "second", t.index -% span, phase, &t.currentSecond);
-                        c.vs_effects_drawTrailSegment(@ptrCast(t), @divTrunc(weight, 2), @divTrunc(weight - 1, 2));
+                        if (swept) psx.weak(Point, "pc_trail_point").?(t.index -% span, phase);
+                        draw(@ptrCast(t), @divTrunc(weight, 2), @divTrunc(weight - 1, 2), swept);
                         weight -= 1;
                         t.previousFirst = t.currentFirst;
                         t.previousSecond = t.currentSecond;
                     }
                 }
+                if (swept) psx.weak(End, "pc_trail_end").?(max_segments);
             }
             if (t.config.bytes[3] != 255) {
                 t.config.bytes[3] -%= 1;

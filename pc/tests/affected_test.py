@@ -161,6 +161,8 @@ class SelectTest(unittest.TestCase):
         "room_load_smoke": "the load picture and the vblank waits not slept (pc_room_load_begin)",
         "quit_smoke": "the quit to title hook in processPadState",
         "file_cue_smoke": "pc_file_cue_hold",
+        "sound_view_smoke": "pc_sound_seen, where a sound in the world is heard from",
+        "audio_golden_smoke": "pc_sound_seen, where a sound in the world is heard from",
         "save_picture_smoke": "MENU7's save path waits in pc_file_cue_hold",
     }
 

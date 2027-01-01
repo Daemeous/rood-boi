@@ -237,6 +237,11 @@ typedef struct {
      * instead of t (0 scale: 1, the plain frame-to-frame blend). The live
      * frame (t = 1) is then drawn partway too. */
     float blend_offset, blend_scale;
+    /* Bones (bit b) that stand on a bone of an instance of an object list drawn this frame: at every instant they keep the place in its frame that
+     * `palette` gives them (a weapon's trail on its blade). 0: none. */
+    uint64_t carried;
+    uint32_t carried_list;
+    int carried_instance, carried_bone;
     /* A share of the instance's pixels left out by an ordered dither (room
      * groups of a wall piece fading, gameplay_walls.c): 0 solid.
      * `cut_previous` is the share in the frame before (frame interpolation

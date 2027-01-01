@@ -931,13 +931,20 @@ int pc_image_parked_move(pc_image image, const short* rect, int x, int y)
  * records' order (after the write and before the draws that follow it): a write into the space that reaches its place (hw_cmd.c
  * pc_image_twins_space_written: an upload is "placed", a copy or a fill "moved"), a move into its kept texels (pc_image_parked_move: "moved"),
  * and every twin after a save state, a rewind or an engine reload (pc_image_twins_stale: "restored", at its next draw). S4 makes the moves
- * write the twin and these copies go. Host memory, never saved: a restore brings back the table and every twin is made current from it. */
+ * write the twin and these copies go. Host memory, never saved: a restore brings back the table and every twin is made current from it.
+ * A column twin is a model image's column of its whole page (256 rows, the image's width): for a mesh whose texels run past the image's
+ * head or foot, as the original drew it. Its image's rows are the image's true texels; the rows above and below are the space's there,
+ * followed as the space is written: another model's image, or whatever was left (main's picture, whatever lies there). Zone 63's shade
+ * (model 192, OBJ/C0.SHP, the disc's only such model by its rows against its texture's) has coloured polygons at rows 96-191 of its
+ * page, past the foot of its 128 rows: the next slot's, empty when it first draws and model 195's once that loads. S6, which takes the
+ * space away, must give those rows a source of their own. */
 enum { PC_TWIN_PLACED, PC_TWIN_MOVED, PC_TWIN_RESTORED, PC_TWIN_REASONS };
 enum { PC_TWIN_NO_IMAGE = 1, PC_TWIN_NO_UNPLACED, PC_TWIN_NO_FREE, PC_TWIN_NO_ROOM }; /* (why a lookup gave no twin) */
 static struct {
     short live;                /* its image's slot in pc_image_live, -1 a free twin */
     unsigned short generation; /* ... and that image's generation */
     unsigned char stale;       /* to be copied again before its next draw (a restore) */
+    unsigned char column;      /* the image's column of its whole page (the rows above and below the space's) */
 } pc_image_twin[PC_IMAGE_TWINS] __attribute__((section(".data.rood_host")));
 static int pc_image_twins_ready __attribute__((section(".data.rood_host")));
 #define PC_TWIN_HOST __attribute__((section(".data.rood_host")))
@@ -964,24 +971,45 @@ static void pc_image_extent(int slot, int* w, int* h)
     *w = r >= 0 ? pc_image_parked[r].w : pc_image_live[slot].w;
     *h = r >= 0 ? pc_image_parked[r].h : pc_image_live[slot].h;
 }
-/* Twin `t`'s rectangle (x, y, w, h, in the image) copied again from its image's true texels. */
+/* Twin `t`'s extent, and the row of the twin that is its image's first (0 but for a column twin). */
+static int pc_image_twin_extent(int t, int* w, int* h)
+{
+    int slot = pc_image_twin[t].live;
+    pc_image_extent(slot, w, h);
+    if (!pc_image_twin[t].column)
+        return 0;
+    *h = 256;
+    return pc_image_live[slot].y & 255;
+}
+/* Twin `t`'s rectangle (x, y, w, h, in the twin) copied again from its true texels: its image's (the space at its place, or its kept
+ * texels while parked), a column twin's other rows the space's. */
 static void pc_image_twin_copy(int t, int x, int y, int w, int h, int reason)
 {
-    int slot = pc_image_twin[t].live, r = pc_image_live[slot].parked - 1;
+    int slot = pc_image_twin[t].live, r = pc_image_live[slot].parked - 1, tw, th, top = pc_image_twin_extent(t, &tw, &th), iw, ih;
     if (w <= 0 || h <= 0)
         return;
-    if (r >= 0) { /* (parked: its kept texels) */
-        for (int row = 0; row < h; ++row)
-            memcpy(pc_image_twin_words + row * w, pc_image_kept_row(r, y + row) + x, (size_t)w * 2);
+    pc_image_extent(slot, &iw, &ih);
+    int ix = pc_image_live[slot].x, py = pc_image_live[slot].y - top; /* (the space's row of the twin's first) */
+    int k0 = y > top ? y : top, k1 = y + h < top + ih ? y + h : top + ih; /* (its image's rows of these) */
+    if (r < 0 || k0 >= k1) { /* (all from the space: its image's place, or a column's rows around it) */
+        if (pc_hwc_image_from_space)
+            pc_hwc_image_from_space(pc_image_twin_id(t), ix + x, py + y, x, y, w, h);
+    } else {
+        for (int row = k0; row < k1; ++row) /* (parked: its kept texels) */
+            memcpy(pc_image_twin_words + (row - k0) * w, pc_image_kept_row(r, row - top) + x, (size_t)w * 2);
         if (pc_hwc_image_write)
-            pc_hwc_image_write(pc_image_twin_id(t), x, y, w, h, pc_image_twin_words);
-    } else if (pc_hwc_image_from_space)
-        pc_hwc_image_from_space(pc_image_twin_id(t), pc_image_live[slot].x + x, pc_image_live[slot].y + y, x, y, w, h);
+            pc_hwc_image_write(pc_image_twin_id(t), x, k0, w, k1 - k0, pc_image_twin_words);
+        if (pc_hwc_image_from_space && y < k0)
+            pc_hwc_image_from_space(pc_image_twin_id(t), ix + x, py + y, x, y, w, k0 - y);
+        if (pc_hwc_image_from_space && y + h > k1)
+            pc_hwc_image_from_space(pc_image_twin_id(t), ix + x, py + k1, x, k1, w, y + h - k1);
+    }
     ++pc_image_twin_copies[reason], pc_image_twin_bytes[reason] += (unsigned long long)w * (unsigned long long)h * 2;
 }
-/* The twin of placed image `slot` (made and copied when it has none or its twin was another image's, copied again when stale), -1 when the
- * pool is full (counted) or the image is larger than a twin, the cause kept for its draw's fault (pc_image_twin_failed). */
-static int pc_image_twin_of(int slot)
+/* The twin of placed image `slot` (`column`: its column twin; made and copied when it has none or its twin was another image's, copied
+ * again when stale), -1 when the pool is full (counted) or the image is larger than a twin, the cause kept for its draw's fault
+ * (pc_image_twin_failed). */
+static int pc_image_twin_of(int slot, int column)
 {
     int free = -1, w, h;
     pc_image_twins_init();
@@ -991,11 +1019,11 @@ static int pc_image_twin_of(int slot)
     }
     for (int t = 0; t < PC_IMAGE_TWINS; ++t) {
         int s = pc_image_twin[t].live;
-        if (s == slot && pc_image_twin[t].generation == pc_image_live[slot].generation) {
+        if (s == slot && pc_image_twin[t].generation == pc_image_live[slot].generation && pc_image_twin[t].column == column) {
             if (pc_image_twin[t].stale) {
                 /* (made again: a restore can bring back another image under the same slot and generation, of another extent, and
                  * an engine reload's renderer holds no twin) */
-                pc_image_extent(slot, &w, &h);
+                pc_image_twin_extent(t, &w, &h);
                 if (w > PC_IMAGE_HOST_W << pc_image_live[slot].depth || h > PC_IMAGE_HOST_H) {
                     pc_image_twin_why = PC_TWIN_NO_ROOM; /* (its draw's fault: actor_native.c actor_twin) */
                     return -1;
@@ -1020,6 +1048,8 @@ static int pc_image_twin_of(int slot)
         return -1;
     }
     pc_image_twin[free].live = (short)slot, pc_image_twin[free].generation = pc_image_live[slot].generation, pc_image_twin[free].stale = 0;
+    pc_image_twin[free].column = (unsigned char)column;
+    pc_image_twin_extent(free, &w, &h);
     if (pc_hwc_image_set)
         pc_hwc_image_set(pc_image_twin_id(free), w, h, pc_image_live[slot].depth);
     pc_image_twin_copy(free, 0, 0, w, h, PC_TWIN_PLACED);
@@ -1039,13 +1069,15 @@ int pc_image_twin_for(int page_x, int page_y, const int box[4], int place[4])
         int shift = pc_image_live[slot].depth == 0 ? 2 : pc_image_live[slot].depth == 1 ? 1 : 0; /* (texels a word) */
         int x0 = page_x + (box[0] >> shift), x1 = page_x + (box[2] >> shift), y0 = page_y + box[1], y1 = page_y + box[3];
         int ix = pc_image_live[slot].x, iy = pc_image_live[slot].y;
-        if (x0 < ix || y0 < iy || x1 >= ix + iw || y1 >= iy + ih)
+        /* (a box in the image's columns and page that runs past its head or foot: its column twin, the page's rows) */
+        int column = x0 >= ix && x1 < ix + iw && (iy & ~255) == page_y && (y0 < iy || y1 >= iy + ih) && (y0 < iy + ih && y1 >= iy);
+        if (!column && (x0 < ix || y0 < iy || x1 >= ix + iw || y1 >= iy + ih))
             continue;
-        int t = pc_image_twin_of(slot);
+        int t = pc_image_twin_of(slot, column);
         if (t < 0)
             return 0;
         last = slot;
-        place[0] = (ix - page_x) << shift, place[1] = iy - page_y, place[2] = iw << shift, place[3] = ih;
+        place[0] = (ix - page_x) << shift, place[1] = column ? 0 : iy - page_y, place[2] = iw << shift, place[3] = column ? 256 : ih;
         return (int)pc_image_twin_id(t);
     }
     ++pc_image_twin_unowned, pc_image_twin_why = PC_TWIN_NO_IMAGE;
@@ -1073,13 +1105,23 @@ void pc_image_twins_space_written(int x0, int y0, int x1, int y1, int moved)
         return;
     for (int t = 0; t < PC_IMAGE_TWINS; ++t) {
         int slot = pc_image_twin[t].live;
-        if (slot < 0 || !pc_image_live[slot].live || pc_image_live[slot].generation != pc_image_twin[t].generation || pc_image_live[slot].parked
-            || pc_image_twin[t].stale)
-            continue; /* (a parked image's true texels are its kept ones: the space there is the claimer's) */
-        int ix = pc_image_live[slot].x, iy = pc_image_live[slot].y, a = x0 > ix ? x0 : ix, b = y0 > iy ? y0 : iy,
-            c = x1 < ix + pc_image_live[slot].w - 1 ? x1 : ix + pc_image_live[slot].w - 1, d = y1 < iy + pc_image_live[slot].h - 1 ? y1 : iy + pc_image_live[slot].h - 1;
-        if (a <= c && b <= d)
+        if (slot < 0 || !pc_image_live[slot].live || pc_image_live[slot].generation != pc_image_twin[t].generation || pc_image_twin[t].stale)
+            continue;
+        int tw, th, top = pc_image_twin_extent(t, &tw, &th), ih = pc_image_live[slot].h;
+        int ix = pc_image_live[slot].x, iy = pc_image_live[slot].y - top, a = x0 > ix ? x0 : ix, b = y0 > iy ? y0 : iy,
+            c = x1 < ix + pc_image_live[slot].w - 1 ? x1 : ix + pc_image_live[slot].w - 1, d = y1 < iy + th - 1 ? y1 : iy + th - 1;
+        if (a > c || b > d)
+            continue;
+        if (!pc_image_live[slot].parked)
             pc_image_twin_copy(t, a - ix, b - iy, c - a + 1, d - b + 1, moved ? PC_TWIN_MOVED : PC_TWIN_PLACED);
+        else { /* (a parked image's true texels are its kept ones: the space there is the claimer's; a column's other rows follow it) */
+            if (b < iy + top)
+                pc_image_twin_copy(t, a - ix, b - iy, c - a + 1, (d < iy + top - 1 ? d : iy + top - 1) - b + 1, moved ? PC_TWIN_MOVED : PC_TWIN_PLACED);
+            if (d >= iy + top + ih) {
+                int from = b > iy + top + ih ? b : iy + top + ih;
+                pc_image_twin_copy(t, a - ix, from - iy, c - a + 1, d - from + 1, moved ? PC_TWIN_MOVED : PC_TWIN_PLACED);
+            }
+        }
     }
 }
 static void pc_image_twin_parked_moved(int slot, int x, int y, int w, int h)
@@ -1088,8 +1130,10 @@ static void pc_image_twin_parked_moved(int slot, int x, int y, int w, int h)
     pc_image_extent(slot, &iw, &ih);
     int a = x > 0 ? x : 0, b = y > 0 ? y : 0, c = x + w < iw ? x + w : iw, d = y + h < ih ? y + h : ih;
     for (int t = 0; pc_image_twins_ready && t < PC_IMAGE_TWINS && a < c && b < d; ++t)
-        if (pc_image_twin[t].live == slot && pc_image_twin[t].generation == pc_image_live[slot].generation && !pc_image_twin[t].stale)
-            pc_image_twin_copy(t, a, b, c - a, d - b, PC_TWIN_MOVED);
+        if (pc_image_twin[t].live == slot && pc_image_twin[t].generation == pc_image_live[slot].generation && !pc_image_twin[t].stale) {
+            int tw, th, top = pc_image_twin_extent(t, &tw, &th);
+            pc_image_twin_copy(t, a, top + b, c - a, d - b, PC_TWIN_MOVED);
+        }
 }
 void pc_image_twins_stale(void)
 {
@@ -1225,7 +1269,7 @@ int pc_image_twin_own(pc_image image, int place[4])
         pc_image_twin_why = PC_TWIN_NO_UNPLACED; /* (forced: as if it were) */
         return 0;
     }
-    int t = pc_image_twin_of(slot), shift = pc_image_live[slot].depth == 0 ? 2 : 1;
+    int t = pc_image_twin_of(slot, 0), shift = pc_image_live[slot].depth == 0 ? 2 : 1;
     if (t < 0)
         return 0;
     pc_image_extent(slot, &w, &h);

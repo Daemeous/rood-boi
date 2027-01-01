@@ -21,8 +21,10 @@ reason elsewhere, and title Continue from such a save. Classic menus, by pad, on
   file_gone_clear      the same at the title's clear save, after the ending: its list, and the save has the item
   file_gone_no         the same, but the game holds no container for the journey (the RPC's invalidate): DATA > Save warns; No: nothing
                        written, nothing marked empty (the container's No: ui_container_smoke set 5)
-  intro_retry          he dies in an intro fight (its flag set, in the save room) and tries again: back in the intro, the game still holds
-                       the journey's container
+  file_gone_other      the journey's id another than the container's, whose file is there: DATA > Save warns; Yes: the new save holds none
+                       of the other journey's items
+  marked_empty         a save with an item, marked empty (as Yes at the warning left it while the game held the container): continued, it
+                       is there, no file changes, and the next save is not marked; one with nothing in it stays marked
   words                every reason the core can give has words
 """
 import argparse
@@ -42,6 +44,7 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 import checkpoints  # noqa: E402
 from analog_common import Checks, prepare  # noqa: E402
 from rood_rpc import save_copy  # noqa: E402
+from save_fixtures import CATEGORIES  # noqa: E402
 from save_picture_smoke import launch  # noqa: E402
 from save_safe_smoke import ASHLEY, BAT, CRATES, Room  # noqa: E402
 from test_saves import default_save  # noqa: E402
@@ -426,25 +429,54 @@ def case_file_gone_no(r, check):
     check(r.files() == before and stored(g)[1] == empty == 0, f"No: no file changed {r.files() == before}, marked empty {stored(g)[1]}")
 
 
-def case_intro_retry(r, check):
-    g = r.field("intro-retry", True)
-    start = g.call("save_safe")["room"]
-    g.call("resident", new=True)  # (as New Game leaves it)
-    g.store("vs_main_stateFlags.introState", 1)
-    g.store("vs_battle_actors[0]->stats->currentHP", 0)
-    room = None
-    for _ in range(120):
-        g.press("circle", vsyncs=3, settle=30)
-        try:
-            room = g.call("save_safe")["room"]
-        except Exception:  # noqa: BLE001 (no room yet)
-            continue
-        if room[0] in range(1, 9):
-            break
+def case_file_gone_other(r, check):
+    g = r.field("gone-other", True)
+    held = store_item(g, check)
+    save_new(r, g, "gone-other-first", check)
+    journey = "vs_main_settings.slotState"
+    g.store(journey, (g.value(journey) ^ 1) & 0x7FFFFFFF)
+    before = r.files()
+    menu, _ = chooser(g, r.out, "gone-other-data")
+    menu.chooser(0)
     g.run(120)
-    g.present_screenshot(r.out / "intro-retry.png")
-    check(start[0] > 8 and room and room[0] in range(1, 9), f"tried again: from room {start} to {room}")
-    check(g.call("resident")["held"], f"the container is the journey's still: {g.call('resident')}")
+    check(menu.file_cursor() < 0 and menu.menu7_state() != CHOOSER, "another journey's container: the warning, no list")
+    menu.press("circle", settle=90)  # (the words; then Yes / No, the cursor on No)
+    g.present_screenshot(r.out / "gone-other-prompt.png")
+    menu.press("up", settle=30)
+    menu.press("circle", settle=120)
+    writes = menu.writes()
+    check(menu.file_cursor() >= 0, "Yes: the list")
+    menu.file_rows(0)
+    menu.confirm_pad()
+    menu.wait(lambda: menu.writes() > writes, "the save written")
+    g.run(60)
+    after = r.files()
+    new = sorted(set(after) - set(before))
+    check(len(new) == 1 and all(after[n] == before[n] for n in before), f"one new file ({new}), the others as they were")
+    saved = json.loads(after[new[0]])
+    kept = [len(saved["storage"][c]) for c in CATEGORIES]
+    check(sum(held[0]) > 0 and not any(kept) and saved["state"]["settings"]["containerEmpty"] == 1,
+          f"its save holds nothing of the other's {held[0]}: {kept}")
+
+
+def case_marked_empty(r, check):
+    g = r.field("marked", True)
+    held = store_item(g, check)
+    g.store("vs_main_settings.containerEmpty", 1)  # (all that Yes at the old warning did before it saved)
+    state, _ = save_new(r, g, "marked-save", check)
+    check(state["settings"]["containerEmpty"] == 1, "a save marked empty")
+    files = r.files()
+    g = continue_newest(r, "marked-continue", True)
+    check(stored(g) == held, f"continued: the items, not marked empty: {stored(g)}")
+    open_container(g, r, "marked-container", check)
+    check(stored(g) == held and r.files() == files, f"looked at and left: {stored(g)}, no file changed {r.files() == files}")
+    again, _ = save_new(r, g, "marked-again", check)
+    check(again["container"] == state["container"] and again["settings"]["containerEmpty"] == 0, "the next save: the same items, not marked empty")
+    g.call("resident", new=True)
+    g.store("vs_main_settings.containerEmpty", 1)
+    save_new(r, g, "marked-none", check)
+    g = continue_newest(r, "marked-none-continue", True)
+    check(stored(g) == ([0] * 7, 1), f"a save with nothing in it, continued: marked empty still: {stored(g)}")
 
 
 def case_words(r, check):

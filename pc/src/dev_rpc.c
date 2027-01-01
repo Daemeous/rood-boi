@@ -1022,6 +1022,16 @@ void pc_actor_sfx_played(int slot, int id, int audible)
     sfx_actor[sfx_actors % 128].audible = (unsigned char)(audible != 0);
     ++sfx_actors;
 }
+/* Sounds with a place in the world (main.c pc_sound_seen), the last 64: the actor's slot (-1: a sound at a point), the place and what it was heard
+ * at (vs_main_computeSfxPan: the pan << 16 | the volume, before an actor's override). */
+static struct { unsigned vsync; int slot, heard; short at[3]; } sfx_placed[64];
+static unsigned sfx_places;
+void pc_sound_placed(int slot, const short* at, int heard)
+{
+    unsigned k = sfx_places++ % 64;
+    sfx_placed[k].vsync = pc_vsync_count(), sfx_placed[k].slot = slot, sfx_placed[k].heard = heard;
+    memcpy(sfx_placed[k].at, at, sizeof sfx_placed[k].at);
+}
 
 static void reply(int peer, const char* id, const char* result)
 {
@@ -4556,7 +4566,8 @@ static void handle_method(int peer, const char* request)
         reply(peer, id, result);
     } else if (!strcmp(method, "sfx")) {
         /* The sounds played since the last {reset: true}: bank 0x7E (the menus') by name, every id of it,
-         * and the other banks' total; actors: the last 128 actor sounds, [slot, id, heard]. */
+         * and the other banks' total; actors: the last 128 actor sounds, [slot, id, heard]; placed: the last 64 sounds with a
+         * place in the world, [vsync, slot or -1, x, y, z, pan, volume]. */
         int flag = 0, n;
         if (params)
             bool_value(member(params, "reset"), &flag);
@@ -4569,6 +4580,11 @@ static void handle_method(int peer, const char* request)
         for (unsigned k = sfx_actors > 128 ? sfx_actors - 128 : 0; k < sfx_actors && n > 0 && n < (int)sizeof result - 24; ++k)
             n += snprintf(result + n, sizeof result - (size_t)n, "%s[%u,%u,%u]", k == (sfx_actors > 128 ? sfx_actors - 128 : 0) ? "" : ",",
                 sfx_actor[k % 128].slot, sfx_actor[k % 128].id, sfx_actor[k % 128].audible);
+        n += snprintf(result + n, sizeof result - (size_t)n, "],\"placed_count\":%u,\"placed\":[", sfx_places);
+        for (unsigned k = sfx_places > 64 ? sfx_places - 64 : 0, first = k; k < sfx_places && n > 0 && n < (int)sizeof result - 80; ++k)
+            n += snprintf(result + n, sizeof result - (size_t)n, "%s[%u,%d,%d,%d,%d,%d,%d]", k == first ? "" : ",", sfx_placed[k % 64].vsync,
+                sfx_placed[k % 64].slot, sfx_placed[k % 64].at[0], sfx_placed[k % 64].at[1], sfx_placed[k % 64].at[2],
+                sfx_placed[k % 64].heard >> 16, sfx_placed[k % 64].heard & 0xFFFF);
         /* menu_vsync: the vsync each menu sound was last played; running: the menu sounds still running on an effect
          * channel now; file_cue: the file screens' last wait after the select sound (main.c pc_file_cue_hold): the
          * vsync it began, the select sound last seen running, the file step went on, and the waits so far. */

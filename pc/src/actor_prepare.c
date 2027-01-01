@@ -287,6 +287,37 @@ static int root_track_fraction(const D_800F4538_t* actor, const actorTransformSc
     out[0] = result[0], out[1] = result[1], out[2] = result[2];
     return 1;
 }
+/* The pan (high half) and volume (low) an actor's sound is heard at: his root bone's place in the view the player sees (main.c pc_sound_seen).
+ * Taken from his record, so with no view in it: the animation's events run before this frame's bones are built, and the last frame's are in the
+ * game's view. An actor attached to another is where that one is. The game's own numbers (soundPosition, in its view) still decide whether a
+ * random variant is drawn (vs_audio_playActorModelSound): the view drawn changes nothing in the game. */
+extern vs_gte_result pc_sound_seen(SVECTOR* at);
+extern void pc_sound_placed(int slot, const SVECTOR* at, int heard); /* dev_rpc.c */
+int pc_actor_sound_heard(int slot)
+{
+    const D_800F4538_t* actor = vs_actors_actorRecords[slot];
+    for (int i = 0; i < 17 && ACTOR_BODY(actor).isAttached && ACTOR_BODY(actor).attachParent < 17; i++) {
+        const D_800F4538_t* parent = vs_actors_actorRecords[ACTOR_BODY(actor).attachParent];
+        if (!parent)
+            break;
+        actor = parent;
+    }
+    SVECTOR rotation = { ACTOR_BODY(actor).rotationX, ACTOR_BODY(actor).facing, ACTOR_BODY(actor).rotationZ, 0 };
+    MATRIX turn;
+    vs_core_mathRotationYXZ(&rotation, &turn);
+    const double size = ACTOR_SIZE(actor) / 4096.0 / 2.0 / 4096.0; /* (the track is the doubled offset) */
+    const double track[3] = { actor->blendPose.turns[41].vx * size * ACTOR_BODY(actor).scaleY, actor->blendPose.turns[41].vy * size * ACTOR_BODY(actor).scaleZ,
+        actor->blendPose.turns[41].vz * size * ACTOR_BODY(actor).scaleX };
+    const short position[3] = { ACTOR_BODY(actor).position.vx, ACTOR_BODY(actor).position.vy, ACTOR_BODY(actor).position.vz };
+    short root[3];
+    for (int a = 0; a < 3; a++)
+        root[a] = (short)(position[a] + (turn.m[a][0] * track[0] + turn.m[a][1] * track[1] + turn.m[a][2] * track[2]) / 4096.0);
+    SVECTOR at = { root[0], root[1], root[2], 0 };
+    vs_gte_result seen = pc_sound_seen(&at);
+    int heard = vs_main_computeSfxPan(seen.sxy, (int)seen.sz);
+    pc_sound_placed(slot, &at, heard);
+    return heard;
+}
 /* `fraction`: the part of a unit the actor truly is past the whole-unit offset the game draws it at (analog_move.c pc_actor_subunit_offset: the
  * game's position, and the offset, stay whole) and the part the root track's whole-unit sum drops (root_track_fraction). */
 /* Returns how many bones the skeleton has: past the mesh's `bones` come the ones without polygons, where the hands hold. */

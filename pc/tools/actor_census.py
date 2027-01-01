@@ -15,6 +15,8 @@ hid it), no renderer, no matrices, refused. The builders write no packets, so a 
   opening    the opening (cutscene player, scene "opening"): the actors' frames moved from the ETMs (the blink)
   story      a story scene (cutscene player, scene "z009r01")
   status     the menus' models: Status, then its equipment page
+  ending     zone 63 room 0 with its scripts (the ending's shade, whose polygons read on into the model's texture above its own: a
+             span twin)
   photo      photo mode entered in the save room, held for a while (it draws the frame it holds: the census counts the game frames
              before and after it)
 
@@ -111,6 +113,20 @@ def route_status(out):
         r.close()
 
 
+def route_ending(out):
+    r = EC.start(out, "ending")
+    try:
+        g = r.g
+        g.call("room_goto", zone=63, room=0, cell=[2, 0, 2], enemies=False, scripts=True)
+        for _ in range(80):
+            g.run(20)
+            if g.call("room_goto", action="status")["phase"] in (0, 4):
+                break
+        return window(g, 600)
+    finally:
+        r.close()
+
+
 def route_photo(out):
     r = EC.start(out, "photo")
     try:
@@ -158,7 +174,7 @@ def route_control(out):
 
 
 ROUTES = {"fight": route_fight, "strike": route_strike, "opening": route_opening, "story": route_story, "status": route_status,
-          "photo": route_photo, "control": route_control}
+          "ending": route_ending, "photo": route_photo, "control": route_control}
 
 
 def tally(reply, table):

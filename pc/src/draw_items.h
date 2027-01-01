@@ -281,6 +281,14 @@ int pc_prim_patch(const pc_patch* p, unsigned* ot, unsigned** cursor);
  * A polygon: its corners' points (`verts` short vectors in the space `view` takes to the camera), their texels (u, v), colour words, the PC_ITEM_* flags,
  * texture page and CLUT, at the slot `depth`. 0: the stage is full. */
 int pc_prim_stage_polygon(const void* view, const short* const* corner, int verts, const unsigned char (*uv)[2], const int* rgb, int flags, int mode, int clut, int depth);
+/* The cell staged last, a polygon of four corners, stands at these places of the world instead (unrounded). */
+void pc_prim_stage_corners(const float (*corner)[3]);
+/* The cell staged last once more, closed up at a point of the world and without colour: a batch keeps its number of cells. 0: the stage is full. */
+int pc_prim_stage_closed(const float* point);
+/* The cell staged last is blended as the effect `effect` (blend_style.h pc_blend_effect) has it. */
+void pc_prim_stage_blend(int effect);
+/* The corners `corners` (bits) of the cell staged last stand on the bone `bone` of instance `instance` of the object list `list`, at the display's instants too. */
+void pc_prim_stage_carried(int corners, unsigned list, int instance, int bone);
 int pc_prim_commit_owned(const void* owner, unsigned* ot, unsigned** cursor);
 /* A ribbon: samples along a line in the world and its width in pixels at each. The renderer projects the samples at the draw and makes a quad of each
  * drawn segment: its edges at a sample are `width` pixels each side of the sample's projection, across the ribbon's direction on the screen there (the
@@ -318,7 +326,11 @@ typedef struct {
     unsigned char ribbon, join; /* a ribbon's; its PC_RIBBON_* bits */
     unsigned char u[4], v[4], rgb[4][3]; /* a ribbon's corners: 0 and 2 the first sample's (+ and - edges), 1 and 3 the second's */
     unsigned char verts;
+    unsigned char blend_effect; /* pc_blend_effect (blend_style.h), one a batch */
+    unsigned char carried; /* the corners (bits) that stand on a drawn bone (render_instance.carried): of this list's instance */
     unsigned short flags, mode, clut;
+    unsigned carried_list;
+    int carried_instance, carried_bone;
 } pc_native_cell;
 int pc_effect_batch_native(const void* owner, const pc_native_cell* cells, int count, const int* order, unsigned* list, int* first);
 /* The renderer's primitives as JSON (RPC prims). The effect colour scale (1: as the plugins built it). */

@@ -181,7 +181,8 @@ target, native lists, MSAA load/resolve), `aa`, `blur`, `downsample`.
 `blend_style` (world) and `blend_style_2d` choose how the PS1's four blend modes (B/2 + F/2, B + F, B - F, B + F/4) are
 drawn: `classic` (fixed-function blending on the target's own values), `alpha`, `opaque`, and the two that blend in
 linear light, `linear` (plain arithmetic) and `modern` (tunable: `blend_modern_half_alpha`, `_sub_strength`,
-`_add_gain`, per-effect overrides such as the save point's through `pc_blend_apply_effect`).
+`_add_gain`, per-effect overrides such as the save point's through `pc_blend_apply_effect`). A weapon's trail has a setting of its own, `trail_blend`: `classic` (default, whatever `blend_style`
+is) or `world`.
 
 Linear light and fixed-function blending: the target of those styles is a float format (`hdr_target`: its values are
 the encoded colours, above 1 where light adds up), and `blend_decode` / `blend_encode` are not a blend state. So a

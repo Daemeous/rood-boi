@@ -5,6 +5,22 @@ const v = @import("views_38C1C");
 const weapon_records = @import("weapon_records.zig");
 const c = @import("c_38C1C");
 
+/// Where the picture finds a bone (pc/src/actor_native.c pc_actor_bone_drawn): what was drawn, the bone's number in it and its end along the bone's own x.
+pub const DrawnBone = struct { object: ?*const anyopaque, bone: c_int, end: c_int };
+pub fn drawnBone(actorId: c_int, bone: c_int) DrawnBone {
+    if ((bone & 0xF0) == 0x40) {
+        const weapon = weapon_records.of(v.g.vs_battle_wepModels(), actorId, 0) orelse return .{ .object = null, .bone = 0, .end = 0 };
+        const model: ?*v.vs_actors_ShpModel = @ptrCast(weapon.offsets);
+        return .{ .object = @ptrCast(weapon), .bone = bone -% 0x3F, .end = if (model) |m| endOf(m, bone -% 0x3F) else 0 };
+    }
+    const actor = psx.at(v.g.vs_actors_actorRecords(), actorId).* orelse return .{ .object = null, .bone = 0, .end = 0 };
+    const model = psx.get(actor.instance.model) orelse return .{ .object = null, .bone = 0, .end = 0 };
+    return .{ .object = @ptrCast(actor), .bone = bone, .end = endOf(model, bone) };
+}
+fn endOf(model: *v.vs_actors_ShpModel, bone: c_int) c_int {
+    return -%@as(c_int, psx.at(&model.armatures, bone).length);
+}
+
 /// orig: vs_actors_computeBoneEndpoint (pc/src/game/BATTLE/BATTLE.PRG/38C1C.c)
 /// Writes the bone's origin (endpoint 0), end (1) or middle (other) in camera space to `result`; -1 when the slot or the weapon model is missing.
 pub fn boneViewPoint(actorId: c_int, bone_in: c_int, result: [*c]c_ushort, endpoint: c_int) callconv(.c) c_int {
@@ -18,12 +34,12 @@ pub fn boneViewPoint(actorId: c_int, bone_in: c_int, result: [*c]c_ushort, endpo
         model = psx.get(alt.instance.model);
     }
 
-    // NULL for a weapon bone without a weapon model: the C reads it only after that -1 return.
-    const matrix: ?*v.MATRIX = @ptrCast(c.vs_actors_resolveBoneMatrix(actorId, bone, psx.cptr(c.MATRIX, v.g.vs_actors_boneMatrixScratch())));
+    // ROOD_PC: NULL for a weapon bone without a weapon model (the original read the origin through it).
+    const matrix: *v.MATRIX = @ptrCast(c.vs_actors_resolveBoneMatrix(actorId, bone, psx.cptr(c.MATRIX, v.g.vs_actors_boneMatrixScratch())) orelse return -1);
     if (endpoint == 0) {
-        result[0] = psx.conv(c_ushort, matrix.?.t[0]);
-        result[1] = psx.conv(c_ushort, matrix.?.t[1]);
-        result[2] = psx.conv(c_ushort, matrix.?.t[2]);
+        result[0] = psx.conv(c_ushort, matrix.t[0]);
+        result[1] = psx.conv(c_ushort, matrix.t[1]);
+        result[2] = psx.conv(c_ushort, matrix.t[2]);
         return 0;
     }
 
@@ -48,7 +64,7 @@ pub fn boneViewPoint(actorId: c_int, bone_in: c_int, result: [*c]c_ushort, endpo
     }
 
     // gte_SetRotMatrix, gte_SetTransMatrix, gte_ldv0, gte_rtv0tr2, gte_stlvnl as a value.
-    const view = gte.viewOf(matrix.?, gte.no_screen);
+    const view = gte.viewOf(matrix, gte.no_screen);
     gte.transformTo(&transformed, &view, &local);
 
     result[0] = psx.conv(c_ushort, transformed.vx);

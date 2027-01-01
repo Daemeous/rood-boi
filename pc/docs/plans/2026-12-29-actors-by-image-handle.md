@@ -74,7 +74,13 @@ in the space (pinned).
     next draw; the twin made again at its image's extent first, since a restore can bring back another image under the same slot and
     generation, and an engine reload's renderer holds no twin). The copies are counted by reason (`images {twins}`). S4 makes the moves write the twin, and these copies go.
   - **An instance names its twin** by the image whose place holds its mesh's texels (the slot they lie in, whatever list carries it:
-    the actors', the photo mode's rejected actors). A textured actor mesh with no twin is a fault (`pc_image_twin_fault`: counted in
+    the actors', the photo mode's rejected actors). A mesh whose texels run past its image's head or foot names its image's **column twin**: the image's
+    columns over its whole page (256 rows), its own rows from its true texels, the rows around them the space's there, followed as the
+    space is written (another model's image, or whatever was left: the picture main draws). Zone 63's shade is such a mesh: model 192
+    (OBJ/C0.SHP), in slot 8 at (704, 0), has coloured polygons at rows 96-191 of its page, 64 rows past the foot of its 128, into slot
+    10's rows, which are empty when it first draws and model 195's once that loads. Found on 2026-12-31 by the ending's rooms, by warp
+    and by the story; the disc's only such model (202 SHP files, each one's rows against its own or its shared model's texture). S6,
+    which takes the space away, must give those rows a source of their own. A textured actor mesh with no twin is a fault (`pc_image_twin_fault`: counted in
     `images {twins}` as faults, said once per record, texture word and cause, fatal in a test run). The causes: no image holds its
     texels, its unplaced image is gone or smaller than its box, every twin is taken, or its image is larger than a twin. In a player's
     game the mesh is drawn as before S2, from the page its texture word names (twin 0), which still holds the image's texels until S6;

@@ -13,6 +13,10 @@ extern pc_store pc_native_loaded_storage;
 static inline void pc_game_save_apply_container(const pc_game_save* save)
 {
     pc_resident_loaded(&pc_native_loaded_storage, &save->container);
+    /* A save menu that missed the journey's file marked a container with items as empty, and the container menu then shows none:
+     * what the save holds decides. */
+    for (int c = 0; vs_main_settings.containerEmpty && c < PC_STORE_CATEGORIES; ++c)
+        vs_main_settings.containerEmpty = pc_store_count(pc_store_resident(), c) == 0;
 }
 
 /* Shared DATA and title game bindings. Capture runs after game save counters

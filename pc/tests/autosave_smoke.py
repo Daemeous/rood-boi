@@ -19,6 +19,8 @@ The files alone, their rotation, a failed write: save_store_test. Through every 
              nothing on one) and starts on NEW; the modern list too
   goes_on    an item in the container, an autosave continued, and autosaves past their count: the one continued is still there, so the
              container opens and DATA > Save lists the files, neither warning of a lost container, and the item is in the save made
+  intro_retry  he dies in an intro fight (its flag set, in the save room) and tries again: back in the intro, the game still holds the
+             journey's container; a clear room entered then is saved once the prologue is over
 """
 import argparse
 import json
@@ -347,6 +349,35 @@ def case_goes_on(r, check):
     first = json.loads(next(iter(kept.values())))["state"]
     check(state["container"] == first["container"] and not state["settings"]["containerEmpty"] and stored(g) == held,
           f"the save's container as the autosave's {state['container'] == first['container']}, {stored(g)}")
+
+
+def case_intro_retry(r, check):
+    g = begin(r, "intro-retry", on=False)
+    before = own(r)
+    start = g.call("save_safe")["room"]
+    g.call("resident", new=True)  # (as New Game leaves it)
+    g.store("vs_main_stateFlags.introState", 1)
+    g.store("vs_battle_actors[0]->stats->currentHP", 0)
+    room = None
+    for _ in range(120):
+        g.press("circle", vsyncs=3, settle=30)
+        try:
+            room = g.call("save_safe")["room"]
+        except Exception:  # noqa: BLE001 (no room yet)
+            continue
+        if room[0] in range(1, 9):
+            break
+    g.run(120)
+    g.present_screenshot(r.out / "intro-retry.png")
+    check(start[0] > 8 and room and room[0] in range(1, 9), f"tried again: from room {start} to {room}")
+    check(g.call("resident")["held"], f"the container is the journey's still: {g.call('resident')}")
+    switch(g, True)
+    code = arrive(g, CLEAR) and g.call("save_safe")["code"]
+    check(code == "disabled" and not ended(g) and not autos(r), f"a clear room, the prologue not over: {code}, ended {ended(g)}")
+    g.store("vs_main_stateFlags.introState", 3)  # (save_safe.c PROLOGUE_OVER)
+    settled(g)
+    check(ended(g) == [1] and len(autos(r)) == 1, f"the prologue over: ended {ended(g)}, files {sorted(autos(r))}")
+    unchanged(r, check, before)
 
 
 CASES = {name[5:]: f for name, f in list(globals().items()) if name.startswith("case_")}
