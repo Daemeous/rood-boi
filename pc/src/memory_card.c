@@ -513,47 +513,88 @@ static int same_saves(const pc_game_save* a, const pc_store* a_storage, const pc
     return same;
 }
 
+/* A journey is its id and the clears before it: a game begun from a clear save has the id of the game that was cleared. */
+struct dated {
+    unsigned id, clears, generation;
+    int read; /* the file is there and this game's */
+    int held; /* the save this game goes on from: the save menu and the container look for it, so no autosave replaces it */
+};
+
+static struct dated dated(const pc_game_save* save)
+{
+    struct dated d = { .generation = pc_game_save_generation(save), .read = 1 };
+    pc_game_save_journey(save, &d.id, &d.clears);
+    return d;
+}
+
+static int same_journey(const struct dated* a, const struct dated* b) { return a->read && b->read && a->id == b->id && a->clears == b->clears; }
+
+/* The autosave a full set gives up: the oldest of the journey not played for longest (its newest save of any kind is the oldest), and
+ * not of `playing` while another has one. 0: none can be read. */
+static int auto_to_give_up(const struct dated* all, const struct dated* playing)
+{
+    const int end = PC_NATIVE_SAVE_AUTO_BASE + PC_NATIVE_SAVE_AUTO_FILES;
+    int given = 0, given_playing = 0;
+    unsigned given_played = 0;
+    for (int number = PC_NATIVE_SAVE_AUTO_BASE + 1; number <= end; ++number) {
+        if (!all[number].read || all[number].held)
+            continue;
+        int is_playing = same_journey(&all[number], playing);
+        unsigned played = 0;
+        for (int i = 1; i <= end; ++i)
+            if (same_journey(&all[i], &all[number]) && all[i].generation > played)
+                played = all[i].generation;
+        if (!given || is_playing < given_playing
+            || (is_playing == given_playing
+                && (played < given_played || (played == given_played && all[number].generation < all[given].generation))))
+            given = number, given_playing = is_playing, given_played = played;
+    }
+    return given;
+}
+
 int pc_native_save_auto_write(const char* dir, int files, pc_game_save* save, const pc_store* storage, int* file)
 {
     pc_game_save* other = pc_game_save_copy(NULL);
     pc_store* other_storage = malloc(sizeof *other_storage);
-    unsigned newest = pc_game_save_generation(save), newest_auto = 0, oldest = 0; /* (the journey's: slot two's saves too) */
-    const int end = PC_NATIVE_SAVE_AUTO_BASE + files;
-    int target = 0, vacant = 0, last = 0, held = 0, spare = 0, result = PC_AUTOSAVE_FAILED;
+    unsigned newest = pc_game_save_generation(save); /* (the journey's: slot two's saves too) */
+    int target = 0, vacant = 0, last = 0, held = 0, result = PC_AUTOSAVE_FAILED;
+    struct dated all[PC_NATIVE_SAVE_AUTO_BASE + PC_NATIVE_SAVE_AUTO_FILES + 1] = { 0 };
+    const struct dated playing = dated(save);
     char path[640], picture[640], from[640];
 
     for (int number = 1; other && other_storage && number <= PC_NATIVE_SAVE_AUTO_BASE + PC_NATIVE_SAVE_AUTO_FILES; ++number) {
         if (!is_file(0, number))
             continue;
-        int mine = pc_native_save_is_auto(number) && number <= end;
         native_path(dir, number, path);
         if (!exists(path)) {
-            if (mine && !vacant)
+            if (pc_native_save_is_auto(number) && !vacant)
                 vacant = number;
-            else if (number == end + 1)
-                spare = number;
             continue;
         }
         if (native_read(path, other, NULL)) /* (another version's, or damaged: not this game's to replace) */
             continue;
-        unsigned generation = pc_game_save_generation(other);
-        if (generation > newest)
-            newest = generation;
-        if (pc_native_save_is_auto(number) && generation >= newest_auto)
-            newest_auto = generation, last = number;
-        if (pc_native_save_is_auto(number) && pc_game_save_goes_on_from(save, other)) { /* (the save menu and the container look for it) */
-            held = number;
-            continue;
-        }
-        if (mine && (!target || generation < oldest))
-            oldest = generation, target = number;
-        else if (number == end + 1)
-            spare = number;
+        all[number] = dated(other);
+        all[number].held = pc_native_save_is_auto(number) && pc_game_save_goes_on_from(save, other);
+        held |= all[number].held;
+        if (all[number].generation > newest)
+            newest = all[number].generation;
     }
-    if (vacant)
-        target = vacant;
-    if (!target && held) /* one file, and that one stays: the next beside it */
-        target = spare;
+    /* the journey's newest is what this one is compared with; of the others but the held one, from the newest back, the last of its `files`
+     * is the next to go (any older were left by a larger count) */
+    for (int number = PC_NATIVE_SAVE_AUTO_BASE + 1; number <= PC_NATIVE_SAVE_AUTO_BASE + PC_NATIVE_SAVE_AUTO_FILES; ++number)
+        if (same_journey(&all[number], &playing) && (!last || all[number].generation > all[last].generation))
+            last = number;
+    int turns = held && files > 1 ? files - 1 : files;
+    for (int count = 0; count < turns && (target || !count); ++count) {
+        int next = 0;
+        for (int number = PC_NATIVE_SAVE_AUTO_BASE + 1; number <= PC_NATIVE_SAVE_AUTO_BASE + PC_NATIVE_SAVE_AUTO_FILES; ++number)
+            if (same_journey(&all[number], &playing) && !all[number].held && (!target || all[number].generation < all[target].generation)
+                && (!next || all[number].generation > all[next].generation))
+                next = number;
+        target = next;
+    }
+    if (!target)
+        target = vacant ? vacant : auto_to_give_up(all, &playing);
     if (!target)
         goto done;
     if (last) {

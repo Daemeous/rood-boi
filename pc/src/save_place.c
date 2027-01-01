@@ -7,6 +7,7 @@
 #include "save_place.h"
 #include "save_safe.h"
 #include "ui/vs_encode.h"
+#include "vs_string.h"
 
 extern int snprintf(char*, __SIZE_TYPE__, const char*, ...);
 
@@ -47,6 +48,15 @@ const unsigned char* pc_save_auto_text(int file, unsigned char text[PC_SAVE_AUTO
         return NULL;
     snprintf(name, sizeof name, "Auto %d", file - PC_NATIVE_SAVE_AUTO_BASE);
     vs_encode(name, text, PC_SAVE_AUTO_TEXT, NULL);
+    return text;
+}
+
+char* pc_save_overwrite_failed_text(char text[PC_SAVE_FAILED_TEXT])
+{
+    unsigned char* out = (unsigned char*)text;
+    int n = vs_encode("Save failed.", out, PC_SAVE_FAILED_TEXT, NULL);
+    out[n - 1] = vs_char_newline;
+    vs_encode("The old save is as it was.", out + n, PC_SAVE_FAILED_TEXT - n, NULL);
     return text;
 }
 

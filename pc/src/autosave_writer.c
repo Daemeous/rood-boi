@@ -4,6 +4,7 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdlib.h>
+#include <time.h>
 
 static struct {
     pc_game_save* save;
@@ -29,6 +30,18 @@ void pc_autosave_wait(void)
         return;
     pthread_join(thread, NULL);
     state = ENDED;
+}
+
+unsigned pc_autosave_new_journey(void)
+{
+    struct timespec now;
+    unsigned id;
+    do { /* (0 to 2 are the file menu's own states) */
+        clock_gettime(CLOCK_REALTIME, &now);
+        unsigned long long mixed = ((unsigned long long)now.tv_sec * 1000000000u + (unsigned long long)now.tv_nsec) * 0x9E3779B97F4A7C15u;
+        id = (unsigned)(mixed >> 32);
+    } while (id < 3);
+    return id;
 }
 
 int pc_autosave_files(void) { return state == IDLE ? 0 : job.files; }

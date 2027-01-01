@@ -683,6 +683,7 @@ def errors(session, cf, fixtures, base, check):
     e.chooser(0)
     e.wait_phase("files")
     d = e.data()
+    empty = d["container_empty"]
     check(e.rows() == [(0, 1)] and d["count"] == 1 and d["files"][0]["state"] >= 3,
           f"6: writes refused: no NEW row is offered, the one save is listed ({e.rows()}, {d['count']} rows)")
     e.file_rows(0)
@@ -692,16 +693,16 @@ def errors(session, cf, fixtures, base, check):
     e.press("circle", settle=4)
     e.wait_phase("wait")
     d = e.data()
-    check(d["msg"] == "save_failed" and e.card_snapshot() == before and e.documents() == h1,
-          f"6: writes refused: saveFailed, the saves as before ({d['msg']})")
+    check(d["msg"] == "save_failed" and "The old save is as it was." in d["msg_text"] and e.card_snapshot() == before
+          and e.documents() == h1, f"6: writes refused: saveFailed, the saves as before ({d['msg']}, {d['msg_text']!r})")
+    check(d["files"][0]["state"] >= 3, f"6: its row is the old save's still ({d['files'][0]})")
     e.g.call("card", fail_writes=0)
     e.press("circle", settle=10)
-    # the failed save was over this game's own save (file 1): leaving asks whether to discard the changes (Yes)
-    e.wait_phase("prompt")
-    check(e.data()["prompt"] == "container_loss", f"6: leaving after a failed save of the current file: the discard prompt "
-                                                  f"({e.data()['prompt']})")
-    e.press("up", settle=4)
-    e.press("circle", settle=10)
+    e.to_chooser()
+    e.g.run(60)
+    d = e.data()
+    check(d["phase"] == "ops" and not d["prompt"] and d["container_empty"] == empty,
+          f"6: the words put away: the chooser, nothing asked, the container's mark as it was ({d['phase']}, {d['prompt']!r})")
     e.back_out()
     e.close_menu()
     check(e.documents() == h1, "6: the saves as they were through the refused save")

@@ -246,8 +246,8 @@ Spec step 3, part two: the room-clear event, the pending rule, the plugin's swit
 - `pc/src/save_auto.{h,c}` (battle build). Its statics are game state: a save state keeps what is asked for.
 - Event `room.clear {zone, room, cause}`, at most once a room entry and once a clear, never while an event or a transition runs: `cleared`, the last enemy fell; `entered`, none was there as the entry ended; `loaded`, the same after a save was loaded (the plugin leaves that one: what was just loaded is a save already).
 - Effect `save.auto {slots}` (0 drops the request), allowed outside a menu's action since it only asks. The request is written on the first field frame `pc_save_safe` passes. Leaving the room, the switch, the plugin's unload and a replaced state drop it.
-- Events `save.written {file}` and `save.failed`; `rood.hud.notice(text)`; the plugin says "Saved" or "Autosave failed".
-- Settings `autosave` (`false`) and `auto_slots` (3, 1 to 20).
+- Events `save.written {file}` and `save.failed`; `rood.hud.notice(text)`; the plugin says "Autosaved" or "Autosave failed".
+- Settings `autosave` (`false`) and `auto_slots` (3, 1 to 20), for each journey (its id and the clears before it); 20 files in all, then the oldest autosave of the journey not played for longest goes.
 - RPC `save_safe` tells `autosave`, the count of files asked for and not yet written.
 
 **Tests:** `autosave_smoke` (`off` is the negative control of `enter`; `fight`, `dropped`, `fails`, `lists`), `save_rest_test.lua`.

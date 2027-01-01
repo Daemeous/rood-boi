@@ -25,9 +25,15 @@ reason elsewhere, and title Continue from such a save. Classic menus, by pad, on
                        of the other journey's items
   marked_empty         a save with an item, marked empty (as Yes at the warning left it while the game held the container): continued, it
                        is there, no file changes, and the next save is not marked; one with nothing in it stays marked
+  overwrite_fails      the save he goes on from overwritten in a folder that cannot be written: told that it failed, nothing else asked, every
+                       file the same, the container with its item
+  overwrite_fails_moved  the same from the container, a weapon taken out of it, then one put in: its own question; No, Cross, or back to the
+                       list and out of it: bag and container as before. Written once it can be: both as moved, in the game and the file
+  overwrite_fails_clear  the same at the title's clear save: asked again, and then saved with the container
   words                every reason the core can give has words
 """
 import argparse
+import contextlib
 import json
 import os
 import pathlib
@@ -378,13 +384,8 @@ def case_file_gone(r, check):
     check(stored(g) == held, f"left as it was: {stored(g)}")
 
 
-def case_file_gone_clear(r, check):
-    g = r.field("gone-clear", True)
-    held = store_item(g, check, range(6))  # (a clear save leaves the first of the miscellaneous items out)
-    first, _ = save_new(r, g, "gone-clear-first", check)
-    g = continue_newest(r, "gone-clear-continue", True)
-    print(f"deleted {newest_deleted(r)}")
-    before = r.files()
+def ending_list(g):
+    """The ending, to the list its clear save goes into, the cursor on the save the game goes on from."""
     g.call("ending")
     g.run(1200)
     g.press("start", vsyncs=4, settle=200)
@@ -393,6 +394,16 @@ def case_file_gone_clear(r, check):
         if g.value("vs_ending_resultsAnimationFrame") > 0x120:
             break
     g.press("cross", vsyncs=4, settle=240)
+
+
+def case_file_gone_clear(r, check):
+    g = r.field("gone-clear", True)
+    held = store_item(g, check, range(6))  # (a clear save leaves the first of the miscellaneous items out)
+    first, _ = save_new(r, g, "gone-clear-first", check)
+    g = continue_newest(r, "gone-clear-continue", True)
+    print(f"deleted {newest_deleted(r)}")
+    before = r.files()
+    ending_list(g)
     g.present_screenshot(r.out / "gone-clear-list.png")
     for _ in range(8):  # (the list opens on the newest save; NEW is its first row)
         g.press("up", vsyncs=3, settle=20)
@@ -477,6 +488,172 @@ def case_marked_empty(r, check):
     save_new(r, g, "marked-none", check)
     g = continue_newest(r, "marked-none-continue", True)
     check(stored(g) == ([0] * 7, 1), f"a save with nothing in it, continued: marked empty still: {stored(g)}")
+
+
+@contextlib.contextmanager
+def no_permission(r):
+    """Slot one's folder read-only: no file in it can be made or replaced."""
+    (r.saves / "slot1").chmod(0o555)
+    try:
+        yield
+    finally:
+        (r.saves / "slot1").chmod(0o755)
+
+
+def saved_bytes(r):
+    """Every file of the save folder: the saves and their pictures."""
+    return {str(p.relative_to(r.saves)): p.read_bytes() for p in r.saves.rglob("*") if p.is_file()}
+
+
+def moment(g):
+    """The bag and the container: always a pair of one moment."""
+    return g.data("vs_main_inventory"), g.data("vs_main_inventoryIndices"), stored(g)
+
+
+def move_weapon(g, box, out):
+    """In the container: a weapon taken out of it, or the bag's last put in; then to the list to save in."""
+    box.open()
+    box.answer(True)
+    box.to_top()
+    box.top_to(0 if out else 1)
+    box.press("circle")
+    for _ in range(8):  # weapons
+        if (g.data("vs_menu_frameworkMenuMemory", 1, offset=0xA0)[0] - 1) & 7 == 0:
+            break
+        box.press("r1")
+    for button in (() if out else ("up",)) + ("circle", "circle", "circle", "cross", "circle"):  # pick, actions, move; End, Yes
+        box.press(button)
+    box.top_to(2)
+    box.exit_s1("circle")
+
+
+def overwrite(box, menu, newest):
+    """The list up: the save he goes on from chosen, and written over."""
+    box.file_rows(0)
+    box.file_rows(menu.row_of(0, newest))
+    box.press("circle", settle=10)
+    box.wait(lambda: box.cursor()[0] == 0 and box.cursor()[2] != 0, "the overwrite prompt")
+    box.g.run(10)
+    if (box.cursor()[1] - 10) // 16:
+        box.press("up", settle=8)
+    box.press("circle", settle=10)
+    box.wait(lambda: box.cursor()[2] == 0, "the answer taken")
+    box.g.run(120)
+
+
+def weapons(path):
+    """A save's weapons, in the bag and in the container."""
+    doc = json.loads(path.read_text())
+    return sum(bool(w["blade"]) for w in doc["state"]["inventory"]["weapons"]), len(doc["storage"]["weapons"])
+
+
+def case_overwrite_fails_moved(r, check):
+    for name in set(r.files()) - {"BASLUS-01040VAG1.json"}:  # (the other cases' saves, their items moved already)
+        (r.saves / "slot1" / name).unlink()
+    g = r.field("moved", True)
+    store_item(g, check, (0,))
+    save_new(r, g, "moved-first", check)
+    newest = max(int(re.findall(r"\d+", n)[-1]) for n in r.files())
+    menu = menu7_driver(g, "moved", r.out, modern=False)
+    box = container_driver(g, "moved", r.out)
+    path = next(p for p in (r.saves / "slot1").glob("*.json") if int(re.findall(r"\d+", p.stem)[-1]) == newest)
+    total = weapons(path)
+    for out in (True, False):
+        for way in ("leave", "back", "list", "again"):
+            name = f"{'taken out' if out else 'put in'}, {way}"
+            before, files = moment(g), saved_bytes(r)
+            move_weapon(g, box, out)
+            check(g.data("vs_main_inventory") != before[0], f"{name}: the bag in the container's menu is another")
+            with no_permission(r):
+                overwrite(box, menu, newest)
+                check(saved_bytes(r) == files, f"{name}: every file as it was, byte for byte")
+            box.press("circle", settle=10)  # (the words)
+            box.prompt()
+            g.present_screenshot(r.out / f"moved-{'out' if out else 'in'}-{way}.png")
+            check(box.m7_state() == 12, f"{name}: the container's own question ({box.m7_state()})")
+            if way in ("list", "again"):
+                box.answer(True)
+            if way == "again":
+                overwrite(box, menu, newest)
+                box.press("circle", settle=10)
+            elif way == "list":
+                box.file_rows(0)
+                box.press("cross", settle=30)
+                box.prompt()
+            if way == "leave" or way == "list":
+                if box.item_selected(0x1E):
+                    box.press("down", settle=6)
+                box.press("circle")
+            elif way == "back":
+                box.press("cross")
+            box.closed()
+            after = moment(g)
+            if way != "again":
+                check(after == before and saved_bytes(r) == files,
+                      f"{name}: bag {after[:2] == before[:2]} and container {after[2]} as before, no file changed {saved_bytes(r) == files}")
+                continue
+            in_bag, in_store = weapons(path)
+            held = after[2][0][0]
+            check(after[0] != before[0] and (held, before[2][0][0]) == ((0, 1) if out else (1, 0)) and in_store == held,
+                  f"{name}: written: the container holds {held} weapons, {before[2][0][0]} before, its save {in_store}")
+            check(in_bag + in_store == sum(total), f"{name}: as many weapons in all ({in_bag} + {in_store}, {total} before)")
+    g = continue_newest(r, "moved-continue", True)
+    check(moment(g)[2] == after[2], f"continued: {stored(g)}")
+
+
+def case_overwrite_fails(r, check):
+    g = r.field("refused", True)
+    held = store_item(g, check)
+    save_new(r, g, "refused-first", check)
+    files = saved_bytes(r)
+    newest = max(int(re.findall(r"\d+", n)[-1]) for n in r.files())
+    menu, _ = chooser(g, r.out, "refused-data")
+    menu.chooser(0)
+    menu.file_rows(0)
+    menu.file_rows(menu.row_of(0, newest))
+    menu.press("circle", settle=30)
+    menu.press("up", settle=10)
+    with no_permission(r):
+        menu.press("circle", settle=120)
+        g.present_screenshot(r.out / "refused-failed.png")
+    menu.press("circle", settle=120)  # (the words)
+    g.present_screenshot(r.out / "refused-after.png")
+    check(menu.menu7_state() == CHOOSER, f"the words put away: Save / Load, nothing asked ({menu.menu7_state()})")
+    menu.back_out()
+    menu.close_menu()
+    check(saved_bytes(r) == files, "every file as it was, byte for byte")
+    check(stored(g) == held, f"the container as it was: {stored(g)}")
+    open_container(g, r, "refused-container", check)
+
+
+def case_overwrite_fails_clear(r, check):
+    g = r.field("refused-clear", True)
+    store_item(g, check, range(6))  # (a clear save leaves the first of the miscellaneous items out)
+    first, _ = save_new(r, g, "refused-clear-first", check)
+    files, before = r.files(), saved_bytes(r)
+    ending_list(g)
+    g.press("circle", vsyncs=3, settle=60)
+    g.press("up", vsyncs=3, settle=20)
+    with no_permission(r):
+        g.press("circle", vsyncs=3, settle=240)
+        g.present_screenshot(r.out / "refused-clear-failed.png")
+    check(saved_bytes(r) == before, "every file as it was, byte for byte")
+    g.press("circle", vsyncs=3, settle=120)  # (the words)
+    g.present_screenshot(r.out / "refused-clear-again.png")
+    phase = g.value("_titleCardSavePhase")
+    check(phase == 3, f"the title's own question, save now? ({phase})")  # (22C.c cardSaveConfirmation)
+    g.press("circle", vsyncs=3, settle=240)  # (save? Yes)
+    for _ in range(8):
+        g.press("up", vsyncs=3, settle=20)
+    g.press("circle", vsyncs=3, settle=400)
+    g.present_screenshot(r.out / "refused-clear-saved.png")
+    new = sorted(set(r.files()) - set(files))
+    check(len(new) == 1, f"asked again, and saved: {new}")
+    if new:
+        state = json.loads(r.files()[new[0]])["state"]
+        check(state["container"] == first["container"] and not state["settings"]["containerEmpty"],
+              f"its container as in the first save {state['container'] == first['container']}, marked empty {state['settings']['containerEmpty']}")
+        newest_deleted(r)
 
 
 def case_words(r, check):

@@ -72,7 +72,7 @@ blocks), separate Save and Load rows in the shell.
 
 ## 3. Model, planner, phases
 
-`pc_ui_data_game` (by value each call): state, `_dataNotSaved`, the
+`pc_ui_data_game` (by value each call): state, the
 container bit, `_selectCursorXy`, `_fileMenuElementsActive()`, the list's
 element 5 y (the page), the message (by its MCMAN offset) and its text, the
 progress counter, the sweep's x as MENU7 draws it, the target, the fade, the

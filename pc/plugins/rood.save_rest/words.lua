@@ -21,7 +21,7 @@ return {
     room_state = "Save in another room or at a save point.",
   },
   -- an autosave's notice
-  saved = "Saved",
+  saved = "Autosaved",
   failed = "Autosave failed",
   other = "Saving is not possible now.",
 }

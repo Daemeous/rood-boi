@@ -21,7 +21,6 @@ int pc_ui_data_msg_prompt(int msg)
     switch (msg) {
     case PC_UI_DATA_MSG_OVERWRITE_PROMPT: return PC_UI_DATA_PROMPT_OVERWRITE;
     case PC_UI_DATA_MSG_CONTAINER_WARN: return PC_UI_DATA_PROMPT_CONTAINER;
-    case PC_UI_DATA_MSG_CONTAINER_LOSS: return PC_UI_DATA_PROMPT_CONTAINER_LOSS;
     default: return PC_UI_DATA_PROMPT_NONE;
     }
 }

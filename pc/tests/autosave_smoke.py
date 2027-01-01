@@ -5,7 +5,7 @@ The files alone, their rotation, a failed write: save_store_test. Through every 
     python3 pc/tests/autosave_smoke.py [--card pc/build/test-saves] [--cases a,b] [--out DIR]
 
   off        the plugin on, its Autosave off: a clear room entered, no file and no notice: the negative control of `enter`
-  enter      on: a clear room entered is saved once ("Saved"), where he stands; standing there writes no more, nor does the save
+  enter      on: a clear room entered is saved once ("Autosaved"), where he stands; standing there writes no more, nor does the save
              point's room, which is another file; and the game's own counters are as they were
   fight      a room's enemy killed: nothing is written from the blow until its loot is taken, then one file, the room without it
   dropped    asked for while saving is off, then the room left, the switch turned off, the plugin, or he dies: nothing written once it is
@@ -17,6 +17,10 @@ The files alone, their rotation, a failed write: save_store_test. Through every 
              the same file as after a quick read. The control: with load_screen always, whose waits are real, the vsync is another
   lists      title Continue, the newest: the autosave, back in its room, which writes none; DATA > Save greys the autosaves (Circle does
              nothing on one) and starts on NEW; the modern list too
+  first      a game never saved, its container in use: its first autosave gives it an id, which the player's first save keeps; that save and
+             the numbers drawn for it are as with the switch off. A second new game: another id, and three autosaves of its own
+  clear      the ending, its clear save, Continue: the id is the first playthrough's, one more clear; the second's autosaves leave the
+             first's alone
   goes_on    an item in the container, an autosave continued, and autosaves past their count: the one continued is still there, so the
              container opens and DATA > Save lists the files, neither warning of a lost container, and the item is in the save made
   intro_retry  he dies in an intro fight (its flag set, in the save room) and tries again: back in the intro, the game still holds the
@@ -33,7 +37,7 @@ sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 import save_safe_smoke as safe  # noqa: E402
 from analog_common import Checks, prepare  # noqa: E402
-from save_anywhere_smoke import (CLEAR, PLUGIN, Run, chooser, compare, continue_newest, look, modern_chooser,  # noqa: E402
+from save_anywhere_smoke import (CLEAR, PLUGIN, Run, chooser, compare, continue_newest, ending_list, look, modern_chooser,  # noqa: E402
                                  open_container, save_new, store_item, stored)
 from save_safe_smoke import LONE_ENEMY, Room  # noqa: E402
 from test_saves import default_save  # noqa: E402
@@ -129,7 +133,7 @@ def case_enter(r, check):
                 "vs_main_settings.currentGameSaveCount", "vs_main_settings.key")
     was = [g.value(c) for c in counters]
     check(arrive(g, CLEAR), "the clear room")
-    check(sorted(autos(r)) == ["BASLUS-01040AUTO1.json"] and ended(g) == [1] and notices(g) == ["Saved"],
+    check(sorted(autos(r)) == ["BASLUS-01040AUTO1.json"] and ended(g) == [1] and notices(g) == ["Autosaved"],
           f"entered: files {sorted(autos(r))}, ended {ended(g)}, notices {notices(g)}")
     state = json.loads(autos(r)["BASLUS-01040AUTO1.json"])["state"]
     at = look(g)
@@ -214,7 +218,7 @@ def case_fails(r, check):
     kept, slot = r.files(), r.saves / "slot1"
     g.call("card", fail_writes=1)
     check(arrive(g, OTHERS[0]), "the writes refused: he goes on to another room")
-    check(r.files() == kept and ended(g) == [1, 0] and notices(g) == ["Saved", "Autosave failed"],
+    check(r.files() == kept and ended(g) == [1, 0] and notices(g) == ["Autosaved", "Autosave failed"],
           f"every file as it was {r.files() == kept}, ended {ended(g)}, notices {notices(g)}")
     g.present_screenshot(r.out / "failed.png")
     told = shown(g)
@@ -235,9 +239,9 @@ def case_fails(r, check):
         check(arrive(g, OTHERS[1]), "the folder read-only: and on to the next")
     finally:
         slot.chmod(0o755)
-    check(r.files() == kept and ended(g) == [1, 0, 0] and notices(g) == ["Saved", "Autosave failed"],
+    check(r.files() == kept and ended(g) == [1, 0, 0] and notices(g) == ["Autosaved", "Autosave failed"],
           f"every file as it was {r.files() == kept}, ended {ended(g)}, told once: {notices(g)}")
-    check(arrive(g, CLEAR) and ended(g) == [1, 0, 0, 2] and notices(g)[2:] == ["Saved"], f"the next: ended {ended(g)}, notices {notices(g)}")
+    check(arrive(g, CLEAR) and ended(g) == [1, 0, 0, 2] and notices(g)[2:] == ["Autosaved"], f"the next: ended {ended(g)}, notices {notices(g)}")
     unchanged(r, check, before)
 
 
@@ -324,10 +328,101 @@ def case_lists(r, check):
     menu.chooser(0)
     g.run(30)
     g.present_screenshot(r.out / "lists-modern.png")
-    check(notices(g) == ["Saved"] and shown(g) is None, f"told as he came in, and not over the menu: {notices(g)}, {shown(g)}")
+    check(notices(g) == ["Autosaved"] and shown(g) is None, f"told as he came in, and not over the menu: {notices(g)}, {shown(g)}")
     menu.back_out()
     menu.close_menu()
-    check(shown(g) == "Saved", f"the menu closed: {shown(g)}")
+    check(shown(g) == "Autosaved", f"the menu closed: {shown(g)}")
+
+
+CLEARS = 0  # vs_main_flags_t.clearCount among the script flags
+SAVED_AS = ("slotState", "key", "saveFileGeneration", "cumulativeSaveCount", "currentGameSaveCount")
+
+
+def never_saved(g):
+    """The journey as New Game leaves it (TITLE _initEnvironment): no save of it, no id. Its container in use since."""
+    for name in SAVED_AS:
+        g.store(f"vs_main_settings.{name}", 0)
+    held = g.call("resident", new=True)["held"]
+    g.store("vs_main_settings.containerEmpty", 0)
+    assert held, "the new container"
+
+
+def journeys(r):
+    """The autosaves' numbers by journey."""
+    found = {}
+    for name, data in sorted(autos(r).items()):
+        state = json.loads(data)["state"]
+        found.setdefault((state["settings"]["slotState"], state["scriptFlags"][CLEARS]), []).append(int(name.split("AUTO")[1][:-5]))
+    return found
+
+
+def case_first(r, check):
+    saves, drawn, start = {}, {}, None
+    for on in (False, True):
+        name = "first-on" if on else "first-off"
+        if start:
+            for extra in set(r.files()) - set(start):
+                (r.saves / "slot1" / extra).unlink()
+        g = begin(r, name, on)
+        start = start or own(r)  # (the first game imports a card's)
+        never_saved(g)
+        check(Room(g).goto(CLEAR), f"{name}: the clear room")
+        time.sleep(2)  # (the file is written in real time: the same vsyncs run in both games)
+        g.run(60)
+        check(len(autos(r)) == on and g.call("resident")["held"], f"{name}: {len(autos(r))} autosaves, the container held {g.call('resident')['held']}")
+        first = g.value("vs_main_settings.slotState")
+        check((first > 2) == on and g.value("vs_main_settings.key") == 0, f"{name}: its id {first:#x}, no key of a save")
+        walked = g.value("_keystreamState")
+        state, _ = save_new(r, g, name, check)
+        drawn[on] = walked, g.value("_keystreamState")
+        check(state["settings"]["slotState"] > 2 and (state["settings"]["slotState"] == first) == on, f"{name}: the save's id {state['settings']['slotState']:#x}")
+        for part, its in (("fileIdentity", ("slotState", "generation")), ("settings", ("slotState", "saveFileGeneration"))):
+            for key in its:  # (the id; and the autosave is a save before this one)
+                state[part].pop(key)
+        state.pop("picture", None)
+        saves[on] = state
+    apart = [k for k in saves[True] if saves[True][k] != saves[False][k]]
+    check(not apart, f"the player's first save, the switch on or off: apart in {apart}")
+    check(drawn[True] == drawn[False], f"the numbers drawn up to the save and by it: {drawn}")
+    for room in OTHERS:
+        arrive(g, room)
+    check([len(n) for n in journeys(r).values()] == [3], f"three of the first game: {journeys(r)}")
+    kept = autos(r)
+    never_saved(g)
+    for room in (CLEAR, *OTHERS, CLEAR):
+        arrive(g, room)
+    check(sorted(len(n) for n in journeys(r).values()) == [3, 3] and all(autos(r)[n] == b for n, b in kept.items()),
+          f"a second new game: three of its own, the first's as they were: {journeys(r)}")
+
+
+def case_clear(r, check):
+    g = begin(r, "clear")
+    for room in (CLEAR, *OTHERS):
+        arrive(g, room)
+    first, kept, before = g.value("vs_main_settings.slotState"), autos(r), r.files()
+    ending_list(g)
+    for _ in range(8):  # (the list opens on the newest save; NEW is its first row)
+        g.press("up", vsyncs=3, settle=20)
+    g.press("circle", vsyncs=3, settle=400)
+    g.present_screenshot(r.out / "clear-saved.png")
+    new = sorted(set(r.files()) - set(before))
+    check(len(new) == 1, f"the clear save: {new}")
+    settings, flags = (json.loads(r.files()[new[0]])["state"][k] for k in ("settings", "scriptFlags"))
+    check((settings["slotState"], flags[CLEARS]) == (first, 1), f"its id {settings['slotState']:#x} (the game's {first:#x}), clears {flags[CLEARS]}")
+    g = continue_newest(r, "clear-continue", True)
+    switch(g, True)
+    for _ in range(400):  # (the opening's scenes)
+        if g.call("save_safe")["code"] != "event":
+            break
+        g.press("start", vsyncs=3, settle=20)
+        g.press("circle", vsyncs=3, settle=20)
+    check((g.value("vs_main_settings.slotState"), g.value("vs_main_stateFlags.clearCount")) == (first, 1), "Continue: the same id, one clear")
+    g.present_screenshot(r.out / "clear-second.png")
+    for room in (CLEAR, *OTHERS, CLEAR):
+        check(arrive(g, room), f"the second playthrough, zone {room[0]} room {room[1]}")
+    found = journeys(r)
+    check({k: len(n) for k, n in found.items()} == {(first, 0): 3, (first, 1): 3} and all(autos(r)[n] == b for n, b in kept.items()),
+          f"three of each playthrough, the first's as they were: {found}")
 
 
 def case_goes_on(r, check):

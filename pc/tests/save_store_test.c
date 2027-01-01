@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <signal.h>
 #include <stdio.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
@@ -415,34 +416,34 @@ static void test_autosaves(void)
     save.roomCache[1] = (pc_saved_room) { 0 };
     CHECK(auto_write(&save, 3, &file) == PC_AUTOSAVE_UNCHANGED);
 
-    /* fewer files: the others stay; a damaged or newer version's file is not replaced */
+    /* fewer files: the newest ones take turns and the others stay; a damaged or newer version's file is not replaced */
     save.place.facing = 200;
-    snprintf(path, sizeof path, "%s/BASLUS-01040AUTO3.json", slot1);
+    snprintf(path, sizeof path, "%s/BASLUS-01040AUTO1.json", slot1);
     back = read_all(path, &back_size);
-    CHECK(auto_write(&save, 2, &file) == PC_AUTOSAVE_WRITTEN && file == 101);
+    CHECK(auto_write(&save, 2, &file) == PC_AUTOSAVE_WRITTEN && file == 102);
     unsigned char* still = read_all(path, &still_size);
     CHECK(still_size == back_size && !memcmp(still, back, back_size));
     free(still);
     free(back);
-    snprintf(path, sizeof path, "%s/BASLUS-01040AUTO2.json", slot1);
+    snprintf(path, sizeof path, "%s/BASLUS-01040AUTO3.json", slot1);
     CHECK(!ss_payload_write(path, "{}", 2));
     save.place.facing = 201;
     CHECK(auto_write(&save, 2, &file) == PC_AUTOSAVE_WRITTEN && file == 101);
     save.place.facing = 202;
-    CHECK(auto_write(&save, 2, &file) == PC_AUTOSAVE_WRITTEN && file == 101);
+    CHECK(auto_write(&save, 2, &file) == PC_AUTOSAVE_WRITTEN && file == 102);
     CHECK(!remove(path));
 
     /* the room's picture goes beside it, another room's does not */
     CHECK(!pc_native_save_room_picture_write(9, 18, png, sizeof png));
     save.place.facing = 203;
-    CHECK(auto_write(&save, 2, &file) == PC_AUTOSAVE_WRITTEN && file == 102);
+    CHECK(auto_write(&save, 2, &file) == PC_AUTOSAVE_WRITTEN && file == 101);
     CHECK(!pc_native_save_read(0, file, &read) && read.picture.present && read.picture.width == 320 && read.picture.height == 160);
     CHECK(!pc_native_save_picture_read(0, file, &back, &back_size) && back_size == sizeof png && !memcmp(back, png, sizeof png));
     free(back);
 
     /* a folder that cannot be written: failed, and every file as it was */
     if (geteuid() != 0) {
-        snprintf(path, sizeof path, "%s/BASLUS-01040AUTO1.json", slot1);
+        snprintf(path, sizeof path, "%s/BASLUS-01040AUTO2.json", slot1);
         back = read_all(path, &back_size);
         CHECK(!chmod(slot1, 0555));
         save.place.facing = 204;
@@ -452,7 +453,7 @@ static void test_autosaves(void)
         CHECK(still_size == back_size && !memcmp(still, back, back_size));
         free(still);
         free(back);
-        CHECK(auto_write(&save, 2, &file) == PC_AUTOSAVE_WRITTEN && file == 101);
+        CHECK(auto_write(&save, 2, &file) == PC_AUTOSAVE_WRITTEN && file == 102);
     }
 
     /* a disk that fills up on the way (a file's size limit: a write breaks off): the picture is written and the save is not, and both
@@ -463,9 +464,9 @@ static void test_autosaves(void)
         size_t json_size, shown_size;
         char picture[720];
         void (*handler)(int) = signal(SIGXFSZ, SIG_IGN);
-        CHECK(!pc_native_save_read(0, 102, &read) && read.picture.present); /* (the oldest: the next to go) */
-        snprintf(path, sizeof path, "%s/BASLUS-01040AUTO2.json", slot1);
-        snprintf(picture, sizeof picture, "%s/BASLUS-01040AUTO2.png", slot1);
+        CHECK(!pc_native_save_read(0, 101, &read) && read.picture.present); /* (the oldest: the next to go) */
+        snprintf(path, sizeof path, "%s/BASLUS-01040AUTO1.json", slot1);
+        snprintf(picture, sizeof picture, "%s/BASLUS-01040AUTO1.png", slot1);
         json = read_all(path, &json_size);
         shown = read_all(picture, &shown_size);
         CHECK(json_size > 65536 && shown_size < 65536 && !getrlimit(RLIMIT_FSIZE, &old));
@@ -500,7 +501,7 @@ static void test_autosaves(void)
     pc_autosave_start(2);
     CHECK(!pc_autosave_open(&job, &storage));
     pc_autosave_wait();
-    CHECK(pc_autosave_take(&result, &file) && result == PC_AUTOSAVE_WRITTEN && file == 102);
+    CHECK(pc_autosave_take(&result, &file) && result == PC_AUTOSAVE_WRITTEN && file == 101);
     CHECK(!pc_autosave_take(&result, &file) && pc_autosave_open(&job, &storage));
     pc_card_test_flags(1, -1); /* (the card RPC's fail_writes) */
     pc_autosave_start(2);
@@ -512,6 +513,78 @@ static void test_autosaves(void)
     CHECK(manual_size == back_size && !memcmp(back, manual, manual_size));
     free(back);
     free(manual);
+}
+
+/* A journey's autosaves: `count` of them, one after another, each another moment. */
+static void auto_play(pc_game_save* save, int count, int files, int* numbers)
+{
+    for (int i = 0; i < count; ++i) {
+        save->place.facing = (save->place.facing + 1) & 0xFFF;
+        CHECK(auto_write(save, files, &numbers[i]) == PC_AUTOSAVE_WRITTEN);
+    }
+}
+
+static int autos_of(const pc_game_save* journey)
+{
+    unsigned id, clears, own_id, own_clears;
+    pc_game_save read;
+    int n = 0;
+    pc_game_save_journey(journey, &own_id, &own_clears);
+    for (int number = PC_NATIVE_SAVE_AUTO_BASE + 1; number <= PC_NATIVE_SAVE_AUTO_BASE + PC_NATIVE_SAVE_AUTO_FILES; ++number) {
+        if (pc_native_save_read(0, number, &read))
+            continue;
+        pc_game_save_journey(&read, &id, &clears);
+        n += id == own_id && clears == own_clears;
+    }
+    return n;
+}
+
+/* Each journey keeps its own count; a full folder takes from the one not played for longest. */
+static void test_journeys(void)
+{
+    char folder[600];
+    pc_game_save first = placed(), second = first, cleared = first, late = first;
+    int n[32], i;
+
+    second.settings.slotState = second.fileIdentity.slotState = 0x01234567;
+    late.settings.slotState = late.fileIdentity.slotState = 0x07654321;
+    cleared.scriptFlags[offsetof(vs_main_flags_t, clearCount)] = 1;
+
+    /* two new games */
+    path_of(folder, sizeof folder, "journeys");
+    use_native(folder, NULL);
+    auto_play(&first, 3, 3, n);
+    CHECK(n[0] == 101 && n[1] == 102 && n[2] == 103);
+    auto_play(&second, 4, 3, n);
+    CHECK(n[0] == 104 && n[1] == 105 && n[2] == 106 && n[3] == 104);
+    CHECK(autos_of(&first) == 3 && autos_of(&second) == 3);
+    auto_play(&first, 1, 3, n); /* the first again: over its own oldest */
+    CHECK(n[0] == 101 && autos_of(&second) == 3);
+
+    /* a game begun from the first's clear save: the same id */
+    auto_play(&cleared, 4, 3, n);
+    CHECK(n[0] == 107 && n[1] == 108 && n[2] == 109 && n[3] == 107);
+    CHECK(autos_of(&first) == 3 && autos_of(&cleared) == 3);
+
+    /* all twenty there: first 3, second 14, cleared 3. The first's autosaves are older than the cleared one's and the second's, but the
+     * player has saved in it since: the second was played last before that, the cleared one longest ago */
+    auto_play(&second, 11, 14, n);
+    CHECK(n[10] == 120 && autos_of(&second) == 14);
+    first.fileIdentity.generation = first.settings.saveFileGeneration = 1000;
+    CHECK(!pc_native_save_write(0, 1, &first, NULL));
+    auto_play(&late, 3, 20, n);
+    CHECK(n[0] == 108 && n[1] == 109 && n[2] == 107); /* (the cleared one's, from its oldest) */
+    CHECK(autos_of(&cleared) == 0 && autos_of(&first) == 3 && autos_of(&second) == 14);
+    auto_play(&late, 17, 20, n);
+    for (i = 0; i < 14; ++i)
+        CHECK(n[i] >= 104 && n[i] != 107 && n[i] != 108 && n[i] != 109);
+    CHECK(n[14] == 102 && n[15] == 103 && n[16] == 101 && autos_of(&late) == 20);
+    auto_play(&late, 1, 20, n); /* only its own are left: its oldest */
+    CHECK(n[0] == 108);
+    auto_play(&second, 1, 3, n); /* and a journey with none takes one from it */
+    CHECK(n[0] == 109 && autos_of(&late) == 19);
+    auto_play(&late, 1, 20, n); /* which takes it back, though its own are the ones played longest ago */
+    CHECK(n[0] == 109 && autos_of(&late) == 20);
 }
 
 /* The autosave a game was continued from: the save menu and the container look for its file, so it stays. */
@@ -577,6 +650,7 @@ int main(void)
     test_room_state();
     test_cards();
     test_autosaves();
+    test_journeys();
     test_goes_on_from();
     if (nftw(root, remove_entry, 8, FTW_DEPTH | FTW_PHYS))
         return 1;

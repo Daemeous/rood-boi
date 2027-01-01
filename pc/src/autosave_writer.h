@@ -13,6 +13,7 @@ int pc_autosave_open(pc_game_save** save, pc_store** storage);
 void pc_autosave_start(int files);
 /* 1 once for each that ended: *result is a PC_AUTOSAVE_*, *file the number written. */
 int pc_autosave_take(int* result, int* file);
+unsigned pc_autosave_new_journey(void); /* an id for a journey never saved: the host's, no number of the game's own is drawn */
 void pc_autosave_wait(void); /* until none is being written */
 int pc_autosave_files(void); /* among how many the one being written goes, until it is taken; 0: none */
 

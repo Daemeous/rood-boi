@@ -70,7 +70,7 @@ typedef struct {
     const void* elements;           /* _fileMenuElements[10] (pc_ui_data_menu7_element) */
     char* const* message;           /* _memoryCardMessage */
     const int* cursor_xy;           /* _selectCursorXy */
-    const char* data_not_saved;     /* _dataNotSaved */
+    const char* overwrite_failed;   /* _pcLines[2] while saving: pc_save_overwrite_failed_text */
     const char* fade;               /* _fileMenuScreenFade */
     const char* error_offset;       /* _loadSaveDataErrorOffset */
     const int* progress_counter;    /* _fileProgressCounter */

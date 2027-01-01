@@ -388,7 +388,6 @@ void pc_ui_data_frame_publish(const pc_ui_data_game* g)
     m->published = 1;
     m->state = g->state;
     m->op = g->state == 7 || g->state == 8 ? 1 : g->state == 9 || g->state == 10 ? 2 : 0;
-    m->data_not_saved = g->data_not_saved;
     m->container_empty = g->container_empty;
     m->cursor_xy = g->cursor_xy;
     m->elements_active = g->elements_active;
@@ -466,7 +465,6 @@ static int menu7_message(int offset)
     case VS_MCMAN_BIN_OFFSET_loaded: return PC_UI_DATA_MSG_LOADED;
     case VS_MCMAN_BIN_OFFSET_containerWarn: return PC_UI_DATA_MSG_CONTAINER_WARN;
     case VS_MCMAN_BIN_OFFSET_overwritePrompt: return PC_UI_DATA_MSG_OVERWRITE_PROMPT;
-    case VS_MCMAN_BIN_OFFSET_containerWarnDataLoss: return PC_UI_DATA_MSG_CONTAINER_LOSS;
     default: return PC_UI_DATA_MSG_OTHER;
     }
 }
@@ -505,7 +503,6 @@ static void menu7_publish(int state)
 
     zero(&g, sizeof g);
     g.state = state;
-    g.data_not_saved = *m7->data_not_saved;
     g.container_empty = (*(int*)&vs_main_settings >> 4) & 1;
     g.msg_off = -1;
     g.gated = *m7->gated;
@@ -530,7 +527,7 @@ static void menu7_publish(int state)
         }
         if (message != 0) {
             g.msg_off = (const unsigned short*)message - table;
-            g.msg = menu7_message(g.msg_off);
+            g.msg = message == m7->overwrite_failed && state != 10 ? PC_UI_DATA_MSG_SAVE_FAILED : menu7_message(g.msg_off);
             g.msg_text = (const unsigned char*)message;
         }
         g.progress_counter = counter;

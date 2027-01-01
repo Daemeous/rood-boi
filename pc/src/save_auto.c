@@ -1,5 +1,5 @@
 /* Autosaves, the game's side (save_auto.h). Compiled with the game headers (battle builds). The game goes on as if nothing was
- * written: the save's counters are the file's, not the journey's. */
+ * written: the save's counters are the file's, not the journey's. Only the id a journey gets with its first save is its own from here on. */
 #include "common.h"
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/146C.h"
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/2842C.h"
@@ -16,8 +16,6 @@ extern short vs_event_roomChangeState;
 /* The Lua host's events (lua_api_game.cpp). */
 extern void pc_lua_room_clear(int zone, int room, const char* cause) __attribute__((weak));
 extern void pc_lua_autosave_ended(int file) __attribute__((weak));
-
-enum { FIRST_JOURNEY = 0x17385CA9 }; /* a journey never saved has no id yet: the game's own fallback for one (MENU7) */
 
 /* Game state: a save state keeps what is asked for and what was told of the room. */
 static int wanted; /* the count of files, 0 none */
@@ -58,12 +56,14 @@ static int capture(pc_game_save* save, pc_store* storage)
     const pc_store* resident = pc_resident_get();
     if (!resident)
         return 0; /* (the journey's container is not known: a save without it would lose it) */
+    if (!vs_main_settings.slotState) { /* (the player's first save would give it one: MENU7 keeps this) */
+        vs_main_settings.slotState = pc_autosave_new_journey();
+        pc_resident_rekey();
+    }
     vs_save_captureAshleySnapshot();
     *save = (pc_game_save) { 0 };
     pc_game_save_capture_live(save, 0, vs_battle_getMapCompletion());
     save->place.facing = vs_actors_actorRecords[0]->instance.facing & 0xFFF;
-    if (save->settings.slotState == 0)
-        save->fileIdentity.slotState = save->settings.slotState = FIRST_JOURNEY;
     pc_store_to_card(resident, &save->container);
     pc_store_copy(storage, resident);
     return 1;

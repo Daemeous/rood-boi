@@ -297,14 +297,13 @@ void dialog(const Frame& f, const ui::Theme& t, const pc_ui_data_model& d, const
     // the list dimmed behind
     f.dl->AddRectFilled(f.p(L.px0, L.py0), f.p(L.px1, L.py1), fade(0xFF000000u, 0.55f));
     hit(m, PC_UI_MOUSE_DATA_PANEL, 1, x, y, x + w, y + h);
-    bool warn = d.prompt == PC_UI_DATA_PROMPT_CONTAINER || d.prompt == PC_UI_DATA_PROMPT_CONTAINER_LOSS;
+    bool warn = d.prompt == PC_UI_DATA_PROMPT_CONTAINER;
     f.dl->AddRectFilled(f.p(x, y), f.p(x + w, y + h), t.panel, f.s(8));
     f.dl->AddRect(f.p(x, y), f.p(x + w, y + h), warn ? t.down : t.rule2, f.s(8), 0, f.s(warn ? 2.0f : 1.0f));
     if (warn)
         f.dl->AddRectFilled(f.p(x, y + 12), f.p(x + 3, y + h - 12), t.down);
     const char* title = d.prompt == PC_UI_DATA_PROMPT_OVERWRITE ? "Overwrite this save?"
         : d.prompt == PC_UI_DATA_PROMPT_CONTAINER               ? "Container data"
-        : d.prompt == PC_UI_DATA_PROMPT_CONTAINER_LOSS          ? "Discard the container's changes?"
                                                                 : "Confirm";
     text(f, fonts.name, 26, x + 24, y + 18, t.bone, title);
     float by = y + 58;

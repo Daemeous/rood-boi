@@ -169,6 +169,12 @@ void pc_game_save_room(const pc_game_save* save, int* zone, int* room)
     *room = save->place.room;
 }
 
+void pc_game_save_journey(const pc_game_save* save, unsigned* id, unsigned* clears)
+{
+    *id = save->settings.slotState;
+    *clears = save->scriptFlags[offsetof(vs_main_flags_t, clearCount)];
+}
+
 void pc_game_save_as_auto(pc_game_save* save, unsigned generation, const unsigned char* png, size_t size)
 {
     save->fileIdentity.generation = save->settings.saveFileGeneration = generation;

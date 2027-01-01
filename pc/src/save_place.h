@@ -24,6 +24,9 @@ const unsigned char* pc_save_room_text(int zone, int room, unsigned char text[PC
 enum { PC_SAVE_AUTO_TEXT_X = -40 }; /* from the row's left edge, over its picture */
 /* An autosave's mark in its row, in place of "NO." and the number: "Auto 1", in `text`; NULL: not an autosave's file. */
 const unsigned char* pc_save_auto_text(int file, unsigned char text[PC_SAVE_AUTO_TEXT]);
+/* What the save menus say of a save that could not be written over another, in the game's text; returns text. */
+enum { PC_SAVE_FAILED_TEXT = 64 };
+char* pc_save_overwrite_failed_text(char text[PC_SAVE_FAILED_TEXT]);
 
 /* A load: which way Ashley looked, kept until his room is up (pc_game_save_apply_state, room_warp.c). */
 void pc_save_place_stage(const pc_saved_place* place);

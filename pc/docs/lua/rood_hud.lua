@@ -172,7 +172,7 @@ function rood.hud.honoured(kind) end
 ---@return "classic" | "modern"
 function rood.hud.look() end
 
----One line at the top of the picture for a moment ("Saved"), in either look. While a menu is open it waits, and shows once it is closed.
+---One line at the top of the picture for a moment ("Autosaved"), in either look. While a menu is open it waits, and shows once it is closed.
 ---@param text string 1 to 31 bytes
 function rood.hud.notice(text) end
 

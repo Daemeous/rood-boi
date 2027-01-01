@@ -56,8 +56,8 @@ std::string escape(const char* text)
 const char* const PHASES[PC_UI_DATA_PHASES] = {"off", "busy", "ops", "files", "prompt", "wait"};
 const char* const GOALS[PC_UI_DATA_GOALS] = {"", "op", "file", "answer", "dismiss", "back", "close", "tab", "move"};
 const char* const MSGS[PC_UI_DATA_MSGS] = {"", "empty", "save_failed", "load_failed", "select_file", "file_corrupt",
-    "saving", "loading", "saved", "loaded", "container_warn", "overwrite_prompt", "container_loss", "other"};
-const char* const PROMPTS[PC_UI_DATA_PROMPTS] = {"", "overwrite", "container", "container_loss"};
+    "saving", "loading", "saved", "loaded", "container_warn", "overwrite_prompt", "other"};
+const char* const PROMPTS[PC_UI_DATA_PROMPTS] = {"", "overwrite", "container"};
 
 } // namespace
 
@@ -188,11 +188,11 @@ extern "C" void pc_ui_data_json(char* out, unsigned size)
     std::snprintf(buf, sizeof buf,
         "\"container\":%d,\"run\":%d,\"armed\":%d,\"framed\":%d,\"finished\":%d,\"finish\":%d,\"visible\":%s,\"phase\":\"%s\","
         "\"state\":%d,\"op\":%d,\"save_ok\":%d,\"at_point\":%d,\"in_battle\":%d,\"warp_blocked\":%d,"
-        "\"data_not_saved\":%d,\"container_empty\":%d,\"cursor\":[%d,%d],\"file\":%d,\"count\":%d,\"top\":%d,"
+        "\"container_empty\":%d,\"cursor\":[%d,%d],\"file\":%d,\"count\":%d,\"top\":%d,"
         "\"cancelled\":%d,\"ops_open\":%d,\"ops_row\":%d,\"msg\":\"%s\",\"msg_off\":%d,\"prompt\":\"%s\",",
         m.container, m.run, m.armed, m.framed, m.finished, m.finish_code, data_visible() ? "true" : "false",
         PHASES[ph < 0 || ph >= PC_UI_DATA_PHASES ? 0 : ph], m.state, m.op, m.save_ok, m.at_point, m.in_battle,
-        m.warp_blocked, m.data_not_saved, m.container_empty, m.cursor_xy & 0xFFFF, (m.cursor_xy >> 16) & 0xFFFF,
+        m.warp_blocked, m.container_empty, m.cursor_xy & 0xFFFF, (m.cursor_xy >> 16) & 0xFFFF,
         m.file, m.count, m.top, m.cancelled, m.ops_open, m.ops_row,
         MSGS[m.msg < 0 || m.msg >= PC_UI_DATA_MSGS ? 0 : m.msg], m.msg_off, PROMPTS[m.prompt < 0 || m.prompt >= PC_UI_DATA_PROMPTS ? 0 : m.prompt]);
     j += buf;

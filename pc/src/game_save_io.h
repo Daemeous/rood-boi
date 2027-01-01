@@ -47,14 +47,16 @@ int pc_native_save_room_picture_write(int zone, int room, const void* bytes, siz
 pc_game_save* pc_game_save_copy(const pc_game_save* from); /* NULL: an empty one; the caller frees it */
 unsigned pc_game_save_generation(const pc_game_save* save);
 int pc_game_save_goes_on_from(const pc_game_save* save, const pc_game_save* other); /* the game was loaded from `other` and not saved since */
+void pc_game_save_journey(const pc_game_save* save, unsigned* id, unsigned* clears); /* the journey it goes on with, and the clears before it */
 void pc_game_save_room(const pc_game_save* save, int* zone, int* room);
 void pc_game_save_as_auto(pc_game_save* save, unsigned generation, const unsigned char* png, size_t size); /* the picture beside it, or none */
 /* Without what differs between two saves of one moment: the time played, the file's identity and counters, the picture, and
  * where the room cache keeps a room (one it knows no enemy of is left out). */
 void pc_game_save_forget_moment(pc_game_save* save);
 
-/* An autosave (autosave_writer.c, off the game's thread): `save` into the first missing of autosaves 1..files, else over the oldest of
- * them but the one the game goes on from (with one file: beside that), as the newest save of the folder `dir`; nothing when it is as the newest autosave (pc_game_save_forget_moment). A failure leaves every file as it was. *file: the number written. */
+/* An autosave (autosave_writer.c, off the game's thread): `save`, as the newest save of the folder `dir`, over the oldest of its journey's
+ * `files` newest autosaves; while it has fewer, into the first number missing; with none missing (PC_NATIVE_SAVE_AUTO_FILES of all journeys),
+ * over the oldest autosave of the journey not played for longest. The autosave the game goes on from is never replaced. Nothing when it is as its journey's newest (pc_game_save_forget_moment). A failure leaves every file as it was. *file: the number written. */
 enum { PC_AUTOSAVE_FAILED = -1, PC_AUTOSAVE_WRITTEN = 0, PC_AUTOSAVE_UNCHANGED = 1 };
 int pc_native_save_auto_write(const char* dir, int files, pc_game_save* save, const pc_store* storage, int* file);
 /* Slot one's folder, when it can be written now. */

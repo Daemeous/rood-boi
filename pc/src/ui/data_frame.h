@@ -55,12 +55,12 @@ enum {
     PC_UI_DATA_MSG_NONE, PC_UI_DATA_MSG_EMPTY, PC_UI_DATA_MSG_SAVE_FAILED, PC_UI_DATA_MSG_LOAD_FAILED,
     PC_UI_DATA_MSG_SELECT_FILE, PC_UI_DATA_MSG_FILE_CORRUPT, PC_UI_DATA_MSG_SAVING, PC_UI_DATA_MSG_LOADING,
     PC_UI_DATA_MSG_SAVED, PC_UI_DATA_MSG_LOADED, PC_UI_DATA_MSG_CONTAINER_WARN, PC_UI_DATA_MSG_OVERWRITE_PROMPT,
-    PC_UI_DATA_MSG_CONTAINER_LOSS, PC_UI_DATA_MSG_OTHER, PC_UI_DATA_MSGS
+    PC_UI_DATA_MSG_OTHER, PC_UI_DATA_MSGS
 };
 
 /* The prompt shown (PROMPT phase), by its message. */
 enum {
-    PC_UI_DATA_PROMPT_NONE, PC_UI_DATA_PROMPT_OVERWRITE, PC_UI_DATA_PROMPT_CONTAINER, PC_UI_DATA_PROMPT_CONTAINER_LOSS,
+    PC_UI_DATA_PROMPT_NONE, PC_UI_DATA_PROMPT_OVERWRITE, PC_UI_DATA_PROMPT_CONTAINER,
     PC_UI_DATA_PROMPTS
 };
 
@@ -96,7 +96,6 @@ typedef struct {
 typedef struct {
     int state;              /* *state after the call */
     int save_ok, at_point, in_battle; /* the chooser's Save row (state 5) */
-    int data_not_saved;     /* _dataNotSaved */
     int container_empty;    /* vs_main_settings bit 0x10 */
     int cursor_xy;          /* _selectCursorXy (0 outside the flows) */
     int elements_active;    /* _fileMenuElementsActive(): nothing animating */
@@ -179,7 +178,7 @@ typedef struct {
     int finished, finish_code;
     int published;
     int state, op;          /* op: 1 save, 2 load, 0 the chooser */
-    int save_ok, at_point, in_battle, warp_blocked, data_not_saved, container_empty;
+    int save_ok, at_point, in_battle, warp_blocked, container_empty;
     char refusal[96];       /* why a plugin that offers saving off a save point refuses it now ("" none) */
     int cursor_xy, elements_active, list_up, count;
     int focus, top;         /* the row the frame holds (the hand's, the last it was on), the first row drawn */

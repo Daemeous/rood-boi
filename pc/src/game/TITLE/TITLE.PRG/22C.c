@@ -265,10 +265,10 @@ static void _packageGameSaveData(int targetFile)
     vs_main_stateFlags.puzzleMode = ~(*(u_int*)&vs_main_settings >> 3) & 1;
     memset(&vs_main_inventory.misc, 0, sizeof vs_main_inventory.misc);
     memset(&vs_main_inventoryIndices.misc, 0, sizeof vs_main_inventoryIndices.misc);
-    if (!vs_main_settings.slotState) {
-        vs_main_settings.slotState = _keystreamBits(0x20);
-        if (vs_main_settings.slotState < 3)
-            vs_main_settings.slotState = 0x17385CA9;
+    if (!vs_main_settings.key) { /* the player's first save of the journey */
+        u_int id = _keystreamBits(0x20);
+        if (!vs_main_settings.slotState) /* (an autosave before it gave one: the number is drawn all the same) */
+            vs_main_settings.slotState = id < 3 ? 0x17385CA9 : id;
     }
     vs_main_settings.key = _keystreamBits(0x20);
 
@@ -1893,7 +1893,6 @@ static int _promptOverwrite(int init)
 }
 
 
-static char _dataNotSaved;
 static char _containerDataEmpty;
 static char _backupMainSetting;
 
@@ -1978,7 +1977,6 @@ static int _showSaveFilesMenu(int initFlag)
         val = _promptOverwrite(0);
         if (val != 0) {
             if (val == 1) {
-                _dataNotSaved |= (_findCurrentSaveOnActiveMemcard() == (slot + page + 1));
                 state = save;
             } else {
                 state = handleInput;
@@ -2018,15 +2016,13 @@ static int _showSaveFilesMenu(int initFlag)
                     *(int*)&vs_main_settings =
                         (*(int*)&vs_main_settings & ~0x10) | (v * 0x10);
                 }
-                memset(&_saveFileInfo[saveId], 0, sizeof _saveFileInfo[saveId]);
-                _saveFileInfo[saveId].summary.base.slotState = slotStateTemporary;
-                _PC_ELEMENT(saveId)->saveLocation = 0;
                 _fileProgressCounter = 0;
                 _rMemcpy(&vs_main_settings, &settingsBackup, sizeof vs_main_settings);
                 
-                _memoryCardMessage = (char*)(_textTable + VS_MCMAN_BIN_OFFSET_saveFailed);
+                _memoryCardMessage = _saveFileInfo[saveId].summary.base.slotState == slotStateAvailable
+                    ? (char*)(_textTable + VS_MCMAN_BIN_OFFSET_saveFailed)
+                    : pc_save_overwrite_failed_text(_pcLines[2]);
             } else {
-                _dataNotSaved = 0;
                 _fileProgressCounter = -16;
                 _nativeSaveSummary(&_saveFileInfo[saveId], &_nativePendingSave);
                 _PC_ELEMENT(saveId)->saveLocation =
@@ -2079,7 +2075,6 @@ static int _showSaveMenu(int initState)
         returnNoSave = 5,
         containerWarn = 6,
         eraseContainerData = 7,
-        discardChanges = 8,
         noFiles = 9,
     };
 
@@ -2093,7 +2088,6 @@ static int _showSaveMenu(int initState)
 
     if (initState != 0) {
         _containerDataEmpty = 0;
-        _dataNotSaved = 0;
         _isSaving = 1;
         state = (initState - 1) * 3;
         element = _initFileMenuElement(0, vs_getXY(320, 34), vs_getWH(140, 12),
@@ -2178,15 +2172,7 @@ static int _showSaveMenu(int initState)
         _selectCursorXy = 0;
         _fileMenuElements[0].state = fileMenuElementStateAnimateX;
         _fileMenuElements[0].targetPosition = 320;
-        if (_dataNotSaved != 0) {
-            _fileMenuElements[0].targetPosition = 320;
-            _memoryCardMessage =
-                (char*)(_textTable + VS_MCMAN_BIN_OFFSET_containerWarnDataLoss);
-            _promptConfirm(1);
-            state = discardChanges;
-        } else {
-            state = returnNoSave;
-        }
+        state = returnNoSave;
         break;
     case returnNoSave:
         if (_fileMenuElementsActive() != 0) {
@@ -2202,25 +2188,16 @@ static int _showSaveMenu(int initState)
         }
         break;
     case eraseContainerData:
-    case discardChanges:
         val = _promptConfirm(0);
         if (val != 0) {
-            if (state == discardChanges) {
-                if (val > 0) {
-                    *(int*)&vs_main_settings = *(int*)&vs_main_settings | 0x10;
-                }
-                val = -val;
-            }
             if (val < 0) {
                 _fileMenuElements[0].state = fileMenuElementStateAnimateX;
                 _fileMenuElements[0].targetPosition = 320;
                 state = returnNoSave;
                 break;
             }
-            if (state == eraseContainerData) {
-                _containerDataEmpty = 1;
-                memset(&_nativeLoadedSave.container, 0, sizeof _nativeLoadedSave.container);
-            }
+            _containerDataEmpty = 1;
+            memset(&_nativeLoadedSave.container, 0, sizeof _nativeLoadedSave.container);
             state = startFiles;
         }
         break;
