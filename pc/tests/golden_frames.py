@@ -128,7 +128,8 @@ def main():
     out = OUT / "golden"
     out.mkdir(parents=True, exist_ok=True)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))  # no per-room lights
-    env = {"ROOD_WINDOW": WINDOW, "ROOD_LIGHTS": str(lights), "ROOD_GI": "0", "ROOD_SCALE": "4"}
+    env = {"ROOD_WINDOW": WINDOW, "ROOD_LIGHTS": str(lights), "ROOD_GI": "0", "ROOD_SCALE": "4",
+           "ROOD_VK_VALIDATE": "1"}  # (the validation layer where it is installed: a booted game's first rooms, every round)
     # Exercise the game's defaults for settings outside the graphics RPC,
     # including load_screen.
     os.environ.pop("ROOD_SETTINGS", None)
@@ -175,8 +176,10 @@ def main():
         game.close()
         shutil.rmtree(lights, ignore_errors=True)
     log = pathlib.Path(game.log).read_text(errors="replace")
-    if "[crash]" in log or "[gl] shader" in log or "[vk] validation:" in log:
-        print("FAIL: crash or shader error; see", game.log)
+    # (the objects left at the teardown aside: the game exits without freeing its Vulkan objects)
+    invalid = [line for line in log.splitlines() if line.startswith("[vk] validation:") and "leaked objects that have not been destroyed" not in line]
+    if "[crash]" in log or "[gl] shader" in log or invalid:
+        print("FAIL: crash or shader error; see", game.log, *invalid[:2], sep="\n  ")
         return 1
 
     if args.update:

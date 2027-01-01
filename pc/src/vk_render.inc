@@ -501,13 +501,6 @@ static mesh_slot* vk_use_instance(vk_draw_state* s, const draw_list* list, const
     u->override_texture[2] = in->override & RENDER_OVERRIDE_TEXTURE ? 1 : 0, u->override_texture[3] = 0;
     u->twin[0] = in->twin, u->twin[1] = in->twin_place[0], u->twin[2] = in->twin_place[1];
     u->twin[3] = (in->twin_place[2] & 0xffff) | in->twin_place[3] << 16;
-    if (in->twin)
-        pc_image_cells_draw(in->twin, in->twin_page, in->twin_place); /* (its key cells' areas: made now for a new place, before the draw) */
-    for (unsigned images = __atomic_load_n(&mesh->room_images, __ATOMIC_ACQUIRE), k = 0; k < ROOM_IMAGES; k++)
-        if (images >> k & 1) { /* (the room images its polygons read their keys by: each the whole 4-bit page, place zero) */
-            static const int16_t page[4] = { 0, 0, 256, 256 };
-            pc_image_cells_draw(ROOM_IMAGE_FIRST + k, room_image_page(k), page);
-        }
     u->instance_blend[0] = in->blend != 0;
     u->instance_blend[1] = in->blend ? ((in->blend - 1) & 3) << 5 : 0;
     u->instance_cut[0] = instance_cut(in, target->t);
@@ -647,9 +640,31 @@ static int (*vk_polygon_bounds(const vk_draw_state* s, const draw_list* list, co
     free(own);
     return bounds;
 }
+/* The key cells' areas of every image a list's instances read (image_cells.h), made or moved for a new place before the list draws: an area is
+ * filled by a copy, which ends the rendering scope, so it may not happen between two draws of one. (A mesh the game gives a further room image
+ * while the list draws has that image's from the next picture on.) */
+static void vk_list_cells(const draw_list* list)
+{
+    unsigned images = 0;
+    for (int i = 0; i < list->count; i++) {
+        const list_instance* in = &list->instances[i];
+        const mesh_slot* mesh = lookup(in->mesh);
+        if (!mesh)
+            continue;
+        if (in->twin)
+            pc_image_cells_draw(in->twin, in->twin_page, in->twin_place);
+        images |= __atomic_load_n(&mesh->room_images, __ATOMIC_ACQUIRE);
+    }
+    for (unsigned k = 0; k < ROOM_IMAGES; k++)
+        if (images >> k & 1) { /* (the room images its polygons read their keys by: each the whole 4-bit page, place zero) */
+            static const int16_t page[4] = { 0, 0, 256, 256 };
+            pc_image_cells_draw(ROOM_IMAGE_FIRST + k, room_image_page(k), page);
+        }
+}
 /* The uniforms shared by list and translucent draws (as begin_draw). */
 static const render_camera* vk_begin_draw(vk_draw_state* s, const draw_list* list, const render_target* target)
 {
+    vk_list_cells(list);
     memset(s, 0, sizeof *s);
     s->ubo_alignment = vk.properties.limits.minUniformBufferOffsetAlignment;
     s->ssbo_alignment = vk.properties.limits.minStorageBufferOffsetAlignment;

@@ -6,7 +6,8 @@ battle; a stricter driver than NVIDIA's turned something the layer reports into 
     python3 pc/tests/vk_validation_menu_smoke.py [--card pc/build/test-saves] [--out DIR]
 
 The first room of skip_charging_smoke.py (zone 9 room 18, enemies, a save state), on a copy of
-the test card. A game with ROOD_VK_VALIDATE=1 plus the layer's synchronization validation
+the test card (the game that goes there from the save room runs under the layer too: what a room's and its
+enemies' first draws upload). A game with ROOD_VK_VALIDATE=1 plus the layer's synchronization validation
 (VK_LAYER_ENABLES), path-traced GI and shadows on when the device traces rays, then:
   - the battle menu opened and closed three times (MAINMENU.PRG loaded and unloaded: disc LBA
     85000 with its size, then 0 bytes), interpolation on, then three times with it off,
@@ -125,11 +126,11 @@ def main():
         check(True, "save state rewound, menu opened and closed")
     finally:
         g.close()
-    log = (out / "off.log").read_text(errors="replace")
-    check("[crash]" not in log and "device lost" not in log, "no crash, no device loss")
-    bad = [line for line in log.splitlines() if line.startswith("[vk] validation:")
-           and not any(i in line for i in IGNORED)]
-    check(not bad, "no Vulkan validation message" + (f": {bad[:3]}" if bad else ""))
+    for what, log in (("the save room left for the enemies' room", boot), ("menus and the effect", (out / "off.log").read_text(errors="replace"))):
+        check("[crash]" not in log and "device lost" not in log, f"{what}: no crash, no device loss")
+        bad = [line for line in log.splitlines() if line.startswith("[vk] validation:")
+               and not any(i in line for i in IGNORED)]
+        check(not bad, f"{what}: no Vulkan validation message" + (f": {bad[:3]}" if bad else ""))
     if failures:
         print(f"FAIL: {len(failures)} checks")
         return 1
