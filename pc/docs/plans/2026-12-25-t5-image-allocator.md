@@ -73,6 +73,12 @@ Uploads into the space that the host does not place (named only, `image.upload`/
 | the menus' backgrounds and Game Over's words | MAINMENU, MENU5, MENU7 (vs_battle_renderImage) | (640-767, 256) 160 x 240, (832, 256) 24 x 128, palettes in row 511 and (832, 384) | while those menus are up | the menus |
 | Lua HUD images | hud_bridge PC_HUD_CMD_IMAGE_LOAD (pc_vram_transfer) | the plugin's rectangle | per draw | the HUD |
 | the title and the ending | TITLE 22C.c, ENDING D4.c (pc_texture_upload) | their screens' rectangles | those screens (no battle state then) | those screens |
+
+(2027-01-01, the title's first part: the logos and the save screen's background are placed images (image_homes.h pc_image_shared, given up once shown
+and as the title is left), its palette a pinned home with the card palettes', and their draws take their words from the handles; the menu's erase patch
+is made from the backdrop's and the panel's texels kept as the title loads them, so the title reads nothing back from the space. Left: the backdrop
+itself (a picture into the frame), the outlines and menu panel and the menu's palettes (over interface.battle_sheet's and effect.system_sprites' pinned
+homes, so they cannot be placed where they are: they move with the draws that name them), the menu patch's writes, and the copyright.)
 | tools | dev_rpc texture writes, classic_parity's replay of held loads | any | a call | - |
 
 Order: effect package textures first (A7-4, done: game/battle/effect_images.zig; E000_0 is written into effect.system_sprites, whose

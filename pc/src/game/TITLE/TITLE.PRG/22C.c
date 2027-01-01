@@ -54,30 +54,19 @@ static u_int _keystreamBits(int value)
     return seed >> (32 - value);
 }
 
-static void _drawImage(int xy, void* buffer, int wh, const char* name)
-{
-    RECT rect;
-
-    *(int*)&rect.x = xy;
-    *(int*)&rect.w = wh;
-    pc_texture_upload(&rect, buffer, name);
-}
-
-static void _drawClut(int xy, void* buffer, int wh, const char* name)
-{
-    RECT rect;
-
-    *(int*)&rect.x = xy;
-    *(int*)&rect.w = wh;
-    pc_palette_upload(&rect, buffer, name);
-}
-
 /* The whole of a new w x h image named `name` (pc/src/images.h), from `words`. */
 static void _titleImage(const char* name, void* words, int w, int h) { pc_image_write(pc_image_create(name, w, h), 0, 0, w, h, words); }
 /* The title's copies of the interface (its file menu: the save screen and its card): title.ui_page0's page word (the icons, digits and
  * words) with the blend mode, and the palette word of a CLUT in title.font0's last rows (`x` its first colour). */
 static u_short _titleIconsPage(int blend) { return pc_image_page_word(pc_image_named("title.ui_page0"), blend); }
 static u_short _titleFontClut(int x) { return pc_image_palette_word(pc_image_named("title.font0"), x, 223); }
+/* A sprite's texel (u, v) in its page and its CLUT, the one the image `palette` holds at (x, y), as a draw takes them (vs_getUV0Clut). */
+static int _titleUVClut(int u, int v, const char* palette, int x, int y) { return (u | (v << 8)) | (pc_image_palette_word(pc_image_named(palette), x, y) << 16); }
+/* The page word of the image `name` at its word column `x` and row `y`, with its texel size and blend mode (the sprite's u, v there: *u, *v). */
+static u_short _titlePage(const char* name, int x, int y, int depth, int blend, int* u, int* v)
+{
+    return pc_image_page_word_as(pc_image_named(name), x, y, depth, blend, u, v);
+}
 
 static void _rMemcpy(void* dst, void const* src, int count)
 {
@@ -1238,6 +1227,16 @@ static void _pcFileMenuEnd(int framebuf)
 }
 #endif
 
+/* Rows [y, y + h) of the save screen's background (title.save_menu_bg), its two pages side by side. */
+static void _drawSaveMenuBg(int y, int h)
+{
+    int u, v;
+    u_short right = _titlePage("title.save_menu_bg", 128, y, clut8Bit, semiTransparencyHalf, &u, &v);
+    _drawSprt(vs_getXY(256, y), _titleUVClut(u, v, "title.save_menu_palette", 0, 0), vs_getWH(64, h), right);
+    u_short left = _titlePage("title.save_menu_bg", 0, y, clut8Bit, semiTransparencyHalf, &u, &v);
+    _drawSprt(vs_getXY(0, y), _titleUVClut(u, v, "title.save_menu_palette", 0, 0), vs_getWH(256, h), left);
+}
+
 static void _drawFileMenu(int framebuf)
 {
     int _[2];
@@ -1256,10 +1255,7 @@ static void _drawFileMenu(int framebuf)
 #ifdef ROOD_PC
     _pcFileMenuBegin(0);
 #endif
-    _drawSprt(vs_getXY(256, 176), vs_getUV0Clut(0, 176, 768, 227), vs_getWH(64, 64),
-        getTPage(clut8Bit, semiTransparencyHalf, 768, 256));
-    _drawSprt(vs_getXY(0, 176), vs_getUV0Clut(0, 176, 768, 227), vs_getWH(256, 64),
-        getTPage(clut8Bit, semiTransparencyHalf, 640, 256));
+    _drawSaveMenuBg(176, 64);
 #ifdef ROOD_PC
     _pcFileMenuEnd(framebuf);
 #endif
@@ -1385,10 +1381,7 @@ static void _drawFileMenuBg(void)
     pc_draw_area_background(PC_VIEW_BACKGROUND_SIDE_MATTE);
     _pcFileMenuBegin(2);
 #endif
-    _drawSprt(vs_getXY(256, 0), vs_getUV0Clut(0, 0, 768, 227), vs_getWH(64, 176),
-        getTPage(clut8Bit, semiTransparencyHalf, 768, 256));
-    _drawSprt(vs_getXY(0, 0), vs_getUV0Clut(0, 0, 768, 227), vs_getWH(256, 176),
-        getTPage(clut8Bit, semiTransparencyHalf, 640, 256));
+    _drawSaveMenuBg(0, 176);
 #ifdef ROOD_PC
     _pcFileMenuEnd(0);
 #endif
@@ -2257,18 +2250,19 @@ extern menuBg_t _saveMenuBg_clut;
 
 static void _initTitleCardScreen(void)
 {
-    RECT rect;
     _titleImage("title.ui_page0", &_uiTable.page0, 64, 224);
     _titleImage("title.ui_page1", &_uiTable.page1, 64, 256);
     _titleImage("title.font0", &_fontTable[0], 64, 224);
     _titleImage("title.font1", &_fontTable[1], 64, 224);
     _titleImage("title.debug_font", _debugFont, 64, 158);
-    _drawClut(vs_getXY(768, 227), &_saveMenuBg_clut.clut, vs_getWH(256, 1), "title.save_menu_palette");
-    setRECT(&rect, 640, 256, 32, 240);
-    pc_surface_clear(&rect, 0, 0, 0);
-    setRECT(&rect, 768, 256, 32, 240);
-    pc_surface_clear(&rect, 0, 0, 0);
-    _drawImage(vs_getXY(672, 256), &_saveMenuBg_clut.data, vs_getWH(96, 240), "title.save_menu_bg");
+    _titleImage("title.save_menu_palette", &_saveMenuBg_clut.clut, 256, 1);
+    { /* The save screen's background: 320 x 240 texels at 8 bits, its picture in the middle 96 words, black either side. */
+        static const u_short black[32 * 240];
+        pc_image image = pc_image_create("title.save_menu_bg", 160, 240);
+        pc_image_write(image, 0, 0, 32, 240, black);
+        pc_image_write(image, 32, 0, 96, 240, &_saveMenuBg_clut.data);
+        pc_image_write(image, 128, 0, 32, 240, black);
+    }
     _initSaveScreen();
 }
 
@@ -2560,6 +2554,14 @@ static void _swapLogoBuffers(int frame)
     vs_main_setDrawArea((frame & 1) ? PC_FRAME_LOGO_0 : PC_FRAME_LOGO_1, &(RECT) { 0, 0, 320, 240 }, 10, 0, 0, 0, 0);
 }
 
+/* The logos' images given up once they are shown (the title runs no page retirements). */
+static void _freeTitleLogos(void)
+{
+    pc_image_free_named("title.publisher_logo");
+    pc_image_free_named("title.publisher_logo_palette");
+    pc_image_free_named("title.developer_logo");
+}
+
 /* Each return of zero leaves one completed logo field for the title dispatcher. */
 static int _stepTitleLogos(void)
 {
@@ -2571,8 +2573,8 @@ static int _stepTitleLogos(void)
 #endif
         RECT rect = { 0, 0, 320, 512 };
         pc_surface_clear(&rect, 0, 0, 0);
-        _drawClut(vs_getXY(320, 64), publisher_clut, vs_getWH(16, 1), "title.publisher_logo_palette");
-        _drawImage(vs_getXY(320, 0), publisher_clut + 32, vs_getWH(256 / 4, 48), "title.publisher_logo");
+        _titleImage("title.publisher_logo_palette", publisher_clut, 16, 1);
+        _titleImage("title.publisher_logo", publisher_clut + 32, 256 / 4, 48);
         vs_main_setDisplay(PC_FRAME_LOGO_1, &(RECT) { 0, 0, 320, 240 }, 224, 0);
         vs_main_setDrawArea(PC_FRAME_LOGO_0, &(RECT) { 0, 0, 320, 240 }, 10, 0, 0, 0, 0);
         _titleLogoPhase = logoPublisherStart;
@@ -2590,13 +2592,14 @@ static int _stepTitleLogos(void)
         if (_titleLogoFrame == 364) {
             if (_titleLogoPhase == logoDeveloper) {
                 vs_main_setDisplayOn(0);
+                _freeTitleLogos();
                 return 1;
             }
 
             /* Both publisher buffers must be cleared before drawing the smaller logo. */
             for (int i = 0; i < 2; ++i)
                 pc_vram_rect(32, i * 256 + 88, 256, 48, 0, 0, 0);
-            _drawImage(vs_getXY(0, 240), developer, vs_getWH(128 / 4, 14), "title.developer_logo");
+            _titleImage("title.developer_logo", developer, 128 / 4, 14);
             _titleLogoPhase = logoDeveloper;
             _titleLogoFrame = 0;
         }
@@ -2607,14 +2610,18 @@ static int _stepTitleLogos(void)
         else if (_titleLogoFrame > 331)
             fade = (_titleLogoFrame - 331) * 4;
 
+        int u, v;
         if (_titleLogoPhase == logoPublisher) {
-            _drawSprtWithFade(vs_getXY(32, 88), vs_getUV0Clut(0, 0, 320, 64), vs_getWH(256, 48),
-                (fade << 16) | (320 / 64), PC_UI_ART_PUBLISHER_LOGO);
+            u_short page = _titlePage("title.publisher_logo", 0, 0, clut4Bit, semiTransparencyHalf, &u, &v);
+            _drawSprtWithFade(vs_getXY(32, 88), _titleUVClut(u, v, "title.publisher_logo_palette", 0, 0), vs_getWH(256, 48),
+                (fade << 16) | page, PC_UI_ART_PUBLISHER_LOGO);
         } else {
             if (_titleLogoFrame >= 32 && _titleLogoFrame <= 331 && (vs_main_buttonsState & PAD_ALL) != 0)
                 _titleLogoFrame = 331;
-            _drawSprtWithFade(vs_getXY(96, 104), vs_getUV0Clut(0, 240, 0, 253), vs_getWH(128, 13),
-                fade << 16, PC_UI_ART_DEVELOPER_LOGO);
+            u_short page = _titlePage("title.developer_logo", 0, 0, clut4Bit, semiTransparencyHalf, &u, &v);
+            /* (its CLUT is its last row) */
+            _drawSprtWithFade(vs_getXY(96, 104), _titleUVClut(u, v, "title.developer_logo", 0, 13), vs_getWH(128, 13),
+                (fade << 16) | page, PC_UI_ART_DEVELOPER_LOGO);
         }
     }
     vs_main_elapsedTicks();
@@ -2706,6 +2713,12 @@ static void _setMenuItemFadeIn(int menuItem, char pos)
     _menuItemStates[menuItem].textBlendFactor = 0;
 }
 
+/* What the menu's erase patch is made of (_initMenu, _prepareMenuPatch), kept from the title's pictures as they are loaded: the backdrop's
+ * texels under the menu (160 x 128 words from (208, 256) of title.background) and the disc's darker panel under it (the two 160 x 64 halves
+ * from (192, 0) and (352, 0) of title.outlines_menu_bg). The title draws those pictures; it does not read them back. */
+static u_short _titleBackdropPatch[160 * 128];
+static u_short _titleDiscPanel[160 * 128];
+
 static void _copyTitleBgData(void)
 {
     RECT rect;
@@ -2742,6 +2755,16 @@ static void _copyTitleBgData(void)
 #endif
     setRECT(&rect, 0, 448, 544, 64);
     pc_texture_upload(&rect, data + 0x22000, "title.outlines_menu_bg"); // Outlines and menu BG
+    {
+        const u_short* picture = (const u_short*)data;
+        const u_short* outlines = (const u_short*)(data + 0x22000);
+        for (i = 0; i < 128; ++i)
+            memcpy(&_titleBackdropPatch[i * 160], &picture[(256 + i) * 544 + 208], 160 * sizeof(u_short));
+        for (i = 0; i < 64; ++i) {
+            memcpy(&_titleDiscPanel[i * 160], &outlines[i * 544 + 192], 160 * sizeof(u_short));
+            memcpy(&_titleDiscPanel[(64 + i) * 160], &outlines[i * 544 + 352], 160 * sizeof(u_short));
+        }
+    }
 
     for (i = 0; i < 8; ++i) {
         setRECT(&rect, 480, i + 384, 16, 1);
@@ -2765,7 +2788,6 @@ static void _initTitleScreen(void)
 
 static void* _initMenu(int menuItem)
 {
-    RECT rect;
     u_long* p;
     u_long* offset;
     int i;
@@ -2783,11 +2805,8 @@ static void* _initMenu(int menuItem)
     /* The patch that erases the menu each field is the backdrop's own texels under it (the picture the title loaded at 480,0, shown from row
      * 16), not the original disc's darker panel (0, 448) with its hard edges (a second picture there cut the ring's lines and text off at a rectangle;
      * _prepareMenuPatch lays that panel over it again, feathered, by the setting title_menu_panel, and the fade-in crossfades to it). */
-    setRECT(&rect, 688, 256, 160, 64);
-    pc_vram_read(&rect, offset);
+    memcpy(offset, _titleBackdropPatch, sizeof _titleBackdropPatch);
     offset += 160 * 64 / sizeof(u_short);
-    setRECT(&rect, 688, 320, 160, 64);
-    pc_vram_read(&rect, offset);
     pc_frames_capture(PC_FRAME_TITLE_COPYRIGHT, 0, 0, 180, 24, offset + 160 * 64 * 3 / sizeof(u_short));
     return p;
 }
@@ -2802,7 +2821,6 @@ extern int pc_title_menu_panel, pc_title_menu_feather; /* project_settings.cpp: 
  * in both. */
 static void _prepareMenuPatch(u_short* data)
 {
-    RECT rect;
     u_short* backdrop = data;
     u_short* patch = data + 160 * 64 * 2;
     u_short* panel = patch + 160 * 64 * 2;
@@ -2815,10 +2833,7 @@ static void _prepareMenuPatch(u_short* data)
     if (!pc_title_menu_panel)
         return;
     int feather = pc_title_menu_feather < 0 ? 0 : pc_title_menu_feather > 64 ? 64 : pc_title_menu_feather;
-    setRECT(&rect, 192, 448, 160, 64);
-    pc_vram_read(&rect, (u_long*)panel);
-    setRECT(&rect, 352, 448, 160, 64);
-    pc_vram_read(&rect, (u_long*)(panel + 160 * 64));
+    memcpy(panel, _titleDiscPanel, sizeof _titleDiscPanel);
     for (y = 0; y < 120; ++y) {
         for (x = 0; x < 160; ++x) {
             int edge = x < 159 - x ? x : 159 - x;
@@ -3539,6 +3554,13 @@ static int _titleMenuScrollDraws;
 static int _titleSelectedOption;
 static int _titleFadeOutDraws;
 
+/* The title's placed images given up as it is left, so the game has their pages (the title runs no page retirements). */
+static void _freeTitleImages(void)
+{
+    pc_image_free_named("title.save_menu_bg");
+    _freeTitleLogos();
+}
+
 void vs_title_begin(void)
 {
     _titlePhase = titleEnter;
@@ -3593,6 +3615,7 @@ titleInitialize:
             if (pc_studio_boot_skip_title && pc_studio_boot_skip_title()) {
                 _setTitleExitFlags(menuItemNewGame);
                 *result = menuItemNewGame;
+                _freeTitleImages();
                 return 1;
             }
         }
@@ -3831,6 +3854,7 @@ titleDone:
         goto titleStep;
     }
     *result = selectedOption;
+    _freeTitleImages();
     return 1;
 }
 

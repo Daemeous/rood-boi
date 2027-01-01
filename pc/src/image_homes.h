@@ -44,6 +44,7 @@ static const pc_image_home pc_image_homes[] __attribute__((section(".data.rood_h
     { "card.location_palette", PC_IMAGE_PALETTE, 0, 768, 227, 256, 1 },
     { "title.card_palette", PC_IMAGE_PALETTE, 0, 768, 227, 256, 1 },
     { "title.location_palette", PC_IMAGE_PALETTE, 0, 768, 227, 256, 1 },
+    { "title.save_menu_palette", PC_IMAGE_PALETTE, 0, 768, 227, 256, 1 }, /* (the title's save screen background's: TITLE _initTitleCardScreen) */
 };
 
 /* The images the game loads only while a screen is up, into pages it shares over time with others (the help, the end screens, the card
@@ -71,6 +72,12 @@ static const pc_image_home pc_image_shared[] __attribute__((section(".data.rood_
     /* The memory card screens' sheet (MENU7 _initMemcard; the title's copy: TITLE 22C.c). */
     { "card.sheet", PC_IMAGE_TEXTURE, 0, 800, 256, 224, 256 },
     { "title.card_sheet", PC_IMAGE_TEXTURE, 0, 800, 256, 224, 256 },
+    /* The title's save screen background (TITLE _initTitleCardScreen: 320 x 240 texels at 8 bits over two pages, black either side of its
+     * picture), given up as the title is left; and the logos the title shows first, given up once shown. */
+    { "title.save_menu_bg", PC_IMAGE_TEXTURE, 1, 640, 256, 160, 240 },
+    { "title.publisher_logo", PC_IMAGE_TEXTURE, 0, 320, 0, 64, 48 },
+    { "title.publisher_logo_palette", PC_IMAGE_PALETTE, 0, 320, 64, 16, 1 },
+    { "title.developer_logo", PC_IMAGE_TEXTURE, 0, 0, 240, 32, 14 },
     /* The help (MENUE): its sprite tiles' three sheets (15 rows of tiles: the page's last 16 rows are its CLUTs) and its CLUTs. */
     { "help.sprites.0", PC_IMAGE_TEXTURE, 0, 832, 256, 64, 240 },
     { "help.sprites.1", PC_IMAGE_TEXTURE, 0, 896, 256, 64, 240 },
