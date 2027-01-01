@@ -1210,6 +1210,30 @@ static LONG WINAPI pc_exception(EXCEPTION_POINTERS* info)
     pc_dump_stack(0);
     _exit(3);
 }
+/* A fatal exception nobody handled, outside the game's own code (a graphics driver's DLL on its first frames, issue: no [crash]
+ * line, only exit code 0xC0000005): which module and where in it, then Windows ends the process as before. Only the file's name:
+ * its folder can hold the player's user name. The handled ones (drivers probe memory behind their own handlers) never get here. */
+static LONG WINAPI pc_unhandled_exception(EXCEPTION_POINTERS* info)
+{
+    DWORD code = info->ExceptionRecord->ExceptionCode;
+    uintptr_t at = (uintptr_t)info->ExceptionRecord->ExceptionAddress;
+    HMODULE module = NULL;
+    char path[MAX_PATH] = "", line[256];
+    const char* name = "no module";
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)at, &module)
+        && GetModuleFileNameA(module, path, sizeof path)) {
+        const char* slash = strrchr(path, '\\');
+        name = slash ? slash + 1 : path;
+    }
+    int len = snprintf(line, sizeof line,
+        "[crash] exception 0x%08lx at %p = %s+0x%llx, address %p, thread %lu, battle frame %u\n", (unsigned long)code, (void*)at,
+        name, (unsigned long long)(module ? at - (uintptr_t)module : 0),
+        code == EXCEPTION_ACCESS_VIOLATION ? (void*)info->ExceptionRecord->ExceptionInformation[1] : NULL,
+        (unsigned long)GetCurrentThreadId(), battle_frames);
+    write(2, line, len);
+    pc_dump_stack(0); /* the game's own frames in it say what it had asked the module to do */
+    return EXCEPTION_CONTINUE_SEARCH;
+}
 /* The game's stack, where the system places it (a save state holds no stack). The mapping belongs to the current host. */
 static char* game_stack __attribute__((section(".data.rood_host"))) = NULL;
 static const size_t game_stack_size = ROOD_STACK_SIZE;
@@ -1415,6 +1439,7 @@ int main(int argc, char** argv)
 {
 #ifdef _WIN32
     AddVectoredExceptionHandler(1, pc_exception);
+    SetUnhandledExceptionFilter(pc_unhandled_exception);
     setvbuf(stderr, NULL, _IONBF, 0); /* the log, as on Linux */
 #else
     signal(SIGUSR1, pc_dump_stack);
