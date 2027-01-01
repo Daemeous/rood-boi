@@ -8,7 +8,9 @@ PR_SET_PDEATHSIG (rood_rpc._die_with_parent) follows the thread that forked the 
 the game the moment that thread ended, mid-run (the shape of an earlier exit bug, and snapshot_equivalence launches from a thread pool). So:
   - a game launched in a thread that then ends is still answering afterwards (and closes cleanly);
   - a script (a child process) that launches a game from its main thread and raises leaves no game running (PDEATHSIG, SIGTERM);
-  - the same from a thread of that script: the game is reaped when the script ends (the atexit reaper)."""
+  - the same from a thread of that script: the game is reaped when the script ends (the atexit reaper);
+  - a process started by rood_rpc.spawn (player_start_smoke starts the executable its own way) goes with its script too, when that raises and when it is
+    killed (SIGKILL: nothing of the script runs any more)."""
 import os
 import pathlib
 import subprocess
@@ -51,9 +53,14 @@ def gone_within(pid, seconds):
 
 
 SCRIPT = """
-import sys, threading
+import os, sys, threading
 sys.path.insert(0, %r)
-from rood_rpc import Game
+from rood_rpc import Game, spawn
+if sys.argv[1] in ("spawn", "killed"):
+    print(spawn(["sleep", "300"], stdout=2).pid, flush=True)
+    if sys.argv[1] == "killed":
+        os.kill(os.getpid(), 9)
+    raise RuntimeError("the script ends without ending what it started")
 if sys.argv[1] == "thread":
     box = []
     t = threading.Thread(target=lambda: box.append(Game.launch(fast=True)))
@@ -84,14 +91,14 @@ def main():
         g.close()
     check(gone_within(pid, 10), "and closes cleanly")
     # 2. a script that ends on an exception takes its game with it
-    for mode in ("main", "thread"):
+    for mode in ("main", "thread", "spawn", "killed"):
         done = subprocess.run([sys.executable, "-c", SCRIPT, mode], capture_output=True, text=True, timeout=300)
         lines = done.stdout.split()
         if not lines:
             check(False, f"{mode}: the script printed no pid ({done.stderr[-200:]})")
             continue
         gpid = int(lines[0])
-        check(done.returncode != 0, f"{mode}: the script ended on its exception")
+        check(done.returncode != 0, f"{mode}: the script ended {'by SIGKILL' if mode == 'killed' else 'on its exception'}")
         check(gone_within(gpid, 10), f"{mode}: its game is gone within 10 s of the script's end")
         if alive(gpid):
             os.kill(gpid, 9)

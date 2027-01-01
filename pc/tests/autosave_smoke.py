@@ -32,10 +32,9 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 import save_safe_smoke as safe  # noqa: E402
 from analog_common import Checks, prepare  # noqa: E402
 from save_anywhere_smoke import (CLEAR, PLUGIN, Run, chooser, compare, continue_newest, look, modern_chooser,  # noqa: E402
-                                 save_new)
+                                 open_container, save_new, store_item, stored)
 from save_safe_smoke import LONE_ENEMY, Room  # noqa: E402
 from test_saves import default_save  # noqa: E402
-from ui_container_smoke import container_driver  # noqa: E402
 
 AUTOSAVE = "plugin:rood.save_rest/autosave"
 REFUSED = [(23, 1), (24, 7)]  # no enemies, but traps; platforms
@@ -329,16 +328,9 @@ def case_lists(r, check):
     check(shown(g) == "Saved", f"the menu closed: {shown(g)}")
 
 
-def stored(g):
-    """What the game holds of the container, and whether it calls it empty."""
-    return g.call("resident")["counts"], g.value("vs_main_settings.containerEmpty")
-
-
 def case_goes_on(r, check):
     g = begin(r, "goes-on", on=False)
-    sent = next((c for c in range(7) if g.call("resident", send_category=c, send_slot=0)["sent"] == 0), None)
-    held = stored(g)
-    check(sent is not None and sum(held[0]) > 0 and held[1] == 0, f"an item of category {sent} put in the container: {held}")
+    held = store_item(g, check)
     switch(g, True)
     check(arrive(g, CLEAR), "the clear room")
     kept = autos(r)
@@ -349,16 +341,7 @@ def case_goes_on(r, check):
         arrive(g, room)
     check(all(autos(r).get(n) == b for n, b in kept.items()) and len(autos(r)) == 3,
           f"four more autosaves: {sorted(autos(r))}, the one he goes on from as it was {all(autos(r).get(n) == b for n, b in kept.items())}")
-    box = container_driver(g, "goes-on-container", r.out)
-    box.open()
-    box.answer(True)
-    box.wait(lambda: box.m7_state() == 4 or box.menu() == 14, "the container, or its warning")
-    g.run(30)
-    g.present_screenshot(r.out / "goes-on-container.png")
-    check(box.menu() == 14, "the container opens without a warning")
-    box.to_top()
-    box.exit_s1("triangle")
-    box.closed()
+    open_container(g, r, "goes-on-container", check)
     check(stored(g) == held, f"the container left again: {stored(g)}")
     state, _ = save_new(r, g, "goes-on-save", check)
     first = json.loads(next(iter(kept.values())))["state"]

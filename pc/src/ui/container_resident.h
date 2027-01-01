@@ -25,7 +25,7 @@ void pc_resident_new_game(void);
 /* Apply the validated native container, or build it from the narrow records
  * when the document has no extended storage. */
 void pc_resident_loaded(const pc_store* storage, const void* fallback);
-/* nothing is known of the journey's container (a load that could not read it): saves carry the old slot's */
+/* nothing is known of the journey's container (tests: the RPC's): the menus look for its save, and warn without one */
 void pc_resident_invalidate(void);
 /* the store while it belongs to the journey, else NULL */
 pc_store* pc_resident_get(void);

@@ -147,7 +147,7 @@ def container_entries(save, misc_counts=(95, 70)):
 
 def container(save, kind="container"):
     """The save's container filled (container_entries). "container_none": the same with the save's generation one
-    ahead of its settings' (MENU7's _findCurrentSave finds no save of this journey: emptyCard, then containerWarn).
+    ahead of its settings' (MENU7's _findCurrentSave finds no save of this journey: emptyCard, then containerWarn, unless the game holds the container).
     Returns {what: slot}."""
     entries, made = container_entries(save)
     set_container(save, entries)

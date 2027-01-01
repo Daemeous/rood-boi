@@ -2123,18 +2123,20 @@ static int _showSaveMenu(int initState)
     case saveExists:
         _pcBuildList();
         currentSave = _findCurrentSaveOnActiveMemcard();
-        if (currentSave == 0) {
-            _memoryCardMessage = (char*)(_textTable + VS_MCMAN_BIN_OFFSET_emptyCard);
-            state = containerWarn;
-        } else {
+        if (currentSave != 0) {
             _loadSaveData(currentSave);
             state = loadSave;
+        } else if (pc_resident_get()) { /* (the file is gone, the container is not: the game holds it) */
+            state = startFiles;
+        } else {
+            _memoryCardMessage = (char*)(_textTable + VS_MCMAN_BIN_OFFSET_emptyCard);
+            state = containerWarn;
         }
         break;
     case loadSave:
         val = _loadSaveData(0);
         if (val != 0) {
-            if ((val <= 0) || (_applyLoadedSaveFile(0) != 0)) {
+            if (((val <= 0) || (_applyLoadedSaveFile(0) != 0)) && !pc_resident_get()) {
                 state = containerWarn;
                 _memoryCardMessage = (char*)(_textTable + VS_MCMAN_BIN_OFFSET_emptyCard);
             } else {

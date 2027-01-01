@@ -1876,18 +1876,20 @@ static int _showSaveMenu(int initState)
     case saveExists:
         _pcBuildList();
         currentSave = _findCurrentSaveOnActiveMemcard();
-        if (currentSave == 0) {
-            _memoryCardMessage = (char*)(_textTable + VS_MCMAN_BIN_OFFSET_emptyCard);
-            state = containerWarn;
-        } else {
+        if (currentSave != 0) {
             _loadSaveData(currentSave);
             state = loadSave;
+        } else if (pc_resident_get()) { /* (the file is gone, the container is not: the game holds it) */
+            state = startFiles;
+        } else {
+            _memoryCardMessage = (char*)(_textTable + VS_MCMAN_BIN_OFFSET_emptyCard);
+            state = containerWarn;
         }
         break;
     case loadSave:
         val = _loadSaveData(0);
         if (val != 0) {
-            if ((val <= 0) || (_applyLoadedSaveFile(0) != 0)) {
+            if (((val <= 0) || (_applyLoadedSaveFile(0) != 0)) && !pc_resident_get()) {
                 state = containerWarn;
                 _memoryCardMessage = (char*)(_textTable + VS_MCMAN_BIN_OFFSET_emptyCard);
             } else {
@@ -2228,10 +2230,8 @@ static int _loadIntroSaveFile(int action)
         vs_main_freeCdQueueSlot(_opmcimgSlot); /* (in: a read is in when it is queued) */
         gametime.t = vs_main_gametime.t;
         pc_game_save intro;
-        if (pc_game_save_from_intro(_opMcImg, VS_OPMCIMG1_BIN_SIZE, &intro) == 0) {
-            pc_game_save_apply_state(&intro);
-            pc_resident_invalidate();
-        }
+        if (pc_game_save_from_intro(_opMcImg, VS_OPMCIMG1_BIN_SIZE, &intro) == 0)
+            pc_game_save_apply_state(&intro); /* (the journey goes on with its own settings, below, and its own container) */
         vs_main_gametime.t = gametime.t;
         new_var2 = _opMcImg;
         vs_main_freeHeapR(new_var2);
@@ -2768,13 +2768,15 @@ int vs_menu7_saveContainerMenu(u_char* state)
     case 3:
         _pcBuildList();
         option = _findCurrentSaveOnActiveMemcard();
-        if (option == 0) {
+        if (option != 0) {
+            _loadSaveData(option);
+            *state = 6;
+        } else if (pc_resident_get()) { /* (the file is gone, the container is not: the game holds it) */
+            *state = 7;
+        } else {
             message = _textTable + VS_MCMAN_BIN_OFFSET_emptyCard;
             vs_mainmenu_setInformationMessage((char*)message);
             *state = 4;
-        } else {
-            _loadSaveData(option);
-            *state = 6;
         }
         break;
     case 4:
@@ -2803,7 +2805,7 @@ int vs_menu7_saveContainerMenu(u_char* state)
     case 6:
         option = _loadSaveData(0);
         if (option != 0) {
-            if ((option > 0) && (_applyLoadedSaveFile(0) == 0)) {
+            if (((option > 0) && (_applyLoadedSaveFile(0) == 0)) || pc_resident_get()) {
                 *state = 7;
                 break;
             }

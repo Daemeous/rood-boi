@@ -522,6 +522,15 @@ def _reap_launched():
 atexit.register(_reap_launched)
 
 
+def spawn(argv, **popen):
+    """subprocess.Popen of a game, which does not outlive the script that starts it, however that ends. Game.launch starts its games by it; a
+    test that starts the executable its own way does too."""
+    main = threading.current_thread() is threading.main_thread()
+    game = subprocess.Popen(argv, preexec_fn=_die_with_parent if main and os.name == "posix" else None, **popen)
+    _launched.append(game)
+    return game
+
+
 def _started_near_now(window=3.0):
     """For a game that died of SIGKILL: the time, and the other processes that started within `window` seconds of now (or of the
     last seconds before it), by pid, parent and command, so a killer that was just launched (a build, a sweep, a cleanup) can be named.
@@ -639,11 +648,9 @@ class Game:
             os.unlink(socket_path)
         OUT.mkdir(parents=True, exist_ok=True)
         log_file = open(log or OUT / "rpc-game.log", "w")
-        game = subprocess.Popen(
+        game = spawn(
             [str(BINARY), "--window"] + ([] if movies else ["--skip-movies"]) + (["--fast"] if fast else [])
-            + list(args), cwd=ROOT, env=env, stdout=log_file, stderr=subprocess.STDOUT,
-            preexec_fn=_die_with_parent if threading.current_thread() is threading.main_thread() else None)
-        _launched.append(game)
+            + list(args), cwd=ROOT, env=env, stdout=log_file, stderr=subprocess.STDOUT)
         processes.insert(0, game)
         watch_stops(game.pid)
         start = time.monotonic()

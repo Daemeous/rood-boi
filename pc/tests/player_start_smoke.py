@@ -102,8 +102,8 @@ def main():
             else:
                 address = f"/tmp/rood-start-{os.getpid()}-{name}.sock"
             log = open(out / f"{name}.log", "w")
-            process = subprocess.Popen([*(["wine"] if args.windows else []), str(program), *words], cwd=elsewhere, stdout=log, stderr=subprocess.STDOUT,
-                                       env={**base, "ROOD_RPC": address, **env})
+            process = rood_rpc.spawn([*(["wine"] if args.windows else []), str(program), *words], cwd=elsewhere, stdout=log, stderr=subprocess.STDOUT,
+                                     env={**base, "ROOD_RPC": address, **env})
             deadline = rood_rpc.Deadline(180)
             while not rood_rpc.listening(address):
                 if process.poll() is not None or deadline.passed():

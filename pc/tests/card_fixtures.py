@@ -616,7 +616,7 @@ def with_container(payload, box):
 def container_fixture(source, path, bag, layout, kind="container"):
     """A card (from `source`'s first save) whose file 1 holds the container built from `bag`
     (kind "container"); "container_none": the same with the header's generation one ahead of the
-    settings' (MENU7's _findCurrentSave finds no save of this journey: emptyCard, then containerWarn)."""
+    settings' (MENU7's _findCurrentSave finds no save of this journey: emptyCard, then containerWarn, unless the game holds the container)."""
     image = blank()
     payload = first_save(source)
     box, made = build_container(bag, layout)

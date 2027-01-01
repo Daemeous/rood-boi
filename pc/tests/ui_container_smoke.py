@@ -58,8 +58,10 @@ Sets (P1: the container fixture, in this order in one process each):
     commit, End: save over file 1 (S2)
   2 Store the weapon again (with its gems); the equipped weapon refused;
     End, save (S2)
-P2 (container_none): 5 the card wait (emptyCard), containerWarn No (no
-    write); again: Yes: an empty container (settings bit 0x10), Triangle
+P2 (container_none): 5 the container opens, the game holding it; the RPC's
+    resident invalidate (it holds none): the card wait (emptyCard),
+    containerWarn No (no write); again: Yes: an empty container (settings
+    bit 0x10), Triangle
 P3: 7 a soft reset mid-transfer (B, C): nothing left over the title,
     Continue; in the save list the reset is off (MENU7's, as the original);
     the container opens and closes again
@@ -1291,10 +1293,24 @@ def opacity(s, check):
 
 
 def p2(mode, out, none, check, shots, results):
-    """Set 5: no save of this journey on the card (container_none)."""
+    """Set 5: no save of this journey on the card (container_none): the container the game holds opens as it is; only when it
+    holds none for the journey is there the warning."""
     s = Session(f"P2{mode}", out, none, mode, shots=shots)
     try:
         w0 = s.writes()
+        held = s.g.call("resident")
+        check(held["held"] and sum(held["counts"]) > 0, f"{s.name}: set 5: the game holds the container ({held['counts']})")
+        s.open()
+        s.answer(True)
+        s.wait(lambda: s.m7_state() == 4 or s.menu() == 14, "the container, or its warning")
+        check(s.menu() == 14, f"{s.name}: set 5: held: it opens, no warning (menu {s.menu()}, MENU7 {s.m7_state()})")
+        s.to_top()
+        s.exit_s1("triangle")
+        s.closed()
+        left = s.g.call("resident")
+        check(left["counts"] == held["counts"] and not s.u8("vs_main_settings") & 0x10 and s.writes() == w0,
+              f"{s.name}: set 5: held: left as it was ({left['counts']}), no write")
+        s.g.call("resident", invalidate=True)
         s.open()
         s.answer(True)
         s.dismiss_wait()
@@ -1303,7 +1319,7 @@ def p2(mode, out, none, check, shots, results):
         s.shot("warn")
         s.answer(False)
         s.closed()
-        check(s.writes() == w0, f"{s.name}: set 5: warn No: no write")
+        check(s.writes() == w0 and not s.u8("vs_main_settings") & 0x10, f"{s.name}: set 5: warn No: no write, not marked empty")
         s.open()
         s.answer(True)
         s.dismiss_wait()

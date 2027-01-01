@@ -16,6 +16,13 @@ reason elsewhere, and title Continue from such a save. Classic menus, by pad, on
   long_name            a room with one of the longest names: its row leaves MAP out, where the name ends; a save point's row keeps it
   modern               the modern menus' System > Data: Save on in a clear room and it saves, the reason beside an enemy; the control,
                        the plugin off: Save off in both, no reason of the plugin's
+  file_gone            an item in the container, the save continued, its file deleted: DATA > Save lists the files and the new save has the
+                       item, not marked empty; that file deleted too: the container opens with the item and is left with it
+  file_gone_clear      the same at the title's clear save, after the ending: its list, and the save has the item
+  file_gone_no         the same, but the game holds no container for the journey (the RPC's invalidate): DATA > Save warns; No: nothing
+                       written, nothing marked empty (the container's No: ui_container_smoke set 5)
+  intro_retry          he dies in an intro fight (its flag set, in the save room) and tries again: back in the intro, the game still holds
+                       the journey's container
   words                every reason the core can give has words
 """
 import argparse
@@ -38,6 +45,7 @@ from rood_rpc import save_copy  # noqa: E402
 from save_picture_smoke import launch  # noqa: E402
 from save_safe_smoke import ASHLEY, BAT, CRATES, Room  # noqa: E402
 from test_saves import default_save  # noqa: E402
+from ui_container_smoke import container_driver  # noqa: E402
 from ui_data_smoke import menu7_driver  # noqa: E402
 
 CLEAR = (32, 19)  # (zone, room): no enemies, crates, traps or platforms
@@ -314,6 +322,129 @@ def case_modern(r, check):
         check((d["save_ok"], d["refusal"]) == (0, reasons()["hostile"] if on else ""), f"{name}: an enemy: Save {d['save_ok']}, {d['refusal']!r}")
         menu.press("circle", settle=30)
         check(menu.menu7_state() == CHOOSER or g.call("ui_menu")["data"]["op"] != 1, f"{name}: Circle on the grey Save opens no list")
+
+
+def stored(g):
+    """What the game holds of the container, and whether it calls it empty."""
+    return g.call("resident")["counts"], g.value("vs_main_settings.containerEmpty")
+
+
+def store_item(g, check, categories=range(7)):
+    """An item of the bag in the container: what is stored then."""
+    sent = next((c for c in categories for s in range(8) if g.call("resident", send_category=c, send_slot=s)["sent"] == 0), None)
+    held = stored(g)
+    check(sent is not None and sum(held[0]) > 0 and held[1] == 0, f"an item of category {sent} put in the container: {held}")
+    return held
+
+
+def open_container(g, r, name, check):
+    """The container opened and left again: no warning on the way."""
+    box = container_driver(g, name, r.out)
+    box.open()
+    box.answer(True)
+    box.wait(lambda: box.m7_state() == 4 or box.menu() == 14, "the container, or its warning")
+    g.run(30)
+    g.present_screenshot(r.out / f"{name}.png")
+    opened = box.menu() == 14
+    check(opened, f"{name}: the container opens without a warning")
+    if opened:
+        box.to_top()
+        box.exit_s1("triangle")
+        box.closed()
+
+
+def newest_deleted(r):
+    """The newest save's file deleted by hand: its name."""
+    name = max(r.files().items(), key=lambda f: json.loads(f[1])["state"]["fileIdentity"]["generation"])[0]
+    (r.saves / "slot1" / name).unlink()
+    return name
+
+
+def case_file_gone(r, check):
+    g = r.field("gone", True)
+    held = store_item(g, check)
+    first, _ = save_new(r, g, "gone-first", check)
+    g = continue_newest(r, "gone-continue", True)
+    print(f"deleted {newest_deleted(r)}")
+    check(stored(g) == held, f"the game holds the container: {stored(g)}")
+    state, _ = save_new(r, g, "gone-save", check)
+    check(state["container"] == first["container"] and not state["settings"]["containerEmpty"] and stored(g) == held,
+          f"the new save: the container as in the first {state['container'] == first['container']}, {stored(g)}")
+    print(f"deleted {newest_deleted(r)}")
+    open_container(g, r, "gone-container", check)
+    check(stored(g) == held, f"left as it was: {stored(g)}")
+
+
+def case_file_gone_clear(r, check):
+    g = r.field("gone-clear", True)
+    held = store_item(g, check, range(6))  # (a clear save leaves the first of the miscellaneous items out)
+    first, _ = save_new(r, g, "gone-clear-first", check)
+    g = continue_newest(r, "gone-clear-continue", True)
+    print(f"deleted {newest_deleted(r)}")
+    before = r.files()
+    g.call("ending")
+    g.run(1200)
+    g.press("start", vsyncs=4, settle=200)
+    for _ in range(60):
+        g.run(30)
+        if g.value("vs_ending_resultsAnimationFrame") > 0x120:
+            break
+    g.press("cross", vsyncs=4, settle=240)
+    g.present_screenshot(r.out / "gone-clear-list.png")
+    for _ in range(8):  # (the list opens on the newest save; NEW is its first row)
+        g.press("up", vsyncs=3, settle=20)
+    g.press("circle", vsyncs=3, settle=400)
+    g.present_screenshot(r.out / "gone-clear-saved.png")
+    new = sorted(set(r.files()) - set(before))
+    check(len(new) == 1, f"the clear save, no warning before it: {new}")
+    if new:
+        state = json.loads(r.files()[new[0]])["state"]
+        check(state["container"] == first["container"] and not state["settings"]["containerEmpty"] and sum(held[0]) > 0,
+              f"its container as in the first save {state['container'] == first['container']}, marked empty {state['settings']['containerEmpty']}")
+        newest_deleted(r)  # (Continue in the other cases is not its opening)
+
+
+def case_file_gone_no(r, check):
+    g = r.field("gone-no", True)
+    store_item(g, check)
+    save_new(r, g, "gone-no-first", check)
+    g = continue_newest(r, "gone-no-continue", True)
+    print(f"deleted {newest_deleted(r)}")
+    g.call("resident", invalidate=True)
+    before, (_, empty) = r.files(), stored(g)
+    menu, _ = chooser(g, r.out, "gone-no-data")
+    menu.chooser(0)
+    g.run(120)
+    g.present_screenshot(r.out / "gone-no-warning.png")
+    check(menu.file_cursor() < 0 and menu.menu7_state() != CHOOSER, "none held: the warning, no list")
+    menu.press("circle", settle=90)  # (the words; then Yes / No, the cursor on No)
+    g.present_screenshot(r.out / "gone-no-prompt.png")
+    menu.press("circle", settle=120)
+    check(menu.menu7_state() == CHOOSER, f"No: back at Save / Load ({menu.menu7_state()})")
+    menu.back_out()
+    menu.close_menu()
+    check(r.files() == before and stored(g)[1] == empty == 0, f"No: no file changed {r.files() == before}, marked empty {stored(g)[1]}")
+
+
+def case_intro_retry(r, check):
+    g = r.field("intro-retry", True)
+    start = g.call("save_safe")["room"]
+    g.call("resident", new=True)  # (as New Game leaves it)
+    g.store("vs_main_stateFlags.introState", 1)
+    g.store("vs_battle_actors[0]->stats->currentHP", 0)
+    room = None
+    for _ in range(120):
+        g.press("circle", vsyncs=3, settle=30)
+        try:
+            room = g.call("save_safe")["room"]
+        except Exception:  # noqa: BLE001 (no room yet)
+            continue
+        if room[0] in range(1, 9):
+            break
+    g.run(120)
+    g.present_screenshot(r.out / "intro-retry.png")
+    check(start[0] > 8 and room and room[0] in range(1, 9), f"tried again: from room {start} to {room}")
+    check(g.call("resident")["held"], f"the container is the journey's still: {g.call('resident')}")
 
 
 def case_words(r, check):
