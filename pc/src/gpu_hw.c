@@ -1251,10 +1251,51 @@ static int texture_rect_matches(int x, int y, int w, int h, const uint16_t* pixe
     return 1;
 }
 
+/* The palette rows' columns their owner gave up (boot_sdk.c pc_image_gone, through hw_cmd.h pc_hwc_palette_released): 1 per colour until
+ * something writes it again. A draw that reads a palette with a colour given up is counted (render_stats palette_reads_released): it reads
+ * what no owner holds. */
+static uint8_t palette_released[32][256];
+static int palette_released_count; /* (colours marked: none, the check costs nothing) */
+static unsigned long long tex_stat_palette_reads_released;
+void pc_hw_palette_released(int x, int y, int w)
+{
+    if (y < 224 || y > 255)
+        return;
+    for (int i = x < 768 ? 768 : x; i < x + w && i < 1024; ++i)
+        if (!palette_released[y - 224][i - 768])
+            palette_released[y - 224][i - 768] = 1, ++palette_released_count;
+}
+static void palette_released_written(int x, int y, int w, int h)
+{
+    if (!palette_released_count || x + w <= 768 || y + h <= 224 || y > 255)
+        return;
+    for (int row = y < 224 ? 224 : y; row < y + h && row < 256; ++row)
+        for (int i = x < 768 ? 768 : x; i < x + w && i < 1024; ++i)
+            if (palette_released[row - 224][i - 768])
+                palette_released[row - 224][i - 768] = 0, --palette_released_count;
+}
+static void palette_released_clear(void) { memset(palette_released, 0, sizeof palette_released), palette_released_count = 0; }
+/* (a draw's palette, by its handle (tex_provider.c pc_tex_palette_handle: the word in the low 15 bits, bit 16 its 256 colours): whether any of its
+ * colours was given up) */
+static void palette_released_read(pc_tex_handle palette)
+{
+    if (!palette_released_count || !palette.id)
+        return;
+    int x = (int)(palette.id & 63) * 16, y = (int)(palette.id >> 6 & 511), n = palette.id >> 16 & 1 ? 256 : 16;
+    if (y < 224 || y > 255 || x + n <= 768)
+        return;
+    for (int i = x < 768 ? 768 : x; i < x + n && i < 1024; ++i)
+        if (palette_released[y - 224][i - 768]) {
+            ++tex_stat_palette_reads_released;
+            return;
+        }
+}
+unsigned long long pc_hw_palette_reads_released(void) { return tex_stat_palette_reads_released; }
 static void texture_put(int x, int y, int w, int h, const uint16_t* pixels)
 {
     if (!pixels || w <= 0 || h <= 0 || w > 1024 || h > 512)
         return;
+    palette_released_written(x, y, w, h); /* (written: held again, whatever its colours) */
     if (x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512 && texture_rect_matches(x, y, w, h, pixels))
         return;
     pc_tex_uploaded(&texture_versions, x, y, w, h, pixels);
@@ -2975,6 +3016,7 @@ static int tex_ensure(unsigned tpage, unsigned clut, unsigned window, const int 
     if (!pc_vk_hw_tex_ready())
         return ++tex_why[0], 0;
     *sampling = pc_tex_describe(&texture_versions, tpage, clut, box);
+    palette_released_read(sampling->palette);
     *layer = tex_layer_of(tpage);
     if ((!tex_layer_filled[*layer] || tex_layer_version[*layer] != sampling->page.version) && !tex_fill_page(tpage, *layer, sampling->page.version))
         return ++tex_why[3], 0;
@@ -2997,6 +3039,7 @@ static int tex_palette_ready(unsigned tpage, unsigned clut, unsigned window)
     pc_tex_sampling sampling = pc_tex_describe(&texture_versions, tpage, clut, whole);
     if (sampling.mode == PC_TEX_DIRECT16)
         return 0;
+    palette_released_read(sampling.palette);
     return tex_fill_palette(tpage, clut, sampling.palette.version) >= 0;
 }
 /* A native list is about to draw: whether every page and palette its polygons sample is a pure-upload resource (brought up to date), so the whole list may read
@@ -5377,6 +5420,7 @@ static int pc_hw_texmem_feed(const uint16_t* image)
     if (!pc_hw_active && !pc_hw_store)
         return 0;
     pc_tex_feed_cells_over(&texture_versions, image);
+    palette_released_clear(); /* (all of it written) */
     return 1;
 }
 /* A rectangle of the renderer's texture memory read from the provider's 16-bit layers into `out` (w * h halfwords, wrapping); 0 with no renderer. */
@@ -5446,6 +5490,7 @@ static void resync_texture_memory(const uint16_t* vram)
     memset(rec_cells, 0, sizeof rec_cells);
     if (vram)
         pc_tex_feed_cells_over(&texture_versions, vram);
+    palette_released_clear();
     pc_hw_upload(0, 0, 1024, 512, NULL, PC_UPLOAD_TEXTURE, 0);
 }
 /* After a restore (a save state, a rewind, an engine reload): a state keeps no picture of the target. The target is the texture memory the
@@ -5457,7 +5502,7 @@ void pc_hw_resync(const uint16_t* vram)
 { PC_HW_METER(resync);
     if (!pc_hw_active) {
         if (pc_hw_store && vram)
-            pc_tex_feed_cells_over(&texture_versions, vram);
+            pc_tex_feed_cells_over(&texture_versions, vram), palette_released_clear();
         return;
     }
     resync_texture_memory(vram);

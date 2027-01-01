@@ -774,8 +774,11 @@ unsigned pc_frame_serial(void) { return frame_serial; }
 /* The game's state was put back (a save state loaded, a rewind, an engine reload resumed): what the presenters kept from the game frame before is another
  * time's. The serial skips, so no record is the frame before's of this one. */
 extern void pc_ui_traced_restored(void) __attribute__((weak)); /* ui_traced.c */
+extern void vs_main_clutRestored(void) __attribute__((weak));   /* main.c: every palette bank row sent at the next commit */
 void pc_frame_restored(void)
 {
+    if (vs_main_clutRestored)
+        vs_main_clutRestored();
     if (pc_ui_traced_restored)
         pc_ui_traced_restored(); /* (the end screen's names and places: another time's) */
     frame_serial += 2;

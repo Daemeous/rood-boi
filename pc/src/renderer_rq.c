@@ -24,6 +24,7 @@ extern int pc_vk_gi_mover_entries(void) __attribute__((weak));
 extern int pc_hw_restore_holding(void) __attribute__((weak));
 extern void pc_hw_restore_counts(unsigned* partial, unsigned* frames) __attribute__((weak));
 extern void pc_hw_tex_fills(unsigned long long* pages, unsigned long long* palettes, unsigned long long* refused, unsigned long long* forgotten) __attribute__((weak));
+extern unsigned long long pc_hw_palette_reads_released(void) __attribute__((weak));
 extern void pc_hw_tex_layers_peak(int* layers, int* images, int* pool) __attribute__((weak));
 extern void pc_image_cells_stats(int* areas, int* room_areas, int* areas_most, int* height, unsigned long long* copied, unsigned long long* copied_bytes,
     unsigned long long* refusals, unsigned long long* differ, unsigned long long* gpu_differ) __attribute__((weak));
@@ -47,6 +48,8 @@ static void stats(pc_renderer_stats* s)
     s->stale_outside = pc_hw_cells_stale_outside ? pc_hw_cells_stale_outside() : 0;
     if (pc_hw_tex_fills)
         pc_hw_tex_fills(&s->page_fills, &s->palette_fills, &s->fills_refused, &s->recordings_forgotten);
+    if (pc_hw_palette_reads_released)
+        s->palette_reads_released = pc_hw_palette_reads_released();
     if (pc_hw_tex_layers_peak)
         pc_hw_tex_layers_peak(&s->layers_peak, &s->image_layers_peak, &s->layer_pool);
     if (pc_image_cells_stats)

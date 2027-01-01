@@ -4776,8 +4776,8 @@ static void handle_method(int peer, const char* request)
         }
         if (params && (member(params, "place") || member(params, "unplace") || member(params, "release") || member(params, "claim")
                            || member(params, "unclaim") || allocations)) {
-            /* The images the host places (images.h, T5 S4): {allocations: true} lists them; {place: {name, w, h, kind, depth, x, y, near?}} places
-             * one ({handle}; near: [x, y, ...] the places it may go where its own is held only by retiring images, pc_image_alloc_near);
+            /* The images the host places (images.h, T5 S4): {allocations: true} lists them; {place: {name, w, h, kind, depth, x, y, near?, words?}} places
+             * one ({handle}; words: its words, written once it is placed; near: [x, y, ...] the places it may go where its own is held only by retiring images, pc_image_alloc_near);
              * {unplace: handle} frees one; {release: name} gives one up (freed after the game's retirement frames); {claim: {name, x, y, w, h}}
              * claims the rectangle from the models' textures as a GIM picture's load does (pc_image_claim_from_models: each moves to a lent
              * page with its slot, or is parked), before an image is placed there; {unclaim: name} gives the claim up (its claimer never
@@ -4818,8 +4818,28 @@ static void handle_method(int peer, const char* request)
                 if (w < 0 || w > 1024 || h < 0 || h > 512 || x < -1 || x > 1024 || y < -1 || y > 512 || kind < 0 || kind > 255 || depth < 0
                     || depth > 255)
                     why = "a size, place, kind or depth out of range";
-                else
-                    handle = pc_image_place_near(name, (int)w, (int)h, (pc_image_kind)kind, (int)depth, (int)x, (int)y, near, n / 2, &why);
+                else {
+                    /* (words: w * h of them, row by row, written into it once placed; at most 1024) */
+                    extern void pc_image_write(int, int, int, int, int, const void*) __attribute__((weak));
+                    static uint16_t given[1024];
+                    int count = 0;
+                    const char* words = member(place, "words");
+                    for (const char* at = words && *words == '[' ? words + 1 : ""; *at;) {
+                        while (*at == ' ' || *at == ',')
+                            at++;
+                        if (*at < '0' || *at > '9')
+                            break;
+                        long value = strtol(at, (char**)&at, 0);
+                        if (count < 1024)
+                            given[count] = (uint16_t)value;
+                        count++;
+                    }
+                    if (words && (count != w * h || count > 1024 || !pc_image_write))
+                        why = "words: w * h of them, row by row, at most 1024";
+                    else if ((handle = pc_image_place_near(name, (int)w, (int)h, (pc_image_kind)kind, (int)depth, (int)x, (int)y, near, n / 2, &why))
+                             && words)
+                        pc_image_write((int)handle, 0, 0, (int)w, (int)h, given);
+                }
             } else if (member(params, "claim")) {
                 const char* claim = member(params, "claim");
                 char name[64] = "";
@@ -5783,7 +5803,7 @@ static void handle_method(int peer, const char* request)
             "\"effect_markers\":%d,\"effect_polygons\":%d,\"skipped_effect_triangles\":%d,"
             "\"legacy_effect_triangles\":%d,\"vram_syncs\":%d,\"stale_rects\":%d,\"uv_effects\":%d,"
             "\"narrowed_triangles\":%d,\"frame_serial\":%u,\"afterimages_skipped\":%ld,"
-            "\"rain_drops\":%ld,\"rain_drops_hidden\":%ld,\"gi_tex_pairs\":%d,\"gi_tex_pairs_dropped\":%d,\"gi_tex_images\":%d,\"gi_mover_entries\":%d,\"page_fills\":%llu,\"palette_fills\":%llu,\"fills_refused\":%llu,\"layers_peak\":%d,\"image_layers_peak\":%d,\"layer_pool\":%d,\"image_cells\":{\"areas\":%d,\"room_areas\":%d,\"areas_peak\":%d,\"rows\":%d,\"copies\":%llu,\"bytes\":%llu,\"refused\":%llu,\"differ\":%llu,\"gpu_differ\":%llu},\"recordings_forgotten\":%llu,\"restore_held\":%d,\"restore_partial\":%u,\"restore_frames\":%u,\"list_bytes\":%lld,\"list_bytes_unneeded\":%lld,\"list_bytes_pooled\":%lld,\"list_array_events\":%llu,\"lists_begun\":%u,\"stale_outside\":%d,\"recording_bytes\":%lld,\"recording_array_events\":%llu,\"recording_overflows\":%llu,\"derived_openings\":%llu,\"tex_unresolved\":{\"draws\":%llu,\"text\":%llu,\"lists\":%llu,\"atlas\":%llu,\"rays_full\":%llu}}",
+            "\"rain_drops\":%ld,\"rain_drops_hidden\":%ld,\"gi_tex_pairs\":%d,\"gi_tex_pairs_dropped\":%d,\"gi_tex_images\":%d,\"gi_mover_entries\":%d,\"page_fills\":%llu,\"palette_fills\":%llu,\"palette_reads_released\":%llu,\"fills_refused\":%llu,\"layers_peak\":%d,\"image_layers_peak\":%d,\"layer_pool\":%d,\"image_cells\":{\"areas\":%d,\"room_areas\":%d,\"areas_peak\":%d,\"rows\":%d,\"copies\":%llu,\"bytes\":%llu,\"refused\":%llu,\"differ\":%llu,\"gpu_differ\":%llu},\"recordings_forgotten\":%llu,\"restore_held\":%d,\"restore_partial\":%u,\"restore_frames\":%u,\"list_bytes\":%lld,\"list_bytes_unneeded\":%lld,\"list_bytes_pooled\":%lld,\"list_array_events\":%llu,\"lists_begun\":%u,\"stale_outside\":%d,\"recording_bytes\":%lld,\"recording_array_events\":%llu,\"recording_overflows\":%llu,\"derived_openings\":%llu,\"tex_unresolved\":{\"draws\":%llu,\"text\":%llu,\"lists\":%llu,\"atlas\":%llu,\"rays_full\":%llu}}",
             st.lists, st.instances, st.native_triangles,
             st.meshes, st.mesh_polygons, st.mesh_updates,
             st.object_lists, st.object_instances, st.object_triangles,
@@ -5796,7 +5816,7 @@ static void handle_method(int peer, const char* request)
             st.skipped_effect_triangles, st.legacy_effect_triangles, st.vram_syncs, st.stale_rects, st.uv_effects,
             st.narrowed_triangles, r.frame_serial, r.afterimages_skipped,
             &pc_weather_drops ? pc_weather_drops : 0, &pc_weather_drops_hidden ? pc_weather_drops_hidden : 0,
-            r.gi_tex_pairs, r.gi_tex_pairs_dropped, r.gi_tex_images, r.gi_mover_entries, r.page_fills, r.palette_fills, r.fills_refused, r.layers_peak, r.image_layers_peak, r.layer_pool, r.cell_areas, r.cell_room_areas, r.cell_areas_peak, r.cell_rows, r.cell_copies, r.cell_bytes, r.cell_refused, r.cell_differ, r.cell_gpu_differ, r.recordings_forgotten,
+            r.gi_tex_pairs, r.gi_tex_pairs_dropped, r.gi_tex_images, r.gi_mover_entries, r.page_fills, r.palette_fills, r.palette_reads_released, r.fills_refused, r.layers_peak, r.image_layers_peak, r.layer_pool, r.cell_areas, r.cell_room_areas, r.cell_areas_peak, r.cell_rows, r.cell_copies, r.cell_bytes, r.cell_refused, r.cell_differ, r.cell_gpu_differ, r.recordings_forgotten,
             r.restore_held, r.restore_partial, r.restore_frames, st.list_bytes, st.list_bytes_unneeded, st.list_bytes_pooled, st.list_array_events, st.lists_begun,
             r.stale_outside, r.recording_bytes, r.recording_array_events, r.recording_overflows, r.derived_openings, r.tex_unresolved[0], r.tex_unresolved[1], r.tex_unresolved[2], r.tex_unresolved[3], r.tex_unresolved[4]);
         reply(peer, id, result);

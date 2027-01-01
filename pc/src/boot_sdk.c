@@ -177,6 +177,23 @@ extern void pc_hwc_image_write(unsigned, int, int, int, int, const unsigned shor
 extern void pc_hwc_image_drop(unsigned) __attribute__((weak));
 extern void pc_hwc_image_from_space(unsigned, int, int, int, int, int, int) __attribute__((weak));
 extern int pc_hwc_image_read(unsigned, int, int, int, int, unsigned short*) __attribute__((weak));
+extern void pc_hwc_palette_released(int, int, int) __attribute__((weak));
+/* A placed image gone (freed, or its retirement run out): the part of it in the palette rows (224-255 of the columns 768-1023) is given up, a
+ * record in the order of the draws; the renderer counts a draw that reads those colours before something writes them again (render_stats
+ * palette_reads_released). */
+static void pc_image_gone(int slot)
+{
+    int x0 = pc_image_live[slot].x < 768 ? 768 : pc_image_live[slot].x, x1 = pc_image_live[slot].x + pc_image_live[slot].w;
+    int y0 = pc_image_live[slot].y < 224 ? 224 : pc_image_live[slot].y, y1 = pc_image_live[slot].y + pc_image_live[slot].h;
+    if (x1 > 1024)
+        x1 = 1024;
+    if (y1 > 256)
+        y1 = 256;
+    if (!pc_hwc_palette_released || pc_image_live[slot].unplaced || pc_image_live[slot].w <= 0)
+        return;
+    for (int y = y0; y < y1 && x0 < x1; ++y)
+        pc_hwc_palette_released(x0, y, x1 - x0);
+}
 static pc_image pc_image_host_handle(int slot) { return (int)((unsigned)pc_image_hosts[slot].generation << 16) | (PC_IMAGE_HOMES + PC_IMAGE_LIVE + slot + 1); }
 /* The host image `image` names (its slot), or -1: not a host image's handle, or one from before its image was given up. */
 static int pc_image_host_slot(pc_image image)
@@ -435,6 +452,7 @@ int pc_image_unplace(pc_image image, const char** why)
     int slot = (image & 0xFFFF) - 1 - PC_IMAGE_HOMES;
     if (pc_image_live[slot].parked) /* (its slot's last user gone while parked: the texels go with it, never written over what came next) */
         pc_image_parked[pc_image_live[slot].parked - 1].w = 0, pc_image_live[slot].parked = 0;
+    pc_image_gone(slot);
     pc_image_live[slot].live = 0, pc_image_live[slot].unplaced = 0, pc_image_live[slot].users = 0;
     pc_image_unpark();
     return 1;
@@ -553,13 +571,14 @@ static pc_image pc_image_alloc_at_(const char* name, int w, int h, pc_image_kind
             pc_image_fail("an image of this name is placed already", named);
             return 0;
         }
+        pc_image_gone(slot);
         pc_image_live[slot].live = 0, pc_image_live[slot].retiring = 0; /* (retiring elsewhere: its words are not these) */
     }
     /* Images still retiring where this one goes: written over now, as the original's load wrote over the page it had given up. */
     for (int i = 0; i < PC_IMAGE_LIVE; ++i)
         if (pc_image_live[i].live && pc_image_live[i].retiring && pc_image_live[i].w > 0 && x < pc_image_live[i].x + pc_image_live[i].w
             && pc_image_live[i].x < x + w && y < pc_image_live[i].y + pc_image_live[i].h && pc_image_live[i].y < y + h)
-            pc_image_live[i].live = 0, pc_image_live[i].retiring = 0;
+            pc_image_gone(i), pc_image_live[i].live = 0, pc_image_live[i].retiring = 0;
     pc_image image = pc_image_place(name, w, h, kind, depth, x, y, &why);
     if (!image)
         pc_image_fail(why, named);
@@ -607,6 +626,7 @@ void pc_image_free_named(const char* name)
     if (slot >= 0) {
         if (pc_image_live[slot].parked)
             pc_image_parked[pc_image_live[slot].parked - 1].w = 0, pc_image_live[slot].parked = 0;
+        pc_image_gone(slot);
         pc_image_live[slot].live = 0, pc_image_live[slot].retiring = 0;
         pc_image_unpark();
     }
@@ -616,15 +636,18 @@ void pc_image_advance_retirements(void)
     int freed = 0;
     for (int slot = 0; slot < PC_IMAGE_LIVE; ++slot)
         if (pc_image_live[slot].live && pc_image_live[slot].retiring && --pc_image_live[slot].retiring == 0)
-            pc_image_live[slot].live = 0, freed = 1;
+            pc_image_gone(slot), pc_image_live[slot].live = 0, freed = 1;
     if (freed) /* (a place given up: the textures parked under it go back) */
         pc_image_unpark();
 }
 void pc_image_free_placed(void)
 {
-    for (int slot = 0; slot < PC_IMAGE_LIVE; ++slot)
+    for (int slot = 0; slot < PC_IMAGE_LIVE; ++slot) {
+        if (pc_image_live[slot].live)
+            pc_image_gone(slot);
         pc_image_live[slot].live = 0, pc_image_live[slot].retiring = 0, pc_image_live[slot].parked = 0, pc_image_live[slot].unplaced = 0,
         pc_image_live[slot].users = 0;
+    }
     for (int i = 0; i < PC_IMAGE_PARKED; ++i)
         pc_image_parked[i].w = 0;
     for (int i = 0; i < PC_IMAGE_CLAIMS; ++i)

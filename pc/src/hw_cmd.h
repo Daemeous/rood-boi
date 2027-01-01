@@ -150,6 +150,9 @@ int pc_hwc_texmem_read(int x, int y, int w, int h, uint16_t* out); /* a rectangl
 int pc_hwc_texmem_view(uint16_t* out); /* the renderer's texture memory, from the provider's layers (1: read; 0: no renderer) */
 /* Host images (tex_provider.h pc_tex_image_*: words with no place in the space, by id): made (words zero), written and given up in the renderer's store in
  * the order of the other records; read back as a request (1: read; 0: no renderer, or no such image or rectangle). */
+/* Columns x..x+w-1 of palette row y given up by their owner (boot_sdk.c pc_image_gone): a draw that reads them before a write is counted (render_stats
+ * palette_reads_released). */
+void pc_hwc_palette_released(int x, int y, int w);
 void pc_hwc_image_set(unsigned id, int w, int h, int depth);
 void pc_hwc_image_write(unsigned id, int x, int y, int w, int h, const uint16_t* words);
 void pc_hwc_image_drop(unsigned id);

@@ -993,6 +993,9 @@ def suites(args, mode="egl"):
         *([Suite("image_table_smoke", [PY, str(TESTS / "image_table_smoke.py"), "--card", str(args.save)], 600,
                  note="T5 slice 2: every write into the texture space is named where the game made it (title, save room, field menu, a fight: 0 unnamed)")]
           if args.save.exists() else []),
+        *([Suite("palette_release_smoke", [PY, str(TESTS / "palette_release_smoke.py"), "--card", str(args.save)], 300,
+                 note="render_stats palette_reads_released fires when a palette row is given up while drawn, and only then")]
+          if args.save.exists() else []),
         *([Suite("model_images_smoke", [PY, str(TESTS / "model_images_smoke.py"), "--card", str(args.save)], 900,
                  note="T5 A7-3: the models' and weapons' images are the texture slots in use, both ways, through re-equips, a fight, Game Over and Continue, the soft reset, Continue and New Game")]
           if args.save.exists() else []),

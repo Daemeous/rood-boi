@@ -47,9 +47,9 @@ ROWS = ("local function draw(d) for c = 0, 9 do d.menu_item{x = 40, y = 20 + c *
 # Names each stage must show (more may appear: what a stage uploads depends on the room and the enemies).
 STAGES = {
     "title": {"title.background", "title.outlines_menu_bg", "title.menu_text_palette", "title.publisher_logo"},
-    "save room": {"main.palette_bank", "room.texture", "model.*.texture", "interface.font0", "interface.icons"},
+    "save room": {"room.palette", "room.texture", "model.*.texture", "interface.font0", "interface.icons"},
     "field menu": {"menu.background"},
-    "fight": {"room.texture", "model.*.texture", "main.palette_bank"},
+    "fight": {"room.texture", "model.*.texture", "room.palette", "actor.palette"},
 }
 
 

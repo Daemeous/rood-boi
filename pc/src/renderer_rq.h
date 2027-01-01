@@ -53,6 +53,7 @@ typedef struct {
     unsigned restore_frames;   /* gpu_hw.c: the frames finished since the last restore */
     int stale_outside;         /* gpu_hw.c: stale cells meeting no frame in use */
     unsigned long long page_fills, palette_fills; /* gpu_hw.c: the GPU's copies of a page or a palette made again */
+    unsigned long long palette_reads_released; /* gpu_hw.c: draws that read a palette colour its owner gave up, with no write since */
     unsigned long long fills_refused, recordings_forgotten; /* gpu_hw.c: fills with every layer or slot kept; the replay's frames let go */
     int layers_peak, image_layers_peak, layer_pool; /* gpu_hw.c pc_hw_tex_layers_peak: the page pool's layers in use at most, the host images' */
     int gi_tex_images; /* gpu_hw.c: the host images (twins) the rays' last table made current */

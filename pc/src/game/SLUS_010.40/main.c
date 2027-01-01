@@ -10827,15 +10827,30 @@ static void _loadClutTransition(int duration, int slot, u_short* sourceClut)
     }
 }
 
+/* ROOD_PC: a bank slot (0-13) given to a transition or transform, else refused and said once: the original wrote past the bank's
+ * arrays (_clutState.slots, _clutBuffer), and its row would never be committed (uploadPending holds a bit a slot). */
+static int _clutSlotInBank(int slot, const char* use)
+{
+    static int said;
+    if (slot >= 0 && slot < 14)
+        return 1;
+    if (!said++) {
+        extern void pc_log(const char*);
+        char line[120];
+        pc_format(line, sizeof line, "%s refused slot %d: the palette bank's slots are 0 to 13", use, slot);
+        pc_log(line);
+    }
+    return 0;
+}
 void vs_main_loadClutTransition(
     int duration, int slot, u_short* sourceClut, int clutOffset)
 {
-    if (_clutState.active != 0) {
+    if (_clutState.active != 0 && _clutSlotInBank(slot, "vs_main_loadClutTransition")) {
 #ifdef ROOD_PC
         roomDimSlots &= ~(1u << slot);
 #endif
         _loadClutTransition(duration, slot, sourceClut + (clutOffset * 16));
-        _clutState.uploadPending = 1;
+        _clutState.uploadPending |= 1u << slot;
     }
 }
 
@@ -11051,14 +11066,14 @@ static void _transformClutSlot(
         }
     } else {
         _clutState.slots[slot].animState.active = 0;
-        _clutState.uploadPending = 1;
+        _clutState.uploadPending |= 1u << slot;
     }
 }
 
 void vs_main_transformClutSlot(
     int mode, int duration, int slot, short rOffset, int gOffset, int bOffset)
 {
-    if (_clutState.active != 0) {
+    if (_clutState.active != 0 && _clutSlotInBank(slot, "vs_main_transformClutSlot")) {
         do {
             _transformClutSlot(mode, duration, slot, rOffset, gOffset, bOffset);
         } while (0);
@@ -11656,6 +11671,7 @@ void vs_render_updateClutTransitions(void)
             >= (_clutState.slots[i].animState.speed / 8)) {
 
             _clutState.slots[i].animState.tick = 0;
+            _clutState.uploadPending |= 1u << i; /* (this slot's colours step) */
 #ifdef ROOD_PC
             if (i < 3 && (_clutState.slots[i].animState.transitionMode == 13
                     || (_clutState.slots[i].animState.transitionMode == 8 && (roomRestoreSlots & (1u << i)))))
@@ -11761,7 +11777,6 @@ void vs_render_updateClutTransitions(void)
                 }
             }
         }
-        _clutState.uploadPending = 1;
     }
 }
 
@@ -11795,7 +11810,7 @@ void vs_main_loadClut(u_short const* img, u_int slot, u_int colorOffset, u_int c
             dst->b = ((px & 0x7C00) >> 10);
             dst->a = ((px & 0x8000) >> 15);
         }
-        _clutState.uploadPending = 1;
+        _clutState.uploadPending |= 1u << slot;
     }
 }
 
@@ -11812,6 +11827,8 @@ void vs_render_transformClutBase(int mode, u_short* srcClut, int slot, short rOf
     short value;
     u_short stp;
 
+    if (!_clutSlotInBank(slot, "vs_render_transformClutBase"))
+        return;
     for (i = 0; i < 256; ++i) {
         value = srcClut[i];
         if (value != 0) {
@@ -11895,7 +11912,7 @@ void vs_render_transformClutBase(int mode, u_short* srcClut, int slot, short rOf
         _clutState.slots[slot].clutBase[i] = r + (g << 5) + (b << 10) + (stp << 15);
     }
 
-    _clutState.uploadPending = 1;
+    _clutState.uploadPending |= 1u << slot;
 }
 
 void vs_render_offsetClutBase(u_short* srcClut, int slot, u_short rOffset, u_short gOffset,
@@ -11921,48 +11938,63 @@ void vs_render_captureRoomBackgroundColors(void)
     }
 }
 
+/* The owner of a bank slot's row, by its slot (pc/docs/plans/2026-12-25-t5-image-allocator.md "The palette rows by owner"). */
+static const char* _bankOwner(int slot)
+{
+    return slot < 3 ? "room.palette" : slot == 3 ? "picture.palette" : slot < 13 ? "actor.palette" : "gimmick.palette";
+}
+/* ROOD_PC: a state put back (a save state, a rewind, an engine reload resumed: draw_items.c pc_frame_restored): every row goes at the next
+ * commit, whatever the restored uploadPending says (a state made before the bank went by owner held 1 for "the whole bank"). Host data:
+ * out of save states and the state hash; the commit clears uploadPending as it always did, so the game's state is the same after it. */
+static int bankRestored __attribute__((section(".data.rood_host")));
+void vs_main_clutRestored(void) { bankRestored = 1; }
 void vs_main_commitClut(void)
 {
     RECT rect;
+#ifdef ROOD_PC
+    if (bankRestored)
+        _clutState.uploadPending |= 0x3FFF, bankRestored = 0;
+#endif
 #ifdef ROOD_PC
     float level = pc_option_peek_level ? pc_option_peek_level() : 0.0f;
     if (roomDimSlots == 0)
         level = 0.0f; /* (nothing dimmed: the room is as in play) */
     if (level != peekRoomLevel) { /* the preview fading the room's dim out or back in: a new palette this frame */
         peekRoomLevel = level;
-        _clutState.uploadPending = 1;
+        _clutState.uploadPending |= roomDimSlots & 7u;
         roomDimUpload = 1;
     }
 #endif
 
-    if (_clutState.uploadPending != 0) {
-        setRECT(&rect, 768, 224, 256, 14);
+    /* ROOD_PC: each slot's row by itself, when its colours changed, named by its owner (the slots a bit each of uploadPending): the room's
+     * rows (0-2), the pictures' and menus' (3), the actors' and their weapons' (4-12), the gimmicks' (13). */
+    for (int slot = 0; slot < 14 && _clutState.uploadPending != 0; ++slot) {
+        if (!(_clutState.uploadPending & (1u << slot)))
+            continue;
+        _clutState.uploadPending &= ~(1u << slot);
+        setRECT(&rect, 768, 224 + slot, 256, 1);
 #ifdef ROOD_PC
-        pc_upload_role role = roomDimUpload ? PC_UPLOAD_ROOM_DIM : PC_UPLOAD_TEXTURE;
-        const u_short* palettes = _clutBuffer[0];
-        roomDimUpload = 0;
-        if (peekRoomLevel > 0.0f) { /* each dimmed channel that far back to the base palette (what the game's own restore goes to) */
-            memcpy(peekRoomClut, _clutBuffer, sizeof peekRoomClut);
-            for (int s = 0; s < 3; s++) {
-                if (!(roomDimSlots & (1u << s)))
-                    continue;
-                for (int i = 0; i < 256; i++) {
-                    unsigned dim = _clutBuffer[s][i], base = _clutState.slots[s].clutBase[i], out = dim & 0x8000;
-                    for (int shift = 0; shift < 15; shift += 5) {
-                        float d = (float)((dim >> shift) & 31), b = (float)((base >> shift) & 31);
-                        out |= (unsigned)(d + (b - d) * peekRoomLevel + 0.5f) << shift;
-                    }
-                    peekRoomClut[s][i] = (u_short)out;
+        const u_short* palette = _clutBuffer[slot];
+        pc_upload_role role = slot < 3 && roomDimUpload ? PC_UPLOAD_ROOM_DIM : PC_UPLOAD_TEXTURE;
+        if (slot < 3 && peekRoomLevel > 0.0f && (roomDimSlots & (1u << slot))) { /* each dimmed channel that far back to the base palette (what the game's own restore goes to) */
+            for (int i = 0; i < 256; i++) {
+                unsigned dim = _clutBuffer[slot][i], base = _clutState.slots[slot].clutBase[i], out = dim & 0x8000;
+                for (int shift = 0; shift < 15; shift += 5) {
+                    float d = (float)((dim >> shift) & 31), b = (float)((base >> shift) & 31);
+                    out |= (unsigned)(d + (b - d) * peekRoomLevel + 0.5f) << shift;
                 }
+                peekRoomClut[slot][i] = (u_short)out;
             }
-            palettes = peekRoomClut[0];
+            palette = peekRoomClut[slot];
         }
-        pc_surface_upload(&rect, palettes, role, PC_IMAGE_PALETTE, "main.palette_bank");
+        pc_surface_upload(&rect, palette, role, PC_IMAGE_PALETTE, _bankOwner(slot));
 #else
-        pc_palette_upload(&rect, (u_long*)_clutBuffer[0], "main.palette_bank");
+        pc_palette_upload(&rect, (u_long*)_clutBuffer[slot], _bankOwner(slot));
 #endif
-        _clutState.uploadPending = 0;
     }
+#ifdef ROOD_PC
+    roomDimUpload = 0;
+#endif
 }
 
 void vs_main_setClutState(int active) { _clutState.active = active; }
@@ -11971,7 +12003,7 @@ void vs_main_clutInit(void)
 {
     int i;
 
-    _clutState.uploadPending = 0;
+    _clutState.uploadPending = 0x3FFF; /* ROOD_PC: every row, as the whole bank went at the next change (the actors' rows kept across a room's load) */
     _clutState.active = 1;
 
     for (i = 0; i < 14; ++i) {

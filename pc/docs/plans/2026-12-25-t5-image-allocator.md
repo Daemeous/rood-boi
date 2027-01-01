@@ -88,6 +88,49 @@ texture_slots_smoke's effects cases, effect_images_smoke's reloads), then ETM (d
 backgrounds, the script's patch (a write into the model's image), the menus' battle-time uploads, the HUD's. The title and ending go with
 A9. A7-S20 after the battle-time ones.
 
+## The palette rows by owner (inventory, 2027-01-01)
+Rows 224 to 255 of columns 768 to 1023. `vs_main_loadClut(colours, slot, first, count)` (main.c) writes slot s = row 224 + s: slots 0 to 13 go
+into the bank (`_clutState`, `_clutBuffer`), which `vs_main_commitClut` uploads whole, 256 x 14, as "main.palette_bank" (at a room's entry and every
+field frame; only the slots whose colours moved reach the renderer); slots 14 and up go straight to their row as "main.palette_row". Nothing in the
+game clears a row: an owner that ends leaves its colours until the next writer. Limits: actors 0 to 16 (battle 0 to 15, automatic 2 to 9, a second
+body part at slot + 4, 16 the menus' preview model), weapon models 20 (actor * 2 + k, actors 0 to 9), gimmicks 16; an actor's colours are at most 160.
+
+| Row(s), columns | Writer | Owner, made | Read by | Owner ends |
+|---|---|---|---|---|
+| 224-226, all (bank 0-2) | vs_field_uploadRoomPalettes (load_mpd_room_section) | the room, at its load | the room's polygons (MPD palette words), the sky's flat colour (row 226) | the next room's load writes over it |
+| 226, 816-831 | vs_field_setPlatformFreezeAppearance | the room (the freeze tint and back) | as above | as above |
+| 227, all (bank 3) | vs_render_updateGimImageSet; MAINMENU 58EC, MENU5 4D8 (twice), MENU7 260; the card and title homes (image_homes.h) | a GIM picture, a menu's background, a card screen | vs_render_drawGimLayer, the menus' backgrounds (MENUE 494) | never; the last writer wins (as the original) |
+| 228+a, 768-927 (bank 4+a) | parse_shp (first row), vs_actors_updateActorAppearanceTransition | actor a, at its model's parse | the actor's draws (FB0.c keys, clutA) | vs_content_releaseActorModel |
+| 228+(w>>1), 928+(w&1)*48, 48 or 96 | load_material_palette (parse_wep); the appearance fade (line 245) | weapon model w, at its parse | weapon_model.zig (wepTextures[w].clut0) | vs_content_releaseWeaponModel |
+| 246+a, 768-927 | parse_shp (second row), the palette pulse (enable, update) | actor a | the actor's draws (clutB) | vs_content_releaseActorModel |
+| 247, 768-927 | parse_shp for actor 16 | the menus' preview model (over actor 1's second row, as the original) | its draws | releaseActorModel(16) |
+| 237, 768+g*16, 16 (bank 13) | vs_field_createGimmickInstance | gimmick g, at its creation | vs_actors_placeGimmick (0xED) | vs_field_releaseGimmickInstance |
+| 255, 768+g*16, 16 | the palette pulse and the appearance fade of gimmick g | gimmick g | vs_actors_placeGimmick (0xFF, while pulsing or fading) | as above |
+| 238, all | vs_field_finishTiledBackgroundLoad | the tiled background, when its TIM loads | vs_field_drawRoomBackground (CLUT 0x3BB0) | vs_field_releaseTiledBackground |
+| 239, count from the data | INITBTL 18.c _loadSystemDat | the interface (SYSTEM.DAT), at the battle's start | not found by name (the words are data's) | never (as interface.fixed_palettes) |
+| 240 | INITBTL 18.c (a pinned home) | interface.fixed_palettes | the trails and the effects' rings (rows 240 to 247 by their index) | never |
+
+Collisions in the original: actor 9's rows (237, 255) under gimmicks' palettes; weapons 18 and 19 under gimmicks 10 to 15 in row 237;
+a double weapon palette at an odd slot runs into the next row's first 48 colours; actors 10 to 15 (through slot + 4) land on rows 238 to
+243 and, for the second row, past row 255; the effects' rings may read rows 241 to 247. These are not kept: they come from rows that had
+to be shared, and an owner with an image of its own has nothing to run into (a 96-colour weapon palette is a 96-wide image; actors 10 to
+15 get theirs like any other). For each, the slice that gives the owners their images says whether any picture depended on the
+overlap, with a capture if one did.
+
+The order, each step landing alone:
+1. The check: a placed image that goes gives up its part of the palette rows (boot_sdk.c pc_image_gone, a record in the draws' order),
+   and the renderer counts a draw that reads a colour given up before something writes it again (`render_stats palette_reads_released`;
+   palette_release_smoke makes it fire on purpose). The image table shows what is held (`images {allocations}`).
+2. The bank committed by owner: each slot's row by itself, when its colours changed (the slots a bit each of `uploadPending`), named
+   by the owner of the slot (room.palette 0-2, picture.palette 3, actor.palette 4-12, gimmick.palette 13). A room's load marks every row
+   (`vs_main_clutInit`), as the whole bank went at the next change before: the actors' rows are kept across a room's load. No lifetime
+   or picture changes.
+3. Actors with their weapons, and the gimmicks: each owner's palette an image of its own, made where the owner is made (parse_shp,
+   parse_wep, vs_field_createGimmickInstance), given up where it ends (vs_content_releaseActorModel, vs_content_releaseWeaponModel,
+   vs_field_releaseGimmickInstance); the draws take their palette words from the images.
+4. Later: the tiled background's row 238 waits for a way to reach the scenes that load one (event scripts 0500 and 0502 only); the
+   interface's row 239 goes along with another slice if it costs nothing.
+
 ## Decisions
 - A shared image's claim of its fixed home (`pc_image_create`) moves an image drawn by handle that still lies there into a
   free lent page (0x19-0x1F, unreserved, no image or home there), keeping its place in its page; with none free it faults by
