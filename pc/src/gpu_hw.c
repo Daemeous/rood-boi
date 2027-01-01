@@ -564,6 +564,15 @@ static GLuint room_key_texture, room_key_fbo, room_only_texture, room_only_fbo;
  * its drawing area lives in the multisampled twins), its area (VRAM pixels
  * x0, y0, x1, y1, exclusive) and its helpers. */
 static GLuint ms_scope;
+/* The surfaces before an object list (its PS1 order tests against them) are a copy of their depth. Where nothing but the room
+ * has drawn, they are the room's own depth, which the room list kept (VK_TOKEN_ROOM_ONLY): a list whose area no list since the
+ * room's touches reads that instead, and no copy is made (each is a break in the pass and two barriers, and bandwidth).
+ * kept: the room's depth is that of the surfaces over clip, but for the areas drawn since. ROOD_SURFACE_COPIES=1: always copy (without
+ * MSAA the whole drawing area), to compare. */
+static struct {
+    int kept, count;
+    int clip[4], drawn[32][4];
+} room_surfaces;
 static int ms_rect[4];
 static void ms_end(void);
 static void ms_end_over(int x, int y, int w, int h);
@@ -4902,6 +4911,7 @@ static void fill_target_part(GLuint fbo, int x, int y, int w, int h, int r, int 
     if (occlusion_on && x < occlusion_rect[0] + occlusion_rect[2] && occlusion_rect[0] < x + w
         && y < occlusion_rect[1] + occlusion_rect[3] && occlusion_rect[1] < y + h)
         occlusion_on = 0;
+    room_surfaces.kept = 0;
     if (ms_scope == fbo) { /* MSAA: a fill inside the scope clears the twins there */
         int area[4] = { x, y, w, h };
         if (ms_holds(fbo, area))
@@ -5619,6 +5629,38 @@ static int apply_scale(int scale_x, int scale_y)
  * Native surfaces' depth read as a texture (occlusion, an object list's
  * second pass, translucent markers) stays single-sampled: kept in step
  * (sample 0) whenever its twin changes. */
+int pc_hw_surface_copies = -1;
+static int surface_copies(void)
+{
+    if (pc_hw_surface_copies < 0) {
+        const char* e = getenv("ROOD_SURFACE_COPIES");
+        pc_hw_surface_copies = e && !strcmp(e, "1");
+    }
+    return pc_hw_surface_copies;
+}
+static int room_surfaces_hold(const int* area)
+{
+    const int* c = room_surfaces.clip;
+    if (surface_copies() || !room_surfaces.kept || area[0] < c[0] || area[1] < c[1] || area[0] + area[2] > c[0] + c[2]
+        || area[1] + area[3] > c[1] + c[3])
+        return 0;
+    for (int i = 0; i < room_surfaces.count; i++) {
+        const int* d = room_surfaces.drawn[i];
+        if (area[0] < d[0] + d[2] && d[0] < area[0] + area[2] && area[1] < d[1] + d[3] && d[1] < area[1] + area[3])
+            return 0;
+    }
+    return 1;
+}
+static void room_surfaces_drawn(const int* area)
+{
+    if (!room_surfaces.kept || area[2] <= 0 || area[3] <= 0)
+        return;
+    if (room_surfaces.count == (int)(sizeof room_surfaces.drawn / sizeof room_surfaces.drawn[0])) {
+        room_surfaces.kept = 0;
+        return;
+    }
+    memcpy(room_surfaces.drawn[room_surfaces.count++], area, 4 * sizeof *area);
+}
 static int ms_sync_clip[4]; /* the drawing area of the object list being drawn (surface_sync) */
 /* OpenGL's twins: textures, framebuffers and programs. */
 static GLuint ms_fbo, ms_object_fbo, ms_room_fbo, ms_textures[6], ms_load_program, ms_resolve_program;
@@ -5842,6 +5884,7 @@ static void ms_end(void)
 {
     if (!ms_scope)
         return;
+    room_surfaces.kept = 0;
     int r[4];
     ms_scaled(ms_rect, r);
 #ifdef ROOD_VULKAN
@@ -5975,6 +6018,7 @@ static void empty_surfaces(const int* clip)
     frame_target_rect(-1, clip, r);
     const int x0 = r[0], y0 = r[1], x1 = r[0] + r[2], y1 = r[1] + r[3];
     ms_end(); /* MSAA: the next scope loads the cleared surfaces into its twin */
+    room_surfaces.kept = 0;
 #ifdef ROOD_VULKAN
     if (pc_vk_on())
         pc_vk_hw_clear_depth(room_depth_fbo, x0, y0, x1, y1);
@@ -6042,10 +6086,10 @@ static int draw_native(GLuint fbo, uint32_t list, const int* clip, int ox, int o
     target.camera = camera;
     target.t = t;
     target.interp_effects = camera != NULL;
-    /* MSAA: an object list's depth copies cover only where it draws. */
+    /* An object list's depth copies cover only where it draws. */
     int area[4];
     memcpy(area, clip, sizeof area);
-    if (ms && objects)
+    if (objects && (ms || !surface_copies()))
         render_list_screen_bounds(list, &target, area);
     /* MSAA: Vulkan's shaders read the surfaces' twins (sample 0); OpenGL's
      * read the single-sampled surfaces, kept in step between an object
@@ -6065,13 +6109,16 @@ static int draw_native(GLuint fbo, uint32_t list, const int* clip, int ox, int o
     }
     if (objects == 1 && pc_hwc_native_draw_settings()->actor_order) {
         /* The surfaces before this list, for its PS1-ordered instances. */
+        int in_room = 0; /* the room's own depth holds them (room_surfaces) */
         int x0 = area[0] * pc_hw_scale_x, y0 = area[1] * pc_hw_scale, x1 = (area[0] + area[2]) * pc_hw_scale_x,
             y1 = (area[1] + area[3]) * pc_hw_scale;
 #ifdef ROOD_VULKAN
-        if (pc_vk_on())
-            pc_vk_hw_copy_depth(ms_twins ? VK_TOKEN_MS_ROOM_DEPTH : room_depth_fbo,
-                ms_twins ? VK_TOKEN_MS_BEFORE : before_fbo, x0, y0, x1, y1);
-        else
+        if (pc_vk_on()) {
+            in_room = room_surfaces_hold(area);
+            if (!in_room)
+                pc_vk_hw_copy_depth(ms_twins ? VK_TOKEN_MS_ROOM_DEPTH : room_depth_fbo,
+                    ms_twins ? VK_TOKEN_MS_BEFORE : before_fbo, x0, y0, x1, y1);
+        } else
 #endif
         {
             gl_BindFramebuffer(GL_READ_FRAMEBUFFER, room_depth_fbo);
@@ -6081,17 +6128,24 @@ static int draw_native(GLuint fbo, uint32_t list, const int* clip, int ox, int o
         }
         target.surface_before = before_texture;
 #ifdef ROOD_VULKAN
-        if (ms_twins)
+        if (in_room)
+            target.surface_before = ms_twins ? VK_TOKEN_MS_ROOM_ONLY : VK_TOKEN_ROOM_ONLY;
+        else if (ms_twins)
             target.surface_before = VK_TOKEN_MS_BEFORE;
 #endif
     }
     target.count_stats = camera == NULL;
     pc_hw_emissive_frame();
     int drawn = render_draw_list(list, &target);
-    if (drawn < 0)
+    if (drawn < 0) {
+        room_surfaces.kept = 0;
         return 0;
-    if (objects)
+    }
+    if (objects) {
+        room_surfaces_drawn(area);
         return 1;
+    }
+    room_surfaces.kept = 0;
     if (drawn > 0) {
         int scaled[4];
         frame_target_rect(-1, clip, scaled);
@@ -6122,6 +6176,12 @@ static int draw_native(GLuint fbo, uint32_t list, const int* clip, int ox, int o
             gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
         }
         surface_valid = 1;
+#ifdef ROOD_VULKAN
+        if (pc_vk_on() && pc_vk_room_depth_kept()) {
+            room_surfaces.kept = 1, room_surfaces.count = 0;
+            memcpy(room_surfaces.clip, clip, sizeof room_surfaces.clip);
+        }
+#endif
         occlusion_on = pc_native_occlusion != 0;
         memcpy(occlusion_rect, clip, sizeof occlusion_rect);
     }
