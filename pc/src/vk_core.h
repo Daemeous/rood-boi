@@ -337,6 +337,15 @@ typedef struct {
     /* Depth test/write/compare are dynamic state. */
 } vk_pipeline_desc;
 VkPipeline vk_pipeline(const vk_pipeline_desc* desc);
+/* A pipeline made ahead on a thread of its own: a big shader the driver of a weak GPU compiles for seconds (scaled.frag: 3.3 s
+ * on a Ryzen 9000's built-in Radeon, on the first start). What the driver compiled goes into the pipeline cache and the pipeline
+ * is thrown away; vk_pipeline with the same description then finds it there in milliseconds. The description is copied; its
+ * shader modules must live until vk_pipeline_warm_wait (vk_core_teardown waits for any left). NULL: not started (no pipeline
+ * cache, no thread): make the pipeline as before. */
+typedef struct vk_pipeline_warm vk_pipeline_warm;
+vk_pipeline_warm* vk_pipeline_warm_start(const vk_pipeline_desc* desc);
+int vk_pipeline_warm_ready(vk_pipeline_warm* warm); /* the thread is done (never waits); NULL: 1 */
+void vk_pipeline_warm_wait(vk_pipeline_warm* warm); /* waits for the thread and frees it; NULL: nothing */
 VkPipeline vk_compute_pipeline(VkShaderModule module, VkPipelineLayout layout);
 
 /* Push descriptor writes helpers. */

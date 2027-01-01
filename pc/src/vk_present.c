@@ -139,6 +139,13 @@ static vk_image smaa_edges, smaa_weights, smaa_area, smaa_search;
 static VkDescriptorSetLayout scaled_set, single_set, triple_set;
 static VkPipelineLayout scaled_layout, fxaa_layout, movie_layout, smaa_layout, downsample_layout;
 static VkPipeline scaled_to_lit32;
+/* The scaled pass's pipelines are made ahead on threads of their own (vk_pipeline_warm_start): scaled.frag is long to compile,
+ * and on a weak GPU's first start the window waited seconds for it (3.3 s a format on a Ryzen 9000's built-in Radeon). They are
+ * made for real from the pipeline cache when first drawn with: the window and view ones waiting for their thread if it is not
+ * done (the first picture: the rest of the start ran meanwhile), the lit32 one only once its thread is done (a blur stage after
+ * the scaled pass; 16-bit until then, as without it). The shader modules live until both threads are waited for. */
+static vk_pipeline_warm *window_warm, *lit32_warm;
+static VkShaderModule scaled_vs, scaled_fs;
 static VkPipeline scaled_to_window, scaled_to_view, fxaa_pipeline, fxaa_to_view,
     movie_pipeline, smaa_edges_pipeline, smaa_weights_pipeline, smaa_blend_to_window, smaa_blend_to_view,
     downsample_pipeline;
@@ -375,6 +382,36 @@ static VkPipeline fullscreen(VkShaderModule vs, VkShaderModule fs, VkPipelineLay
         .blend = -1 };
     return vk_pipeline(&d);
 }
+static void scaled_modules_release(void)
+{
+    if (scaled_vs && !window_warm && !lit32_warm) {
+        vkDestroyShaderModule(vk.device, scaled_vs, NULL);
+        vkDestroyShaderModule(vk.device, scaled_fs, NULL);
+        scaled_vs = scaled_fs = VK_NULL_HANDLE;
+    }
+}
+/* scaled_to_window and scaled_to_view (waits for their thread). */
+static void scaled_main_pipelines(void)
+{
+    if (!window_warm)
+        return;
+    vk_pipeline_warm_wait(window_warm);
+    window_warm = NULL;
+    scaled_to_window = fullscreen(scaled_vs, scaled_fs, scaled_layout, WINDOW_FORMAT);
+    scaled_to_view = fullscreen(scaled_vs, scaled_fs, scaled_layout, VIEW_FORMAT);
+    scaled_modules_release();
+}
+/* scaled_to_lit32 once its thread is done; 0 until then. */
+static int lit32_pipeline(void)
+{
+    if (!scaled_to_lit32 && lit32_warm && vk_pipeline_warm_ready(lit32_warm)) {
+        vk_pipeline_warm_wait(lit32_warm);
+        lit32_warm = NULL;
+        scaled_to_lit32 = fullscreen(scaled_vs, scaled_fs, scaled_layout, LIT32_FORMAT);
+        scaled_modules_release();
+    }
+    return scaled_to_lit32 != VK_NULL_HANDLE;
+}
 static int make_pipelines(void)
 {
     /* 12-15: the probe field (vk_probes.inc); 16: the lights; 17: the medium's texture; 18, 19: the fog volumes;
@@ -402,9 +439,29 @@ static int make_pipelines(void)
                    weights = VK_SHADER(smaa_weights_frag),
                    blend = VK_SHADER(smaa_blend_frag),
                    down = VK_SHADER(downsample_frag);
-    scaled_to_window = fullscreen(vs, scaled, scaled_layout, WINDOW_FORMAT);
-    scaled_to_view = fullscreen(vs, scaled, scaled_layout, VIEW_FORMAT);
-    scaled_to_lit32 = fullscreen(vs, scaled, scaled_layout, LIT32_FORMAT); /* (optional: without it, 16-bit) */
+    static const VkFormat window_format = WINDOW_FORMAT, lit32_format = LIT32_FORMAT;
+    vk_pipeline_desc d = { .vertex = vs, /* = fullscreen(vs, scaled, scaled_layout, ...) */
+        .fragment = scaled,
+        .layout = scaled_layout,
+        .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+        .color_count = 1,
+        .color_formats = &window_format,
+        .depth_format = VK_FORMAT_UNDEFINED,
+        .write_masks = { 15 },
+        .blend = -1 };
+    window_warm = vk_pipeline_warm_start(&d); /* (the view one: the driver reuses the window one's code) */
+    d.color_formats = &lit32_format;
+    lit32_warm = window_warm ? vk_pipeline_warm_start(&d) : NULL;
+    scaled_vs = scaled_fs = VK_NULL_HANDLE;
+    if (window_warm || lit32_warm)
+        scaled_vs = vs, scaled_fs = scaled;
+    scaled_to_window = scaled_to_view = scaled_to_lit32 = VK_NULL_HANDLE;
+    if (!window_warm) {
+        scaled_to_window = fullscreen(vs, scaled, scaled_layout, WINDOW_FORMAT);
+        scaled_to_view = fullscreen(vs, scaled, scaled_layout, VIEW_FORMAT);
+    }
+    if (!lit32_warm)
+        scaled_to_lit32 = fullscreen(vs, scaled, scaled_layout, LIT32_FORMAT); /* (optional: without it, 16-bit) */
     fxaa_pipeline = fullscreen(vs, fxaa, fxaa_layout, WINDOW_FORMAT);
     fxaa_to_view = fullscreen(vs, fxaa, fxaa_layout, VIEW_FORMAT);
     movie_pipeline = fullscreen(vs, movie, movie_layout, WINDOW_FORMAT);
@@ -415,8 +472,9 @@ static int make_pipelines(void)
     downsample_pipeline = fullscreen(vs, down, downsample_layout, WINDOW_FORMAT);
     VkShaderModule modules[8] = { vs, scaled, fxaa, movie, edges, weights, blend, down };
     for (int i = 0; i < 8; i++)
-        vkDestroyShaderModule(vk.device, modules[i], NULL);
-    return scaled_to_window && scaled_to_view && fxaa_pipeline && fxaa_to_view
+        if (modules[i] != scaled_vs && modules[i] != scaled_fs) /* (those the threads still read) */
+            vkDestroyShaderModule(vk.device, modules[i], NULL);
+    return ((scaled_to_window && scaled_to_view) || window_warm) && fxaa_pipeline && fxaa_to_view
         && movie_pipeline && smaa_edges_pipeline && smaa_weights_pipeline && smaa_blend_to_window && smaa_blend_to_view
         && downsample_pipeline;
 }
@@ -1577,7 +1635,7 @@ static int present_frame(const pc_present_display* display)
                 stages = 1 + blur + grade + ssaa;
             }
             stages += brightness_stage;
-            lit32_stage = blur && stages - brightness_stage == 2 && scaled_to_lit32
+            lit32_stage = blur && stages - brightness_stage == 2 && lit32_pipeline()
                 && ensure_image(&lit32, lit_w, lit_h, LIT32_FORMAT);
             vk_slice ubo = vk_arena(sizeof(present_ubo), vk.properties.limits.minUniformBufferOffsetAlignment);
             if (!ubo.data)
@@ -1620,6 +1678,7 @@ static int present_frame(const pc_present_display* display)
             int stage = 0;
             const vk_image* input = stage_begin(stage, stages, lit_w, lit_h, view_x, view_y, view_w, view_h);
             cmd = vk_cmd();
+            scaled_main_pipelines();
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, stages > 1 ? lit32_stage ? scaled_to_lit32 : scaled_to_view : scaled_to_window);
             vk_descriptors d = { 0 };
             vk_descriptors_buffer(&d, 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, ubo.buffer, ubo.offset, sizeof(present_ubo));
