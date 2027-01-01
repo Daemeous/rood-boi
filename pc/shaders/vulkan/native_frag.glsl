@@ -16,6 +16,7 @@ layout(location = 9) flat in int v_cut;
 layout(location = 10) noperspective in vec3 v_bary;
 layout(location = 11) flat in uint v_order;
 layout(location = 12) smooth centroid in vec3 v_local; // model space of the vertex's bone (material detail)
+layout(location = 13) flat in uint v_image; // a room polygon's image (native.geom; 0 none)
 layout(binding = 2) uniform usampler2D vram;
 layout(binding = 6) uniform usampler2D emissive_map; // emissive texels' slot map (emissive.glsl)
 // The list's resolved table (gpu_hw.c tex_list_pure, built as the list is walked): [0, 96) a logical page's physical layer (depth * 32 + page),
@@ -49,6 +50,9 @@ uint list_image_layer(uint id) {
     return tex_table[at + 1 + lo] & 0xffffu;
 }
 layout(binding = 10) uniform usampler2D variant_map; // materials by object: variant records and cells (variant_texel)
+layout(binding = 14) uniform usampler2D image_cells; // the images' key cells, the actors' twins' and the rooms' pages' (image_cells.h; emissive.glsl plane_cell)
+#define IMAGE_CELLS
+#define IMAGE_CELL_W 2048
 // MSAA (native_ms.frag): the surfaces' depth read from multisampled twins, sample 0.
 #ifdef SURFACE_MS
 layout(binding = 3) uniform sampler2DMS surface_depth;
@@ -444,7 +448,12 @@ void render() {
         bool moving = sh != vec2(0.0);
         if (moving) at = uvec2(uv_wrap(ivec2(floor(clamp(v_uv + 0.0001, vec2(v_bounds.xy), vec2(v_bounds.zw) + 0.999) + sh)), e, k));
         uvec2 res = list_res(tpage, clut);
-        emissive_layer = res.x; // (the index sets read the page's layer)
+        emissive_layer = res.x; // (the index sets read the page's layer, a twin's its own: its keys by its own coordinates, emissive.glsl plane_cell)
+        if (u.twin.x != 0) {
+            cell_image = uint(u.twin.x), cell_image_at = u.twin.yz, cell_image_size = ivec2(u.twin.w & 0xffff, u.twin.w >> 16);
+            emissive_layer = list_image_layer(uint(u.twin.x));
+        } else if (v_image != 0u) // (a room's page: the whole page its image, at place zero; its texels still the page's layer)
+            cell_image = v_image, cell_image_at = ivec2(0), cell_image_size = ivec2(256u >> min((tpage >> 7) & 3u, 2u), 256);
         uint t = list_texel(at.x & 255u, at.y & 255u, tpage, res, u.window);
         vec3 texel = rgb(t);
         if (u.filtering != 0) {

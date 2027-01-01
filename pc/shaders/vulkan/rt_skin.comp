@@ -18,6 +18,8 @@ layout(push_constant) uniform Push {
     uint polygons, bones, has_previous, override_color;
     uint color, override_texture, tpage, clut;
     uint room; // a room group the room's data moves: its semi-transparent polygons stay, as in the room's own structure (vk_rt.inc vrt_room); 2: standing still (flag 16: not a moving blocker)
+    uint twin, twin_place; // an actor's twin image (render_instance.twin: 0 none) and its first texel in the page (u | v << 16): the
+                           // triangles' (u, v) become the image's own, the id in info.z's top byte (rt_common.glsl surface_texel)
 } pc;
 const float NAN = uintBitsToFloat(0x7fc00000u);
 vec3 skin(uint v, out uint rgb, out uint uv) {
@@ -26,6 +28,8 @@ vec3 skin(uint v, out uint rgb, out uint uv) {
     uint b = min(mesh.words[w + 7u] >> 24, pc.bones - 1u);
     rgb = pc.override_color != 0u ? pc.color : mesh.words[w + 6u] & 0xffffffu;
     uv = mesh.words[w + 7u] & 0xffffu;
+    if (pc.twin != 0u) // (S2 proves a twinned polygon's box inside its image: actor_native.c)
+        uv = ((uv & 255u) - (pc.twin_place & 255u)) & 255u | ((((uv >> 8) & 255u) - ((pc.twin_place >> 16) & 255u)) & 255u) << 8;
     vec4 r0 = palette.rows[b * 3u], r1 = palette.rows[b * 3u + 1u], r2 = palette.rows[b * 3u + 2u];
     return vec3(dot(r0.xyz, p) + r0.w, dot(r1.xyz, p) + r1.w, dot(r2.xyz, p) + r2.w);
 }
@@ -34,7 +38,7 @@ void put(uint index, vec3 p[4], uint rgb[4], uint uv[4], ivec3 k, uint tpage, ui
     t.a = vec4(live ? p[k.x].x : NAN, p[k.x].yz, uintBitsToFloat(rgb[k.x]));
     t.b = vec4(p[k.y], uintBitsToFloat(rgb[k.y]));
     t.c = vec4(p[k.z], uintBitsToFloat(rgb[k.z]));
-    t.info = uvec4(uv[k.x] | uv[k.y] << 16, uv[k.z] | tpage << 16, (clut & 0xffffu) | (code & 0xffu) << 16, flags);
+    t.info = uvec4(uv[k.x] | uv[k.y] << 16, uv[k.z] | tpage << 16, (clut & 0xffffu) | (code & 0xffu) << 16 | min(pc.twin, 255u) << 24, flags);
     dst.tris[index] = t;
     if (pc.has_previous != 0u) {
         Tri o = previous.tris[index];

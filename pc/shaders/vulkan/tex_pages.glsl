@@ -33,10 +33,13 @@ uvec2 ray_res(uint tpage, uint clut) {
     }
     return uvec2(layer, ray_pair_word(lo * 2 + 1));
 }
-// A ray's texel (u, v) of a triangle's page through its resolved handles.
-uint texel_ray(uint u, uint v, uint tpage, uint clut) {
+// The physical layer of host image `id` (an actor's twin) for the rays (gpu_hw.c pc_tex_resources_refresh).
+uint ray_image_layer(uint id) { return max(texelFetch(vram, ivec2(VK_TEX_RAYS_IMAGES + int(id) - 1, TEX_TABLE_Y), 0).r, 1u) - 1u; }
+// A ray's texel (u, v) of a triangle's page through its resolved handles; `image` nonzero: of that host image (an actor's twin: the
+// triangle's (u, v) are the image's own, rt_skin.comp), its palette still the page's CLUT word's.
+uint texel_ray(uint u, uint v, uint tpage, uint clut, uint image) {
     uvec2 res = ray_res(tpage, clut);
-    uint t = texel_layer(u, v, res.x);
+    uint t = texel_layer(u, v, image != 0u ? ray_image_layer(image) : res.x);
     return min((tpage >> 7) & 3u, 2u) == 2u ? t : texel_slot(t, res.y);
 }
 #endif

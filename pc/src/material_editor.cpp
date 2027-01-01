@@ -1293,7 +1293,10 @@ extern "C" void pc_material_panel(void)
  * and values' sum) | undo (the last map stroke) | preview {auto_height:
  * bool} (the height estimate on every material in view) | map_set {key, object,
  * channel, w, h, data: base64 gray} (a map in memory as the user layer's, until
- * its file is written) | reload (both
+ * its file is written) | tint {image, x, y, w, h, data: base64 rgba} (the
+ * studio's display-only tint over a box of a placed texture's texels, by its
+ * image's name, as its Show mask view sets it; {clear: true} takes every tint
+ * away) | reload (both
  * catalogs and the maps read again from disk)}. */
 extern "C" int pc_material_rpc(const char* params_text, char* out, int size)
 {
@@ -1412,6 +1415,23 @@ extern "C" int pc_material_rpc(const char* params_text, char* out, int size)
             return fail("material map_set: data is not w x h bytes (w x h x 3 for emissive_rgb)", out, size);
         if (!materials::set_live(k->string, o && o->type == Json::String ? o->string : "", c->string, (int)w, (int)h, values.data(), &error))
             return fail("material map_set: " + error, out, size);
+        return reply(Json::object(), out, size);
+    }
+    if (action == "tint") { /* {image, x, y, w, h, data: base64 rgba} | {clear: true}: the studio's tint (emissive.h pc_tint_image) */
+        const Json *c = params.get("clear"), *d = params.get("data"), *im = params.get("image");
+        if (c && c->type == Json::Bool && c->boolean) {
+            pc_tint_clear();
+            return reply(Json::object(), out, size);
+        }
+        float x = 0, y = 0, w = 0, h = 0;
+        if (!im || im->type != Json::String || !d || d->type != Json::String || !number(params, "x", &x) || !number(params, "y", &y)
+            || !number(params, "w", &w) || !number(params, "h", &h) || w < 1 || h < 1 || x < 0 || y < 0 || x + w > 256 || y + h > 256)
+            return fail("material tint: needs image, x, y, w, h (texels of the image) and data (base64, w x h x 4 bytes), or clear", out, size);
+        std::vector<uint8_t> rgba = unbase64(d->string);
+        if (rgba.size() != (size_t)w * (size_t)h * 4)
+            return fail("material tint: data is not w x h x 4 bytes", out, size);
+        if (!pc_tint_image(im->string.c_str(), (int)x, (int)y, (int)w, (int)h, rgba.data()))
+            return fail("material tint: no placed texture named " + im->string, out, size);
         return reply(Json::object(), out, size);
     }
     if (action == "map_clear") { /* {key, object?, channel}: a map_set map taken away (the layers' own map, or none, shows again) */

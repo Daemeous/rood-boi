@@ -5,6 +5,7 @@ const gte = @import("common").gte;
 const psx = common.psx;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
+const bone_in_world = @import("bone_in_world.zig");
 
 /// orig: vs_effects_updateEffectTransforms (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// Updates each effect transform: its attachment, world matrix, look-at and view matrix.
@@ -29,7 +30,7 @@ pub fn vs_effects_updateEffectTransforms(arg0: ?*v.vs_effects_EffectInstance) ca
                 state.saved.vy = v.g.vs_effects_actionRequest().position.vy;
                 state.saved.vz = v.g.vs_effects_actionRequest().position.vz;
             } else {
-                c.vs_actors_getBoneEndpointByIndex(@as(c_int, state.targetActor), @as(c_int, state.targetBone), @ptrCast(&state.saved), 0);
+                _ = bone_in_world.point(state.targetActor, state.targetBone, @ptrCast(&state.saved), .origin);
             }
             state.flags |= 2;
         }

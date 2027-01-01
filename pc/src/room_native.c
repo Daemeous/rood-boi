@@ -220,6 +220,7 @@ static int decode_polygons(const room_polygon* polygon, unsigned total, render_p
         }
         out->tpage = (uint16_t)room_texture_page_word(polygon->texture, polygon->blend);
         out->clut = (uint16_t)room_texture_palette(polygon->texture);
+        out->image = code & 4 ? (uint16_t)room_texture_image(polygon->texture) : 0; /* (its key cells by its page's image: image_cells.h) */
         /* Bit 0 of the data's code byte is the double-sided flag; the
          * packet clears it (textures are always modulated). Bit 1:
          * semi-transparent (drawn at translucent markers). */

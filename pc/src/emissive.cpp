@@ -3177,6 +3177,17 @@ extern "C" void pc_tint_set(unsigned tpage, int x, int y, int w, int h, const ui
     }
     tint_pending = true;
 }
+extern "C" int pc_image_named(const char* name) __attribute__((weak)); /* (boot_sdk.c: the studio links this without the game) */
+extern "C" unsigned short pc_image_page_word_at(int image, int x, int y, int blend, int* u, int* v) __attribute__((weak));
+extern "C" int pc_tint_image(const char* image, int x, int y, int w, int h, const uint8_t* rgba)
+{
+    int handle = pc_image_named && pc_image_page_word_at ? pc_image_named(image) : 0, u = 0, v = 0;
+    unsigned page = handle ? pc_image_page_word_at(handle, 0, 0, 0, &u, &v) : 0; /* (its first word's page and texel) */
+    if (!page && !u && !v)
+        return 0;
+    pc_tint_set(page, u + x, v + y, w, h, rgba);
+    return 1;
+}
 extern "C" void pc_tint_clear(void)
 {
     std::lock_guard<std::mutex> g(tint_lock);

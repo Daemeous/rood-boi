@@ -366,6 +366,13 @@ paths = ["game/battle/vs_menu_drawInformationBoxBackdrop.zig", "game/battle/vs_m
 suites = ["info_box_smoke", "battle_message_label_smoke", "text_fade_smoke", "classic_hud_smoke", "menu_edges_screens_smoke", "options_classic_smoke"]
 
 # ---- sound ----
+# (where a bone is, for what hangs on it: a carried crate, effects, numbers)
+[[rule]]
+paths = ["pc/src/actor_prepare.c", "pc/src/actor_native.c", "game/battle/bone_in_world.zig", "game/battle/bone_view_*.zig", "game/battle/vs_actors_placeGimmick.zig",
+         "game/battle/vs_effects_resolveTransformAttachment.zig", "game/battle/vs_effects_updateEffectTransforms.zig", "game/battle/vs_effects_emitParticleEvent.zig",
+         "game/battle/vs_battle_queueActorValueLabel.zig", "pc/tests/bone_place_smoke.py"]
+suites = ["bone_place_smoke", "damage_numbers_smoke"]
+
 # (where a sound in the world is heard from: the view drawn)
 [[rule]]
 paths = ["pc/src/actor_prepare.c", "pc/src/game/SLUS_010.40/main.c", "pc/src/camera_stick.*", "game/battle/vs_audio_play*.zig",
@@ -1277,3 +1284,9 @@ suites = ["button_roles_symbols_smoke"]
 paths = ["pc/src/ui_text.*", "pc/src/gpu_hw.c", "game/battle/print_variable_width_font.zig", "game/battle/print_variable_width_font_char.zig",
          "pc/tests/ui_text_pictograph_smoke.py"]
 suites = ["ui_text_pictograph_smoke"]
+
+# ---- the actors' images' key cells (T5 A7 S3: image_cells.h) and the rays' twins ----
+[[rule]]
+paths = ["pc/src/image_cells.c", "pc/src/image_cells.h", "pc/shaders/vulkan/emissive.glsl", "pc/shaders/vulkan/material.glsl",
+         "pc/shaders/vulkan/material_detail.glsl", "pc/shaders/vulkan/rt_skin.comp", "pc/tests/image_cells_smoke.py"]
+suites = ["image_cells_smoke", "tex_resources_smoke"]

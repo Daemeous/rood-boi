@@ -1293,6 +1293,15 @@ void pc_object_native_gimmick(int on)
 {
     gimmick_drawing = on;
 }
+/* Where the gimmick drawn next is, in the world: a carried one between the hands as drawn (vs_actors_placeGimmick). */
+static float gimmick_at[3] __attribute__((section(".data.rood_host")));
+static int gimmick_held __attribute__((section(".data.rood_host")));
+void pc_object_native_at(const float at[3])
+{
+    gimmick_held = at != NULL;
+    if (at)
+        memcpy(gimmick_at, at, sizeof gimmick_at);
+}
 extern int pc_image_twin_own(int image, int place[4]) __attribute__((weak)); /* boot_sdk.c */
 /* actor_prepare.c names the unplaced texture the body it draws now reads (a record with no texture slot: images.h pc_image_unplaced_*),
  * 0 after: its meshes read that image's twin, not the slot its page word names (another's). */
@@ -1365,6 +1374,7 @@ static void actor_twin(render_instance* instance, const model_mesh* c, unsigned 
     instance->twin = (uint16_t)id;
     for (int k = 0; k < 4; ++k)
         instance->twin_place[k] = (int16_t)place[k];
+    instance->twin_page = unplaced_drawing ? 0xffffu : (uint16_t)(texture & 0xffff);
 }
 static void actor_material(render_instance* instance, const model_mesh* c, const void* object,
     const render_transform* palette, const render_transform* previous, int kind, int blend, unsigned color,
@@ -1629,6 +1639,8 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
         world_transform(&draw_matrices[b], &palette[b]);
     float_bone_chain(object, model, c->bones, palette);
     weapon_place(object, c->bones, palette);
+    for (int b = 0; gimmick_held && !pc_vertex_snap && b < c->bones; b++)
+        memcpy(palette[b].translation, gimmick_at, sizeof gimmick_at);
     bones_note(object, c->bones, palette);
     /* Each actor's body as drawn (before a hidden head collapses): the depth of field's focus on a character. */
     if (pc_dev_actor_body_of) {

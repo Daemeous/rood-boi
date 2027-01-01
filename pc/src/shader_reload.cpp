@@ -504,7 +504,8 @@ std::string status_json()
 {
     std::string s = "{\"on\":" + std::string(state > 0 ? "true" : "false") + ",\"dir\":" + prefab::json_quote(dir)
                   + ",\"generation\":" + std::to_string(generation);
-    bool pending = job != nullptr || reload_wanted || reset_wanted;
+    /* (a generated include just written, pc_shader_reload_request: pending until the poll it asked for has seen it) */
+    bool pending = job != nullptr || reload_wanted || reset_wanted || poll_requested.load();
     for (const auto& [path, w] : watched)
         pending |= w.polled != w.used;
     s += ",\"pending\":" + std::string(pending ? "true" : "false") + ",\"scanned\":" + (scanned ? "true" : "false");

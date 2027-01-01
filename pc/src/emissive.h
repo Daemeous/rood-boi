@@ -61,6 +61,9 @@ extern float pc_emissive;
 #define PC_TINT_H (512 * 4)
 /* Sets the tint of the texels of a w x h box at (x, y) of texture page `tpage` (the page word: its depth too) to rgba (w x h x 4 bytes). */
 void pc_tint_set(unsigned tpage, int x, int y, int w, int h, const uint8_t* rgba);
+/* The same for a w x h box at (x, y) of the texels of the image named `image` (images.h; its place and depth the image table's): 0 when
+ * no placed texture has the name. */
+int pc_tint_image(const char* image, int x, int y, int w, int h, const uint8_t* rgba);
 /* Takes every tint away. */
 void pc_tint_clear(void);
 /* The planes (PC_TINT_H x PC_EMISSIVE_MAP_W bytes) and the rows [row0, row1) of each that changed since the last call; returns whether to upload. */

@@ -16,6 +16,7 @@ layout(location = 6) flat in uint g_effect[];
 layout(location = 7) flat in uint g_scope[];
 layout(location = 8) flat in uint g_variant[];
 layout(location = 9) in vec3 g_local[];
+layout(location = 10) flat in uint g_image[];
 layout(location = 0) noperspective centroid out vec3 v_color_affine;
 layout(location = 1) noperspective centroid out vec2 v_uv_affine;
 layout(location = 2) smooth centroid out vec3 v_color_persp;
@@ -31,6 +32,7 @@ layout(location = 9) flat out int v_cut; // bit 0: the polygon stands between th
 layout(location = 10) noperspective out vec3 v_bary; // the corner weights (a cutaway ghost's edges)
 layout(location = 11) flat out uint v_order;
 layout(location = 12) smooth centroid out vec3 v_local; // model space of the vertex's bone (material detail) // room polygons: PS1 draw order key (bucket << 10 | sequence; smaller paints later); objects: their bucket
+layout(location = 13) flat out uint v_image; // a room polygon's image (image_cells.h; emissive.glsl plane_cell), 0: its keys read at the page in the space
 vec3 p[4];
 vec3 lcl[4]; // each corner in model space
 vec2 uv[4];
@@ -64,6 +66,8 @@ void emit(int i) {
     v_bary = vec3(corner == 0 ? 1.0 : 0.0, corner == 1 ? 1.0 : 0.0, corner == 2 ? 1.0 : 0.0);
     v_order = order_key;
     v_local = lcl[i];
+    // (halved UVs read the page before, an instance's texture another: neither is the polygon's image)
+    v_image = halved == 0u && u.override_texture.z == 0 ? g_image[0] : 0u;
     EmitVertex();
 }
 void triangle(int a, int b, int c) {

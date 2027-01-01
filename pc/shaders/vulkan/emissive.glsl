@@ -28,6 +28,35 @@
 // frame buffer, from the capture); ~0: read it here.
 uint emissive_index = 0xffffffffu;
 uint emissive_layer = 0xffffffffu; // a packet draw's physical layer (its handle, gpu_hw.c hw_vertex res): the index sets read the indices there
+// The key planes, cell for cell (image_cells.h): 0 the slot, 1 its amount, 2-4 the glow colour, 5-13 the material planes, 14-17 the tint;
+// each plane's first row in emissive_map and its "none" (no key: roughness 255, else 0).
+int cell_plane_row(int plane) { return plane == 0 ? 0 : plane == 1 ? 516 : plane < 5 ? 1028 + (plane - 2) * 512 : plane < 14 ? 2564 + (plane - 5) * 512 : 7172 + (plane - 14) * 512; }
+uint cell_none(int plane) { return plane == 5 ? 255u : 0u; }
+// The image a native draw reads (an actor's twin: native_frag.glsl sets these from u.twin), 0 none: its first texel in the page and its size.
+uint cell_image = 0u;
+ivec2 cell_image_at = ivec2(0), cell_image_size = ivec2(0);
+// Plane `plane`'s cell for texel (u, v) of `tpage` (the texture window already applied), the one rule every reader goes through (the CPU's
+// is image_cells.c rule_value): a draw through an image reads that image's area of the plane by its own coordinates, or the
+// plane's none with no fetch when the image has no key there; anything else (no image, no area image yet, an area the card refused) reads
+// the cell at the texel's place in the space.
+uint plane_cell(int plane, uint u, uint v, uint tpage)
+{
+    uint depth = min((tpage >> 7) & 3u, 2u);
+#ifdef IMAGE_CELLS
+    if (cell_image != 0u && textureSize(image_cells, 0).x == IMAGE_CELL_W) {
+        uint a = texelFetch(image_cells, ivec2(int(cell_image) - 1, plane), 0).r | texelFetch(image_cells, ivec2(int(cell_image) - 1, 18 + plane), 0).r << 8;
+        ivec2 at = ivec2(uvec2(u, v)) - cell_image_at;
+        if (a == 0u || any(lessThan(at, ivec2(0))) || any(greaterThanEqual(at, cell_image_size)))
+            return cell_none(plane);
+        if (a != 0xffffu) { // (the table's 16 bits: image_cells.h; areas from row 64)
+            int k = int(a) - 1;
+            return texelFetch(image_cells, ivec2(k % 2 * 1024 + (at.x << int(depth)), 64 + k / 2 * 256 + at.y), 0).r;
+        }
+    }
+#endif
+    int tx = int(tpage & 15u) * 64, ty = int((tpage >> 4) & 1u) * 256;
+    return texelFetch(emissive_map, ivec2((tx * 4 + int(u << depth)) & 4095, cell_plane_row(plane) + ty + int(v)), 0).r;
+}
 uint em_param(uint s, uint i)
 {
     uint a = s * 64u + i;
@@ -41,9 +70,8 @@ vec3 emissive_texel(uint u, uint v, uint tpage, uint win, uint t, uint scope)
 {
     uvec2 wrapped = window_wrap(u, v, win);
     u = wrapped.x, v = wrapped.y;
-    int tx = int(tpage & 15u) * 64, ty = int((tpage >> 4) & 1u) * 256;
     uint depth = min((tpage >> 7) & 3u, 2u);
-    uint s = texelFetch(emissive_map, ivec2((tx * 4 + int(u << depth)) & 4095, ty + int(v)), 0).r;
+    uint s = plane_cell(0, u, v, tpage);
     if (s == 0u)
         return vec3(0.0);
     uint flags = em_param(s, 12u), bit = em_param(s, 13u);
@@ -52,7 +80,8 @@ vec3 emissive_texel(uint u, uint v, uint tpage, uint win, uint t, uint scope)
     if ((flags & 1u) != 0u && depth < 2u) {
         uint index = emissive_index;
         if (index == 0xffffffffu)
-            index = emissive_layer != 0xffffffffu ? texel_layer(u, v, emissive_layer) : 0xffffffffu; // (the draw's layer holds the indices; none: no index matches)
+            index = emissive_layer == 0xffffffffu ? 0xffffffffu // (the draw's layer holds the indices, an image's by its own coordinates; none: no index matches)
+                : cell_image != 0u ? texel_layer(uint(int(u) - cell_image_at.x), uint(int(v) - cell_image_at.y), emissive_layer) : texel_layer(u, v, emissive_layer);
         if (index == 0xffffffffu)
             return vec3(0.0);
         if (((em_param(s, 16u + (index >> 3)) >> (index & 7u)) & 1u) == 0u)
@@ -70,23 +99,18 @@ vec3 emissive_texel(uint u, uint v, uint tpage, uint win, uint t, uint scope)
     }
     vec3 tint = vec3(em_param(s, 0u), em_param(s, 1u), em_param(s, 2u)) / 255.0;
     if ((flags & 8u) == 0u && textureSize(emissive_map, 0).y >= 2564) {
-        int cx = (tx * 4 + int(u << depth)) & 4095, cy = 1028 + ty + int(v);
-        uvec3 pc = uvec3(texelFetch(emissive_map, ivec2(cx, cy), 0).r, texelFetch(emissive_map, ivec2(cx, cy + 512), 0).r,
-            texelFetch(emissive_map, ivec2(cx, cy + 1024), 0).r);
+        uvec3 pc = uvec3(plane_cell(2, u, v, tpage), plane_cell(3, u, v, tpage), plane_cell(4, u, v, tpage));
         if (pc.x + pc.y + pc.z != 0u)
             tint = vec3(pc) / 255.0;
     }
-    float amount = float(texelFetch(emissive_map, ivec2((tx * 4 + int(u << depth)) & 4095, 516 + ty + int(v)), 0).r) / 255.0;
+    float amount = float(plane_cell(1, u, v, tpage)) / 255.0;
     return vec3(c) / 31.0 * tint * (float(em_param(s, 3u)) / 63.75 * amount);
 }
 // The slot of texel (u, v) of `tpage` (0: none), as emissive_texel reads it.
 uint emissive_slot(uint u, uint v, uint tpage, uint win)
 {
     uvec2 wrapped = window_wrap(u, v, win);
-    u = wrapped.x, v = wrapped.y;
-    int tx = int(tpage & 15u) * 64, ty = int((tpage >> 4) & 1u) * 256;
-    uint depth = min((tpage >> 7) & 3u, 2u);
-    return texelFetch(emissive_map, ivec2((tx * 4 + int(u << depth)) & 4095, ty + int(v)), 0).r;
+    return plane_cell(0, wrapped.x, wrapped.y, tpage);
 }
 // A lit texel's emission (emissive_texel: never darkened; the G-buffer's
 // shade carries it, a 0.25, rgb / 2), then the Material review's Isolate:
@@ -119,14 +143,10 @@ void tint_apply(uint u, uint v, uint tpage, uint win, inout vec3 c, inout bool i
         return;
     uvec2 wrapped = window_wrap(u, v, win);
     u = wrapped.x, v = wrapped.y;
-    int tx = int(tpage & 15u) * 64, ty = int((tpage >> 4) & 1u) * 256;
-    uint depth = min((tpage >> 7) & 3u, 2u);
-    int cx = (tx * 4 + int(u << depth)) & 4095, cy = 7172 + ty + int(v);
-    uint a = texelFetch(emissive_map, ivec2(cx, cy + 1536), 0).r;
+    uint a = plane_cell(17, u, v, tpage);
     if (a == 0u)
         return;
-    vec3 rgb = vec3(float(texelFetch(emissive_map, ivec2(cx, cy), 0).r), float(texelFetch(emissive_map, ivec2(cx, cy + 512), 0).r),
-                    float(texelFetch(emissive_map, ivec2(cx, cy + 1024), 0).r)) / 255.0;
+    vec3 rgb = vec3(float(plane_cell(14, u, v, tpage)), float(plane_cell(15, u, v, tpage)), float(plane_cell(16, u, v, tpage))) / 255.0;
     c = mix(c, rgb, float(a) / 255.0);
     is_flat = a == 255u;
 }

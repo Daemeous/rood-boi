@@ -167,7 +167,7 @@ static VkPipeline vrt_compute(VkShaderModule module, VkPipelineLayout layout)
 }
 /* rt_skin.comp's push block */
 typedef struct {
-    uint32_t polygons, bones, has_previous, override_color, color, override_texture, tpage, clut, room;
+    uint32_t polygons, bones, has_previous, override_color, color, override_texture, tpage, clut, room, twin, twin_place;
 } vrt_skin_push;
 static int vrt_init(void)
 {
@@ -638,7 +638,7 @@ typedef struct {
     float place[12];
     VkBuffer source;
     VkDeviceSize source_offset;
-    uint32_t contents, look[5]; /* (look: its colour and page overrides) */
+    uint32_t contents, look[8]; /* (look: its colour and page overrides, its room rule, its twin image and its place) */
     int kept, reused;
     vk_buffer keep, keep_motion;
 } vrt_mover_entry;
@@ -746,8 +746,8 @@ static void vrt_movers(void)
         int has_previous = e->used && e->used == vrt.updates - 1 && e->slot == other;
         VkDeviceSize bytes = (VkDeviceSize)m->polygons * 2 * sizeof(gpu_triangle);
         vrt_skin_push push = { (uint32_t)m->polygons, (uint32_t)(m->bones > 0 ? m->bones : 1), (uint32_t)has_previous,
-            (uint32_t)m->override_color, m->color, (uint32_t)m->override_texture, m->tpage, m->clut, 0 };
-        const uint32_t* look = &push.override_color; /* (its colour and page overrides: 5 words) */
+            (uint32_t)m->override_color, m->color, (uint32_t)m->override_texture, m->tpage, m->clut, 0, m->twin, m->twin_place };
+        const uint32_t* look = &push.override_color; /* (its colour and page overrides, room rule and twin: 8 words) */
         int same = m->rigid && m->bones == 1 && e->source == m->buffer && e->source_offset == m->offset
                 && e->contents == m->contents && !memcmp(e->look, look, sizeof e->look) && !memcmp(e->place, m->palette[0], sizeof e->place);
         e->reused = same && e->kept && e->blas;

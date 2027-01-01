@@ -42,7 +42,7 @@ pub fn vs_battle_queueActorValueLabel(actor: c_int, limbIndex: c_int, value: c_i
 
     const p: *v.D_800F1BAC_t = @ptrCast(@alignCast(c.vs_battle_reserveFloatingLabel()));
     const result = if (limb != 255)
-        c.vs_actors_getBoneEndpointByIndex(actor, limb, @ptrCast(p), 2)
+        @import("bone_in_world.zig").point(actor, limb, @ptrCast(p), .middle)
     else
         c.vs_actors_anchorPoint(actor, 255, @ptrCast(p), 2);
     if (result != 0) return -2;

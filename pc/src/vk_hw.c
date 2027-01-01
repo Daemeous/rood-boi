@@ -7,6 +7,7 @@
 #define vkCmdBindPipeline(cmd, point, pipeline) (vk_check_bind((point), (pipeline), __builtin_return_address(0)), (vkCmdBindPipeline)((cmd), (point), (pipeline)))
 #include "blend_style.h"
 #include "emissive.h"
+#include "image_cells.h"
 #include "vk_hooks.h"
 #include "vk_shaders.h"
 #include "ui_upscale.h"
@@ -723,6 +724,12 @@ void pc_vk_hw_tex_ray_table(const uint16_t* head, const uint16_t* pairs, int cou
     for (int at = 0, words = count * 2; at < words; at += VK_TEX_RAYS_W)
         tex_upload(&vk_hw.vram, VK_TEX_RAYS_X, VK_TEX_TABLE_Y + 1 + at / VK_TEX_RAYS_W, words - at < VK_TEX_RAYS_W ? words - at : VK_TEX_RAYS_W, 1, pairs + at);
 }
+/* The rays' host image layers (+ 1, by id - 1: tex_pages.glsl ray_image_layer), after the pages' head. */
+void pc_vk_hw_tex_ray_images(const uint16_t* images)
+{
+    if (pc_vk_hw_tex_ready())
+        tex_upload(&vk_hw.vram, VK_TEX_RAYS_IMAGES, VK_TEX_TABLE_Y, VK_TEX_IMAGE_IDS, 1, images);
+}
 int pc_vk_hw_tex_read_ray_table(uint16_t* head, uint16_t* pairs, int count)
 {
     if (!pc_vk_hw_tex_ready() || !vk_read_image(&vk_hw.vram, VK_IMAGE_ASPECT_COLOR_BIT, VK_TEX_RAYS_X, VK_TEX_TABLE_Y, VK_TEX_TABLE_HEAD, 1, head, 2))
@@ -832,6 +839,52 @@ void pc_vk_hw_upload_variants(const uint8_t* map, int rows)
         .imageOffset = { 0, 0, 0 },
         .imageExtent = { PC_EMISSIVE_MAP_W, (uint32_t)rows, 1 } };
     vkCmdCopyBufferToImage(vk_cmd(), slice.buffer, vk_hw.variants.image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
+    vk_barrier();
+}
+
+/* The actors' images' key cells (image_cells.h): an image of `rows` rows made now, in place of the one there (its rows are uploaded again
+ * whole: image_cells.c touched); 0 when the card refuses it (the caller counts it). The old one goes once the frames in flight that read it are
+ * done. */
+int pc_vk_hw_image_cells_room(int rows)
+{
+    if (!pc_vk_on() || rows <= 0 || rows > (int)vk.properties.limits.maxImageDimension2D)
+        return 0;
+    if (vk_hw.image_cells.image && rows <= vk_hw.image_cell_rows)
+        return 1;
+    vk_image fresh = { 0 };
+    if (!vk_image_create(&fresh, PC_IMAGE_CELL_W, rows, VK_FORMAT_R8_UINT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT))
+        return 0;
+    if (vk_hw.image_cells.image)
+        vk_image_destroy_later(&vk_hw.image_cells);
+    vk_hw.image_cells = fresh;
+    vk_hw.image_cell_rows = rows;
+    return 1;
+}
+/* Rows [row, row + count) of the key cells' image read back (PC_IMAGE_CELL_W bytes a row): the check of the two rules (image_cells.c). */
+int pc_vk_hw_read_image_cells(int row, int count, uint8_t* out)
+{
+    if (!vk_hw.image_cells.image || row < 0 || row + count > vk_hw.image_cell_rows)
+        return 0;
+    return vk_read_image(&vk_hw.image_cells, VK_IMAGE_ASPECT_COLOR_BIT, 0, row, PC_IMAGE_CELL_W, count, out, 1);
+}
+/* Rows [row0, row1) of the key cells' CPU copy (`rows` rows) into the image. */
+void pc_vk_hw_upload_image_cells(const uint8_t* cells, int rows, int row0, int row1)
+{
+    if (!vk_hw.image_cells.image || rows > vk_hw.image_cell_rows || row1 <= row0)
+        return;
+    vk_end_rendering();
+    VkDeviceSize bytes = (VkDeviceSize)(row1 - row0) * PC_IMAGE_CELL_W;
+    vk_slice slice = vk_arena(bytes, 16);
+    if (!slice.data)
+        return;
+    memcpy(slice.data, cells + (size_t)row0 * PC_IMAGE_CELL_W, (size_t)bytes);
+    VkBufferImageCopy region = { .bufferOffset = slice.offset,
+        .bufferRowLength = PC_IMAGE_CELL_W,
+        .bufferImageHeight = (uint32_t)(row1 - row0),
+        .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+        .imageOffset = { 0, row0, 0 },
+        .imageExtent = { PC_IMAGE_CELL_W, (uint32_t)(row1 - row0), 1 } };
+    vkCmdCopyBufferToImage(vk_cmd(), slice.buffer, vk_hw.image_cells.image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
     vk_barrier();
 }
 

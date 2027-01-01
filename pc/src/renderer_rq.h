@@ -54,6 +54,10 @@ typedef struct {
     int stale_outside;         /* gpu_hw.c: stale cells meeting no frame in use */
     unsigned long long page_fills, palette_fills; /* gpu_hw.c: the GPU's copies of a page or a palette made again */
     unsigned long long fills_refused, recordings_forgotten; /* gpu_hw.c: fills with every layer or slot kept; the replay's frames let go */
+    int layers_peak, image_layers_peak, layer_pool; /* gpu_hw.c pc_hw_tex_layers_peak: the page pool's layers in use at most, the host images' */
+    int gi_tex_images; /* gpu_hw.c: the host images (twins) the rays' last table made current */
+    int cell_areas, cell_room_areas, cell_areas_peak, cell_rows; /* image_cells.c: the key cells' areas in use (the rooms' images' of them) and at most, the image's rows */
+    unsigned long long cell_copies, cell_bytes, cell_refused, cell_differ, cell_gpu_differ; /* ... the rows copied from the space and their bytes, the card's refusals */
     unsigned long long tex_unresolved[5]; /* gpu_hw.c pc_hw_tex_unresolved: what drew without its texture resources made current, by reader (UNRESOLVED_*) */
     long long recording_bytes; /* gpu_hw.c: the bytes the frame recordings' arrays hold (fitted to the frames' measured need) */
     unsigned long long recording_array_events, recording_overflows; /* their allocations, reallocations and frees; frames that lost draws */

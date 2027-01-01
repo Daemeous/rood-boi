@@ -67,6 +67,9 @@ typedef struct {
      * (uv = (uv + offset) & 255 per vertex, as the game writes them). */
     uint8_t uv_effect;
     int8_t actor_sort_offset; /* signed bucket adjustment from the actor model record */
+    /* The image its key cells are read by (image_cells.h): a room page's (room_polygon.h room_texture_image, ROOM_IMAGE_FIRST on), 0
+     * none (the space at its page). */
+    uint16_t image;
     /* What emitted it, for glows (glows.c): a particle system's tag
      * (effect_native.c), 0 for none (the instance's mesh stands for it). */
     uint32_t source;
@@ -228,6 +231,7 @@ typedef struct {
      * image's coordinates, and S6 lands only when no instance carries an offset. */
     uint16_t twin;
     int16_t twin_place[4];
+    uint16_t twin_page; /* the page word its place is in (0xffff: no place, an unplaced image); S3's key cells (image_cells.h) */
     /* Diagnostics only (RPC anim_trace): the game object the instance
      * belongs to (e.g. the actor's address), 0 when none. */
     uint32_t owner;

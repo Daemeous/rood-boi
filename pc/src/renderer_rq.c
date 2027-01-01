@@ -19,10 +19,14 @@ extern uint32_t render_frame_serial(void) __attribute__((weak));
 extern long pc_hw_afterimages_skipped __attribute__((weak));
 extern int pc_tex_resource_pairs(void) __attribute__((weak));
 extern int pc_tex_resource_dropped(void) __attribute__((weak));
+extern int pc_tex_resource_images(void) __attribute__((weak));
 extern int pc_vk_gi_mover_entries(void) __attribute__((weak));
 extern int pc_hw_restore_holding(void) __attribute__((weak));
 extern void pc_hw_restore_counts(unsigned* partial, unsigned* frames) __attribute__((weak));
 extern void pc_hw_tex_fills(unsigned long long* pages, unsigned long long* palettes, unsigned long long* refused, unsigned long long* forgotten) __attribute__((weak));
+extern void pc_hw_tex_layers_peak(int* layers, int* images, int* pool) __attribute__((weak));
+extern void pc_image_cells_stats(int* areas, int* room_areas, int* areas_most, int* height, unsigned long long* copied, unsigned long long* copied_bytes,
+    unsigned long long* refusals, unsigned long long* differ, unsigned long long* gpu_differ) __attribute__((weak));
 extern void pc_hw_tex_unresolved(unsigned long long* out) __attribute__((weak));
 extern void pc_hw_recording_counts(long long* bytes, unsigned long long* events, unsigned long long* overflows,
     unsigned long long* derived) __attribute__((weak));
@@ -35,6 +39,7 @@ static void stats(pc_renderer_stats* s)
     s->afterimages_skipped = &pc_hw_afterimages_skipped ? pc_hw_afterimages_skipped : 0;
     s->gi_tex_pairs = pc_tex_resource_pairs ? pc_tex_resource_pairs() : 0;
     s->gi_tex_pairs_dropped = pc_tex_resource_dropped ? pc_tex_resource_dropped() : 0;
+    s->gi_tex_images = pc_tex_resource_images ? pc_tex_resource_images() : 0;
     s->gi_mover_entries = pc_vk_gi_mover_entries ? pc_vk_gi_mover_entries() : 0;
     s->restore_held = pc_hw_restore_holding ? pc_hw_restore_holding() : 0;
     if (pc_hw_restore_counts)
@@ -42,6 +47,11 @@ static void stats(pc_renderer_stats* s)
     s->stale_outside = pc_hw_cells_stale_outside ? pc_hw_cells_stale_outside() : 0;
     if (pc_hw_tex_fills)
         pc_hw_tex_fills(&s->page_fills, &s->palette_fills, &s->fills_refused, &s->recordings_forgotten);
+    if (pc_hw_tex_layers_peak)
+        pc_hw_tex_layers_peak(&s->layers_peak, &s->image_layers_peak, &s->layer_pool);
+    if (pc_image_cells_stats)
+        pc_image_cells_stats(&s->cell_areas, &s->cell_room_areas, &s->cell_areas_peak, &s->cell_rows, &s->cell_copies, &s->cell_bytes, &s->cell_refused, &s->cell_differ,
+            &s->cell_gpu_differ);
     if (pc_hw_tex_unresolved)
         pc_hw_tex_unresolved(s->tex_unresolved);
     if (pc_hw_recording_counts)

@@ -25,6 +25,20 @@ static inline unsigned room_texture_blend_of(unsigned page_word) { return (page_
 static inline unsigned room_texture_page_word(room_texture t, unsigned blend) { return t.id >> 16 | (blend & 3) << 5; }
 static inline unsigned room_texture_palette(room_texture t) { return t.id & 0xffff; }
 static inline int room_texture_same(room_texture a, room_texture b) { return a.id == b.id; }
+/* The image the polygon's key cells are read by (image_cells.h; A7, pc/docs/plans/2026-12-29-actors-by-image-handle.md "S3 as built"):
+ * a fixed block of ids after the actors' 1..128, one for each page the rooms draw (the disc's 512 rooms: page words 17, 19, 20, 21
+ * and 22, all 4-bit), the same all game, their texels changing with the zone. A room image is the whole page at 4 bits, so its UVs are
+ * its own (no place). 0: none (another page or depth), its keys read from the space at the page. */
+enum { ROOM_IMAGE_FIRST = 129, ROOM_IMAGES = 5 };
+static inline unsigned room_image_page(unsigned k) { return k < 2 ? 17 + 2 * k : 18 + k; } /* (image ROOM_IMAGE_FIRST + k's page word) */
+static inline unsigned room_texture_image(room_texture t)
+{
+    unsigned page = (t.id >> 16) & ROOM_TEXTURE_PAGE_BITS;
+    for (unsigned k = 0; k < ROOM_IMAGES; k++)
+        if (page == room_image_page(k))
+            return ROOM_IMAGE_FIRST + k;
+    return 0;
+}
 /* A number that names the texture, for maps and sets keyed by it (equal numbers: the same image and palette). */
 static inline unsigned room_texture_key(room_texture t) { return t.id; }
 static inline int room_texture_none(room_texture t) { return !t.id; } /* (no page or palette: the studio's untextured stage) */

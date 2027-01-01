@@ -11,38 +11,34 @@
 // texel the colour came from (nearest, texture window applied), written to
 // the G-buffer's material target (material_pack.glsl).
 #include "material_pack.glsl"
-const int MATERIAL_ROW = 2564;
-ivec2 material_cell(uint u, uint v, uint tpage, uint win)
+// Material plane `k` (0-8: emissive.glsl plane_cell's 5-13) of texel (u, v) of `tpage` through texture window `win`.
+uint material_plane(int k, uint u, uint v, uint tpage, uint win)
 {
     uvec2 wrapped = window_wrap(u, v, win);
-    u = wrapped.x, v = wrapped.y;
-    int tx = int(tpage & 15u) * 64, ty = int((tpage >> 4) & 1u) * 256;
-    uint depth = min((tpage >> 7) & 3u, 2u);
-    return ivec2((tx * 4 + int(u << depth)) & 4095, MATERIAL_ROW + ty + int(v));
+    return plane_cell(5 + k, wrapped.x, wrapped.y, tpage);
 }
 // Roughness, specular, metal, 1 (all 0: no material). `relief`: the slopes
 // along u and v and the cavity, w 1 where the texel has a relief (else 0).
 vec4 material_texel(uint u, uint v, uint tpage, uint win, out vec4 relief)
 {
-    ivec2 cell = material_cell(u, v, tpage, win);
-    uint s = texelFetch(emissive_map, cell + ivec2(0, 512), 0).r;
-    uint m = texelFetch(emissive_map, cell + ivec2(0, 1024), 0).r;
-    uint su = texelFetch(emissive_map, cell + ivec2(0, 1536), 0).r;
+    uint s = material_plane(1, u, v, tpage, win);
+    uint m = material_plane(2, u, v, tpage, win);
+    uint su = material_plane(3, u, v, tpage, win);
     relief = vec4(0.0);
     if (s == 0u && m == 0u && su == 0u)
         return vec4(0.0);
     if (su != 0u) {
-        uint sv = texelFetch(emissive_map, cell + ivec2(0, 2048), 0).r;
-        uint cv = texelFetch(emissive_map, cell + ivec2(0, 2560), 0).r;
+        uint sv = material_plane(4, u, v, tpage, win);
+        uint cv = material_plane(5, u, v, tpage, win);
         relief = vec4((float(su) - 128.0) / 63.5, (float(sv) - 128.0) / 63.5, float(cv) / 255.0, 1.0);
     }
-    return vec4(float(texelFetch(emissive_map, cell, 0).r) / 255.0, float(s) / 255.0, float(m) / 255.0, 1.0);
+    return vec4(float(material_plane(0, u, v, tpage, win)) / 255.0, float(s) / 255.0, float(m) / 255.0, 1.0);
 }
 // The seventh plane: the node material graph's slot for the texel (0 none;
 // material_graph.glsl, pc/src/material_graph.cpp).
 uint material_graph_slot(uint u, uint v, uint tpage, uint win)
 {
-    return texelFetch(emissive_map, material_cell(u, v, tpage, win) + ivec2(0, 3072), 0).r;
+    return material_plane(6, u, v, tpage, win);
 }
 // The relief's normal for a unit bump_strength: the surface displaced along
 // its normal n by the height (in texels of depth), per texel (the slopes are

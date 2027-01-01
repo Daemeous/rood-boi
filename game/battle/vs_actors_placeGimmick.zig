@@ -7,8 +7,29 @@ const gte = @import("common").gte;
 const pad = @import("common").pad;
 const v = @import("views_49268");
 const c = @import("c_49268");
+const bone_in_world = @import("bone_in_world.zig");
+const bones = @import("bone_view_point.zig");
 
 const PhotoRejectedColored = *const fn (c_int, *const anyopaque, *const anyopaque, *const anyopaque, c_uint) callconv(.c) void;
+
+// pc/src/actor_native.c: where the picture has a bone, and where it puts the gimmick drawn next (null: where its matrix says).
+const BoneDrawn = *const fn (?*const anyopaque, c_int, *[3]f32, *[3]f32) callconv(.c) c_int;
+const NativeAt = *const fn (?*const [3]f32) callconv(.c) void;
+
+/// The middle of the two hands' ends as drawn this frame, false when the picture has not both.
+fn handsDrawn(holder: c_int, hands: [2]c_int, out: *[3]f32) bool {
+    const drawn = psx.weak(BoneDrawn, "pc_actor_bone_drawn") orelse return false;
+    out.* = .{ 0, 0, 0 };
+    for (hands) |hand| {
+        var at: [3]f32 = undefined;
+        var along: [3]f32 = undefined;
+        if (hand < 0) return false;
+        const bone = bones.drawnBone(holder, hand);
+        if (drawn(bone.object, bone.bone, &at, &along) == 0) return false;
+        for (out, at, along) |*o, a, x| o.* += (a + x * @as(f32, @floatFromInt(bone.end))) / 2;
+    }
+    return true;
+}
 
 const PhotoPose = *const fn (*const anyopaque, *const anyopaque, *const anyopaque, ?*const anyopaque,
     *const v.SVECTOR, *const v.VECTOR, *const v.VECTOR) callconv(.c) void;
@@ -29,6 +50,7 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
     var photo_post: ?*const v.MATRIX = null;
     var photo_scale: v.VECTOR = .{ .vx = 4096, .vy = 4096, .vz = 4096, .pad = 0 };
     var anchors: [2]v.SVECTOR = undefined;
+    var held_at: ?[3]f32 = null;
 
     psx.put(&scratch.model, psx.get(obj.model));
     const view = gte.viewOf(cam, gte.no_screen);
@@ -43,8 +65,13 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
     composed: {
         if (attachment >= 4 and obj.parent != 0xFF) {
             const holder = psx.at(v.g.vs_actors_actorRecords(), obj.parent).*;
-            _ = c.vs_actors_anchorPoint(@as(c_int, obj.parent), 0xF0, psx.cptr(c.SVECTOR, &anchors[0]), 1);
-            _ = c.vs_actors_anchorPoint(@as(c_int, obj.parent), 0xF1, psx.cptr(c.SVECTOR, &anchors[1]), 1);
+            // ROOD_PC: the hands where they are, not vs_actors_anchorPoint's (bone_in_world.zig), and the picture's own to the fraction.
+            const hands = [2]c_int{ bone_in_world.tagged(obj.parent, 0xF0), bone_in_world.tagged(obj.parent, 0xF1) };
+            for (hands, &anchors) |hand, *anchor| {
+                if (hand >= 0) _ = bone_in_world.point(obj.parent, hand, @ptrCast(anchor), .end);
+            }
+            var between: [3]f32 = undefined;
+            if (handsDrawn(obj.parent, hands, &between)) held_at = between;
             scratch.translation.vx = psx.conv(i16, @divTrunc(@as(c_int, anchors[0].vx) +% anchors[1].vx, 2));
             scratch.translation.vy = psx.conv(i16, @divTrunc(@as(c_int, anchors[0].vy) +% anchors[1].vy, 2));
             scratch.translation.vz = psx.conv(i16, @divTrunc(@as(c_int, anchors[0].vz) +% anchors[1].vz, 2));
@@ -135,6 +162,9 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
         const gimmick = psx.weak(*const fn (c_int) callconv(.c) void, "pc_object_native_gimmick");
         if (gimmick) |named| named(1);
         defer if (gimmick) |named| named(0);
+        const place = psx.weak(NativeAt, "pc_object_native_at");
+        if (place) |put| put(if (held_at) |*at| at else null);
+        defer if (place) |put| put(null);
         if (accepted or rejected != null) {
             const tpage: u16 = @intCast(sprite_item.texturePageKey(0, 0, 0x40, 0x100));
             const palette_x = (@as(c_int, obj.slot) << 4) +% 0x300;

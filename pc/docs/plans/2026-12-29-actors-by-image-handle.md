@@ -163,6 +163,7 @@ in the space (pinned).
 - **S3 Rays and readers by image.** BVH and `ray_res` image entries, the emissive index sets, and inspect picks. The material,
   variant, tint and emissive keys move to the image's coordinates (with S4's atlas boxes, the last users of the page offset). Check:
   PTGI paired frames within the old path's own noise; `tex_resources_smoke` with GI on; the emissive suites; `material_migration_check`.
+  See "S3 as built".
 - **S4 Moves into the twin.** Moves and the patch write the twin (host copies), and the atlas motion uses image boxes. Check: the
   opening's blink (`moves` case) equal to S2's run, `cutscene_player_smoke` digests, scroll smoothing captures.
 - **S5 Gimmicks by image.** The rooms' gimmicks (`vs_actors_placeGimmick`: chests, levers, and anything else the room's gimmick table
@@ -220,3 +221,66 @@ S2 and S3 are the largest slices.
   fault.
 - Until S6 the words are not in a save state, and the digest by image name does not cover host images. No game image is a host
   image before S2, and S2's twins are refilled from their space copies after a restore.
+
+## S3 as built
+- **Rays.** A mover's triangles carry its twin (rt_skin.comp: the image id in `info.z`'s top byte, the UVs less the twin's place, so
+  they are the image's own), and `texel_ray` reads that image's layer (`tex_pages.glsl ray_image_layer`: the rays' table row, after the
+  pages' head, has each host image's physical layer + 1). `pc_vk_movers` asks for the twin (`pc_tex_resource_image`); the refresh makes
+  the twins asked for in the last three refreshes current in a pass of their own after the pages and palettes, stamped as they are. A
+  layer the pool refuses is counted as unresolved (`rays_full`). The room's triangles and the probes' (ptgi.c) carry no image and read
+  pages as before. The rays read no key plane: `surface_texel` reads the texel only.
+- **Key planes by image** (`image_cells.h`). Every per-texel key the draw shaders read is one of 18 planes: the emissive slot, its
+  amount, the glow colour (3), the material planes (roughness, specular, metal, the relief's two slopes and cavity, the graph's slot,
+  the detail's binding and coverage) and the studio's tint (4). Materials by object (the variants) are keyed by object and UV box, not
+  by page, and need nothing. Every reader goes through one rule, `plane_cell` in `emissive.glsl` and `rule_value` (image_cells.c) on the CPU:
+  a draw through an image reads that image's area of the plane by its own coordinates, or the plane's "none" with no fetch when the
+  image has no key there; anything else reads the space. The index sets read the twin's layer at the image's coordinates.
+  - Storage: a second R8 image, 2048 wide. Its first 36 rows are the table, 16 bits by plane and image id (the area + 1, 0 none,
+    0xffff read from the space), then from row 64 areas of 1024 x 256 cells, two a band, one for each (image, plane) that has a key. It grows by doubling its bands (a
+    new image, all its rows uploaded again) up to the card's limit (16384 rows: 126 areas). When the card refuses the memory, that
+    plane of that image is read from the space, where its keys still are until S6 (counted in `render_stats image_cells.refused` and
+    said once in the log). No key is dropped.
+  - The table is keyed by image id, not by instance: a room's polygons can name theirs the same way when rooms move (A7, agreed with
+    the rooms' side on 2026-12-31: a room image is a page at a depth, so its UVs are its own and it has no place; one id per polygon,
+    a flat varying where the actors have the UBO's twin; a fixed block of ids after the actors' 128 until S6, hence 16 bits). Only the
+    actors' twins use it now. Two ids over one memory (a page seen at two depths) have two areas over the same cells; both follow a
+    key write, since the bridge is keyed by the planes' rows, not by id.
+    - Rooms (agreed 2026-12-31):
+      - A room polygon carries one image id. room_texture (room_polygon.h) is the polygon's one opaque 32-bit value (its blend mode its
+        own field, the palette word asked of it separately); it becomes the image handle (generation << 16 | index) without touching
+        its readers again. The renderer gets the index as a flat varying, where an actor's draw takes its id from the UBO.
+      - A room image is a whole page at one depth. Room UVs are page-relative and a page may hold several of the zone's TIMs, so an
+        image per TIM would need a place; an image per page needs none: the shader reads a room's area at (u << depth, v), place zero.
+      - Census of the disc's 512 rooms (483426 polygons): at most 5 images in a room (mean 3.4) and in a zone; five pages in the whole
+        game (page words 17, 19, 20, 21, 22, after the texture-id offset), all 4-bit, 256 x 256 texels each; no page seen at two depths
+        (no aliased pairs for rooms); a zone image drawn by 1 to 32 of the zone's rooms; 91 rooms draw no polygons.
+      - Ids: a fixed block 129..133, one per room page, after the actors' 1..128: the same all game, their texels changing with the
+        zone, their keys staying by place.
+      - Zone change: the zone's TIMs replace the five pages' texels; the key writers (emissive, material, tint) re-key by content as on
+        a load today, and the bridge copies the rows they report. VRAM animations (325 rooms) change texels, not keys.
+      - Busiest case: 5 images x the planes with keys, one 1024 x 256 area each; with the emissive slot, amount and three colour planes
+        25 areas, 6.25 MB (all 18 planes would be 22.5 MB; no room keys all of them).
+      - Until S6 rooms read through the bridge like everything else placed in the space; after S6 room images have no place and their
+        writers key by image directly.
+  - **The bridge (deleted by S6).** The writers still key the space (the catalogs match uses there). Each area is a copy of its image's
+    rectangle: made when the image is first drawn at a place (before that draw), brought up to date where its rows differ when a
+    plane's rows there change (the map's, the material planes' and the tint's dirty rows, each frame), let go when the plane has no key
+    left or the image is not drawn for 600 game frames. The rows copied and their bytes are counted (`render_stats image_cells`). An
+    unplaced image (no place) has empty cells until S6. S6 makes the writers key by image, and the copies and their counters go.
+  - The instance carries its twin's page word (`render_instance.twin_page`, 0xffff for an unplaced image) beside its place: the area's
+    source. S6 deletes it with `twin_place`.
+
+
+## A7's rooms' storage as built
+- A room polygon names its image: `room_polygon.h room_texture_image` gives ids 129..133 (`ROOM_IMAGE_FIRST`, one for each page word
+  17, 19, 20, 21, 22 at 4 bits; `room_image_page` the other way), 0 for any other page or depth (read from the space at its page, as
+  before). room_native.c puts it in `render_polygon.image` (textured polygons only), the mesh's vertex carries it (the two bytes of
+  `mesh_vertex` that were padding: the vertex is still 44 bytes, so rt_skin.comp is unchanged) and native.geom hands it to the
+  fragment stage as the flat `v_image`. A polygon drawn with halved UVs (the page before) or with an instance's texture override
+  reads no image. native_frag.glsl: an actor's twin from the UBO first, else `v_image`, at place zero and size (256 >> depth, 256);
+  its texels and the index sets still read the page's layer.
+- `image_cells.h` `PC_IMAGE_CELL_IDS` is 133: the twins' 128, then the rooms'. A mesh knows which room images its polygons read
+  (`mesh_slot.room_images`, kept with an update's old ones), and each draw of it names them to `pc_image_cells_draw` with their page
+  word and the whole page as the place, as a twin's draw names its own: the same bridge makes, copies and lets go their areas.
+- `render_stats image_cells.room_areas`: the areas the rooms' ids hold. `image_cells_smoke` keys a texture of the save room as well
+  as Ashley's and checks the rooms' areas, the two rules, and the refused card's frame, which is the areas' frame pixel for pixel.

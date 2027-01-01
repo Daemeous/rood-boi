@@ -16,8 +16,7 @@ layout(binding = 12) uniform usampler2D detail_tiles;
 // The planes' two bytes at the texel (the texture's own planes; variant_texel reads the same for a polygon's object entry).
 uvec2 material_detail_texel(uint u, uint v, uint tpage, uint win)
 {
-    ivec2 cell = material_cell(u, v, tpage, win);
-    return uvec2(texelFetch(emissive_map, cell + ivec2(0, 3584), 0).r, texelFetch(emissive_map, cell + ivec2(0, 4096), 0).r);
+    return uvec2(material_plane(7, u, v, tpage, win), material_plane(8, u, v, tpage, win));
 }
 // Bends `bent` (the normal, or the relief's) and moves the roughness of `material` by the detail. `local`, dl1, dl2: the model-space
 // position and its screen derivatives; the face's plane is the one its geometric normal is most perpendicular to. dp1, dp2: the view-space

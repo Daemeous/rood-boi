@@ -41,6 +41,7 @@ extern void pc_stream_note(unsigned tag, const int* v, int n);
 #include "button_prompts.h" /* 2D / UI: button prompts drawn from icon fonts */
 #include "antialias.h" /* anti-aliasing: supersampling's scale, MSAA */
 #include "emissive.h" /* emissive texels: the slot map the draw shader reads */
+#include "image_cells.h" /* the actors' images' key cells */
 #include "material_detail.h" /* material detail: its tile atlas (Vulkan) */
 #include "frame_cost.h" /* ROOD_PERF sections */
 #include "hw_meter.h" /* ROOD_HW_METER: the hooks counted (T1 plan R0) */
@@ -1836,10 +1837,19 @@ static void emissive_sync(void)
             pc_vk_hw_upload_emissive(map, r0, r1);
         const uint8_t* planes = NULL;
         int m0, m1;
-        if (pc_material_rows(&planes, &m0, &m1))
+        /* (the actors' images' key cells follow the planes: image_cells.h) */
+        pc_image_cells_planes cells = { map, NULL, NULL, 1, r0, r1, 512, 0, 512, 0 };
+        if (pc_material_rows(&planes, &m0, &m1)) {
             pc_vk_hw_upload_material(planes, m0, m1);
-        if (pc_tint_rows(&planes, &m0, &m1))
+            cells.material_row0 = m0, cells.material_row1 = m1;
+        }
+        cells.material = planes;
+        if (pc_tint_rows(&planes, &m0, &m1)) {
             pc_vk_hw_upload_tint(planes, m0, m1);
+            cells.tint_row0 = m0, cells.tint_row1 = m1;
+        }
+        cells.tint = planes;
+        pc_image_cells_sync(&cells);
         const uint8_t* variants = NULL;
         int variant_rows;
         if (pc_material_variants(&variants, &variant_rows))
@@ -2855,6 +2865,25 @@ static int tex_unbind_slot(int slot, int now)
         tex_slot_of[key] = 0;
     return 1;
 }
+/* The pool's use at its peak (RPC render_stats layers_peak): physical layers bound or kept by a recording, and of them the host images'
+ * (the actors' twins), counted as a layer is filled: how far the 144 are from full (the A7 plan's storage step). */
+static int tex_layers_peak, tex_image_layers_peak;
+static void tex_note_layers(void)
+{
+    int n = 0, images = 0;
+    for (int i = 0; i < TEX_POOL; i++)
+        n += tex_phys_bound[i] || (tex_phys_used[i] && tex_phys_stamp[i] >= tex_keep);
+    for (int i = 0; i < VK_TEX_IMAGE_IDS; i++)
+        images += tex_image_phys[i] != 0;
+    if (n > tex_layers_peak)
+        tex_layers_peak = n;
+    if (images > tex_image_layers_peak)
+        tex_image_layers_peak = images;
+}
+void pc_hw_tex_layers_peak(int* layers, int* images, int* pool)
+{
+    *layers = tex_layers_peak, *images = tex_image_layers_peak, *pool = TEX_POOL;
+}
 static int tex_fill_page(unsigned tpage, int layer, uint32_t version)
 {
     if (tex_quiet && tex_layer_phys[layer] && tex_phys_pass[tex_layer_phys[layer] - 1] == tex_pass_serial)
@@ -2872,6 +2901,7 @@ static int tex_fill_page(unsigned tpage, int layer, uint32_t version)
     tex_layer_version[layer] = version, tex_layer_filled[layer] = 1;
     ++tex_stat_fills;
     ++tex_stat_page_fills;
+    tex_note_layers();
     return 1;
 }
 /* Whether palette key `key` may be filled again now: what is batched drawn first, or, under tex_quiet, when nothing resolved in this pass reads its
@@ -3066,6 +3096,7 @@ static int tex_ensure_image(unsigned id)
         tex_phys_stamp[fresh] = tex_stamp_now;
         tex_image_phys[id - 1] = (int16_t)(fresh + 1), tex_image_version[id - 1] = h.version;
         ++tex_stat_fills, ++tex_stat_page_fills;
+        tex_note_layers();
         phys = fresh;
     }
     tex_phys_pass[phys] = tex_pass_serial;
@@ -3159,6 +3190,16 @@ void pc_tex_resource_for(unsigned tpage, unsigned clut)
         }
     }
 }
+/* The host images the movers' triangles read (their twins: vk_render.inc pc_vk_movers), by id - 1: the refresh it was last asked for
+ * before. Made current, with the pairs, by the refreshes up to two after (the probes' refresh between a frame's movers and its rays). */
+static uint32_t tex_rt_image_asked[VK_TEX_IMAGE_IDS], tex_rt_refreshes = 1;
+static int tex_rt_images; /* how many the last refresh made current (RPC render_stats gi_tex_images) */
+int pc_tex_resource_images(void) { return tex_rt_images; }
+void pc_tex_resource_image(unsigned id)
+{
+    if (id >= 1 && id <= VK_TEX_IMAGE_IDS)
+        tex_rt_image_asked[id - 1] = tex_rt_refreshes;
+}
 /* Open addressing, so the survivors are put in again: the pairs not asked for in the current room epoch are let go. */
 static void tex_rt_retire(void)
 {
@@ -3231,6 +3272,7 @@ void pc_tex_resources_refresh(void)
     flush();
     if (tex_rt_retire_due)
         tex_rt_retire();
+    ++tex_rt_refreshes;
     if (!tex_rt_count)
         return;
     /* The rays' resolved table (vk_hw.h VK_TEX_RAYS_X; tex_pages.glsl ray_res), written whole after every pair is current: each logical page's physical
@@ -3264,7 +3306,25 @@ void pc_tex_resources_refresh(void)
         if (!n || entries[i] >> 16 != pairs[2 * n - 2]) /* (one slot a key: the pairs of a CLUT's pages share it) */
             pairs[2 * n] = (uint16_t)(entries[i] >> 16), pairs[2 * n + 1] = (uint16_t)(entries[i] & 0xffff), ++n;
     head[TEX_LAYERS] = (uint16_t)n;
+    /* The twins' layers (tex_pages.glsl ray_image_layer): made current in a pass of their own, after the pages and palettes, stamped as they
+     * are. One the pool refuses reads none (its rays read layer 0 there): counted as unresolved. */
+    static uint16_t images[VK_TEX_IMAGE_IDS];
+    memset(images, 0, sizeof images);
+    tex_rt_images = 0;
+    tex_pass_begin();
+    for (int i = 0; i < VK_TEX_IMAGE_IDS; i++)
+        if (tex_rt_image_asked[i] && tex_rt_refreshes - tex_rt_image_asked[i] <= 3) {
+            int phys = tex_ensure_image((unsigned)i + 1);
+            if (phys < 0) {
+                ++tex_unresolved[UNRESOLVED_RAYS_FULL];
+                continue;
+            }
+            tex_phys_stamp[phys] = tex_stamp_now;
+            images[i] = (uint16_t)(phys + 1), ++tex_rt_images;
+        }
+    tex_pass_end();
     pc_vk_hw_tex_ray_table(head, pairs, n);
+    pc_vk_hw_tex_ray_images(images);
     if (tex_check)
         tex_ray_table_audit(head, pairs, n);
 }
@@ -3422,10 +3482,12 @@ static int tex_list_pure(uint32_t list) { (void)list; return 0; }
 static void tex_list_hand(render_target* target) { (void)target; }
 static void tex_list_audit(uint32_t list) { (void)list; }
 void pc_tex_resource_for(unsigned tpage, unsigned clut) { (void)tpage, (void)clut; }
+void pc_tex_resource_image(unsigned id) { (void)id; }
 void pc_tex_resources_refresh(void) { }
 void pc_tex_resources_room_begin(int serial) { (void)serial; }
 int pc_tex_resource_pairs(void) { return 0; }
 int pc_tex_resource_dropped(void) { return 0; }
+int pc_tex_resource_images(void) { return 0; }
 #endif
 static int report_mask_check;
 /* Depth (GTE SZ) for the next pc_hw_triangle only; primitives without it are 2D. */

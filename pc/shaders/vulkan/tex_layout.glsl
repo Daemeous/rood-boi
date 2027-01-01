@@ -16,5 +16,7 @@
 #define VK_TEX_RAYS_X 256 /* the rays' resolved table (gpu_hw.c pc_tex_resources_refresh; tex_pages.glsl ray_res): its head in the table's first row from
                              here, from the next row, VK_TEX_RAYS_W a row, the (key, slot) pairs by key */
 #define VK_TEX_RAYS_W 768
+#define VK_TEX_RAYS_IMAGES (VK_TEX_RAYS_X + VK_TEX_TABLE_HEAD) /* in the rays' head row after the pages': each host image's physical layer + 1
+                                                                 by id - 1 (0: not made current for the rays; tex_pages.glsl ray_image_layer) */
 #define VK_TEX_STAGE_X 1024 /* beside the table: an upload's picture, up to 1024 x 512 (upload.frag) */
 #endif

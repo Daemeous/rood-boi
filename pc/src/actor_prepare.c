@@ -190,11 +190,17 @@ _Static_assert(__builtin_offsetof(bone_link, poseLockSlot) == __builtin_offsetof
 extern MATRIX vs_render_actorCameraMatrix;
 extern int vs_actors_readAttachmentMatrix(int actor, int bone, int* matrix, int* length);
 static MATRIX bones_view __attribute__((section(".data.rood_host")));
+/* While the frame's actors are posed (pc_actor_bones_view to pc_actor_bones_built): the actors whose bones are still the last frame's, by slot,
+ * and BONES_HELD, the weapons and gimmicks, posed after them. 0 outside: all are in vs_render_actorCameraMatrix, so a loaded state needs none of it. */
+#define BONES_HELD (1u << 31)
+static unsigned bones_waiting __attribute__((section(".data.rood_host")));
 void pc_actor_bones_view(const MATRIX* view)
 {
     bones_view = vs_render_actorCameraMatrix;
     vs_render_actorCameraMatrix = *view;
+    bones_waiting = ~0u;
 }
+void pc_actor_bones_built(void) { bones_waiting = 0; }
 
 /* The place of `bone` in the view its actor's bones are in: from the root, or the held bone it hangs from, down the links. */
 static void bone_place(const D_800F4538_t* actor, int bone, double place[3])
@@ -214,38 +220,122 @@ static void bone_place(const D_800F4538_t* actor, int bone, double place[3])
 
 static int whole(double x) { return (int)__builtin_floor(x + 0.5); }
 
-/* Bone `bone` of the actor in `slot` in the world, as it was last built. */
-void pc_actor_bone_in_world(int slot, int bone, MATRIX* out)
+/* A loaded weapon's record: its bones' matrices (weapon_model.zig bones), then its rotation keys, of SVECTOR's stride. */
+typedef struct __attribute__((may_alias)) {
+    u_char beforeMatrices[__builtin_offsetof(vs_battle_wepModels_t, unkBoneInfo) - 4 * sizeof(MATRIX)];
+    MATRIX matrices[4];
+    SVECTOR bones[4];
+} vs_actors_WeaponPoseRecord;
+_Static_assert(__builtin_offsetof(vs_actors_WeaponPoseRecord, bones) ==
+    __builtin_offsetof(vs_battle_wepModels_t, unkBoneInfo), "weapon pose offset");
+_Static_assert(sizeof(((vs_actors_WeaponPoseRecord*)0)->bones) ==
+    sizeof(((vs_battle_wepModels_t*)0)->unkBoneInfo), "weapon pose extent");
+
+/* The same for bone `bone` of the weapon the actor in `slot` holds: from the place of the hand's bone it was built on. */
+static void weapon_bone_place(const vs_battle_wepModels_t* weapon, const MATRIX* bones, int bone, double place[3])
+{
+    const D_800F4538_t* holder = vs_actors_actorRecords[weapon->actorId];
+    const bone_link* armatures = (const bone_link*)((const vs_actors_ShpModel*)weapon->offsets)->armatures;
+    const int* held = weapon->attachmentBone ? holder->bones[weapon->attachmentBone].t : NULL;
+    for (int a = 0; a < 3; a++)
+        place[a] = bones[bone].t[a];
+    if (!held || held[0] != bones[0].t[0] || held[1] != bones[0].t[1] || held[2] != bones[0].t[2])
+        return; /* (not built on the hand as it is) */
+    double sum[3] = { 0, 0, 0 }, hand[3];
+    for (int at = bone; at > 0;) {
+        const int parent = armatures[at].parentIndex;
+        if (parent >= at)
+            return;
+        at = parent;
+        for (int a = 0; a < 3; a++)
+            sum[a] += -(short)armatures[at].length * (bones[at].m[a][0] / 4096.0);
+    }
+    bone_place(holder, weapon->attachmentBone, hand);
+    for (int a = 0; a < 3; a++)
+        place[a] = hand[a] + sum[a];
+}
+
+/* Bone `bone` of the actor in `slot` in the world, as it was last built: its axes in the columns of `m`, its place in `at`. 0x40 to 0x42 are its
+ * weapon's bones; a slot with no actor is a gimmick's (vs_actors_resolveBoneMatrix's numbers, without 0xFF, which is no bone). 0: there is none.
+ *
+ * No renderer and no view drawn is in it, so what the game keeps (an effect's place, a label's) may come from it. The picture's own place, a
+ * fraction of a unit finer, is pc_actor_bone_drawn's (actor_native.c). */
+static int bone_in_world(int slot, int bone, double m[3][3], double at[3])
 {
     const D_800F4538_t* actor = vs_actors_actorRecords[slot];
-    const MATRIX* built = &actor->bones[bone];
-    double m[3][3], inverse[3][3], place[3];
+    const MATRIX* built;
+    double place[3];
+    unsigned waiting = BONES_HELD;
+    if (actor && (bone & 0xF0) == 0x40) {
+        const vs_battle_wepModels_t* weapon = slot < 10 ? vs_battle_wepModels[slot * 2] : NULL;
+        if (!weapon || !weapon->offsets || bone > 0x42 || weapon->actorId != slot)
+            return 0;
+        built = ((const vs_actors_WeaponPoseRecord*)weapon)->matrices;
+        weapon_bone_place(weapon, built, bone - 0x3F, place);
+        built += bone - 0x3F;
+    } else if (actor) {
+        if (bone < 0 || bone >= ACTOR_BODY(actor).nBones || !ACTOR_BODY(actor).model)
+            return 0;
+        built = &actor->bones[bone];
+        bone_place(actor, bone, place);
+        waiting = 1u << slot;
+    } else {
+        const D_800F45E0_t* gimmick = slot < 16 ? vs_field_gimmickInstances[slot] : NULL;
+        if (!gimmick || bone < 0 || bone >= 42)
+            return 0;
+        built = (const MATRIX*)&gimmick->modelData + bone;
+        for (int a = 0; a < 3; a++)
+            place[a] = built->t[a];
+    }
+    const MATRIX* view = bones_waiting & waiting ? &bones_view : &vs_render_actorCameraMatrix;
+    double v[3][3], inverse[3][3];
     for (int a = 0; a < 3; a++)
         for (int b = 0; b < 3; b++)
-            m[a][b] = bones_view.m[a][b] / 4096.0;
+            v[a][b] = view->m[a][b] / 4096.0;
     for (int a = 0; a < 3; a++)
         for (int b = 0; b < 3; b++) {
             int r = (b + 1) % 3, s = (b + 2) % 3, c = (a + 1) % 3, d = (a + 2) % 3;
-            inverse[a][b] = m[r][c] * m[s][d] - m[r][d] * m[s][c];
+            inverse[a][b] = v[r][c] * v[s][d] - v[r][d] * v[s][c];
         }
-    double determinant = m[0][0] * inverse[0][0] + m[0][1] * inverse[1][0] + m[0][2] * inverse[2][0];
-    if (determinant > -1e-6 && determinant < 1e-6) { /* no view kept: a state saved before there was one, in its first frame */
+    double determinant = v[0][0] * inverse[0][0] + v[0][1] * inverse[1][0] + v[0][2] * inverse[2][0];
+    if (determinant > -1e-6 && determinant < 1e-6) /* no view kept: a state saved before there was one, in its first frame */
+        return 0;
+    for (int a = 0; a < 3; a++) {
+        at[a] = 0;
+        for (int b = 0; b < 3; b++) {
+            m[a][b] = 0;
+            for (int k = 0; k < 3; k++)
+                m[a][b] += inverse[a][k] * (built->m[k][b] / 4096.0) / determinant;
+            at[a] += inverse[a][b] * (place[b] - view->t[b]) / determinant;
+        }
+    }
+    return 1;
+}
+
+/* The same in the game's numbers, whole units and 4096ths; where there is none, what the game has. */
+void pc_actor_bone_in_world(int slot, int bone, MATRIX* out)
+{
+    double m[3][3], at[3];
+    if (!bone_in_world(slot, bone, m, at)) {
         int length;
         vs_actors_readAttachmentMatrix(slot, bone, (int*)out, &length);
         return;
     }
-    bone_place(actor, bone, place);
     for (int a = 0; a < 3; a++) {
-        double t = 0;
-        for (int b = 0; b < 3; b++) {
-            double e = 0;
-            for (int k = 0; k < 3; k++)
-                e += inverse[a][k] * built->m[k][b];
-            out->m[a][b] = (short)whole(e / determinant);
-            t += inverse[a][b] * (place[b] - bones_view.t[b]);
-        }
-        out->t[a] = whole(t / determinant);
+        for (int b = 0; b < 3; b++)
+            out->m[a][b] = (short)whole(m[a][b] * 4096);
+        out->t[a] = whole(at[a]);
     }
+}
+/* The point `along` units out on the bone's own x axis, in whole units. 0: there is no such bone. */
+int pc_actor_bone_point(int slot, int bone, int along, short out[3])
+{
+    double m[3][3], at[3];
+    if (!bone_in_world(slot, bone, m, at))
+        return 0;
+    for (int a = 0; a < 3; a++)
+        out[a] = (short)whole(at[a] + m[a][0] * along);
+    return 1;
 }
 
 extern int pc_actor_subunit_offset(int index, int x, int y, int z, float out[3]); /* analog_move.c */
@@ -419,16 +509,6 @@ const void* pc_actor_weapon_holder(const void* weapon, int* bone)
     }
     return NULL;
 }
-
-/* The loaded weapon's rotation keys have the same stride as SVECTOR. */
-typedef struct __attribute__((may_alias)) {
-    u_char beforeBones[__builtin_offsetof(vs_battle_wepModels_t, unkBoneInfo)];
-    SVECTOR bones[4];
-} vs_actors_WeaponPoseRecord;
-_Static_assert(__builtin_offsetof(vs_actors_WeaponPoseRecord, bones) ==
-    __builtin_offsetof(vs_battle_wepModels_t, unkBoneInfo), "weapon pose offset");
-_Static_assert(sizeof(((vs_actors_WeaponPoseRecord*)0)->bones) ==
-    sizeof(((vs_battle_wepModels_t*)0)->unkBoneInfo), "weapon pose extent");
 
 /* The pose state of a loaded weapon's (or shield's) record by its names (native_model_formats.h pc_nm_weapon_pose): its scale, and for each bone the armature's parent, the
  * parent's length and the bone's turns from the bone info the loader keeps in the record. The weapon's bone chain (game/battle/weapon_model.zig) reads this and nothing
@@ -765,6 +845,7 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
 
     if (capture_photo)
         pc_photo_actor_pose(actor->bones, parent, photo_bones, photo_count);
+    bones_waiting &= ~(1u << appearance->instance.slot);
     if (!draw->isVisible) {
         return;
     }

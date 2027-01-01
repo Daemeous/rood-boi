@@ -5776,7 +5776,7 @@ static void handle_method(int peer, const char* request)
             "\"effect_markers\":%d,\"effect_polygons\":%d,\"skipped_effect_triangles\":%d,"
             "\"legacy_effect_triangles\":%d,\"vram_syncs\":%d,\"stale_rects\":%d,\"uv_effects\":%d,"
             "\"narrowed_triangles\":%d,\"frame_serial\":%u,\"afterimages_skipped\":%ld,"
-            "\"rain_drops\":%ld,\"rain_drops_hidden\":%ld,\"gi_tex_pairs\":%d,\"gi_tex_pairs_dropped\":%d,\"gi_mover_entries\":%d,\"page_fills\":%llu,\"palette_fills\":%llu,\"fills_refused\":%llu,\"recordings_forgotten\":%llu,\"restore_held\":%d,\"restore_partial\":%u,\"restore_frames\":%u,\"list_bytes\":%lld,\"list_bytes_unneeded\":%lld,\"list_bytes_pooled\":%lld,\"list_array_events\":%llu,\"lists_begun\":%u,\"stale_outside\":%d,\"recording_bytes\":%lld,\"recording_array_events\":%llu,\"recording_overflows\":%llu,\"derived_openings\":%llu,\"tex_unresolved\":{\"draws\":%llu,\"text\":%llu,\"lists\":%llu,\"atlas\":%llu,\"rays_full\":%llu}}",
+            "\"rain_drops\":%ld,\"rain_drops_hidden\":%ld,\"gi_tex_pairs\":%d,\"gi_tex_pairs_dropped\":%d,\"gi_tex_images\":%d,\"gi_mover_entries\":%d,\"page_fills\":%llu,\"palette_fills\":%llu,\"fills_refused\":%llu,\"layers_peak\":%d,\"image_layers_peak\":%d,\"layer_pool\":%d,\"image_cells\":{\"areas\":%d,\"room_areas\":%d,\"areas_peak\":%d,\"rows\":%d,\"copies\":%llu,\"bytes\":%llu,\"refused\":%llu,\"differ\":%llu,\"gpu_differ\":%llu},\"recordings_forgotten\":%llu,\"restore_held\":%d,\"restore_partial\":%u,\"restore_frames\":%u,\"list_bytes\":%lld,\"list_bytes_unneeded\":%lld,\"list_bytes_pooled\":%lld,\"list_array_events\":%llu,\"lists_begun\":%u,\"stale_outside\":%d,\"recording_bytes\":%lld,\"recording_array_events\":%llu,\"recording_overflows\":%llu,\"derived_openings\":%llu,\"tex_unresolved\":{\"draws\":%llu,\"text\":%llu,\"lists\":%llu,\"atlas\":%llu,\"rays_full\":%llu}}",
             st.lists, st.instances, st.native_triangles,
             st.meshes, st.mesh_polygons, st.mesh_updates,
             st.object_lists, st.object_instances, st.object_triangles,
@@ -5789,7 +5789,7 @@ static void handle_method(int peer, const char* request)
             st.skipped_effect_triangles, st.legacy_effect_triangles, st.vram_syncs, st.stale_rects, st.uv_effects,
             st.narrowed_triangles, r.frame_serial, r.afterimages_skipped,
             &pc_weather_drops ? pc_weather_drops : 0, &pc_weather_drops_hidden ? pc_weather_drops_hidden : 0,
-            r.gi_tex_pairs, r.gi_tex_pairs_dropped, r.gi_mover_entries, r.page_fills, r.palette_fills, r.fills_refused, r.recordings_forgotten,
+            r.gi_tex_pairs, r.gi_tex_pairs_dropped, r.gi_tex_images, r.gi_mover_entries, r.page_fills, r.palette_fills, r.fills_refused, r.layers_peak, r.image_layers_peak, r.layer_pool, r.cell_areas, r.cell_room_areas, r.cell_areas_peak, r.cell_rows, r.cell_copies, r.cell_bytes, r.cell_refused, r.cell_differ, r.cell_gpu_differ, r.recordings_forgotten,
             r.restore_held, r.restore_partial, r.restore_frames, st.list_bytes, st.list_bytes_unneeded, st.list_bytes_pooled, st.list_array_events, st.lists_begun,
             r.stale_outside, r.recording_bytes, r.recording_array_events, r.recording_overflows, r.derived_openings, r.tex_unresolved[0], r.tex_unresolved[1], r.tex_unresolved[2], r.tex_unresolved[3], r.tex_unresolved[4]);
         reply(peer, id, result);

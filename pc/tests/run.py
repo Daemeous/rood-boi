@@ -930,6 +930,8 @@ def suites(args, mode="egl"):
                    "back in the field the follow camera takes the turn over without a jump"),
         Suite("sound_view_smoke", [PY, str(TESTS / "sound_view_smoke.py")], 300,
               note="the sounds of an attack are panned by where their sources are in the view drawn, the action camera's and the turned stick's too; the game's random numbers are the same"),
+        Suite("bone_place_smoke", [PY, str(TESTS / "bone_place_smoke.py")], 400,
+              note="a carried crate stands between the hands, and effects at the bones they are attached to, whatever way the camera looks; no renderer and no view drawn is in an effect's place"),
         Suite("cast_turn_smoke", [PY, str(TESTS / "cast_turn_smoke.py")], 900,
               note="a held right stick turns the view drawn in every game frame of a spell, an item, a grimoire read first, a Break Art, a kill and its loot and the weapon "
                    "drawn, at the field's own speed; let go, the turn stays; the game the same with the stick as without"),
@@ -975,6 +977,10 @@ def suites(args, mode="egl"):
                       "disk the presenter paints on the scene, and changing the collision tiles under it changes nothing; the game's own fill (classic) "
                       "is cut by those tiles (the control)")]
           if args.save.exists() and args.arch == "64" and args.renderer == "vulkan" else []),
+        *([Suite("image_cells_smoke", [PY, str(TESTS / "image_cells_smoke.py"), "--card", str(args.save)], 600,
+                 note="T5 A7 S3: an actor's key planes by its twin image: areas made for a user layer, the CPU's rule and the shaders' image agree "
+                      "with the space; a card that refuses every area (forced) reads the space, counted, the frame unchanged")]
+          if args.save.exists() else []),
         *([Suite("tex_resources_smoke", [PY, str(TESTS / "tex_resources_smoke.py"), "--card", str(args.save)], 600,
                  note="T5-7b: the page and palette resources (ROOD_TEX_CHECK) equal the sampled copy of VRAM over every box a draw samples; a rewind keeps only what its frames draw with: no fill refused after it, its restored frames drawn alike rewind after rewind")]
           if args.save.exists() and args.renderer == "vulkan" else []),
@@ -2094,7 +2100,7 @@ CHECKPOINT_SUITES = {
     "frame_space_smoke", "hw_calls_smoke", "probe_gi_smoke", "animation_smoke", "editor_cutaway_smoke", "editor_undo_smoke", "editor_selection_smoke", "editor_schema_smoke", "editor_transform_smoke", "barn_doors_smoke", "editor_handles_smoke", "facing_cutaway_smoke",
     "camera_stick_smoke", "camera_stick_menus_smoke", "field_heal_smoke", "editor_snap_smoke", "editor_roomload_smoke", "editor_roomload_auto_smoke", "room_browser_smoke", "room_entry_sound_smoke", "absent_actor_smoke", "room_load_smoke", "etm_load_fail_smoke", "determinism_smoke", "route_continuation_smoke", "ending_smoke", "stream_smoke",
     "light_actors_smoke", "fixture_lighting_smoke", "sky_smoke", "game_sky_smoke", "sky_native_smoke", "weather_native_smoke", "prims_native_smoke", "trail_edge_smoke", "effects_world_smoke", "effects_world_attached_smoke", "effects_stage_native_smoke", "effects_particles_native_smoke", "actor_action_smoke", "effects_native_census_smoke", "weather_box_smoke", "bubbles_native_smoke", "glow_stability_smoke", "lighting_presets_smoke",
-    "gi_lag_smoke", "texture_animation_smoke", "save_menu_smoke", "screen_owner_smoke", "scanline_sides_smoke", "ui_text_snap_smoke", "menu_open_scale_smoke", "menu_open_slide_smoke", "camera_stick_close_smoke", "camera_stick_sphere_smoke", "camera_stick_action_smoke", "sound_view_smoke", "cast_turn_smoke", "action_camera_smoke", "outside_map_smoke", "camera_return_smoke", "fps_camera_smoke", "file_flash_smoke", "effect_opcode_smoke", "narrowed_2d_smoke", "range_disk_smoke", "weapon_slots_smoke", "ui_menus_smoke",
+    "gi_lag_smoke", "texture_animation_smoke", "save_menu_smoke", "screen_owner_smoke", "scanline_sides_smoke", "ui_text_snap_smoke", "menu_open_scale_smoke", "menu_open_slide_smoke", "camera_stick_close_smoke", "camera_stick_sphere_smoke", "camera_stick_action_smoke", "bone_place_smoke", "sound_view_smoke", "cast_turn_smoke", "action_camera_smoke", "outside_map_smoke", "camera_return_smoke", "fps_camera_smoke", "file_flash_smoke", "effect_opcode_smoke", "narrowed_2d_smoke", "range_disk_smoke", "weapon_slots_smoke", "ui_menus_smoke",
     "end_screen_font_smoke", "end_screen_close_smoke", "ui_lines_smoke", "wire_sphere_smoke", "menu_tint_classic_smoke", "ui_text_smoke", "ui_text_columns_smoke", "ui_text_info_align_smoke", "ui_text_pictograph_smoke", "ui_text_body_colour_smoke", "ui_text_stroke_match_smoke", "menu_list_end_fade_smoke", "menu_row_align_smoke", "info_box_smoke", "menu_edges_smoke", "menu_edges_screens_smoke", "menu_edges_tour_smoke", "button_prompts_smoke", "button_roles_symbols_smoke", "coplanar_order_smoke", "actor_room_order_smoke", "atmosphere_smoke", "baked_lighting_defaults_smoke",
     "void_fog_smoke", "snapshot_census_smoke", "snapshot_route_census_smoke", "snapshot_heap_restart_smoke", "snapshot_stale_links_smoke", "snapshot_two_part_smoke", "snapshot_heap_kinds_smoke", "snapshot_warp_smoke",
     "fog_sim_smoke", "fog_volume_smoke", "particles_smoke", "save_point_glow_smoke", "emissive_smoke", "emissive_colour_map_smoke", "ui_ashley_smoke", "ui_ashley_stability_smoke",

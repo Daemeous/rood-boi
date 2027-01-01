@@ -11,6 +11,9 @@ const weapon_model = @import("weapon_model.zig");
 
 const Actor = v.D_800F4538_t;
 
+/// ROOD_PC (pc/src/actor_prepare.c): every bone is in this frame's view from here on.
+extern fn pc_actor_bones_built() void;
+
 /// pc/src/actor_native.c: the body was drawn this frame although it lies behind the game's own eye.
 fn drawnPastGame(actor: *const Actor) bool {
     const past = psx.weak(*const fn (*const anyopaque) callconv(.c) c_int, "pc_actor_drawn_past_game") orelse return false;
@@ -235,6 +238,7 @@ pub fn vs_actors_updateAndDrawRoomModels(camera: [*c]v.MATRIX) callconv(.c) void
         i += 1;
         if (i >= 0x10) break;
     }
+    pc_actor_bones_built();
     isActorUpdateComplete.* = 0;
     shiftTable(-4);
     v.g.vs_actors_renderPassCounter().* +%= 1;

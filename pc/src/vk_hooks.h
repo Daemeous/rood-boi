@@ -59,6 +59,10 @@ int pc_vk_hw_tex_ready(void);
 void pc_vk_hw_tex_page(int layer, const uint16_t* texels);
 void pc_vk_hw_tex_palette(int slot, const uint16_t* colours);
 void pc_vk_hw_tex_ray_table(const uint16_t* head, const uint16_t* pairs, int count);
+void pc_vk_hw_tex_ray_images(const uint16_t* images);
+int pc_vk_hw_image_cells_room(int rows);
+void pc_vk_hw_upload_image_cells(const uint8_t* cells, int rows, int row0, int row1);
+int pc_vk_hw_read_image_cells(int row, int count, uint8_t* out);
 int pc_vk_hw_tex_read_ray_table(uint16_t* head, uint16_t* pairs, int count); /* (ROOD_TEX_CHECK: the table as the GPU holds it; 0 on failure) */ /* the rays' table: 97 head words (layers + 1, the count), `count` (key, slot) pairs */
 int pc_vk_hw_tex_read_page(int layer, int u0, int v0, int u1, int v1, uint16_t* out);
 int pc_vk_hw_tex_read_palette(int slot, uint16_t* out);
@@ -154,6 +158,8 @@ void pc_vk_mesh_destroy(uint32_t mesh);
 /* ---- ptgi.c, vk_rt.inc, render.c -> gpu_hw.c: the texture resources the ray readers use (T5-7b slice 4) ---- */
 /* The resources for (tpage, clut) a ray's triangle reads, brought up to date (and kept so by pc_tex_resources_refresh, up to gi_tex_pairs_max pairs). */
 void pc_tex_resource_for(unsigned tpage, unsigned clut);
+/* Host image `id` (an actor's twin a mover's triangles read, rt_skin.comp) made current for the rays at the next refreshes. */
+void pc_tex_resource_image(unsigned id);
 void pc_tex_resources_refresh(void); /* before a dispatch that reads flagged triangles */
 void pc_tex_resources_room_begin(int serial); /* a new room's triangles (scene capture `serial`) are about to be flagged: the pairs the rooms before it held are let go */
 

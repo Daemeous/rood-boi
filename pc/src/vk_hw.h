@@ -63,6 +63,8 @@ typedef struct {
     vk_image emissive; /* emissive texels' slot map, R8_UINT 4096 x 516 (emissive.h) */
     vk_image variants; /* materials by object: the variants' records and cells, R8_UINT 4096 x rows (emissive.h; grown on demand; image 0 until a variant exists) */
     int variant_rows; /* its height */
+    vk_image image_cells; /* the actors' images' key cells (image_cells.h), R8_UINT 2048 x rows (grown on demand; none until an image has a key) */
+    int image_cell_rows;
     vk_image detail_tiles; /* material detail: the sets' 256 x 256 tiles stacked, RGBA8_UINT 256 x rows (material_detail.h; image 0 until a tile exists) */
     int detail_rows;
     vk_image dummy_depth; /* 1 x 1 depth for unused depth bindings */
@@ -150,6 +152,7 @@ typedef struct {
     uint32_t tpage, clut;
     int rigid; /* a room group the room's data moves (render_instance.rigid_mover): kept while it stands still */
     uint32_t contents; /* its mesh's vertex range's count (render.c mesh_slot.contents): new contents, skinned again */
+    uint32_t twin, twin_place; /* an actor's twin image (render_instance.twin, 0 none) and its first texel in the page, u | v << 16 */
 } vk_mover;
 /* The opaque instances of object list `list` at palette blend t (blended
  * instances are translucent: not casters); returns how many were written. */

@@ -30,6 +30,7 @@
 #include "actor_rim.h" /* a character's rim light: its slot */
 #include "see_player.h" /* seeing Ashley through walls (render_rules.hole) */
 #include "emissive.h"
+#include "room_polygon.h" /* a room polygon's image (ROOM_IMAGE_FIRST: mesh_slot.room_images) */
 #include "vram_texels.h" /* the census decodes a polygon's page into its place (render_lists_census) */
 #include "hw_cmd.h" /* the emissive matcher's inputs travel as records (T1 R4d) */
 #include "gl_shaders.h" /* PC_GLSL_EMISSIVE (pc/shaders/vulkan/emissive.glsl) */
@@ -43,6 +44,7 @@ int pc_hw_emissive(unsigned* texture);
 #ifdef ROOD_VULKAN
 #include "render_thread.h" /* a destroyed or replaced mesh part is freed on the renderer thread (mesh_retire) */
 #include "vk_hooks.h" /* ROOD_RENDERER=vulkan: vk_render.inc, included at the end */
+#include "image_cells.h" /* (vk_render.inc: the twins' and the rooms' key cells) */
 static int vk_draw_list(uint32_t id, const render_target* target);
 static int vk_draw_translucent(uint32_t id, int first, int count, const render_target* target);
 #endif
@@ -77,6 +79,7 @@ typedef struct {
     uint8_t bias, uv_effect;
     uint16_t emissive_scope; /* emissive texels: the polygon's scope bits (render_mesh_emissive_scope) */
     uint16_t variant; /* materials by object: the polygon's variant (0 none; render_mesh_variants) */
+    uint16_t image; /* render_polygon.image: its key cells' image (0 none) */
 } mesh_vertex;
 typedef struct {
     uint32_t generation; /* odd while live */
@@ -89,6 +92,7 @@ typedef struct {
     int rest_bones;
     int retiring; /* a destroyed mesh whose parts the renderer thread has yet to free: the slot is not reused until then */
     uint32_t contents; /* bumped with each new vertex range (render_mesh_update, mesh_rebuild): the path tracer's kept movers compare it */
+    uint8_t room_images; /* bit k: a polygon reads its key cells by image ROOM_IMAGE_FIRST + k (vk_render.inc names them to image_cells.c) */
 } mesh_slot;
 /* The slots live in pages that never move: the renderer thread looks a handle up while the game thread creates meshes, and a growing
  * array (realloc) moved under it. A page is published before the count that covers it. */
@@ -301,9 +305,19 @@ static mesh_vertex* mesh_vertices(const render_polygon* polygons, int count, con
             v->uv_effect = p->uv_effect;
             v->emissive_scope = scope ? scope[i] : 0;
             v->variant = variant ? variant[i] : 0;
+            v->image = p->image;
         }
     }
     return vertices;
+}
+/* The room images a mesh's polygons read their key cells by (mesh_slot.room_images). */
+static uint8_t mesh_room_images(const render_polygon* polygons, int count)
+{
+    unsigned bits = 0;
+    for (int i = 0; i < count; i++)
+        if (polygons[i].image >= ROOM_IMAGE_FIRST && polygons[i].image < ROOM_IMAGE_FIRST + ROOM_IMAGES)
+            bits |= 1u << (polygons[i].image - ROOM_IMAGE_FIRST);
+    return (uint8_t)bits;
 }
 static void mesh_attributes(void)
 {
@@ -386,6 +400,7 @@ created:
     slot->variant = NULL;
     slot->rest = NULL;
     slot->rest_bones = 0;
+    slot->room_images = mesh_room_images(polygons, count);
     slot->triangles = 0;
     for (int i = 0; i < count; i++)
         slot->triangles += polygons[i].flags & RENDER_POLY_QUAD ? 2 : 1;
@@ -424,6 +439,8 @@ int render_mesh_update(render_mesh mesh, const render_polygon* polygons, int cou
             return 0;
         }
         memcpy(fresh, polygons, (size_t)count * sizeof *fresh);
+        /* (its room images before its vertices, with the old ones kept: a draw names every image its vertices may read) */
+        __atomic_or_fetch(&slot->room_images, mesh_room_images(polygons, count), __ATOMIC_RELEASE);
         /* new polygons and a new vertex range, the old ones freed once the frames posted before this have run */
         mesh_retire(&(mesh_retired) { .part = { __atomic_exchange_n(&slot->cpu, fresh, __ATOMIC_ACQ_REL) }, .vbo = slot->vbo });
         __atomic_store_n(&slot->vbo, vbo, __ATOMIC_RELEASE);
@@ -437,6 +454,7 @@ int render_mesh_update(render_mesh mesh, const render_polygon* polygons, int cou
     gl_BindBuffer(GL_ARRAY_BUFFER, 0);
     free(vertices);
     memcpy(slot->cpu, polygons, (size_t)count * sizeof *slot->cpu);
+    slot->room_images |= mesh_room_images(polygons, count);
     ++mesh_updates;
     return 1;
 }
@@ -647,6 +665,7 @@ typedef struct {
     int blend;
     uint16_t twin; /* render_instance's twin image and its place in the page */
     int16_t twin_place[4];
+    uint16_t twin_page;
     uint32_t owner; /* diagnostics (anim_trace) */
     /* Skeleton blending: each bone's parent as found in the two palettes
      * (SKELETON_ROOT: blended on its own). */
@@ -1499,6 +1518,7 @@ static void list_add_instance(draw_list* list, const render_instance* instance, 
     in->tpage = instance->tpage;
     in->twin = instance->twin;
     memcpy(in->twin_place, instance->twin_place, sizeof in->twin_place);
+    in->twin_page = instance->twin_page;
     in->clut = instance->clut;
     in->blend = instance->blend;
     in->owner = instance->owner;

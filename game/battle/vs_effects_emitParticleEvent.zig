@@ -406,7 +406,7 @@ pub fn vs_effects_emitParticleEvent(arg0: ?*v.vs_effects_EffectInstance, event: 
         const target = if (aim == 0x4000) &effect.context.emitFrom else &effect.context.emitTo;
         if (target.type == 4) {
             const bytes: *const [4]u8 = @ptrCast(&target.value);
-            c.vs_actors_getBoneEndpointByIndex(bytes[0], bytes[2], sp(s), 0);
+            _ = @import("bone_in_world.zig").point(bytes[0], bytes[2], @ptrCast(s), .origin);
         } else {
             s.* = @as(*align(1) const v.SVECTOR, @ptrCast(&target.value)).*;
         }

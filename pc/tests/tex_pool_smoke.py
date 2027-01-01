@@ -16,6 +16,7 @@ takes the slot used longest ago. Against a run with every slot, at the same vsyn
   frames are shown take none of them); tex_unresolved draws and text are those of the run with every slot (no triangle loses its resources).
 Vulkan only (the resources are the Vulkan renderer's)."""
 import argparse
+import os
 import pathlib
 import re
 import subprocess
@@ -34,6 +35,7 @@ SIM_HZ, FIELD_HZ = 144, 59.94  # a simulated display (present_pacing_smoke): the
 
 def run(out, label, card, slots):
     env = {"ROOD_TEX_CHECK": "1", "ROOD_GI": "0", "ROOD_PRESENT_SIM_HZ": str(SIM_HZ)}
+    os.environ["ROOD_TEST_SNAPSHOTS"] = "0"  # booted, not resumed: the title and the load fill the pool, and a resumed room alone does not
     if slots:
         env["ROOD_TEX_SLOTS"] = str(slots)
     game = launch_at("save_room", card=card, fast=True, log=out / f"{label}.log", extra_env=env)
