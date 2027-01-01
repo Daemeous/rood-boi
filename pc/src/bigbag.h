@@ -48,6 +48,10 @@ unsigned long long pc_bigbag_legacy_digest(int port, int file, int* ok);
 int pc_bigbag_write(const char* path, const pc_bigbag* b);
 /* 1 read, 0 no file, -1 damaged or another version */
 int pc_bigbag_read(const char* path, pc_bigbag* b);
+/* An autosave's bag file: what it carries is held here until the writer's thread (autosave_writer.c) has written save
+ * `file`, then written against it. Host memory: a save state put back meanwhile does not change it. */
+void pc_bigbag_auto_hold(const pc_bigbag* b);
+void pc_bigbag_auto_saved(int file);
 /* a store the save fills its container from (the journey's + the second half): host memory, not a game static */
 pc_store* pc_bigbag_scratch(void);
 void pc_bigbag_log(const char* text);
@@ -66,6 +70,8 @@ void pc_bigbag_saved(int port, int file);
  * captured by pc_bigbag_capture appended (a host copy), or `journey` itself when nothing was captured or there
  * is no room (the bag file alone then). */
 const pc_store* pc_bigbag_storage(const pc_store* journey);
+/* The same for an autosave, which writes its bag file itself (pc_bigbag_auto_hold). */
+const pc_store* pc_bigbag_auto_storage(const pc_store* journey);
 /* a save was loaded (its first half is in the bag, its store is resident): the second half joins the bag */
 void pc_bigbag_loaded(int port, int file);
 /* the container menu loaded the store from the save file again: the second half leaves it (it is in the bag) */

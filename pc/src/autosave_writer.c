@@ -16,10 +16,15 @@ static enum { IDLE, RUNNING, ENDED } state; /* the game's thread's */
 static atomic_int written;
 static pthread_t thread;
 
+/* the bigger bag's file beside the autosave (bigbag_file.c); nothing is held for it in a build without the bag */
+extern void pc_bigbag_auto_saved(int file) __attribute__((weak));
+
 static void* write_job(void* unused)
 {
     (void)unused;
     job.result = pc_native_save_auto_write(job.dir, job.files, job.save, job.storage, &job.file);
+    if (job.result == PC_AUTOSAVE_WRITTEN && pc_bigbag_auto_saved)
+        pc_bigbag_auto_saved(job.file);
     atomic_store(&written, 1);
     return NULL;
 }

@@ -54,6 +54,14 @@ const pc_store* pc_bigbag_storage(const pc_store* journey)
         _sorted.bytes, _sorted.bytes + sizeof(vs_main_inventory_t), (pc_store*)journey);
 }
 
+const pc_store* pc_bigbag_auto_storage(const pc_store* journey)
+{
+    const pc_store* storage = pc_bigbag_storage(journey);
+    pc_bigbag_auto_hold(&_pending);
+    _havePending = 0; /* (the save menu's only) */
+    return storage;
+}
+
 int pc_bigbag_reserve(int category)
 {
     return category >= 0 && category < PC_BIGBAG_CATEGORIES ? _bbCaps[category] / 2 : 0;

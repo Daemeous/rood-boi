@@ -10,6 +10,9 @@
 #include "game_save_live.h"
 #include "save_auto.h"
 #include "save_safe.h"
+#ifdef VS_BIG_INVENTORY
+#include "bigbag.h"
+#endif
 
 extern char vs_event_playbackPhase;
 extern short vs_event_roomChangeState;
@@ -64,6 +67,9 @@ static int capture(pc_game_save* save, pc_store* storage)
     *save = (pc_game_save) { 0 };
     pc_game_save_capture_live(save, 0, vs_battle_getMapCompletion());
     save->place.facing = vs_actors_actorRecords[0]->instance.facing & 0xFFF;
+#ifdef VS_BIG_INVENTORY
+    resident = pc_bigbag_auto_storage(resident); /* the bag's second half after the journey's items (bigbag.h) */
+#endif
     pc_store_to_card(resident, &save->container);
     pc_store_copy(storage, resident);
     return 1;

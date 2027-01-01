@@ -80,6 +80,27 @@ unsigned long long pc_bigbag_legacy_digest(int port, int file, int* ok)
     return fnv_file(path, 128, ok);
 }
 
+static pc_bigbag auto_bag;
+static int auto_held;
+
+void pc_bigbag_auto_hold(const pc_bigbag* b)
+{
+    auto_bag = *b;
+    auto_held = 1;
+}
+
+void pc_bigbag_auto_saved(int file)
+{
+    char path[1024];
+    int ok;
+    if (!auto_held)
+        return;
+    auto_held = 0;
+    auto_bag.save_digest = pc_bigbag_save_digest(0, file, &ok);
+    if (!ok || !pc_bigbag_path(0, file, path, sizeof path) || !pc_bigbag_write(path, &auto_bag))
+        pc_bigbag_log("autosave: the bag file could not be written: its items are in the save's storage");
+}
+
 static unsigned long long fnv_bytes(const void* data, size_t size)
 {
     const unsigned char* p = (const unsigned char*)data;

@@ -339,10 +339,11 @@ static void picture_path(const char* dir, int file, char path[640]) { file_path(
 int pc_native_save_file_path(int slot, int file, char* out, int size)
 {
     struct save_slot* folder = save_slot(slot);
-    if (!folder || file < 1 || file > PC_NATIVE_SAVE_FILES)
+    char path[640];
+    if (!folder || !is_file(slot, file))
         return 0;
-    snprintf(out, (size_t)size, "%s/BASLUS-01040VAG%d.json", folder->path, file);
-    return 1;
+    native_path(folder->path, file, path);
+    return snprintf(out, (size_t)size, "%s", path) < size;
 }
 
 static int exists(const char* path)
