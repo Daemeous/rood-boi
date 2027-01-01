@@ -137,8 +137,6 @@ def main():
         s = Session("bigbag", out, cards.card1, modern=False)
         try:
             g = s.g
-            bag_at = g.symbols_like("vs_main_inventory")["vs_main_inventory"]
-            order_at = g.symbols_like("vs_main_inventoryIndices")["vs_main_inventoryIndices"]
             inv = bytearray(g.data("vs_main_inventory", BAG_BYTES))
             order = bytearray(g.data("vs_main_inventoryIndices", ORDER_BYTES))
             w = next((i for i in range(8) if inv[WEAPONS + i * W_REC + 1]), None)
@@ -162,15 +160,15 @@ def main():
             struct.pack_into("<HH", grec, 12, ws + 1, gs + 1)
             arec[38], arec[39] = 0, as_ + 1
             struct.pack_into("<H", arec, 36, 0x7B7B)  # the tag: a material no armour has
-            g.write(bag_at + WEAPONS + ws * W_REC, wrec)
-            g.write(bag_at + BLADES + bs * B_REC, brec)
-            g.write(bag_at + GRIPS + gs * G_REC, grec)
-            g.write(bag_at + ARMOR + as_ * A_REC, arec)
+            g.store_data("vs_main_inventory", wrec, offset=WEAPONS + ws * W_REC)
+            g.store_data("vs_main_inventory", brec, offset=BLADES + bs * B_REC)
+            g.store_data("vs_main_inventory", grec, offset=GRIPS + gs * G_REC)
+            g.store_data("vs_main_inventory", arec, offset=ARMOR + as_ * A_REC)
             for name, slot in (("weapons", ws), ("blades", bs), ("grips", gs), ("armor", as_)):
                 at, n = ORDER[name]
                 k = next(i for i in range(n) if order[at + i] == 0)
                 order[at + k] = slot + 1
-            g.write(order_at, order)
+            g.store_data("vs_main_inventoryIndices", order)
             print(f"second half: weapon {ws + 1} (blade {bs + 1}, grip {gs + 1}), armour {as_ + 1}")
             if sent is not None:
                 r = g.call("resident", send_category=4, send_slot=sent)
