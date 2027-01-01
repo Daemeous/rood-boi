@@ -6,7 +6,11 @@
 #include <string.h>
 
 #include "game_heap.h"
+#ifdef VS_BIG_INVENTORY
+#include "heap_kind_numbers_bag.h" /* (the bigger bag: a longer MenuHeap) */
+#else
 #include "heap_kind_numbers.h"
+#endif
 
 int heap_walk_numbers_at(unsigned kind, size_t at)
 {

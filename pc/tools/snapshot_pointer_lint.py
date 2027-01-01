@@ -331,6 +331,8 @@ def load_reasons():
 
 KIND_TABLE = ROOT / "pc/src/game_heap_kinds.h"
 HEAP_NUMBERS = ROOT / "pc/src/heap_kind_numbers.h"
+HEAP_NUMBERS_BAG = ROOT / "pc/src/heap_kind_numbers_bag.h"  # (--big-inventory builds)
+BAG_BYTES = 0x1D00  # (vs_main_inventory with the bigger bag: mod/inventory.h)
 UNTYPED_ALLOC = re.compile(r"\bvs_main_allocHeapR?\s*\(")
 TYPE_USE = re.compile(r"\bVS_HEAP_(?:NEW|ARRAY|SIZED)(?:_R)?\(\s*(\w+)|\bheap\.(?:new|array|sized)R?\(c, (?:\w+\.)*(\w+)")
 BYTES_USE = re.compile(r"\bVS_HEAP_BYTES(?:_R)?\(\s*(\w+)|\bheap\.bytesR?\(c, \"(\w+)\"")
@@ -449,12 +451,18 @@ def heap_numbers_text(shapes):
     return "\n".join([*lines, "", "#endif", ""])
 
 
+def heap_numbers_file(table):
+    """The committed numbers of the build whose layout `table` is."""
+    bag = table.syms.get("vs_main_inventory")
+    return HEAP_NUMBERS_BAG if bag and bag["size"] == BAG_BYTES else HEAP_NUMBERS
+
+
 def heap_numbers(table, whole=True):
     """The committed heap_kind_numbers.h against the layout table. Not `whole` (a Windows build, whose DWARF lacks some
     of the types and views of others): the types it has have the committed sizes, and the committed words are numbers
     in them."""
-    shapes, held = heap_number_shapes(table), {}
-    sizes, runs = HEAP_NUMBERS.read_text().split("#define VS_HEAP_NUMBER_RUNS")
+    shapes, held, committed = heap_number_shapes(table), {}, heap_numbers_file(table)
+    sizes, runs = committed.read_text().split("#define VS_HEAP_NUMBER_RUNS")
     for name, first, stride in re.findall(r"X\((\w+), (\d+), (\d+)\)", sizes):
         held[name] = int(first), int(stride), set()
     for name, at, size in re.findall(r"X\((\w+), (\d+), (\d+)\)", runs):
@@ -466,7 +474,7 @@ def heap_numbers(table, whole=True):
             return ours != theirs and (whole or not ours)
         return ours[:2] != theirs[:2] or not ours[2] <= theirs[2]
 
-    return [f"{HEAP_NUMBERS.relative_to(ROOT)}: {name} is not its type's layout (python3 pc/tools/snapshot_pointer_lint.py "
+    return [f"{committed.relative_to(ROOT)}: {name} is not its type's layout (python3 pc/tools/snapshot_pointer_lint.py "
             f"--write-heap-numbers, then build)" for name in sorted({*held, *shapes}) if differs(name)]
 
 
@@ -568,7 +576,8 @@ def main():
                         help="write pc/src/heap_kind_numbers.h from the binary's layout table")
     args = parser.parse_args()
     if args.write_heap_numbers:
-        HEAP_NUMBERS.write_text(heap_numbers_text(heap_number_shapes(layout_table.Table.read(args.binary + ".layout"))))
+        table = layout_table.Table.read(args.binary + ".layout")
+        heap_numbers_file(table).write_text(heap_numbers_text(heap_number_shapes(table)))
         return 0
     problems = check(args.binary)
     for line in problems:
