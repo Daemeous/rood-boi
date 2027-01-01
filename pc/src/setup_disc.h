@@ -24,7 +24,8 @@ struct pc_setup_report {
     char serial[16]; /* "SLUS-01040" */
     int mismatched;
     int cut_short;
-    int files; /* unpacked: how many the tree has */
+    int files; /* unpacked, or checked again: how many the tree has */
+    int unpacked_file; /* BAD_FILE, NO_FILE: `path` is one of the tree's, not of the image */
     char path[256]; /* NO_FILE: the .bin a .cue names, when it is that one that is missing */
     unsigned long long bytes_needed;
 };
@@ -42,8 +43,17 @@ typedef void (*pc_setup_progress)(void* user, unsigned long long done, unsigned 
 enum pc_setup_result pc_setup_unpack(const char* image, const char* root, pc_setup_progress progress, void* user,
     const volatile int* cancel, struct pc_setup_report* out);
 
+/* Reads the whole tree in <root>/data again: OK, or the first file (`path`) that is gone or differs, and then the marker goes too, so that
+ * nothing takes the tree for a whole one. */
+enum pc_setup_result pc_setup_verify(const char* root, pc_setup_progress progress, void* user, const volatile int* cancel,
+    struct pc_setup_report* out);
+int pc_setup_tree_files(void); /* how many files a whole tree has */
+
 /* The result in one sentence for the player, saying what to do (a static buffer: one thread at a time). */
 const char* pc_setup_message(const struct pc_setup_report* r);
+
+/* The result's name: "OK", "WRONG_RELEASE". */
+const char* pc_setup_result_name(enum pc_setup_result result);
 
 /* Whether <root>/data has the marker of a whole tree of this build's catalog. */
 int pc_setup_tree_marked(const char* root);

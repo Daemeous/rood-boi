@@ -141,9 +141,9 @@
 **Interfaces:**
 - Consumes: Task 2's check and unpack calls (run on an SDL thread, with progress posted to the UI); Task 3's `pc_data_root`, `pc_asset_tree_verified` and `pc_asset_source_reset`.
 - Produces:
-  - `int pc_setup_needed(void);` (no `ROOD_ASSETS` set, no verified tree, and the image named by `ROOD_DISC` or `disks/SLUS-01040.bin` doesn't pass `pc_setup_check`)
+  - `int pc_setup_needed(void);`: never with `ROOD_ASSETS`, without a window, or for a test (`ROOD_TEST`, `ROOD_HEADLESS`). A player's start (the executable with no arguments) with no verified tree: yes, unless `ROOD_DISC` names an image that passes `pc_setup_check`. A launcher's start: when there is nothing to read the game from. `ROOD_SETUP=1` always opens it, `0` never
   - `enum pc_setup_mode { SETUP_FIRST_RUN, SETUP_FROM_OPTIONS };`
-  - `int pc_setup_run(enum pc_setup_mode);` (its own frame loop on the already-open window: SDL events, the RPC poll, the ImGui frame, present; returns 0 when finished, and quits the program on QUIT)
+  - `void pc_setup_run(void);` and, over the running game's menu, `void pc_setup_open(void);` (the first: its own frame loop on the already-open window: SDL events, the RPC poll, the ImGui frame, present; returns 0 when finished, and quits the program on QUIT)
   - RPC `setup` with `action`:
     - `state` → `{step, image, checks:[{ok,text}], progress:{done,total}, result, message}`
     - `image` (with `path`) / `next` / `back` / `cancel`
@@ -169,7 +169,6 @@
   - `look choice=original` → every key of the set reads back (RPC `settings` `get`) as `setup.json` says; then `enhanced` → every key as that set says, `lighting_preset` and `aa` as `detected` says; then `original` again → the same lines as the first time.
   - `ROOD_GPU_CLASS=integrated` and `discrete` → `detected` differs, and Enhanced writes what it says.
   - Under `custom`, `option key=ui_menus value=1` writes that key and no other; an unknown key, and one not on the pages, is refused.
-  - After each of the three, `qol_fast_travel` and `qol_skip_charging` are 0 unless set under Custom.
   - The keys added to `settings.cfg` by a whole run are the sets', the options changed and `setup_image`: no key for the choice.
   - Each Task 2 failure image shows its message in `state.message`, and the screen stays on step 1.
   - Relaunch with `ROOD_DISC=<real image>` but no tree → the setup opens with that image filled in and its checks shown.
@@ -179,7 +178,7 @@
 - [ ] **Step 1b: Write the failing test** `setup_sets_test.py` (no game; it reads `setup.json` and the sources):
   - both sets have the same keys, and every key is a row of `rood.options` (`pc/plugins/rood.options/main.lua`) or `aa`;
   - every key and value is one `project_settings.cpp` accepts (through the headless game's `settings` `apply`, in the smoke test);
-  - neither set has `qol_fast_travel` or `qol_skip_charging` at anything but 0, and no set or page names `interpolate`, `present_rate` or another motion key;
+  - neither set turns `qol_skip_charging` on (fast travel in Enhanced is the owner's open question), and no set or page names `interpolate`, `present_rate` or another motion key;
   - `"detect"` appears only for `lighting_preset` and `aa`; `preselected` is one of the three;
   - each option of the Custom pages has one sentence of help and appears on one page only.
 - [ ] **Step 2: Run them.** Expected: FAIL.
@@ -191,7 +190,7 @@
 ### Task 5: Setup from Options, and the docs
 
 **Files:**
-- Modify: `pc/src/ui/ui_settings.cpp` (System › Setup row opens `pc_setup_run(SETUP_FROM_OPTIONS)` in the menu's frame, not pre-boot)
+- Modify: `pc/src/ui/option_actions.c` (the action `setup.open`), `pc/plugins/rood.options/main.lua` and `pc/src/ui/option_pages.cpp` (its row at the end of Display)
 - Modify: `pc/src/ui/ui_setup.cpp` (from-Options mode)
 - Modify: `README.md` ("Getting the game data": start the game and follow setup; the Python route moves under "For developers")
 - Test: extend `pc/tests/setup_screen_smoke.py`
@@ -234,10 +233,21 @@ What the plan had wrong, corrected above:
 - The game's start moved from `main()` to `game_start()`, on the game's thread.
 - There is no `pc/data`: the UI's data is in `pc/assets/ui`, which the Windows folder ships.
 
-Open for Task 4:
+### 2026-12-31: Tasks 4 and 5 (branch `first-run-screen`)
 
-- Settings are saved only with `ROOD_SETTINGS` set (`run-game.sh` and `play.bat` set it). A player who starts the executable itself has no settings
-  file, and nothing the screen writes would be kept.
-- `pc/assets`, `lighting` and the saves are read from the working directory. The executable started from another folder does not find them.
-- `ROOD_DISC` and the default image open with `fopen`: on Windows a picked path with letters outside the code page unpacks, but the game cannot read
-  that image directly. After an unpack it does not need to.
+- **The executable alone.** `pc/src/player_start.cpp`: the game's folder is found from the executable, and a start with no arguments and no
+  `ROOD_SETTINGS` keeps its settings there, or in the user's folder. An application manifest makes UTF-8 the code page of every C call on Windows, so
+  an image of any name also plays directly.
+- **Task 4.** `pc/src/ui/ui_setup.cpp` (steps, the work's thread, sets, RPC `setup`), `ui_setup_draw.cpp` (the picture), `pc/assets/ui/setup.json`
+  (words, sizes, sets, Custom's pages).
+- **Task 5.** Original, Enhanced and Custom; Custom begins from what was chosen before it (from Options, from the player's own settings when they are neither set), and a choice is written by its first changed option or at the end, never by looking. Options > Display > Setup checks the files again and
+  repairs them.
+
+What the plan had wrong, corrected above:
+
+- The screen's loop cannot use `pc_vblank_wait()`: it runs before the game has its stack. It ticks the host itself.
+- Options has no System page of its own rows to add to: they are data, in `rood.options`, with a fallback in `option_pages.cpp`.
+- The screen's scale goes by the window. The modern menus' goes by the game's picture, which a choice on the last step changes.
+
+Open, the owner's to settle, all in `setup.json`: Enhanced's values (classic menus, fast travel on; Original has it off) and which choice is
+preselected.

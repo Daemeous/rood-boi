@@ -455,6 +455,45 @@ enum pc_setup_result pc_setup_unpack(const char* path, const char* root, pc_setu
     return finish(out, result);
 }
 
+int pc_setup_tree_files(void)
+{
+    int files = 0;
+    for (int id = 0; id < pc_asset_count; id++)
+        files += in_tree(id);
+    return files;
+}
+
+enum pc_setup_result pc_setup_verify(const char* root, pc_setup_progress progress, void* user, const volatile int* cancel,
+    struct pc_setup_report* out)
+{
+    work w = { .progress = progress, .user = user, .cancel = cancel };
+    memset(out, 0, sizeof *out);
+    for (int id = 0; id < pc_asset_count; id++)
+        if (in_tree(id))
+            w.total += pc_assets[id].bytes, ++out->files;
+    for (int id = 0; id < pc_asset_count; id++) {
+        if (!in_tree(id))
+            continue;
+        char* path = tree_path(root, pc_assets[id].path, "");
+        bool right = file_matches(path, id, &w);
+        SDL_free(path);
+        if (cancelled(&w))
+            return finish(out, PC_SETUP_CANCELLED);
+        if (!right) {
+            char* marker = tree_path(root, ".unpacked", "");
+            SDL_RemovePath(marker);
+            SDL_free(marker);
+            snprintf(out->path, sizeof out->path, "%s", pc_assets[id].path);
+            out->unpacked_file = 1;
+            return finish(out, PC_SETUP_BAD_FILE);
+        }
+        w.done += pc_assets[id].bytes;
+        if (progress)
+            progress(user, w.done, w.total, pc_assets[id].path);
+    }
+    return finish(out, PC_SETUP_OK);
+}
+
 /* ---- What the player reads ---- */
 
 /* A disc's region by its serial's letters. */
@@ -499,7 +538,10 @@ const char* pc_setup_message(const struct pc_setup_report* r)
             r->mismatched == 1 ? " differs" : "s differ", again);
         break;
     case PC_SETUP_BAD_FILE:
-        if (r->cut_short)
+        if (r->unpacked_file)
+            snprintf(text, sizeof text, "%s is missing or no longer matches the original disc. Choose your disc image to unpack it again: the files that "
+                "are right are kept.", r->path);
+        else if (r->cut_short)
             snprintf(text, sizeof text, "The image ends before %s does, so part of the disc is missing. %s", r->path, again);
         else
             snprintf(text, sizeof text, "%s differs from the original disc, so the image may be patched or damaged. %s", r->path, again);
@@ -541,11 +583,16 @@ static void print_progress(void* user, unsigned long long done, unsigned long lo
     fflush(stdout);
 }
 
-static int print_report(const struct pc_setup_report* r)
+const char* pc_setup_result_name(enum pc_setup_result result)
 {
     static const char* const names[] = { "OK", "NO_FILE", "ISO", "NOT_RAW", "WRONG_RELEASE", "STARTUP_MISMATCH", "BAD_FILE", "NO_SPACE",
         "WRITE_FAILED", "CANCELLED" };
-    printf("{\"result\":\"%s\",\"serial\":\"%s\",\"mismatched\":%d,\"bytes_needed\":%llu,\"path\":", names[r->result], r->serial, r->mismatched,
+    return names[result];
+}
+
+static int print_report(const struct pc_setup_report* r)
+{
+    printf("{\"result\":\"%s\",\"serial\":\"%s\",\"mismatched\":%d,\"bytes_needed\":%llu,\"path\":", pc_setup_result_name(r->result), r->serial, r->mismatched,
         r->bytes_needed);
     print_string(r->path);
     printf(",\"message\":");

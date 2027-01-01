@@ -457,6 +457,12 @@ extern "C" int pc_lighting_autodetect(int ray_query, int integrated)
         return integrated ? PC_PRESET_HIGH : PC_PRESET_ULTRA;
     return integrated ? PC_PRESET_LOW : PC_PRESET_MEDIUM;
 }
+extern "C" void pc_lighting_detected(const char** preset, const char** aa)
+{
+    pc_lighting_caps_t c = caps_now();
+    *preset = pc_lighting_preset_name(pc_lighting_autodetect(c.vulkan && c.ray_query, c.integrated));
+    *aa = pc_aa_autodetect(c.integrated);
+}
 extern "C" const char* pc_lighting_preset_name(int preset)
 {
     return preset >= 0 && preset < PC_PRESET_COUNT ? preset_names[preset] : "custom";

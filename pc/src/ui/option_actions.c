@@ -8,6 +8,9 @@ int pc_ui_settings_dirty(void) __attribute__((weak));
 /* lua_plugins.cpp: every plugin loads again (weak: builds and probes without Lua). */
 void pc_lua_reload_all(void) __attribute__((weak));
 
+/* ui_setup.cpp (builds with the overlay) */
+void pc_setup_open(void) __attribute__((weak));
+
 typedef struct {
     const char* id;
     const char* label;
@@ -27,12 +30,17 @@ static void save_run(void) { pc_ui_settings_flush(); }
 static const char* reload_unavailable(void) { return pc_lua_reload_all ? NULL : "Plugins are off in this build"; }
 static void reload_run(void) { pc_lua_reload_all(); }
 
+static const char* setup_unavailable(void) { return pc_setup_open ? NULL : "Not available in this build"; }
+static void setup_run(void) { pc_setup_open(); }
+
 static const core_action CORE[] = {
     {"settings.save", "Save now", "Write the settings file now (changes also save by themselves after a second).", 1,
         save_unavailable, save_run},
     /* a plugin's page offering it would reload itself from its own menu */
     {"plugins.reload", "Reload plugins", "Every plugin loads again from its files.", 0, reload_unavailable,
         reload_run},
+    {"setup.open", "Setup", "Check the game's files again, or choose Original, Enhanced or Custom as on the first start.", 0,
+        setup_unavailable, setup_run},
 };
 enum { CORE_COUNT = sizeof CORE / sizeof CORE[0] };
 

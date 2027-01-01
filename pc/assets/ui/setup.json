@@ -1,0 +1,96 @@
+{
+  "title": "Setup",
+  "steps": [
+    { "id": "disc", "name": "Your disc", "title": "Choose your disc image",
+      "text": "rood-boi plays from your own copy of Vagrant Story. Choose the image of your US disc: a .bin file, or the .cue beside it." },
+    { "id": "unpack", "name": "Unpack", "title": "Unpack the game",
+      "text": "The game's files are copied out of the image and each one is checked against the original disc." },
+    { "id": "display", "name": "Options", "title": "How do you want to play?",
+      "text": "You can change any of this later in Options." }
+  ],
+  "strings": {
+    "quit": "Quit", "back": "Back", "next": "Next", "play": "Play", "cancel": "Cancel", "close": "Close", "done": "Done",
+    "tree_right": "The game is unpacked: %d files, checked.", "check_again": "Check again", "checked_again": "Every file still matches the disc.",
+    "choose": "Choose file", "path": "Disc image", "path_empty": "No file chosen", "path_typing": "Type or paste a path, then press Enter",
+    "filter": "Disc images",
+    "checking": "Checking the image",
+    "check_release": "Vagrant Story, US release (SLUS-01040)",
+    "check_format": "Raw image, 2352 bytes a sector",
+    "check_startup": "Start-up files match the original disc",
+    "unpacking": "Unpacking", "of": "of", "unpacked_note": "You can stop and go on later.", "seconds_left": "About %d seconds left.", "minutes_left": "About %d minutes left.",
+    "already": "The game is unpacked and checked.",
+    "retry": "Try again", "disc_done": "You can delete the disc image now, or keep it as a backup.",
+    "window": "Window", "window_mode": "Mode", "windowed": "Windowed", "fullscreen": "Fullscreen", "size": "Window size", "size_screen": "The whole screen",
+    "detected": "Chosen for your graphics card", "recommended": "recommended",
+    "select": "Select", "change": "Change"
+  },
+  "detected_words": {
+    "lighting_preset.original": "the original lighting", "lighting_preset.low": "simple lighting", "lighting_preset.medium": "good lighting",
+    "lighting_preset.high": "high lighting quality", "lighting_preset.ultra": "the highest lighting quality",
+    "aa.smaa": "smooth edges", "aa.msaa4+smaa": "very smooth edges"
+  },
+  "choices": [
+    { "id": "original", "name": "Original", "text": "As it looked and played on the PlayStation." },
+    { "id": "enhanced", "name": "Enhanced", "text": "A sharper picture, new lighting, a camera you turn freely, and fast travel between places you have found." },
+    { "id": "custom", "name": "Custom", "text": "Choose each option yourself, starting from what you had selected.",
+      "text_own": "Your settings as they are now. Change each option yourself." }
+  ],
+  "preselected": "enhanced",
+  "sets": {
+    "original": {
+      "lighting_preset": "original", "aa": "off", "internal_resolution": "1",
+      "perspective_textures": "0", "subpixel": "0", "smooth_textures": "0", "dust": "0", "environment": "0", "emissive": "0",
+      "view_aspect": "4:3",
+      "ui_menus": "0", "ui_text": "original", "ui_lines": "legacy", "ui_wire_width": "0", "ui_bubbles": "original", "ui_subpixel": "0",
+      "ui_upscale": "nearest", "ui_outline_boost": "0", "hud_figure": "sprite", "button_prompts": "original",
+      "camera_stick": "0", "analog_move": "0", "action_camera": "1", "qol_map_controls": "1",
+      "gameplay_walls": "classic", "gameplay_walls_angle": "45", "occlusion": "off",
+      "qol_confirm_cross": "0", "qol_field_cross_attack": "0", "qol_weapon_slots": "0", "qol_skip_charging": "0", "qol_fast_travel": "0"
+    },
+    "enhanced": {
+      "lighting_preset": "detect", "aa": "detect", "internal_resolution": "auto",
+      "perspective_textures": "1", "subpixel": "1", "smooth_textures": "0", "dust": "0", "environment": "1", "emissive": "1",
+      "view_aspect": "4:3",
+      "ui_menus": "0", "ui_text": "font", "ui_lines": "joined", "ui_wire_width": "1.5", "ui_bubbles": "vector", "ui_subpixel": "1",
+      "ui_upscale": "nearest", "ui_outline_boost": "0", "hud_figure": "auto", "button_prompts": "auto",
+      "camera_stick": "1", "analog_move": "1", "action_camera": "0", "qol_map_controls": "0",
+      "gameplay_walls": "classic", "gameplay_walls_angle": "45", "occlusion": "off",
+      "qol_confirm_cross": "0", "qol_field_cross_attack": "0", "qol_weapon_slots": "0", "qol_skip_charging": "0", "qol_fast_travel": "1"
+    }
+  },
+  "custom": [
+    { "id": "picture", "title": "Picture", "options": [
+      { "key": "internal_resolution", "help": "How sharp the 3D picture is.", "names": { "1": "1x", "auto": "Match window" } },
+      { "key": "lighting_preset", "help": "Higher levels add shadows and reflected light.",
+        "names": { "original": "Original", "low": "Low", "medium": "Medium", "high": "High", "ultra": "Ultra" } },
+      { "key": "view_aspect", "help": "Wider pictures show more of each room.", "names": { "4:3": "4:3", "16:9": "16:9", "auto": "Auto" } },
+      { "key": "aa", "label": "Anti-aliasing", "help": "Smooths the jagged edges.",
+        "choices": [ { "value": "off", "name": "Off" }, { "value": "fxaa", "name": "FXAA" }, { "value": "smaa", "name": "SMAA" },
+                     { "value": "msaa4+smaa", "name": "MSAA 4x + SMAA" }, { "value": "msaa8+smaa", "name": "MSAA 8x + SMAA" } ] }
+    ] },
+    { "id": "interface", "title": "Interface", "options": [
+      { "key": "ui_menus", "help": "The game's own menus, or new ones for large screens." },
+      { "key": "ui_scale", "help": "The size of the new menus and of this screen." },
+      { "key": "ui_text", "help": "Pixel letters, or the same letters drawn smoothly.", "names": { "original": "Original glyphs", "font": "Modern fonts" } },
+      { "key": "button_prompts", "help": "The PlayStation's buttons, or those you play with.", "names": { "original": "Original glyphs", "auto": "Auto" } }
+    ] },
+    { "id": "controls", "title": "Controls", "options": [
+      { "key": "camera_stick", "help": "The right stick turns the camera freely." },
+      { "key": "analog_move", "help": "The left stick moves Ashley in any direction." },
+      { "key": "qol_confirm_cross", "help": "Which button confirms.",
+        "help_values": { "0": "Circle confirms and Cross goes back, as in the original.", "1": "Cross confirms and Circle goes back." } },
+      { "key": "qol_fast_travel", "help": "Changes play: travel between places you have found." },
+      { "key": "qol_skip_charging", "label": "Skip battle charging",
+        "choices": [ { "value": "0", "name": "Off" }, { "value": "1", "name": "On" } ],
+        "help": "Changes play: spells and Break Arts act at once." }
+    ] }
+  ],
+  "window_sizes": [ [960, 720], [1280, 720], [1280, 960], [1600, 900], [1600, 1200], [1920, 1080], [1920, 1440], [2560, 1440], [2880, 2160], [3840, 2160] ],
+  "layout": {
+    "steps_min_w": 940, "steps_w": 196, "steps_gap": 34, "step_row": 46, "step_size": 16, "number_size": 15,
+    "margin_x": 48, "head_y": 30, "body_y": 92, "strip_y": 80, "strip_body_y": 112, "foot_h": 72,
+    "panel_max_w": 760, "title_size": 30, "heading_size": 24, "text_size": 16, "small_size": 14, "row_h": 42, "row_size": 17, "value_w": 204,
+    "button_h": 38, "button_pad": 24, "button_size": 14, "button_gap": 12, "tile_h": 46, "option_h": 50, "help_size": 13.5, "card_gap": 12, "card_name_size": 21,
+    "check_size": 13, "check_row": 30, "bar_h": 10, "path_h": 40, "gap": 16, "tab_size": 13, "tab_h": 34
+  }
+}

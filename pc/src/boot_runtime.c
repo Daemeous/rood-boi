@@ -4,6 +4,8 @@
 #include "tex_window.h"
 #include "asset_catalog.h"
 #include "setup_disc.h"
+#include "player_start.h"
+#include "ui/ui_setup.h"
 #include "event_import.h"
 #include "audio.h"
 #include "view_state.h"
@@ -1370,12 +1372,16 @@ void pc_heap_exhausted(unsigned request)
 static int start_window __attribute__((section(".data.rood_host"))), start_events_import __attribute__((section(".data.rood_host")));
 extern void pc_gl_thread_release(void) __attribute__((weak)); /* gl_present.c */
 extern void pc_gl_thread_acquire(void) __attribute__((weak));
+extern int pc_setup_needed(void) __attribute__((weak)); /* ui_setup.cpp: builds with the overlay */
+extern void pc_setup_run(void) __attribute__((weak));
 static void game_start(void)
 {
     if (pc_gl_thread_acquire)
         pc_gl_thread_acquire();
     if (pc_lua_init)
         pc_lua_init(); /* after the settings (their plugin order and grants), on the game's thread (its plugins run there) */
+    if (pc_setup_needed && pc_setup_needed())
+        pc_setup_run(); /* no game files yet: the player chooses the disc image (ui_setup.h) */
     pc_audio_output_start();
     int exe = pc_asset_find("SLUS_010.40");
     if (exe < 0 || !pc_asset_source_present()) {
@@ -1499,6 +1505,9 @@ int main(int argc, char** argv)
         fflush(stdout);
         exit(code);
     }
+    pc_home_folder(); /* started from anywhere (player_start.h) */
+    if (!studio_app && pc_player_start(argc))
+        window = 1;
     if (studio_app) {
         window = 1;
         extern int pc_studio_app_window(int*, int*) __attribute__((weak));

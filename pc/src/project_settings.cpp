@@ -421,6 +421,7 @@ extern int pc_hw_scale_auto; /* gpu_hw.c: internal_resolution auto ("Match windo
 void pc_memory_card_set_path(int slot, const char* path);
 const char* pc_memory_card_path_setting(int slot);
 /* Native save folder (memory_card.c). */
+char pc_setup_image[512]; /* setup_image: the disc image the setup screen last found right (ui_setup.cpp) */
 void pc_save_dir_set(const char* path);
 const char* pc_save_dir_setting(void);
 }
@@ -1277,6 +1278,11 @@ int apply_line(const char* line, int* scale, bool now)
         pc_memory_card_set_path(key[4] - '1', rest);
         return 1;
     }
+    if (!strcmp(key, "setup_image")) { /* the rest of the line: a path, spaces allowed */
+        rest += strspn(rest, " \t");
+        snprintf(pc_setup_image, sizeof pc_setup_image, "%.*s", (int)strcspn(rest, "\r\n"), rest);
+        return 1;
+    }
     if (!strcmp(key, "save_dir")) { /* the rest of the line: a folder, spaces allowed */
         pc_save_dir_set(rest);
         return 1;
@@ -1587,6 +1593,8 @@ extern "C" void pc_settings_write(FILE* f)
         const char* card = pc_memory_card_path_setting(slot);
         fprintf(f, "card%d %s\n", slot + 1, *card ? card : "default");
     }
+    if (*pc_setup_image)
+        fprintf(f, "setup_image %s\n", pc_setup_image);
     fprintf(f, "save_dir %s\n", *pc_save_dir_setting() ? pc_save_dir_setting() : "default");
     pc_post_settings_write(f);
     fprintf(f, "lighting_packs %s\n", lighting::packs_setting().c_str());

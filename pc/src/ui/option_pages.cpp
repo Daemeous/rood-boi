@@ -159,6 +159,8 @@ void define_fallback()
         // System list shows it as an entry of its own.
         if (!std::strcmp(f.id, "rood.options/controls"))
             rows.push_back({PC_OPT_LINK, "rood.options/bindings", nullptr, nullptr, PC_UI_WHERE_CLASSIC, 0});
+        if (!std::strcmp(f.id, "rood.options/display"))
+            rows.push_back({PC_OPT_ACTION, "setup.open", nullptr, nullptr, 0, 0});
         pc_option_page_def def = {};
         def.id = f.id, def.title = f.title, def.help = f.help, def.parent = f.parent;
         def.group = f.parent ? nullptr : "system";

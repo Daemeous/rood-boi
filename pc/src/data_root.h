@@ -12,6 +12,7 @@ extern "C" {
 const char* pc_data_root(void); /* UTF-8; valid until pc_data_root_reset */
 int pc_asset_tree_verified(void); /* a whole tree is there; asks nothing of the disk but the marker, and makes nothing */
 void pc_data_root_reset(void);
+int pc_folder_writable(const char* utf8); /* asked by making a file there and removing it */
 #ifdef __cplusplus
 }
 #endif

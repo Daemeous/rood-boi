@@ -62,6 +62,7 @@ M.pages = {
     rows = {
       "view_aspect", "aspect", "filter", "interpolate", "present_rate", "present_pacing", "window_mode", "display", "fullscreen_mode",
       "vsync", "remember_window", "brightness", "renderer",
+      { action = "setup.open" }, -- the first-run setup again
     } },
   { id = "graphics", title = "Graphics", help = "Lighting, resolution, anti-aliasing and the 3D picture.",
     rows = {

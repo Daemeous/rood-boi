@@ -88,7 +88,24 @@ static inline int string_value(const char* v, char* out, size_t size)
                     const char h = *++v;
                     code = code << 4 | (unsigned)(h >= '0' && h <= '9' ? h - '0' : h >= 'a' && h <= 'f' ? h - 'a' + 10 : h >= 'A' && h <= 'F' ? h - 'A' + 10 : 0);
                 }
-                c = code < 0x80 ? (char)code : '?';
+                if (code >= 0xD800 && code < 0xDC00 && v[1] == '\\' && v[2] == 'u') { /* the pair's second half */
+                    unsigned low = 0;
+                    for (v += 2, k = 0; k < 4 && v[1]; k++) {
+                        const char h = *++v;
+                        low = low << 4 | (unsigned)(h >= '0' && h <= '9' ? h - '0' : h >= 'a' && h <= 'f' ? h - 'a' + 10 : h >= 'A' && h <= 'F' ? h - 'A' + 10 : 0);
+                    }
+                    code = 0x10000 + ((code - 0xD800) << 10) + ((low - 0xDC00) & 0x3FF);
+                }
+                if (code >= 0x80) { /* UTF-8, whole or not at all */
+                    const int more = code < 0x800 ? 1 : code < 0x10000 ? 2 : 3;
+                    if (n + (size_t)more + 1 >= size)
+                        break;
+                    out[n++] = (char)((more == 1 ? 0xC0 : more == 2 ? 0xE0 : 0xF0) | code >> (6 * more));
+                    for (k = more - 1; k > 0; k--)
+                        out[n++] = (char)(0x80 | (code >> (6 * k) & 0x3F));
+                    code = 0x80 | (code & 0x3F);
+                }
+                c = (char)code;
             }
         }
         out[n++] = c;

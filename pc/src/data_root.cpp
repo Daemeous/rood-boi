@@ -83,6 +83,11 @@ extern "C" const char* pc_data_root(void)
     return found.c_str();
 }
 
+extern "C" int pc_folder_writable(const char* utf8)
+{
+    return writable(fs::u8path(utf8));
+}
+
 extern "C" void pc_data_root_reset(void)
 {
     std::lock_guard<std::mutex> hold(lock);

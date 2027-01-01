@@ -163,7 +163,7 @@ static void pages()
     for (int k = 0, n = pc_ui_settings_rows(D); k < n; k++) // (Window, Display, Fullscreen mode where the window can)
         CHECK(pc_ui_settings_row(D, k, &pr) && !(pr.confirm && pr.preview));
     CHECK(pc_ui_settings_row(D, find(D, "renderer"), &pr) && !pr.preview);
-    CHECK(pc_ui_settings_rows(D) == 13); // Images per vsync shows: interpolation is on
+    CHECK(pc_ui_settings_rows(D) == 14); // Images per vsync shows: interpolation is on; the last is Setup, an action
     CHECK(pc_ui_settings_rows(A) == (game ? 2 : 1));
     CHECK(pc_ui_settings_rows(I) == 22); // with Container, List paging, Menu opacity, Interface size, Smallest text, Menu tint, Tint red, green, blue, Small text weight after Text, the Wire width after Outline boost, and Battle figure
     CHECK(find(I, "ui_container_split") == 1 && find(I, "list_page_step") == 2 && find(I, "ui_scale") == 4
@@ -254,7 +254,7 @@ static void pages()
     CHECK(!pc_ui_settings_row(G, 99, &r));
     // Images per vsync only while interpolating
     pc_hw_interpolate = 0;
-    CHECK(pc_ui_settings_rows(D) == 12);
+    CHECK(pc_ui_settings_rows(D) == 13);
     CHECK(find(D, "present_rate") < 0);
     pc_hw_interpolate = 1;
     CHECK(find(D, "present_rate") == 4);

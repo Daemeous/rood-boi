@@ -5,6 +5,7 @@
 // (ui_equip_draw.cpp, ui_ashley_draw.cpp, ui_system_draw.cpp, ui_abilities_draw.cpp, ui_magick_draw.cpp).
 #include "view.h"
 #include "ui/ui_draw_internal.h"
+#include "ui/ui_setup_state.h"
 #include "ui/ui_present_fade.h"
 #include "ui/ui_score.h"
 #include "ui/ui_workshop.h"
@@ -550,7 +551,7 @@ Pointer read_pointer_live(const Frame& f)
 {
     Pointer m;
     ImGuiIO& io = ImGui::GetIO();
-    bool shown = pc_ui_loot_visible() || pc_ui_map_visible() || pc_ui_data_visible() || pc_ui_container_visible()
+    bool shown = pc_setup_active() || pc_ui_loot_visible() || pc_ui_map_visible() || pc_ui_data_visible() || pc_ui_container_visible()
         || (pc_ui_shell_visible() && !pc_ui_shell_holding());
     if (forced) {
         forced = false;
@@ -944,7 +945,7 @@ static bool phasable_now()
 {
     if (pc_option_peek_active && pc_option_peek_active())
         return false;
-    if ((!pc_ui_shell_drawn() && !pc_ui_loot_visible() && !pc_ui_map_visible() && !pc_ui_data_visible()
+    if ((!pc_setup_active() && !pc_ui_shell_drawn() && !pc_ui_loot_visible() && !pc_ui_map_visible() && !pc_ui_data_visible()
             && !pc_ui_container_visible())
         || pc_gl_view[2] <= 0 || pc_gl_view[3] <= 0)
         return false;
@@ -1032,7 +1033,7 @@ static void draw_frame(float dt)
         pc_ui_settings_tick(ImGui::GetTime());
     if (pc_option_peek_active && pc_option_peek_active())
         return; // the Option pages' preview: the menu steps aside for the live 3D view (option_peek.h)
-    if ((!pc_ui_shell_drawn() && !pc_ui_loot_visible() && !pc_ui_map_visible() && !pc_ui_data_visible()
+    if ((!pc_setup_active() && !pc_ui_shell_drawn() && !pc_ui_loot_visible() && !pc_ui_map_visible() && !pc_ui_data_visible()
             && !pc_ui_container_visible())
         || pc_gl_view[2] <= 0
         || pc_gl_view[3] <= 0) {
@@ -1045,6 +1046,24 @@ static void draw_frame(float dt)
     }
     const ui::Theme& t = ui::theme();
     load_fonts(t);
+    if (pc_setup_active()) { // the first-run setup (ui_setup_draw.cpp): the whole window, no game picture yet
+        const ImVec2 size = ImGui::GetIO().DisplaySize;
+        // (ui_scale as far as the window holds it: pc_ui_layout_scale goes by the game's picture)
+        const float asked = &pc_ui_scale ? std::clamp(pc_ui_scale, 100, 175) / 100.0f : 1.0f;
+        const float wide = std::fmax(size.x * 720.0f / std::fmax(size.y, 1.0f), 960.0f);
+        const float scale = std::fmax(1.0f, std::fmin(asked, std::fmin(wide / std::fmax(t.layout_min_w, 320.0f), 720.0f / std::fmax(t.layout_min_h, 240.0f))));
+        const float k = std::fmin(size.y / 720.0f, size.x / 960.0f) * scale;
+        const Frame f{own_used ? own_list : ImGui::GetBackgroundDrawList(), 0, 0, k, size.x / k, size.y / k};
+        frame_h = f.H;
+        if (!visual) {
+            audit_boxes.clear(), audit_hints.clear(), audit_clipped = 0, audit_first_clipped.clear();
+            audit_w = f.W, audit_h = f.H, audit_scale = scale;
+        }
+        Pointer m = read_pointer(f);
+        setup::draw(f, t, dt, m);
+        last_tab = -1;
+        return;
+    }
     Frame f;
     f.dl = own_used ? own_list : ImGui::GetBackgroundDrawList();
     // the Map frame keeps 100 %: its cut-out is the game's own map picture's place (MENU5 draws it while it loads and fades)

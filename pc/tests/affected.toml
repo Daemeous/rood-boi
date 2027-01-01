@@ -167,7 +167,15 @@ suites = ["asset_catalog", "asset_digests"]
 
 [[rule]]  # the first-run setup's disc work
 paths = ["pc/src/setup_disc.*", "pc/src/lua/sha256.*", "pc/tools/extract_disc.py", "pc/names/disc_files.tsv", "pc/names/asset_digests.tsv"]
-suites = ["setup_disc_smoke", "asset_source_smoke"]
+suites = ["setup_disc_smoke", "asset_source_smoke", "setup_screen_smoke"]
+
+[[rule]]  # the first-run setup's screen
+paths = ["pc/src/ui/ui_setup*", "pc/assets/ui/setup.json", "pc/tests/setup_screen_smoke.py", "pc/tests/setup_sets_test.py"]
+suites = ["setup_screen_smoke", "setup_sets"]
+
+[[rule]]  # a start without a launcher
+paths = ["pc/src/player_start.*", "pc/src/data_root.*", "pc/windows/*", "pc/tests/player_start_smoke.py"]
+suites = ["player_start_smoke", "player_start_windows_smoke"]
 
 [[rule]]  # what only the Windows build uses, and the Wine it is run with (any other change: verify.sh --windows runs it)
 paths = ["pc/tools/build_boot.py", "pc/tools/coff_weak_refs.py", "pc/tools/shared_cache.py", "pc/tests/windows_smoke.py", "pc/src/win_compat.h", "pc/src/platform.h",

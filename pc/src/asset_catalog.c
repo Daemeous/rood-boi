@@ -105,7 +105,7 @@ static void image_missing(const char* what)
 {
     fprintf(stderr,
         "[disc] cannot open the disc image '%s' (needed for %s). Set ROOD_DISC to the image's path, "
-        "or unpack the disc once and play from its files: --setup unpack IMAGE FOLDER, the game's own folder.\n",
+        "or start the game with no arguments to set it up (--setup unpack IMAGE FOLDER does it without a screen).\n",
         image_path(), what);
 }
 

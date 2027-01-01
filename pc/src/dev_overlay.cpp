@@ -62,6 +62,7 @@ extern "C" double pc_window_ui_field_delta(void) __attribute__((weak));
 #include "ImGuizmo.h"
 #include "cutscene_internal.h" /* the Cutscene window, the instant replay key */
 extern "C" int pc_studio_wants_mouse(void); /* studio.cpp: a click in the studio picks a texel */
+#include "ui/ui_setup.h" /* the first-run setup takes the keyboard and the pointer */
 extern "C" int pc_studio_app_active(void); /* studio.cpp: rood-studio's own screen takes the keyboard and the pointer */
 extern "C" int pc_keyboard_replay(SDL_Keycode key); /* boot_controller.c */
 #ifdef ROOD_VULKAN
@@ -579,7 +580,7 @@ extern "C" int pc_overlay_input(const char* keys, const char* text, int ctrl, in
 
 /* The modern menus' name field (Items > Workshop: a weapon's name) takes the
  * keyboard while it shows and the editor is closed (ui/ui_workshop.h). */
-static bool shell_typing() { return !visible && pc_ui_workshop_typing(); }
+static bool shell_typing() { return !visible && (pc_ui_workshop_typing() || pc_setup_typing()); }
 static bool shell_text_on; /* text input started for it */
 /* Typing is armed once no key is held after the field opened: the press that
  * opened it (a key bound to Circle, Enter) neither types nor, held, repeats
@@ -632,6 +633,8 @@ extern "C" int pc_overlay_event(const SDL_Event* event)
     case SDL_EVENT_KEY_UP: {
         bool down = event->type == SDL_EVENT_KEY_DOWN;
         SDL_Keycode key = event->key.key;
+        if (pc_setup_active()) /* the first-run setup: no editor yet; its path field types */
+            return pc_setup_key((int)key, down, event->key.repeat, (event->key.mod & SDL_KMOD_CTRL) != 0, shell_text_armed);
         /* The name field: its editing keys, and no key press reaches the
          * game (the characters come as text input); a release still does,
          * so a button the field's opening press held is let go. F1 still
@@ -721,7 +724,7 @@ extern "C" int pc_overlay_event(const SDL_Event* event)
     case SDL_EVENT_TEXT_EDITING:
         if (!visible && shell_typing()) {
             if (event->type == SDL_EVENT_TEXT_INPUT && shell_text_armed)
-                pc_ui_workshop_text(event->text.text);
+                (pc_setup_typing() ? pc_setup_text : pc_ui_workshop_text)(event->text.text);
             return 1;
         }
         if (!visible && !pc_studio_app_active())
@@ -747,7 +750,7 @@ extern "C" int pc_overlay_event(const SDL_Event* event)
              * click that closed the shell must not leave its button held
              * there. */
             if (!cutscene::free_camera_on() && !pc_ui_shell_drawn() && !pc_ui_map_visible()
-                && !pc_ui_loot_visible() && !pc_ui_data_visible() && !pc_studio_wants_mouse()) {
+                && !pc_ui_loot_visible() && !pc_ui_data_visible() && !pc_studio_wants_mouse() && !pc_setup_active()) {
                 if (event->type == SDL_EVENT_MOUSE_BUTTON_UP)
                     ImGui_ImplSDL3_ProcessEvent(&scaled);
                 return 0;

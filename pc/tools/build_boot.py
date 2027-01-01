@@ -1532,6 +1532,7 @@ for source in [
     root / "pc/src/status_catalog.cpp",
     root / "pc/src/content_root.cpp",
     root / "pc/src/data_root.cpp",
+    root / "pc/src/player_start.cpp",
     root / "pc/src/data_layers.cpp",
     root / "pc/src/event_codec.cpp",
     root / "pc/src/event_text.cpp",
@@ -1618,6 +1619,8 @@ for source in [
     root / "pc/src/ui/menu_light_kind.cpp",
     root / "pc/src/ui/ui_tint.cpp",
     root / "pc/src/ui/ui_draw.cpp",
+    root / "pc/src/ui/ui_setup.cpp",
+    root / "pc/src/ui/ui_setup_draw.cpp",
     root / "pc/src/ui/ui_equip_draw.cpp",
     root / "pc/src/ui/ui_ashley_draw.cpp",
     root / "pc/src/ui/ui_system_draw.cpp",
@@ -2852,6 +2855,9 @@ if win:
         (out / "imports.ld").read_text() + (out / "weak_defs.ld").read_text() +
         "SECTIONS { .roodptr BLOCK(__section_alignment__) : { KEEP (*(SORT(.roodptr$*))) } } INSERT AFTER .rdata;\n")
     exe = out / "rood.exe"
+    # The application manifest: UTF-8 as the code page of every C call (pc/windows/rood.manifest).
+    resources = out / "resources.o"
+    run([MINGW + "windres", "-I", str(root / "pc/windows"), str(root / "pc/windows/rood.rc"), str(resources)])
 
     def check_pe_sections(path):
         """Every section of the exe starts on the section alignment: Windows refuses to start one that doesn't, and nothing else
@@ -2899,6 +2905,7 @@ if win:
         str(twin(out / "overlay_modules_table.o")),
         str(twin(out / "asset_catalog_table.o")),
         "-Wl,-T," + str(out / "rood_pointers.ld"),
+        str(resources),
         str(win_sdl_library),
         *(win_nrd["libraries"] if win_nrd else []),
         *win_glslang_libraries,
@@ -2925,6 +2932,7 @@ if win:
         subprocess.run([MINGW_GCC, "-print-file-name=binmode.o"], capture_output=True, text=True).stdout.strip(),
         *[str(twin(o)) for o in studio_objects],
         str(out / "weak_defs_studio.ld"),
+        str(resources),
         str(win_sdl_library),
         *(win_nrd["libraries"] if win_nrd else []),
         *win_glslang_libraries,

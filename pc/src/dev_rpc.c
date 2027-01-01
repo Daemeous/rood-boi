@@ -1769,7 +1769,7 @@ static const struct rpc_method {
     CUT("quit"), CUT("record"), CUT("redraw"), CUT("release"), CUT("reload"), CUT("render_stats"),
     CUT("render_thread"), CUT("replay"), CUT("resident"), CUT("restart"), CUT("room_effect"), CUT("room_goto"), CUT("room_groups"), CUT("rooms"),
     CUT("room_settings"), CUT("rumble"), CUT("save_picture_view"), CUT("save_safe"), CUT("scene"), CUT("scene_dump"), CUT("screenshot"),
-    CUT("see_player"), CUT("settings"), CUT("sfx"), CUT("shaders"), CUT("skip_charging"), CUT("sky"), CUT("snapshot"),
+    CUT("see_player"), CUT("settings"), CUT("setup"), CUT("sfx"), CUT("shaders"), CUT("skip_charging"), CUT("sky"), CUT("snapshot"),
     CUT("spawn_enemy"), CUT("spu"), CUT("spu_banks"), CUT("spu_sample_dump"), CUT("state"), CUT("state_flag"), CUT("status"),
     CUT("step"), CUT("stream"), CUT("studio"), CUT("symbol_info"), HOST("symbols", symbols_method), CUT("system"),
     CUT("texmem"), CUT("text_glyphs"), CUT("ui_bubbles"), CUT("ui_menu"), CUT("ui_text"), CUT("ui_upscale"),
@@ -6163,6 +6163,21 @@ static void handle_method(int peer, const char* request)
             return;
         }
         reply(peer, id, result);
+    } else if (!strcmp(method, "setup")) {
+        /* The first-run setup screen (ui/ui_setup.h): {action: state | image | next | back | ...}. */
+        extern int pc_setup_rpc(const char* params, char* out, int size) __attribute__((weak));
+        if (!pc_setup_rpc) {
+            fail(peer, id, -32000, "setup needs the overlay");
+            return;
+        }
+        static char args[LINE_MAX_BYTES], setup_out[32768];
+        const char* end = params ? value_end(params) : NULL;
+        snprintf(args, sizeof args, "%.*s", params && end ? (int)(end - params) : 2, params && end ? params : "{}");
+        if (pc_setup_rpc(args, setup_out, sizeof setup_out) < 0) {
+            fail(peer, id, -32000, setup_out);
+            return;
+        }
+        reply(peer, id, setup_out);
     } else if (!strcmp(method, "studio")) {
         /* The model studio (studio.cpp; pc/docs/plans/2026-11-22-model-studio-and-paint-channels-design.md): enter, leave,
          * summon {kind: character | enemy | weapon, id}, clear, camera, look, get, list, state. */
@@ -6900,6 +6915,9 @@ static void quit_exit(void)
         pc_vk_shutdown();
     exit(0); /* (the replies queued so far are written first: rpc_transport.c's exit handler) */
 }
+
+/* The setup screen's QUIT: there is no game to keep a snapshot of. */
+void pc_setup_quit(void) { quit_exit(); }
 
 /* A pending RPC snapshot save, taken here on the game stack (between
  * frames, in pc_tick). A process that resumes the file starts at the

@@ -294,6 +294,7 @@ void pc_window_sample_pad(void)
     pc_controller_rumble(pad->smallMotor, pad->largeMotor);
 }
 static unsigned pad_swallow; /* pad buttons held across a focus loss (bits of pc_controller_buttons) */
+extern unsigned pc_setup_buttons(unsigned held) __attribute__((weak)); /* ui/ui_setup.h */
 unsigned pc_window_buttons(void)
 {
     if (photo_blind()) {
@@ -312,6 +313,8 @@ unsigned pc_window_buttons(void)
         result &= ~pc_photo_input_swallowed; /* the photo mode's safety took it (photo.cpp) */
     if (pc_button_roles_buttons)
         result = pc_button_roles_buttons(result);
+    if (pc_setup_buttons)
+        result = pc_setup_buttons(result); /* (the setup screen's while it shows) */
     /* R3 resets the right-stick camera instead (camera_stick.c). */
     return pc_camera_stick_buttons(result);
 }
@@ -836,6 +839,31 @@ static void window_mode_switch(void* unused)
         return;
     }
     window_mode_applied = window_mode;
+}
+/* The windowed size (the setup screen): now when windowed, else what leaving fullscreen goes back to. */
+static void window_size_now(void* size)
+{
+    SDL_SetWindowSize(window, ((int*)size)[0], ((int*)size)[1]);
+}
+void pc_window_size_set(int w, int h)
+{
+    windowed_w = w, windowed_h = h;
+    int size[2] = { w, h };
+    if (window && window_mode_applied == 0)
+        pc_host_window_call(window_size_now, size);
+}
+/* The room a window has on its display, 0 x 0 when unknown. */
+static void window_screen_now(void* size)
+{
+    SDL_Rect r;
+    if (window && SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window), &r))
+        ((int*)size)[0] = r.w, ((int*)size)[1] = r.h;
+}
+void pc_window_screen_size(int* w, int* h)
+{
+    int size[2] = { 0, 0 };
+    pc_host_window_call(window_screen_now, size);
+    *w = size[0], *h = size[1];
 }
 /* RPC (system): the mode (the last that applied), the last failed switch and what the window reports. */
 int pc_window_mode_json(char* out, int size)

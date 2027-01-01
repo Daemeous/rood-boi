@@ -265,9 +265,24 @@ it made from your own disc: a raw (2352 bytes per sector) single-track BIN
 image, as made by a disc-ripping tool's BIN/CUE mode. Other releases (Europe,
 Japan) and other formats (ISO, CHD, PBP, ECM) are not supported.
 
+**Start the game** (the executable, with no arguments). The first time, a setup
+screen asks for your image: choose the `.bin` file, or the `.cue` beside it.
+It checks that it is the right disc, copies the game's files out of it (about
+250 MB, each compared with the original), and asks how the game should look:
+Original, Enhanced or Custom. After that the image is not needed. Setup is
+also in Options > Display, to check the files again or to choose another look.
+
+The files go to `data/` in the game's folder, or to your user folder when that
+cannot be written.
+
+### For developers
+
+A checkout also plays straight from the image, and the build's and tests' checks
+want the files extracted:
+
 1. Place the image at **`disks/SLUS-01040.bin`** in the repository (create
    `disks/`; it is git-ignored, as is everything extracted from it). A
-   symbolic link to an image stored elsewhere also works).
+   symbolic link to an image stored elsewhere also works.
 2. `python3 pc/tools/extract_disc.py` (build step 3) extracts the disc's files
    into `data/`, from the committed table of where they lie
    (`pc/names/disc_files.tsv`). It reads only your image and fails on a

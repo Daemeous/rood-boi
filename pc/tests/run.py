@@ -218,6 +218,20 @@ def suites(args, mode="egl"):
               note="a whole unpacked tree is what the game plays from, with no image; not an unmarked one; ROOD_ASSETS and ROOD_DISC come "
                    "first; a game folder that cannot be written: the user's folder",
               sources=[ROOT / "pc/src/asset_catalog.c", ROOT / "pc/src/data_root.cpp", ROOT / "pc/src/setup_disc.c"]),
+        Suite("player_start_smoke", [PY, str(TESTS / "player_start_smoke.py")], 300,
+              note="the executable alone, with no arguments, from another folder: finds its files, reaches the title, keeps its settings; the "
+                   "setup screen when there are no game files; in a game folder that cannot be written they are the user's",
+              sources=[ROOT / "pc/src/player_start.cpp", ROOT / "pc/src/data_root.cpp"]),
+        Suite("player_start_windows_smoke", [PY, str(TESTS / "player_start_smoke.py"), "--windows"], 400,
+              note="the same under Wine, the game's folder and the disc image named outside any one code page; skipped without Wine or a Windows build",
+              sources=[ROOT / "pc/src/player_start.cpp", ROOT / "pc/windows/rood.manifest"]),
+        Suite("setup_sets", [PY, str(TESTS / "setup_sets_test.py")], 30, binary=None, gpu=False,
+              note="the setup screen's sets and Custom pages hold only keys Options writes, no motion key, no battle charging skipped by a set",
+              sources=[ROOT / "pc/assets/ui/setup.json", ROOT / "pc/plugins/rood.options/main.lua"]),
+        Suite("setup_screen_smoke", [PY, str(TESTS / "setup_screen_smoke.py")], 600,
+              note="the first-run setup screen: images refused with a sentence, unpacked (stopped, gone on with), Original / Enhanced / Custom as "
+                   "setup.json has them, the title; from Options: the files checked again and one repaired",
+              sources=[ROOT / "pc/src/ui/ui_setup.cpp", ROOT / "pc/src/ui/ui_setup_draw.cpp", ROOT / "pc/src/setup_disc.c", ROOT / "pc/assets/ui/setup.json"]),
         Suite("asset_spans_smoke", [PY, str(TESTS / "asset_spans_smoke.py")], 120,
               note="every zone and room file's records of files become spans at the read (asset_catalog.c pc_asset_spans)",
               sources=[ROOT / "pc/src/asset_catalog.c"]),

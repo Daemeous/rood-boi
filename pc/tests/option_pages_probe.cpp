@@ -128,10 +128,17 @@ static void fallback_matches_settings()
             for (const char* look : SILHOUETTE_LOOK)
                 want.push_back(pc_ui_settings_catalog_index(look));
         int n = (int)want.size();
-        if (pc_option_page_rows(page, PC_UI_WHERE_MODERN) != n)
+        int actions = 0; // Display ends with Setup, which is no setting of the catalog
+        if (id == "rood.options/display") {
+            pc_option_row last;
+            actions = 1;
+            CHECK(pc_option_page_row(page, PC_UI_WHERE_MODERN, n, &last) && last.form == PC_OPT_ACTION && same(last.row.id, "setup.open")
+                && same(last.row.label, "Setup"));
+        }
+        if (pc_option_page_rows(page, PC_UI_WHERE_MODERN) != n + actions)
             std::printf("page %s: %d rows, the catalog %d (%s)\n", id.c_str(),
                 pc_option_page_rows(page, PC_UI_WHERE_MODERN), n, join(row_ids(page, PC_UI_WHERE_MODERN)).c_str());
-        CHECK(pc_option_page_rows(page, PC_UI_WHERE_MODERN) == n && pc_ui_settings_rows(page) == n);
+        CHECK(pc_option_page_rows(page, PC_UI_WHERE_MODERN) == n + actions && pc_ui_settings_rows(page) == n + actions);
         for (int i = 0; i < n && i < pc_option_page_rows(page, PC_UI_WHERE_MODERN); i++) {
             pc_ui_setting_row r0, sys;
             pc_option_row got;
