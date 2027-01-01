@@ -2945,6 +2945,11 @@ if win:
     # The linked objects, for pc/tools/decl_mismatch.py --windows (it reads their COFF twins)
     (out / "objects.txt").write_text("".join(f"{o.relative_to(root)}\n" for o in objects))
     write_layout(exe)  # the RPC's names, from the exe's own DWARF and symbols
+    import layout_table
+    import snapshot_pointer_lint
+    problems = snapshot_pointer_lint.heap_numbers(layout_table.Table.read(str(exe) + ".layout"), whole=False)
+    if problems:
+        raise SystemExit("snapshot_pointer_lint:\n  " + "\n  ".join(problems))
     finish(exe, out / "objects.txt", report, out / "report.json", out / "lp64_imports.json", str(exe) + ".layout")
     raise SystemExit(0)
 # The linked objects, for pc/tools/decl_mismatch.py (stale .o files in the

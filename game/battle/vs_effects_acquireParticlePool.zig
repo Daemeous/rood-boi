@@ -12,9 +12,7 @@ pub fn vs_effects_acquireParticlePool(count: c_int) callconv(.c) void {
         return;
     }
 
-    // sizeof * count is computed in size_t and truncated to the u_int argument: the low 32 bits are the same on every target.
-    const bytes: c_uint = @as(c_uint, @sizeOf(v.func_800D2904_t)) *% psx.conv(c_uint, count);
-    const raw = common.heap.sizedR(c, v.func_800D2904_t, bytes);
+    const raw = common.heap.arrayR(c, v.func_800D2904_t, psx.conv(c_uint, count));
     v.g.vs_effects_particlePool().* = @ptrCast(@alignCast(raw));
     const nodes = v.g.vs_effects_particlePool().*.?;
 

@@ -2190,6 +2190,7 @@ static void make_parent(const char* path)
 
 /* The regions as a state file holds them: a copy of each region with links, its links encoded (memory_links), NULL for a
  * region with none (its bytes are saved as they are). 0, with nothing allocated, if a link does not encode. */
+static const char* image_refusal; /* why the last images did not encode, or their heap may not be saved: write_file's error */
 static int encoded_images(const range* r, const uint32_t* ids, int n, int resume_kind, char** images)
 {
     link_location locations[LINK_COUNT];
@@ -2236,7 +2237,7 @@ static int encoded_images(const range* r, const uint32_t* ids, int n, int resume
     if (ok) {
         const char* why = memory_links(images, locations, r, ids, n, 1, resume_kind);
         if (why)
-            fprintf(stderr, "[snapshot] %s\n", why);
+            fprintf(stderr, "[snapshot] %s\n", image_refusal = why);
         ok = !why;
     }
     if (ok && resume_kind != RESUME_STACK) {
@@ -2402,12 +2403,13 @@ static const char* heap_kinds_loaded(const char* heap, size_t extent, const char
 static int write_memory(FILE* f, const range* r, const uint32_t* ids, int n, int resume_kind)
 {
     char* images[MAX_RANGES];
+    image_refusal = NULL;
     int ok = encoded_images(r, ids, n, resume_kind, images);
     for (int i = 0; i < n && ok; i++)
         if (!strcmp(r[i].name, "heap")) {
             const char* why = heap_kinds_saved(images[i], heap_used_extent(r[i].size), r, n);
             if (why)
-                fprintf(stderr, "[snapshot] %s\n", why);
+                fprintf(stderr, "[snapshot] %s\n", image_refusal = why);
             ok = !why;
         }
     for (int i = 0; i < n && ok; i++)
@@ -2512,6 +2514,8 @@ static int write_file(const char* path, int kind, char* error, int esize)
         remove(part);
         if (view_why[0])
             snprintf(error, (size_t)esize, "the view cannot be saved: %s", view_why);
+        else if (image_refusal)
+            snprintf(error, (size_t)esize, "save refused: %s", image_refusal);
         else
             snprintf(error, (size_t)esize, "writing %s failed", path);
         return -1;
@@ -3188,7 +3192,8 @@ static long long heap_block_at(size_t offset)
  * pointer no link encodes. "moved" counts those into the heap, the port arena and the stack, which a resume (the arenas
  * where the system places them) leaves pointing at the old place; the rest point into the image and its statics
  * (by_target), which a resume of a position-independent image leaves pointing at the old place too. Words in the payload of a free heap block are counted apart ("free": stale bytes, read by no one until
- * the block is handed out and written). The first `limit` moved words are listed (snapshot_census_smoke.py names them), or
+ * the block is handed out and written). So are the heap's words that their block's type declares as numbers ("numbers"), which only read
+ * as an address (heap_kinds_walk.h heap_walk_numbers_at). The first `limit` moved words are listed (snapshot_census_smoke.py names them), or
  * with `pinned` the first `limit` words into the image and its statics, after the first `before` (pages). */
 int pc_snapshot_census(char* out, int size, int before, int limit, int pinned)
 {
@@ -3214,7 +3219,7 @@ int pc_snapshot_census(char* out, int size, int before, int limit, int pinned)
     size_t image_size;
     char* image = image_range(&image_size);
     r[targets++] = (range) { image, image_size, "image", "" };
-    int count = 0, listed = 0, moved = 0, by_target[MAX_RANGES + 2] = { 0 };
+    int count = 0, listed = 0, moved = 0, numbers = 0, by_target[MAX_RANGES + 2] = { 0 };
     int used = snprintf(out, (size_t)size, "{\"kind\":\"%s\",\"words\":[",
         kind == RESUME_STACK ? "stack" : kind == RESUME_EFFECTS ? "effects" : "field");
     for (int i = 0; i < n; i++) {
@@ -3230,6 +3235,11 @@ int pc_snapshot_census(char* out, int size, int before, int limit, int pinned)
                 t++;
             if (t == targets)
                 continue;
+            const long long block = i == 0 ? heap_block_at(at) : -1;
+            if (block >= 0 && heap_walk_numbers_at(((const vs_main_HeapHeader*)(r[0].start + block))->kind, at - (size_t)block - VS_HEAP_UNIT)) {
+                numbers++;
+                continue;
+            }
             const int is_moved = t < 2 || !strcmp(r[t].name, "stack"); /* heap, port, stack: what a resume elsewhere moves */
             count++;
             by_target[t]++;
@@ -3243,7 +3253,6 @@ int pc_snapshot_census(char* out, int size, int before, int limit, int pinned)
                     r[t].name, r[t].section, (unsigned long long)(word - (uintptr_t)r[t].start), (unsigned long long)word);
                 if (i == 0) {
                     /* a heap word: its block's kind, the word's offset in it, and where the block was made (when kept) */
-                    const long long block = heap_block_at(at);
                     if (block >= 0) {
                         const vs_main_HeapHeader* h = (const vs_main_HeapHeader*)(r[0].start + block);
                         const size_t unit = (size_t)block / VS_HEAP_UNIT + 1;
@@ -3259,7 +3268,7 @@ int pc_snapshot_census(char* out, int size, int before, int limit, int pinned)
     }
     for (int i = 0; i < n; i++)
         free(images[i]);
-    used += snprintf(out + used, (size_t)(size - used), "],\"count\":%d,\"moved\":%d,\"by_target\":{", count, moved);
+    used += snprintf(out + used, (size_t)(size - used), "],\"count\":%d,\"moved\":%d,\"numbers\":%d,\"by_target\":{", count, moved, numbers);
     for (int t = 0, first = 1; t < targets && used < size - 80; t++)
         if (by_target[t]) {
             used += snprintf(out + used, (size_t)(size - used), "%s\"%s%s\":%d", first ? "" : ",", r[t].name, r[t].section, by_target[t]);

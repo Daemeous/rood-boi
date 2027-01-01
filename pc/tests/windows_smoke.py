@@ -136,11 +136,11 @@ def play(name, binary, out, card, tcp, states=False):
         process = game.processes[0]
         game.close()
         code, text = process.poll(), (work / log).read_text(errors="replace")
-        end = f"status {code}; the end of its log:\n" + "\n".join(text.splitlines()[-25:])
+        end = f"{game.killed or f'status {code}'}; the end of its log:\n" + "\n".join(text.splitlines()[-25:])
         if not done:
             print(f"{name}: failed, {end}")
             return
-        assert code == 0 and "[crash]" not in text, f"{name}: {end}"
+        assert not game.killed and code == 0 and "[crash]" not in text, f"{name}: {end}"
 
     done = False
     game = launch("game.log")

@@ -29,7 +29,9 @@ And one of the heap (heap_kind_sites): every allocation says what its block hold
 calls the original's kindless vs_main_allocHeap / vs_main_allocHeapR (gone: no source, plug-in or table links them),
 every kind has a site of its own way (a type's by VS_HEAP_NEW, a kind of bytes by VS_HEAP_BYTES), and a type's holds
 (plain or pointers) is its layout's, every member walked. A kind of bytes' plain is tested in play (the heap census's
-scan, pc/tests/snapshot_route_census_smoke.py), not here."""
+scan, pc/tests/snapshot_route_census_smoke.py), not here. The words such a type declares as numbers, which a save's walk
+of the heap does not take for an address, are pc/src/heap_kind_numbers.h: written from the layout by
+--write-heap-numbers, and held to it here (heap_numbers)."""
 import argparse
 import pathlib
 import re
@@ -328,9 +330,11 @@ def load_reasons():
 
 
 KIND_TABLE = ROOT / "pc/src/game_heap_kinds.h"
+HEAP_NUMBERS = ROOT / "pc/src/heap_kind_numbers.h"
 UNTYPED_ALLOC = re.compile(r"\bvs_main_allocHeapR?\s*\(")
 TYPE_USE = re.compile(r"\bVS_HEAP_(?:NEW|ARRAY|SIZED)(?:_R)?\(\s*(\w+)|\bheap\.(?:new|array|sized)R?\(c, (?:\w+\.)*(\w+)")
 BYTES_USE = re.compile(r"\bVS_HEAP_BYTES(?:_R)?\(\s*(\w+)|\bheap\.bytesR?\(c, \"(\w+)\"")
+ARRAY_USE = re.compile(r"\bVS_HEAP_ARRAY(?:_R)?\(\s*(\w+)|\bheap\.arrayR?\(c, (?:\w+\.)*(\w+)")
 COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 
 
@@ -356,6 +360,114 @@ def heap_kinds_table():
         for name, kid, holds in re.findall(r"X\((\w+), (\d+), (\w+),", block):
             out[name] = (int(kid), holds, what)
     return out
+
+
+def value_leaves(table, tid, offset=0, out=None):
+    """[(offset, size)] of the values in a type `tid`, every member of a union among them; an address has size 8 or
+    more, and so has an array of bytes (storage: what it holds is not declared)."""
+    out = [] if out is None else out
+    t = table.types[tid]
+    if t["kind"] in "su":
+        for _, field_offset, field_type, bits, bit_offset in t["fields"]:
+            if bits:
+                out.append((offset + bit_offset // 8, (bit_offset % 8 + bits + 7) // 8))
+            else:
+                value_leaves(table, field_type, offset + field_offset, out)
+    elif t["kind"] == "a":
+        element, count = map(int, t["extra"].split())
+        size = table.types[element]["size"]
+        if size == 1:
+            out.append((offset, count))
+        else:
+            for i in range(count):
+                value_leaves(table, element, offset + i * size, out)
+    else:
+        out.append((offset, max(t["size"], 8) if t["kind"] in "pP" else t["size"]))
+    return out
+
+
+def number_words(table, tid):
+    """The offsets of the 8-aligned words of a type `tid` that only numbers shorter than an address lie in."""
+    words, wide = set(), set()
+    for offset, size in value_leaves(table, tid):
+        (wide if size >= 8 else words).update(range(offset // 8 * 8, offset + size, 8))
+    return {at for at in words - wide if at + 8 <= table.types[tid]["size"]}
+
+
+def heap_number_shapes(table):
+    """{name: (first, stride, {offset})} of the pointers kinds of a type: its number words (in every view of it: C's and
+    Zig's) before `first`, and in the `stride` bytes from there, which repeat to the block's end: a block of an array of
+    the type (its allocation says so), or a type that ends in an array of no length (C's view of it: Zig's has no such
+    member). A type the table lacks is left out."""
+    arrays = {next(g for g in m.groups() if g) for _, text in source_files()
+              for m in ARRAY_USE.finditer(COMMENT.sub(" ", text))}
+    out = {}
+    for name, (_, holds, what) in heap_kinds_table().items():
+        ids = table.heap_kinds.get(name) if holds == "pointers" and what == "type" else None
+        if not ids:
+            continue
+        sizes, tails = {table.types[tid]["size"] for tid in ids}, set()
+        words = set.intersection(*(number_words(table, tid) for tid in ids))
+        for tid in ids:
+            offset, member = max((f[1], f[2]) for f in table.types[tid]["fields"])
+            if table.types[member]["kind"] == "a" and table.types[member]["extra"].split()[1] == "0":
+                tails.add((offset, int(table.types[member]["extra"].split()[0])))
+        if len(sizes) > 1 or len({(at, table.types[element]["size"]) for at, element in tails}) > 1:
+            raise SystemExit(f"{name}: its C and Zig types differ in size")
+        first, stride = (0, *sizes) if name in arrays else (*sizes, 0)
+        for at, element in tails:
+            if not stride and table.types[element]["size"] > 1:  # (bytes: storage, looked at as what lies past a type is)
+                first, stride = at, table.types[element]["size"]
+                words = {w for w in words if w < at}
+                words |= {at + w for w in set.intersection(*(number_words(table, e) for _, e in tails))}
+        if first % 8 or stride % 8:
+            raise SystemExit(f"{name}: a heap block's type of {first} + n * {stride} bytes, not whole words")
+        out[name] = first, stride, words
+    return out
+
+
+def heap_numbers_text(shapes):
+    """pc/src/heap_kind_numbers.h of `shapes`."""
+    runs = []
+    for name, (_, _, words) in shapes.items():
+        for at in sorted(words):
+            if runs and runs[-1][0] == name and runs[-1][1] + runs[-1][2] == at:
+                runs[-1][2] += 8
+            else:
+                runs.append([name, at, 8])
+    lines = ["#ifndef ROOD_HEAP_KIND_NUMBERS_H", "#define ROOD_HEAP_KIND_NUMBERS_H", "",
+             "/* Written by pc/tools/snapshot_pointer_lint.py --write-heap-numbers from the build's DWARF; the lint, a step of the",
+             " * build, fails when it is not the types' layout. Where the type of a pointers kind (game_heap_kinds.h) declares numbers",
+             " * shorter than an address, whole 8-byte words of them: heap_kinds_walk.c does not take those for one.",
+             " *",
+             " * X(name, first, stride): the type's bytes, then what repeats to the block's end (0: nothing does).",
+             " * X(name, at, bytes): a run of such words, within first + stride. */",
+             "#define VS_HEAP_NUMBER_SHAPES(X) \\"]
+    lines.append(" \\\n".join(f"    X({name}, {first}, {stride})" for name, (first, stride, _) in shapes.items()))
+    lines += ["", "#define VS_HEAP_NUMBER_RUNS(X) \\"]
+    lines.append(" \\\n".join(f"    X({name}, {at}, {size})" for name, at, size in runs))
+    return "\n".join([*lines, "", "#endif", ""])
+
+
+def heap_numbers(table, whole=True):
+    """The committed heap_kind_numbers.h against the layout table. Not `whole` (a Windows build, whose DWARF lacks some
+    of the types and views of others): the types it has have the committed sizes, and the committed words are numbers
+    in them."""
+    shapes, held = heap_number_shapes(table), {}
+    sizes, runs = HEAP_NUMBERS.read_text().split("#define VS_HEAP_NUMBER_RUNS")
+    for name, first, stride in re.findall(r"X\((\w+), (\d+), (\d+)\)", sizes):
+        held[name] = int(first), int(stride), set()
+    for name, at, size in re.findall(r"X\((\w+), (\d+), (\d+)\)", runs):
+        held[name][2].update(range(int(at), int(at) + int(size), 8))
+
+    def differs(name):
+        ours, theirs = held.get(name), shapes.get(name)
+        if whole or not ours or not theirs:
+            return ours != theirs and (whole or not ours)
+        return ours[:2] != theirs[:2] or not ours[2] <= theirs[2]
+
+    return [f"{HEAP_NUMBERS.relative_to(ROOT)}: {name} is not its type's layout (python3 pc/tools/snapshot_pointer_lint.py "
+            f"--write-heap-numbers, then build)" for name in sorted({*held, *shapes}) if differs(name)]
 
 
 def heap_kind_sites(table):
@@ -433,6 +545,7 @@ def check(binary):
                    if sym["kind"] == "d" and any(s <= sym["address"] < e for s, e in saved)}
     problems += kind_links()
     problems += heap_kind_sites(table)
+    problems += heap_numbers(table)
     stores, fields = address_stores(saved_names, codecs, source_registered_places())
     problems += [f"{path}:{line}: {static} holds an address as a number ({store}): a codec's or registered word, or "
                  f"cleared after its call in the same function"
@@ -451,7 +564,12 @@ def check(binary):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--binary", default=str(ROOT / "pc/build/boot64/rood_battle_probe"))
+    parser.add_argument("--write-heap-numbers", action="store_true",
+                        help="write pc/src/heap_kind_numbers.h from the binary's layout table")
     args = parser.parse_args()
+    if args.write_heap_numbers:
+        HEAP_NUMBERS.write_text(heap_numbers_text(heap_number_shapes(layout_table.Table.read(args.binary + ".layout"))))
+        return 0
     problems = check(args.binary)
     for line in problems:
         print(line)

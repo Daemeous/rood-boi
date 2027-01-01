@@ -26,6 +26,7 @@ import bisect
 import contextlib
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -157,6 +158,15 @@ def cast(r, school, spell):
 def heap_address(game):
     """Where the game's heap is in its process (RPC snapshot ranges: a file holds no address)."""
     return next(r["start"] for r in game.call("snapshot", action="ranges")["ranges"] if r["name"] == "heap")
+
+
+def keep_log(g, name):
+    """A failed game's log, kept past the test's folder, and its end printed (a refused save's reason is there)."""
+    kept = ROOT / f"pc/build/cast-windows-failed/{name}.log"
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(g.log, kept)
+    print(f"{name}: its log is kept as {kept.relative_to(ROOT)}; its end:\n"
+          + "\n".join(kept.read_text(errors="replace").splitlines()[-25:]), flush=True)
 
 
 def differences(a, b, symbols):
@@ -293,6 +303,9 @@ def main():
                         break
                     g.run(1)
                 g.run(30)
+        except (AssertionError, rood_rpc.RpcError):
+            keep_log(g, "cast")
+            raise
         finally:
             g.close()
         assert not wrong, "; ".join(wrong.values())
@@ -325,9 +338,10 @@ def main():
                     assert sound(second) == heard, f"{w}: vsync {i}: the sound stream at {sound(second)}, not {heard}"
                     path.unlink()
                     mine.unlink()
-            except AssertionError as e:
-                print(f"FAIL {e}", flush=True)
-                failed.append(str(e))
+            except (AssertionError, rood_rpc.RpcError) as e:
+                print(f"FAIL {w}: {e}", flush=True)
+                keep_log(second, f"resume-{w}")
+                failed.append(str(e) if str(e).startswith(w) else f"{w}: {e}")
                 continue
             finally:
                 second.close()

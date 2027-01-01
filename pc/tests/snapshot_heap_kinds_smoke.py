@@ -5,8 +5,9 @@
 
 In the save room:
 - raw address: the address of Ashley's own actor block written, by its path, into a zero word of his stats (in his
-  block, of a pointers kind; no codec knows that word): the save refuses, naming the block's kind and the word's place,
-  and once the word is put back the save as the game is works;
+  block, of a pointers kind; no codec knows that word, and his stats' type does not declare it as numbers): the save refuses, naming the block's kind and the word's place,
+  the census counts it, and once the word is put back the save as the game is works; in a word his stats declare as numbers the
+  same address saves, and the census counts it apart;
 - a state whose file says a live block is of the retired kind 52 is loaded as a player loads one (F9): the load refuses
   it, naming the kind, and the game plays on.
 The walk's other cases (a block of no kind or an unknown one, a word into each moved range, a word into the statics, a
@@ -15,6 +16,7 @@ plain or a free block) are heap_kinds_walk_probe's, on made-up heap images (ctes
 import argparse
 import os
 import pathlib
+import re
 import shutil
 import struct
 import sys
@@ -26,7 +28,7 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 import rood_rpc  # noqa: E402
 import snapshot_diff  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
-from snapshot_pointer_lint import heap_kinds_table  # noqa: E402
+from snapshot_pointer_lint import HEAP_NUMBERS, heap_kinds_table  # noqa: E402
 from test_saves import default_save  # noqa: E402
 
 UNIT, RETIRED = 24, 52
@@ -41,6 +43,12 @@ def blocks(heap):
             return
         yield at, units, kind
         at += units * UNIT
+
+
+def number_words(kind):
+    """The words of a kind's type that hold only numbers (pc/src/heap_kind_numbers.h), which the walk lets be."""
+    runs = re.findall(rf"X\({kind}, (\d+), (\d+)\)", HEAP_NUMBERS.read_text().split("define VS_HEAP_NUMBER_RUNS")[1])
+    return {at for start, size in runs for at in range(int(start), int(start) + int(size), 8)}
 
 
 def main():
@@ -87,8 +95,25 @@ def main():
             name, holds = ids[kind]
             check(holds == "pointers", f"Ashley's stats are in a block of a pointers kind ({name}: {holds})")
             data = g.data("vs_battle_actors[0]->stats[0]")
-            word = next(o for o in range(0, len(data) - 7, 8) if data[o:o + 8] == bytes(8))
+            start = stats - (base + at + UNIT)
+            word = next(o for o in range(0, len(data) - 7, 8)
+                        if data[o:o + 8] == bytes(8) and start + o not in number_words(name))
+            census = g.call("snapshot", action="census")
+            typed = next(o for o in range(0, len(data) - 7, 8) if data[o:o + 8] == bytes(8) and start + o in number_words(name))
+            g.store_data("vs_battle_actors[0]->stats[0]", struct.pack("<Q", actor), offset=typed)
+            read = g.call("snapshot", action="census")
+            check((read["moved"], read["numbers"]) == (census["moved"], census["numbers"] + 1),
+                  f"the same address in a word his stats declare as numbers: the census counts it apart ({read['moved']} moved, {read['numbers']} numbers)")
+            try:
+                g.call("snapshot", action="save", path=str(work / "numbers.snap"))
+                check(True, "and the save works")
+            except rood_rpc.RpcError as e:
+                check(False, f"and the save works: {e}")
+            g.store_data("vs_battle_actors[0]->stats[0]", bytes(8), offset=typed)
             g.store_data("vs_battle_actors[0]->stats[0]", struct.pack("<Q", actor), offset=word)
+            read = g.call("snapshot", action="census")
+            check((read["moved"], read["numbers"]) == (census["moved"] + 1, census["numbers"]),
+                  f"in a word they do not: it counts as a raw pointer ({read['moved']} moved, {read['numbers']} numbers)")
             place = stats + word - (base + at + UNIT)
             refused(f"the address of Ashley's actor in a zero word of his stats (a {name} block)",
                     f"a {name} block (unit {at // UNIT}) holds a raw address at +{place:#x}")

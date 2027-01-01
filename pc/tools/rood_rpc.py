@@ -562,6 +562,7 @@ class Game:
     def __init__(self, path=DEFAULT_SOCKET, processes=()):
         self.path = path
         self.log = None
+        self.killed = None  # how close() ended a game that would not quit
         self.display = os.environ.get("DISPLAY")
         self.processes = list(processes)
         self.next_id = 0
@@ -676,7 +677,7 @@ class Game:
         return instance
 
     def close(self, wait=5):
-        """Quit the game; one that is still running after `wait` seconds is killed."""
+        """Quit the game; one that is still running after `wait` seconds is killed, and `killed` says so."""
         # The renderer thread in mode 2 (async): a renderer hook the game thread called directly is a race the mailbox does not cover (the goal
         # is none), so a run that ends with one fails: the message is printed and the process exits 1 when the test script ends (atexit).
         try:
@@ -691,12 +692,15 @@ class Game:
             self.call("quit")
         except Exception:
             pass
+        asked = time.monotonic()
         for p in self.processes:
             try:
                 p.wait(timeout=wait)
             except subprocess.TimeoutExpired:
-                print(f"the game had not quit {wait} s after it was asked to: killed", flush=True)
+                self.killed = f"still running {time.monotonic() - asked:.1f} s after it was asked to quit: killed"
+                print(f"the game was {self.killed}", flush=True)
                 p.kill()
+                p.wait()  # (so its status is the kill's, not none yet)
         for p in self.processes[1:]:
             p.terminate()
         if self.processes and not is_tcp(self.path) and os.path.exists(self.path):

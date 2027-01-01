@@ -28,9 +28,14 @@ int heap_walk_image_moves(const char* image);
 unsigned heap_walk_kind_holds(unsigned kind);
 /* A kind's name ("?" for an id no kind has). */
 const char* heap_walk_kind_name(unsigned kind);
+/* Whether a kind's type declares the 8 bytes at `at` of its block as numbers, each shorter than an address
+ * (heap_kind_numbers.h). Two of them can read as one: a particle's mass, gravity scale and x, with the image placed there. */
+int heap_walk_numbers_at(unsigned kind, size_t at);
 
 /* A save's heap (`extent` bytes): every block not marked in `is_free` (a bit per unit: the unit of a free block's
- * header) has a kind of the table, and no block of a pointers kind holds an 8-aligned word into one of `targets`. */
+ * header) has a kind of the table, and no block of a pointers kind holds an 8-aligned word into one of `targets`, but
+ * for words its type declares as numbers shorter than an address (heap_kind_numbers.h): those only read as one. A word of
+ * a type's byte array, past the type's end or of a kind of bytes has no such declaration, and is looked at. */
 const char* heap_kinds_walk_saved(const char* heap, size_t extent, const unsigned char* is_free,
     const heap_walk_range* targets, int count, char* why, size_t size);
 

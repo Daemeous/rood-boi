@@ -69,23 +69,28 @@ def census(game, symbols, label, limit, results=None):
             return [f"{label}: the census's pinned words did not list ({page.get('error', 'none')})"], 1
         pinned_words["words"] += page["words"]
     bias = snapshot_diff.load_bias(game, symbols)
-    # (a word the layout table types as an integer only looks like an address: not counted; nor, while the image is
-    # pinned, a heap word, which nothing types: the pinned image sits low, where a heap's colours and packed fields
-    # land. A position-independent image sits where no such number reaches, and every word into it counts.)
+    # (a word the layout table types as an integer only looks like an address: not counted, nor is a heap word its block's
+    # type declares as numbers (the census counts those apart); nor, while the image is pinned, any heap word: the pinned
+    # image sits low, where a heap's colours and packed fields land.)
     pinned_list = [w for w in pinned_words.get("words", [])
                    if (symbols.position_independent if w["region"] in ("heap", "port")
                        else not symbols.holds_integer(w["at"] - bias))]
     pinned = len(pinned_list)
-    lines = [f"{label}: {result['moved']} raw pointers into the heap, port arena or stack and {pinned} into the image "
-             f"and its statics ({listed - pinned} more that only look like addresses), resume kind {result['kind']}"]
-    for kind, words in (("moved", result["words"]), ("pinned", pinned_list)):
+    # The same of a static's words into what moves (the random numbers: an array of ints, two of which read as an address). Those past the limit
+    # are not named and stay counted.
+    moved_list = [w for w in result["words"] if w["region"] in ("heap", "port") or not symbols.holds_integer(w["at"] - bias)]
+    numbers = len(result["words"]) - len(moved_list)
+    moved = result["moved"] - numbers
+    lines = [f"{label}: {moved} raw pointers into the heap, port arena or stack and {pinned} into the image "
+             f"and its statics ({listed - pinned + numbers + result['numbers']} more that only look like addresses), resume kind {result['kind']}"]
+    for kind, words in (("moved", moved_list), ("pinned", pinned_list)):
         shown = collections.Counter()
         for word in words:
             shown[f"{re.sub(r'\[\d+\]', '[]', name(symbols, word, bias))} -> {target(symbols, word, bias)}"] += 1  # (array elements together)
         lines += [f"    {kind}: {where}" + (f" (x{n})" if n > 1 else "") for where, n in shown.most_common(40)]
         if len(shown) > 40:
             lines.append(f"    {kind}: ... {len(shown) - 40} more")
-    return lines, result["moved"] + pinned
+    return lines, moved + pinned
 
 
 # After the uses (USES): what keeps its last use while idle (the effects' renderer slots, packages and pool; a trap's mark; an

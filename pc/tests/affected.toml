@@ -696,7 +696,7 @@ suites = ["snapshot_held_words_smoke"]
 # ---- a two-part enemy's block: its spawn and its actor codec ----
 [[rule]]
 paths = ["pc/tests/snapshot_heap_kinds_smoke.py", "pc/src/game_heap_kinds.h", "pc/src/heap_kinds_walk.c", "pc/src/heap_kinds_walk.h",
-         "pc/tests/heap_kinds_walk_probe.c"]
+         "pc/src/heap_kind_numbers.h", "pc/tests/heap_kinds_walk_probe.c"]
 suites = ["snapshot_heap_kinds_smoke", "ctest"]
 
 [[rule]]

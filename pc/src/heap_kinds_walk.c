@@ -6,6 +6,32 @@
 #include <string.h>
 
 #include "game_heap.h"
+#include "heap_kind_numbers.h"
+
+int heap_walk_numbers_at(unsigned kind, size_t at)
+{
+    static const struct { unsigned short first, stride; } shapes[] = {
+#define NUMBER_SHAPE(name, first, stride) [VS_HEAP_KIND_##name] = { first, stride },
+        VS_HEAP_NUMBER_SHAPES(NUMBER_SHAPE)
+#undef NUMBER_SHAPE
+    };
+    static const struct { unsigned short kind, at, bytes; } runs[] = {
+#define NUMBER_RUN(name, at, bytes) { VS_HEAP_KIND_##name, at, bytes },
+        VS_HEAP_NUMBER_RUNS(NUMBER_RUN)
+#undef NUMBER_RUN
+    };
+    if (kind >= sizeof shapes / sizeof *shapes)
+        return 0;
+    if (at >= shapes[kind].first) {
+        if (!shapes[kind].stride)
+            return 0; /* (past the type: no declaration says what it is) */
+        at = shapes[kind].first + (at - shapes[kind].first) % shapes[kind].stride;
+    }
+    for (size_t i = 0; i < sizeof runs / sizeof *runs; i++)
+        if (runs[i].kind == kind && at >= runs[i].at && at + 8 <= (size_t)runs[i].at + runs[i].bytes)
+            return 1;
+    return 0;
+}
 
 unsigned heap_walk_kind_holds(unsigned kind)
 {
@@ -89,6 +115,8 @@ const char* heap_kinds_walk_saved(const char* heap, size_t extent, const unsigne
                         continue;
                     for (int t = 0; t < count; t++)
                         if (word >= (uintptr_t)targets[t].start && word - (uintptr_t)targets[t].start < targets[t].size) {
+                            if (heap_walk_numbers_at(kind, at))
+                                break;
                             snprintf(why, size, "a %s block (unit %zu) holds a raw address at +%#zx (%#jx, into the %s): "
                                 "no codec encoded it", heap_walk_kind_name(kind), index, at,
                                 (uintmax_t)(word - (uintptr_t)targets[t].start), targets[t].name);
