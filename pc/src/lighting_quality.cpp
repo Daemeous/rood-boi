@@ -1235,6 +1235,6 @@ extern "C" void pc_lighting_panel(void)
     blend_panel();
     ImGui::SliderInt("Frame pacing (images per vsync)", &pc_present_rate, 0, 8, pc_present_rate ? "%d" : "match display");
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
-        ImGui::SetTooltip("The most images shown per vsync (2: 120 fps, 4: 240 fps; match display: one for every refresh)");
+        ImGui::SetTooltip("The most images shown per vsync (2: 120 fps, 4: 240 fps)");
     ImGui::PopID();
 }

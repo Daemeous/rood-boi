@@ -62,7 +62,6 @@ extern "C" {
     X(vkCreateFence)                                                                                                   \
     X(vkDestroyFence)                                                                                                  \
     X(vkWaitForFences)                                                                                                 \
-    X(vkGetFenceStatus)                                                                                                \
     X(vkResetFences)                                                                                                   \
     X(vkCreateSemaphore)                                                                                               \
     X(vkDestroySemaphore)                                                                                              \
@@ -163,7 +162,6 @@ typedef struct {
     VkDevice device;
     VkQueue queue;
     int present_wait; /* VK_KHR_present_id and VK_KHR_present_wait enabled: when a present was seen */
-    VkQueue show_queue; /* the finished pictures' way to the window, from a thread of its own (vk_present.c pc_vk_show_slot); the same as `queue` where the driver has one */
     uint32_t queue_family;
     VkPhysicalDeviceProperties properties;
     VkPhysicalDeviceMemoryProperties memory;
@@ -287,11 +285,6 @@ void vk_section(const char* name);
 void vk_flush_wait(void);
 /* End the frame: submit (waiting on `wait`, signalling `signal` when given)
  * and move to the next frame slot, waiting for its previous use. */
-/* One queue is one thread's at a time. show_queue's user holds this; the calls on `queue` take it themselves where the two are one, and so do the
- * calls that wait for the whole device. */
-void vk_show_lock(void);
-void vk_show_unlock(void);
-VkResult vk_show_submit(const VkSubmitInfo* info, VkFence fence); /* on show_queue, the lock held */
 void vk_frame_submit(VkSemaphore wait, VkPipelineStageFlags wait_stage, VkSemaphore signal);
 /* Called when a frame slot is reused (its commands finished): readbacks
  * queued with vk_on_frame_done run then. */

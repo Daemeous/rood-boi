@@ -909,8 +909,8 @@ false positives and negatives, bone shrink mid-blend, unmatched instances and at
   starts from the pose shown at that moment, so nothing snaps; anything that changes every frame is
   unaffected.
 - *Images per vsync* (`pc_present_rate`, `ROOD_PRESENT_RATE`, RPC/settings `present_rate` 1-8, overlay slider
-  "Images per vsync", default 0: one for every refresh of the display): the most images a vsync, each at its own
-  moment (`pc_present_phase` added to the replay's t). `present_pace.h` says which refreshes a cap takes.
+  "Images per vsync", default 1): the game presents again at k/n of the vsync with `pc_present_phase` added to
+  the replay's t.
 
 What still steps: the room's discrete changes (cutaway walls), vertex
 morphs (SEQ opcodes 36-39 swap vertex data, not palettes) and particles on fixed layers.

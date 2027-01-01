@@ -326,9 +326,9 @@ static void values()
     CHECK(value(I, "ui_outline_boost") == "Off");
     CHECK(change(I, "ui_outline_boost", 1) == 1 && value(I, "ui_outline_boost") == "+1 px");
     // present_rate text
-    CHECK(value(D, "present_rate") == "Match display");
-    CHECK(change(D, "present_rate", 1) == 1 && pc_present_rate == 1 && value(D, "present_rate") == "60 fps");
-    CHECK(change(D, "present_rate", -1) == 1 && pc_present_rate == 0);
+    CHECK(value(D, "present_rate") == "60 fps");
+    CHECK(change(D, "present_rate", -1) == 1 && pc_present_rate == 0 && value(D, "present_rate") == "Match display");
+    CHECK(change(D, "present_rate", 1) == 1 && pc_present_rate == 1);
     // renderer info
     pc_ui_setting_row info = row(D, "renderer");
     CHECK(info.kind == PC_UI_SET_INFO && std::string(info.value) == "OpenGL");

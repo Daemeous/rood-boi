@@ -48,12 +48,6 @@ Files:
   loop paces itself) or none (headless), the present passes (lighting, GI, haze, depth of field, tilt-shift,
   fog, FXAA/SMAA) into a window-sized image, `present_dump` (bursts read back asynchronously when the frame slot
   comes round), then a blit to the swapchain image.
-  On a display faster than the game's fields a field's images are drawn when it is posted, and a thread of its own (`rood-show`, `boot_window.c`) presents
-  each at its time (`present_pace.h`): one picture at a time, never one behind another, for a full queue is two refreshes between the player's hand and the
-  picture. With `VK_KHR_present_wait` the display says when each was seen, and the presents keep half-way between two of its refreshes. Without it nobody
-  knows where the refreshes are: the images go to even places in the field, the first as soon as it is ready, and two refreshes a second are left free so that
-  what waits runs off. `ROOD_TEST_PRESENT_WAIT=0` is a driver without it; `ROOD_TEST_DISPLAY_HZ=143.86` tells the pacing and RPC `input_latency` of a display with
-  refreshes at times of its own instead of the real one (a headless compositor shows a picture when it comes).
 - `vk_overlay.cpp`: Dear ImGui's Vulkan backend (`imgui_impl_vulkan`) on dynamic rendering; `dev_overlay.cpp`
   builds the UI.
 - `vk_rt.inc` (included at the end of `ptgi.c`): ray-traced GI, shadows and haze; `vk_probes.inc`,

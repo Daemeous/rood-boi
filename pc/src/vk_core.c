@@ -4,7 +4,6 @@
 #include "vk_core.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
-#include <pthread.h>
 #ifdef __linux__
 #include <dirent.h>
 #include <unistd.h>
@@ -252,41 +251,6 @@ static VKAPI_ATTR void VKAPI_CALL track_destroy_pipeline(VkDevice device, VkPipe
 }
 extern int pc_engine_reload_request(void) __attribute__((weak)); /* engine_host.c (--engine-library) */
 static void hot_install(void); /* shader hot reload, below */
-static pthread_mutex_t show_lock = PTHREAD_MUTEX_INITIALIZER;
-static PFN_vkQueueSubmit queue_submit;
-static PFN_vkQueueWaitIdle queue_wait_idle;
-static PFN_vkDeviceWaitIdle device_wait_idle;
-void vk_show_lock(void) { pthread_mutex_lock(&show_lock); }
-void vk_show_unlock(void) { pthread_mutex_unlock(&show_lock); }
-static VKAPI_ATTR VkResult VKAPI_CALL shared_queue_submit(VkQueue queue, uint32_t count, const VkSubmitInfo* infos, VkFence fence)
-{
-    vk_show_lock();
-    VkResult result = queue_submit(queue, count, infos, fence);
-    vk_show_unlock();
-    return result;
-}
-static VKAPI_ATTR VkResult VKAPI_CALL shared_queue_wait_idle(VkQueue queue)
-{
-    vk_show_lock();
-    VkResult result = queue_wait_idle(queue);
-    vk_show_unlock();
-    return result;
-}
-static VKAPI_ATTR VkResult VKAPI_CALL shared_device_wait_idle(VkDevice device)
-{
-    vk_show_lock();
-    VkResult result = device_wait_idle(device);
-    vk_show_unlock();
-    return result;
-}
-VkResult vk_show_submit(const VkSubmitInfo* info, VkFence fence) { return queue_submit(vk.show_queue, 1, info, fence); }
-static void share_install(void)
-{
-    device_wait_idle = vkDeviceWaitIdle, vkDeviceWaitIdle = shared_device_wait_idle;
-    queue_submit = vkQueueSubmit, queue_wait_idle = vkQueueWaitIdle;
-    if (vk.show_queue == vk.queue)
-        vkQueueSubmit = shared_queue_submit, vkQueueWaitIdle = shared_queue_wait_idle;
-}
 /* After the device's entry points are loaded: hand out the tracking ones. */
 static void track_install(void)
 {
@@ -967,16 +931,15 @@ int vk_core_init(const char* const* instance_extensions, uint32_t extension_coun
         enable[enable_count++] = VK_KHR_RAY_QUERY_EXTENSION_NAME;
         enable[enable_count++] = VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME;
     }
-    const float priority[2] = { 0.5f, 1.0f }; /* (a finished picture's copy goes before the next one's drawing) */
-    const uint32_t queues = families[vk.queue_family].queueCount > 1 ? 2 : 1;
+    float priority = 1.0f;
     VkDeviceQueueGlobalPriorityCreateInfoKHR queue_priority = {
         .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_GLOBAL_PRIORITY_CREATE_INFO_KHR,
         .globalPriority = VK_QUEUE_GLOBAL_PRIORITY_LOW_KHR };
     VkDeviceQueueCreateInfo queue = { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
         .pNext = low_priority ? &queue_priority : NULL,
         .queueFamilyIndex = vk.queue_family,
-        .queueCount = queues,
-        .pQueuePriorities = priority };
+        .queueCount = 1,
+        .pQueuePriorities = &priority };
     VkDeviceCreateInfo device = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
         .pNext = &on,
         .queueCreateInfoCount = 1,
@@ -1016,8 +979,6 @@ int vk_core_init(const char* const* instance_extensions, uint32_t extension_coun
     if (!vkCmdPushDescriptorSetKHR)
         return 0;
     vkGetDeviceQueue(vk.device, vk.queue_family, 0, &vk.queue);
-    vkGetDeviceQueue(vk.device, vk.queue_family, queues - 1, &vk.show_queue);
-    share_install();
     pipeline_cache_init();
     if (ray_query) {
         VkPhysicalDeviceAccelerationStructurePropertiesKHR as_properties = {

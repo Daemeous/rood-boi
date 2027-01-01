@@ -22,13 +22,6 @@ static bool ready;
 
 static PFN_vkVoidFunction load(const char* name, void*)
 {
-    /* What reaches a queue goes through vk_core's (vk_show_lock): the queue may be another thread's too. */
-    if (!strcmp(name, "vkQueueSubmit"))
-        return (PFN_vkVoidFunction)vkQueueSubmit;
-    if (!strcmp(name, "vkQueueWaitIdle"))
-        return (PFN_vkVoidFunction)vkQueueWaitIdle;
-    if (!strcmp(name, "vkDeviceWaitIdle"))
-        return (PFN_vkVoidFunction)vkDeviceWaitIdle;
     /* Instance-level entry points (physical device, surface) come from the
      * instance: asking the device for them is invalid usage. */
     bool instance_level = !strncmp(name, "vkGetPhysicalDevice", 19) || !strncmp(name, "vkEnumeratePhysicalDevices", 26)

@@ -1011,15 +1011,15 @@ static void graphics_panel()
         ImGui::SetNextItemWidth(120);
         ImGui::SliderInt("Images per vsync", &pc_present_rate, 0, 8, pc_present_rate ? "%d" : "match display");
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("The most images shown a vsync (2: 120 fps, 4: 240 fps); match display:\n"
-                              "one for every refresh. The game keeps its own rate");
+            ImGui::SetTooltip("Present in-betweens at fractions of a vsync (2: 120 fps, 4: 240 fps);\n"
+                              "the game keeps its own rate");
         ImGui::SetNextItemWidth(120);
         ImGui::Combo("Present pacing", &pc_present_pacing, "Classic\0Display\0");
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Classic: the frame loop sleeps to 59.94 Hz deadlines and the in-betweens wait\n"
                               "for fractions of a vsync. Display: the display's refresh paces the presents\n"
                               "(vsync on) and each in-between is placed by the real time it will be shown;\n"
-                              "one a refresh (images per vsync caps them, evenly). The game\n"
+                              "as many as the display's rate fits (images per vsync caps them). The game\n"
                               "steps at its own rate either way");
         bool filtering = pc_hw_texture_filter != 0;
         if (ImGui::Checkbox("Smooth textures (bilinear, 3D only)", &filtering))

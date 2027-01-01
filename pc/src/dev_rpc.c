@@ -286,8 +286,8 @@
  *                                widescreen, perspective, show_depth,
  *                                subpixel, interpolate (tests only: false, no image between game frames, the reference; never saved), pin_tick (every image the game frame's own picture, drawn as at its
  *                                tick: a test's reference; the reply's arrivals: the vsyncs the two newest game frames
- *                                arrived at), present_rate (the most images a vsync, 1-8, or 0, the
- *                                default: one for every refresh of the display), aa (FXAA),
+ *                                arrived at), present_rate (images per vsync, 0-8, 0 the display's refresh:
+ *                                in-betweens at fractions of a vsync), aa (FXAA),
  *                                texture_filter, ui_upscale ("nearest" | "mmpx"),
  *                                ui_subpixel, ui_text ("original" | "font"),
  *                                ui_lines ("joined" | "legacy"),
@@ -3138,9 +3138,7 @@ static void handle_method(int peer, const char* request)
         reply(peer, id, result);
     } else if (!strcmp(method, "present_stats")) {
         /* The presents the service made: counts, per second, and the time between them (mean, deviation, min, max over the
-         * last 600); field_start_late_ms: how late the game reached its paced fields' deadlines; pace: the real display's pacing (present_pace.h: steps below the rate asked for, an image's
-         * cost, the refresh kept, how far behind the game's field the pictures are, whether the display
-         * tells when they are seen, the pictures its way there holds, those left out); {reset: true} starts again. */
+         * last 600); field_start_late_ms: how late the game reached its paced fields' deadlines; {reset: true} starts again. */
         extern int pc_present_stats_json(char*, int) __attribute__((weak));
         extern void pc_present_stats_reset(void) __attribute__((weak));
         if (!pc_present_stats_json) {

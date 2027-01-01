@@ -485,12 +485,12 @@ void build()
     d.push_back(choice("aspect", "Scaling", "How the picture fills the window.", &pc_gl_aspect, aspects, 3));
     d.push_back(choice("filter", "Filter", "How the picture is scaled to the window's pixels.", &pc_gl_filter, filters, 3));
     {
-        // the most images a vsync (settings present_rate 1-4, 0 match display, the default); the game itself runs at 59.94 Hz
+        // images per vsync (settings present_rate 1-4, 0 match display); the game itself runs at 59.94 Hz
         static const char* const rates[] = {"60 fps", "120 fps", "180 fps", "240 fps", "Match display"};
         static const int rate_values[] = {1, 2, 3, 4, 0};
         Row r = choice("present_rate", "Frame rate",
-            "The most images shown per second; the game itself still runs at 60. Match display: "
-            "one for every refresh of the display (120 on a 120 Hz display).",
+            "Images shown per second; the game itself still runs at 60. Match display: as "
+            "many as the display refreshes (120 on a 120 Hz display).",
             &pc_present_rate, rates, 5);
         r.ichoices = rate_values;
         r.shown = [](const Row&) { return pc_hw_active != 0; };
